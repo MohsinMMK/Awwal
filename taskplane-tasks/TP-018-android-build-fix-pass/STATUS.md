@@ -71,6 +71,8 @@
 | 2026-05-22 | Initial Android build | `cd android-client-shell && ./gradlew assembleDebug` could not run: `./gradlew` missing. `java -version` reports no Java Runtime; `gradle` not on PATH. |
 | 2026-05-22 | Narrow compile-risk cleanup | Removed unused Hilt Gradle plugin/dependencies from mock-only app because no Android entrypoint/source uses Hilt annotations; keeps local ViewModelProvider path. |
 | 2026-05-22 | Verification | `./test.sh` exit `0`; summary PASS `2`, WARN `1`, FAIL `0`; Android build availability warning: Gradle wrapper missing. `cd android-client-shell && ./gradlew assembleDebug` exit `127`; stderr `/bin/bash: ./gradlew: No such file or directory`. `java -version` exit `1`; no Java Runtime. `gradle -v` exit `127`; stderr `/bin/bash: gradle: command not found`. |
+| 2026-05-21 20:28 | Worker iter 1 | done in 567s, tools: 92 |
+| 2026-05-21 20:28 | Task complete | .DONE created |
 
 ## Blockers
 - `android-client-shell/gradlew` is missing, `gradle -v` exits `127` with `/bin/bash: gradle: command not found`, and `java -version` exits `1` with no Java Runtime. `cd android-client-shell && ./gradlew assembleDebug` exits `127` with `/bin/bash: ./gradlew: No such file or directory`. Android compile/test execution cannot run in this lane until Gradle wrapper files and JDK 17 are available. Static audit and mock-only Gradle cleanup completed.
