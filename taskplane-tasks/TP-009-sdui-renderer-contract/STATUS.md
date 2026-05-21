@@ -1,10 +1,10 @@
 # TP-009: SDUI Renderer Contract — Status
 
-**Current Step:** Step 1: SDUI contract and dispatch
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 3
+**Review Counter:** 4
 **Iteration:** 2
 **Size:** M
 
@@ -31,11 +31,11 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
-- [ ] FULL test suite passing
-- [ ] Android build passes or blocker documented
-- [ ] All failures fixed
+- [x] FULL test suite passing
+- [x] Android build passes or blocker documented
+- [x] All failures fixed
 
 ---
 
@@ -77,7 +77,7 @@
 
 ## Blockers
 
-*None*
+- 2026-05-21: Android build blocked because `android-client-shell/gradlew` is missing. Tried `cd android-client-shell && ./gradlew assembleDebug`; shell returned `/bin/bash: ./gradlew: No such file or directory` (exit 127).
 | 2026-05-21 18:19 | Review R001 | plan Step 1: APPROVE |
 | 2026-05-21 18:23 | Review R002 | code Step 1: UNKNOWN |
 | 2026-05-21 18:26 | Review R003 | code Step 1: APPROVE |
