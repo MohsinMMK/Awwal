@@ -40,8 +40,8 @@
 ### Step 3: Documentation & Delivery
 **Status:** ⬜ Not Started
 
-- [ ] Context updated if needed
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -56,6 +56,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| State surfaces now centralized in `ui/states/` with models in `model/UiStateModels.kt`. | Logged in context for future UI slices. | `taskplane-tasks/CONTEXT.md` |
+| Android Gradle wrapper missing, so assembleDebug cannot run. | Blocker documented; existing CONTEXT scaffold issue covers root cause. | `android-client-shell/` |
 
 ---
 
