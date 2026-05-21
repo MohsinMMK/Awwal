@@ -101,6 +101,8 @@
 | 2026-05-21 19:40 | Step 2 test run | `./test.sh` returned PASS 2 / WARN 1 / FAIL 0; warning is missing Android Gradle wrapper/settings scaffold. |
 | 2026-05-21 19:41 | Android build attempt | `cd android-client-shell && ./gradlew assembleDebug` could not run: `./gradlew` missing; settings scaffold unavailable. |
 | 2026-05-21 19:41 | Preview/demo verification | Checked named preview/demo entrypoints: `ChatIntegrationRoute`, `ChatScreenPreview`, `ChatPreviewGallery`, `AgentPreviewGallery`, `ThoughtPreviewGallery`; states include empty, streaming, error, no-agent, file OCR, Workspace/SDUI, offline. |
+| 2026-05-21 19:44 | Worker iter 1 | done in 1685s, tools: 152 |
+| 2026-05-21 19:44 | Task complete | .DONE created |
 
 ---
 
