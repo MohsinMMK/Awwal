@@ -1,7 +1,7 @@
 # TP-010: Hybrid Mock Stream Source — Status
 
 **Current Step:** Step 3: Documentation & Delivery
-**Status:** 🟡 In Progress
+**Status:** ✅ Complete
 **Last Updated:** 2026-05-21
 **Review Level:** 2
 **Review Counter:** 7
@@ -46,10 +46,10 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 
-- [ ] Context updated if needed
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -64,6 +64,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Hybrid stream source defaults to local mock, with optional gateway fallback/strict modes | Added to CONTEXT.md and implemented in network layer | `StreamProcessor.kt`, `MockStreamSource.kt` |
+| Android build remains blocked by missing Gradle wrapper | Documented in Blockers; gateway smoke and targeted source checks completed | `android-client-shell/` |
 
 ---
 
