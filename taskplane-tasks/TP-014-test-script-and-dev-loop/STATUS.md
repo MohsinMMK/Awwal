@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Fast dev verification loop
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 Plan:
 - Refactor `test.sh` into explicit checks: gateway health, bounded SSE sample, Android build availability, optional browser open.
