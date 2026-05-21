@@ -44,10 +44,10 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] Context updated if needed
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -63,6 +63,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Timeline motion helpers now centralized under `ui/motion/TimelineMotion.kt`; chat shell owns scroll/FAB/header state. | Logged in CONTEXT.md | `android-client-shell/src/main/java/com/universal/messenger/ui/motion/TimelineMotion.kt` |
+| Android Gradle wrapper still missing, preventing assembleDebug verification. | Blocker documented | `android-client-shell/` |
 
 ---
 
