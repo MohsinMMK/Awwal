@@ -1,6 +1,6 @@
 # TP-011: Empty Error Offline States — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: State surfaces
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
@@ -11,7 +11,7 @@
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Existing chat state and errors reviewed
 - [x] TP-004 state names available or blocker documented
