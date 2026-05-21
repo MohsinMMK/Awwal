@@ -1,0 +1,105 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.plugin.serialization)
+    alias(libs.plugins.hilt.android)
+    id("kotlin-kapt")
+}
+
+android {
+    namespace = "com.universal.messenger"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.universal.messenger"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables {
+            useSupportLibrary = true
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+        freeCompilerArgs += listOf(
+            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "-opt-in=androidx.compose.animation.ExperimentalAnimationApi"
+        )
+    }
+    buildFeatures {
+        compose = true
+    }
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.14" // Compiles with Kotlin 2.1+ / Compose 1.8+
+    }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+dependencies {
+    // Platform Core
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")
+    implementation("androidx.activity:activity-compose:1.9.0")
+
+    // Jetpack Compose 1.8+ (Slate & Monochrome styling engine)
+    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3:1.3.0-beta03")
+    implementation("androidx.compose.animation:animation-android")
+
+    // Ktor Client 3.0+ (Server-Sent Events streaming client)
+    implementation("io.ktor:ktor-client-core:3.0.0-beta-2")
+    implementation("io.ktor:ktor-client-okhttp:3.0.0-beta-2")
+    implementation("io.ktor:ktor-client-sse:3.0.0-beta-2") // Native SSE Support
+    implementation("io.ktor:ktor-client-content-negotiation:3.0.0-beta-2")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:3.0.0-beta-2")
+
+    // Kotlinx Serialization & Coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Room Database (SQLite Cache)
+    implementation("androidx.room:room-runtime:2.7.0-alpha04")
+    implementation("androidx.room:room-ktx:2.7.0-alpha04")
+    kapt("androidx.room:room-compiler:2.7.0-alpha04")
+
+    // Dependency Injection
+    implementation("google.dagger:hilt-android:2.51.1")
+    kapt("google.dagger:hilt-compiler:2.51.1")
+
+    // Coil (Image Loading)
+    implementation("io.coil-kt:coil-compose:3.0.0-alpha06")
+
+    // Debugging / Testing
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}

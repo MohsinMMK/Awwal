@@ -1,0 +1,14 @@
+# Gateway Orchestrator
+gateway-orchestrator/node_modules/
+gateway-orchestrator/npm-debug.log*
+
+# Android Client Shell
+android-client-shell/.gradle/
+android-client-shell/build/
+android-client-shell/local.properties
+android-client-shell/*.iml
+android-client-shell/.idea/
+
+# General
+.DS_Store
+*.log
