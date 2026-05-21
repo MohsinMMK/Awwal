@@ -1,10 +1,10 @@
 # TP-016: Android Gradle Scaffold — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Restore build scaffold
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 1
+**Review Counter:** 2
 **Iteration:** 1
 **Size:** M
 
@@ -47,12 +47,14 @@
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
 | R001 | Plan | 1 | REVISE | `.reviews/R001-plan-step1.md` |
+| R002 | Plan | 1 | REVISE | `.reviews/R002-plan-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
-| `android-client-shell` has only app-level `build.gradle.kts`; no `settings.gradle.kts`, version catalog, wrapper, `AndroidManifest.xml`, or `proguard-rules.pro`. | Step 1 will add minimal standalone scaffold and note any external dependency blocker. | `android-client-shell/` |
+| `android-client-shell` has only app-level `build.gradle.kts`; no `settings.gradle.kts`, version catalog, wrapper, `AndroidManifest.xml`, or `proguard-rules.pro`. | Step 1 will add in-scope standalone settings/catalog and document wrapper/manifest/proguard as explicit blockers unless scope expands. | `android-client-shell/` |
 | Existing app build uses plugin aliases `android.application`, `kotlin.android`, `kotlin.plugin.serialization`, `hilt.android`, plus literal `kotlin-kapt`; catalog must provide aliases or build file must stop using them. | Step 1 will add version catalog for aliases to preserve build file style. | `android-client-shell/build.gradle.kts` |
+| `AndroidManifest.xml`, `proguard-rules.pro`, and any `MainActivity.kt` are outside TP-016 declared file scope. | Treat as build blockers/follow-up unless supervisor amends scope; do not add nonexistent `.MainActivity` manifest entry. | `PROMPT.md` File Scope |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
@@ -64,3 +66,4 @@
 ## Blockers
 *None*
 | 2026-05-21 20:08 | Review R001 | plan Step 1: UNKNOWN |
+| 2026-05-21 20:09 | Review R002 | plan Step 1: REVISE |
