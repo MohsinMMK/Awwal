@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 2
+**Review Counter:** 3
 **Iteration:** 1
 **Size:** M
 
@@ -28,6 +28,9 @@
 - [x] R002: cancellation/error finalization guarded with run-local streaming buffer
 - [x] R002: real streaming state passed through chat shell/timeline
 - [x] R002: SSE default preserved while mock source remains available
+- [ ] R003: agent switch cancels/clears active stream feedback
+- [ ] R003: chat input supports typed prompt send callback
+- [ ] R003: cancel with partial text preserves visible timeline result or discards intentionally
 
 ---
 
@@ -54,6 +57,7 @@
 |---|------|------|---------|------|
 | R001 | plan | 1 | APPROVE | .reviews/R001-plan-step1.md |
 | R002 | code | 1 | REVISE | .reviews/R002-code-step1.md |
+| R003 | code | 1 | REVISE | .reviews/R003-code-step1.md |
 
 ---
 
@@ -81,4 +85,6 @@
 ## Notes
 
 - R002 suggestions: no Android build run by reviewer; worktree lacks Gradle wrapper.
+- R003 notes: R002 cancellation/error and SSE-default fixes mostly accepted; remaining issues require agent-switch cleanup, input callback, and explicit cancel semantics.
 | 2026-05-21 18:40 | Review R002 | code Step 1: REVISE |
+| 2026-05-21 18:42 | Review R003 | code Step 1: REVISE |
