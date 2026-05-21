@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** S
 
@@ -26,6 +26,7 @@
 - [ ] `gradlew` executable
 - [ ] Distribution URL official and pinned
 - [ ] App code left unchanged unless build config compatibility requires change
+- [ ] Step 1 bootstrap plan records Gradle 8.10.2 official URL, artifact provenance/checksum, expected files, executable check, app-code guard, and blocker path
 
 ---
 
@@ -59,6 +60,7 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Step 1 wrapper plan | Use Gradle 8.10.2 for AGP 8.7.3 via official `https://services.gradle.org/distributions/gradle-8.10.2-bin.zip`; create standard wrapper files in `android-client-shell/`; source `gradle-wrapper.jar` only via `gradle wrapper` when Gradle exists or from official Gradle distribution if network/JDK permit; include `distributionSha256Sum` when known; verify `gradlew` mode with `git ls-files --stage`; avoid app code edits unless wrapper execution exposes compatibility issue; if Java/Gradle/network prevents safe artifact creation, document exact blocker. | Step 1 plan review R001 |
 
 ---
 
@@ -75,3 +77,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 20:37 | Review R001 | plan Step 1: REVISE |
