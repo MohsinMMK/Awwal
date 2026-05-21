@@ -1,6 +1,6 @@
 # TP-003: Agent Picker Modes — Status
 
-**Current Step:** Step 1: Agent picker components
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Agent picker components
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Mock agent catalog added
 - [x] Compact chip selector added
@@ -31,7 +31,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] FULL test suite passing
 - [ ] Android build passes or blocker documented
