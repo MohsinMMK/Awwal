@@ -1,10 +1,10 @@
 # TP-021: Gradle Wrapper Bootstrap — Status
 
-**Current Step:** Step 1: Add wrapper bootstrap
+**Current Step:** Step 2: Build verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 3
+**Review Counter:** 4
 **Iteration:** 1
 **Size:** S
 
@@ -20,7 +20,7 @@
 ---
 
 ### Step 1: Add wrapper bootstrap
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Wrapper scripts/properties/jar added or blocker documented
 - [x] `gradlew` executable
@@ -33,7 +33,7 @@
 ---
 
 ### Step 2: Build verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] `./gradlew --version` run
 - [ ] `./gradlew assembleDebug` run
@@ -82,3 +82,4 @@
 | 2026-05-21 20:37 | Review R001 | plan Step 1: REVISE |
 | 2026-05-21 20:37 | Review R002 | plan Step 1: APPROVE |
 | 2026-05-21 20:40 | Review R003 | code Step 1: REVISE |
+| 2026-05-21 20:41 | Review R004 | code Step 1: APPROVE |
