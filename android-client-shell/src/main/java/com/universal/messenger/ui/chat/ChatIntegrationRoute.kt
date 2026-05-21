@@ -14,7 +14,6 @@ import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.OfflineModeState
-import com.universal.messenger.model.SduiWidgetType
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.MockAgentCatalog
 import com.universal.messenger.ui.agents.toAgentPickerModel
@@ -22,7 +21,6 @@ import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatMessage
 import com.universal.messenger.viewmodel.ChatUiState
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Integration boundary for parallel slices.
@@ -36,6 +34,7 @@ import kotlinx.serialization.json.jsonPrimitive
 data class ChatShellState(
     val activeAgentName: String,
     val messages: List<ChatMessageUi>,
+    val timelineItems: List<ChatTimelineItem>,
     val cardPayloads: List<JsonObject>,
     val fileOcrPayload: JsonObject?,
     val offlineModeState: OfflineModeState,
@@ -51,35 +50,42 @@ fun ChatUiState.toChatShellState(
 ): ChatShellState {
     val agents = availableAgents.ifEmpty { MockAgentCatalog.defaultAgents.map { it.toAgentEntityFallback() } }
     val activeAgent = agents.firstOrNull { it.agentId == activeAgentId }
-    val messageRows = messages.mapIndexedNotNull { index, message ->
+    val timelineItems = messages.mapIndexed { index, message ->
         when (message) {
-            is ChatMessage.User -> ChatMessageUi(
-                id = "user-$index-${message.text.stableUiSuffix()}",
-                author = ChatMessageAuthor.User,
-                text = message.text,
-                timestamp = "now"
+            is ChatMessage.User -> ChatTimelineItem.Bubble(
+                ChatMessageUi(
+                    id = "user-$index-${message.text.stableUiSuffix()}",
+                    author = ChatMessageAuthor.User,
+                    text = message.text,
+                    timestamp = "now"
+                )
             )
-            is ChatMessage.AgentText -> ChatMessageUi(
-                id = "agent-$index-${message.text.stableUiSuffix()}",
-                author = ChatMessageAuthor.Assistant,
-                text = message.text,
-                timestamp = "now"
+            is ChatMessage.AgentText -> ChatTimelineItem.Bubble(
+                ChatMessageUi(
+                    id = "agent-$index-${message.text.stableUiSuffix()}",
+                    author = ChatMessageAuthor.Assistant,
+                    text = message.text,
+                    timestamp = "now"
+                )
             )
-            is ChatMessage.GenerativeUiCard -> null
+            is ChatMessage.GenerativeUiCard -> ChatTimelineItem.SduiCard(
+                id = "sdui-${message.cardId.ifBlank { index.toString() }}",
+                schema = message.schema
+            )
         }
     }
-    val cards = messages.mapNotNull { (it as? ChatMessage.GenerativeUiCard)?.schema }
-        .plus(activeGenerativeUi)
-        .filterNotNull()
-        .distinctBy { it.toString() }
-    val fileOcr = cards.lastOrNull { it.widgetTypeName() == SduiWidgetType.FileOcrCard.wireName }
-    val nonFileCards = cards.filterNot { it.widgetTypeName() == SduiWidgetType.FileOcrCard.wireName }
+    val activeCardItem = activeGenerativeUi
+        ?.takeIf { active -> timelineItems.none { it is ChatTimelineItem.SduiCard && it.schema == active } }
+        ?.let { ChatTimelineItem.SduiCard(id = "sdui-active-${it.hashCode()}", schema = it) }
+    val orderedItems = activeCardItem?.let { timelineItems + it } ?: timelineItems
+    val messageRows = orderedItems.mapNotNull { (it as? ChatTimelineItem.Bubble)?.message }
 
     return ChatShellState(
         activeAgentName = activeAgent?.name ?: "No agent",
         messages = messageRows,
-        cardPayloads = nonFileCards,
-        fileOcrPayload = fileOcr,
+        timelineItems = orderedItems,
+        cardPayloads = emptyList(),
+        fileOcrPayload = null,
         offlineModeState = offlineModeState,
         noAgentSelectedState = if (activeAgent == null) NoAgentSelectedState() else null
     )
@@ -111,6 +117,7 @@ fun ChatIntegrationRoute(
         activeAgentName = shellState.activeAgentName,
         messages = shellState.messages,
         listState = listState,
+        timelineItems = shellState.timelineItems,
         modifier = modifier,
         inputPlaceholder = "Message ${shellState.activeAgentName}...",
         cardPayloads = shellState.cardPayloads,
@@ -146,9 +153,6 @@ fun ChatIntegrationRoute(
         }
     )
 }
-
-private fun JsonObject.widgetTypeName(): String? =
-    this["type"]?.jsonPrimitive?.content ?: (this["payload"] as? JsonObject)?.get("type")?.jsonPrimitive?.content
 
 private fun String.stableUiSuffix(): String =
     hashCode().toUInt().toString(16).take(8)

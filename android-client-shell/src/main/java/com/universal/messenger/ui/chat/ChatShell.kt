@@ -44,6 +44,7 @@ fun ChatShell(
     activeAgentName: String,
     messages: List<ChatMessageUi>,
     listState: LazyListState,
+    timelineItems: List<ChatTimelineItem> = messages.toBubbleTimelineItems(),
     modifier: Modifier = Modifier,
     inputPlaceholder: String = "Message Agent...",
     flightPayload: JsonObject? = null,
@@ -119,6 +120,7 @@ fun ChatShell(
             ChatTimeline(
                 messages = messages,
                 listState = listState,
+                timelineItems = timelineItems,
                 flightPayload = flightPayload,
                 cardPayloads = cardPayloads,
                 fileOcrPayload = fileOcrPayload,

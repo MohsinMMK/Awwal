@@ -34,6 +34,7 @@ fun ChatTimeline(
     messages: List<ChatMessageUi>,
     listState: LazyListState,
     modifier: Modifier = Modifier,
+    timelineItems: List<ChatTimelineItem> = messages.toBubbleTimelineItems(),
     flightPayload: JsonObject? = null,
     cardPayloads: List<JsonObject> = emptyList(),
     fileOcrPayload: JsonObject? = null,
@@ -49,16 +50,18 @@ fun ChatTimeline(
     }
 ) {
     val tokens = HermesDarkTokens
-    val displayMessages = if (streamingState.isActive()) {
-        messages + ChatMessageUi(
-            id = "streaming-assistant",
-            author = ChatMessageAuthor.Assistant,
-            text = streamingState.visibleText(),
-            timestamp = "now",
-            isStreaming = true
+    val displayItems = if (streamingState.isActive()) {
+        timelineItems + ChatTimelineItem.Bubble(
+            ChatMessageUi(
+                id = "streaming-assistant",
+                author = ChatMessageAuthor.Assistant,
+                text = streamingState.visibleText(),
+                timestamp = "now",
+                isStreaming = true
+            )
         )
     } else {
-        messages
+        timelineItems
     }
     LazyColumn(
         state = listState,
@@ -74,16 +77,24 @@ fun ChatTimeline(
             item(key = "no-agent-selected") {
                 timelineItem { NoAgentSelectedPlaceholder(state = noAgentSelectedState) }
             }
-        } else if (displayMessages.isEmpty()) {
+        } else if (displayItems.isEmpty()) {
             item(key = "empty") {
                 timelineItem { EmptyTimelinePlaceholder() }
             }
         } else {
             items(
-                items = displayMessages,
+                items = displayItems,
                 key = { it.id }
-            ) { message ->
-                timelineItem { ChatBubble(message = message) }
+            ) { item ->
+                timelineItem {
+                    when (item) {
+                        is ChatTimelineItem.Bubble -> ChatBubble(message = item.message)
+                        is ChatTimelineItem.SduiCard -> GenerativeUiRenderer(
+                            schema = item.schema,
+                            onActionClick = onUiAction
+                        )
+                    }
+                }
             }
         }
 

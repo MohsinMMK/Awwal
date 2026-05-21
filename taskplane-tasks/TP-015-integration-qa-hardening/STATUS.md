@@ -29,7 +29,7 @@
 - [x] Step 1 smoke checks pass: imports, preview fixtures, local send/card/OCR/no-agent/offline states
 - [x] R003: wire `ChatIntegrationRoute` into reachable preview/demo entrypoint
 - [x] R003: clear sent attachments after send to avoid repeated OCR
-- [ ] R004: preserve SDUI card order within chat timeline
+- [x] R004: preserve SDUI card order within chat timeline
 
 **Plan additions from R001:**
 - Sequence: inventory contracts; build `ChatUiState` mapper to `ChatShell` props; wire agent callbacks/input/attachments/thought selector/streaming/SDUI + OCR cards; preserve preview fixtures and local mock stream defaults; modify gateway only for SDUI envelope mismatch.
