@@ -35,6 +35,7 @@ fun ChatTimeline(
     listState: LazyListState,
     modifier: Modifier = Modifier,
     flightPayload: JsonObject? = null,
+    cardPayloads: List<JsonObject> = emptyList(),
     fileOcrPayload: JsonObject? = null,
     thoughts: List<ThoughtFramePayload> = emptyList(),
     streamingState: StreamingState = StreamingState.Idle,
@@ -42,6 +43,7 @@ fun ChatTimeline(
     noAgentSelectedState: NoAgentSelectedState? = null,
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
+    onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content ->
         HermesTimelineMotionItem { content() }
     }
@@ -91,14 +93,19 @@ fun ChatTimeline(
             }
         }
 
-        flightPayload?.let { schema ->
-            item(key = "flight-card") {
-                timelineItem {
-                    GenerativeUiRenderer(
-                        schema = schema,
-                        onActionClick = { _, _ -> }
-                    )
-                }
+        val timelineCards = buildList {
+            flightPayload?.let { add(it) }
+            addAll(cardPayloads)
+        }
+        items(
+            items = timelineCards,
+            key = { schema -> "sdui-card-${schema.hashCode()}" }
+        ) { schema ->
+            timelineItem {
+                GenerativeUiRenderer(
+                    schema = schema,
+                    onActionClick = onUiAction
+                )
             }
         }
 
@@ -107,7 +114,7 @@ fun ChatTimeline(
                 timelineItem {
                     GenerativeUiRenderer(
                         schema = schema,
-                        onActionClick = { _, _ -> }
+                        onActionClick = onUiAction
                     )
                 }
             }

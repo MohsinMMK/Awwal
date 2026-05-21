@@ -47,6 +47,7 @@ fun ChatShell(
     modifier: Modifier = Modifier,
     inputPlaceholder: String = "Message Agent...",
     flightPayload: JsonObject? = null,
+    cardPayloads: List<JsonObject> = emptyList(),
     fileOcrPayload: JsonObject? = null,
     thoughts: List<ThoughtFramePayload> = emptyList(),
     attachments: List<InputAttachment> = emptyList(),
@@ -61,6 +62,7 @@ fun ChatShell(
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onSend: (String, List<InputAttachment>, InputCommandChip?) -> Unit = { _, _, _ -> },
     onVoiceMockClick: () -> Unit = {},
+    onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
     overlay: @Composable (PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
@@ -85,7 +87,7 @@ fun ChatShell(
     }
     val coroutineScope = rememberCoroutineScope()
 
-    LaunchedEffect(messages.size, flightPayload, thoughts.size, inputStreaming, lastItemIndex) {
+    LaunchedEffect(messages.size, flightPayload, cardPayloads.size, fileOcrPayload, thoughts.size, inputStreaming, lastItemIndex) {
         if (isNearBottom && lastItemIndex > 0) {
             listState.animateScrollToItem(lastItemIndex)
         }
@@ -118,6 +120,7 @@ fun ChatShell(
                 messages = messages,
                 listState = listState,
                 flightPayload = flightPayload,
+                cardPayloads = cardPayloads,
                 fileOcrPayload = fileOcrPayload,
                 thoughts = thoughts,
                 streamingState = streamingState,
@@ -125,6 +128,7 @@ fun ChatShell(
                 noAgentSelectedState = noAgentSelectedState,
                 thoughtDisplayMode = thoughtDisplayMode,
                 onThoughtDisplayModeChange = onThoughtDisplayModeChange,
+                onUiAction = onUiAction,
                 timelineItem = timelineItem
             )
             AnimatedVisibility(

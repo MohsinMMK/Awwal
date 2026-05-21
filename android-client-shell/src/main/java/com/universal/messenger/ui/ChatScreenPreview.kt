@@ -18,6 +18,7 @@ fun ChatScreenPreview(
         modifier = modifier,
         messages = HermesPreviewFixtures.normalMessages,
         streamingState = HermesPreviewFixtures.activeStreamingState,
+        cardPayloads = HermesPreviewFixtures.googleCardPayloads.take(2),
         fileOcrPayload = HermesPreviewFixtures.ocrPayload,
         thoughts = HermesPreviewFixtures.ocrThoughts
     )
