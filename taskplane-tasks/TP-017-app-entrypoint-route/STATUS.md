@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
@@ -20,7 +20,9 @@
 ### Step 1: Wire app entrypoint
 **Status:** 🟨 In Progress
 - [ ] MainActivity/manifest added if missing
+- [ ] MainActivity uses local ViewModelProvider.Factory for ChatViewModel constructor deps
 - [ ] Integrated chat route rendered as root
+- [ ] Root uses UniversalMessengerTheme and collectAsState without lifecycle-compose dependency
 - [ ] Previews preserved
 - [ ] No real backend requirement added
 
@@ -59,3 +61,4 @@
 
 ## Blockers
 *None*
+| 2026-05-21 20:08 | Review R001 | plan Step 1: UNKNOWN |
