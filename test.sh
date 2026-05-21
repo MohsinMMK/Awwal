@@ -192,7 +192,11 @@ check_android() {
     fi
 
     if [ -f "$app_build" ]; then
-        record WARN "Android build" "$app_build exists, but no Gradle wrapper/settings scaffold found; restore gradlew + settings.gradle(.kts) before claiming Android build pass"
+        if [ -n "$app_settings" ] || [ -n "$root_settings" ]; then
+            record WARN "Android build" "settings scaffold found (${app_settings:-$root_settings}), but Gradle wrapper missing; restore android-client-shell/gradlew before claiming Android build pass"
+        else
+            record WARN "Android build" "$app_build exists, but Gradle wrapper/settings scaffold missing; restore gradlew + settings.gradle(.kts) before claiming Android build pass"
+        fi
     else
         record WARN "Android build" "android-client-shell build file missing; restore Android scaffold before build verification"
     fi
