@@ -1,10 +1,10 @@
 # TP-018: Android Build Fix Pass — Status
 
-**Current Step:** Step 1: Fix compile errors
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 2
+**Review Counter:** 3
 **Iteration:** 1
 **Size:** M
 
@@ -18,7 +18,7 @@
 ---
 
 ### Step 1: Fix compile errors
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 - [x] Build tooling blocker recorded with exact commands/output
 - [x] Static Kotlin/Gradle source audit run for likely compile failures
 - [x] Compile errors fixed narrowly
@@ -30,7 +30,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] `./test.sh` run
 - [ ] `assembleDebug` run
 - [ ] Failures fixed or blocker documented
@@ -65,3 +65,4 @@
 - `android-client-shell/gradlew` is missing, `gradle` is not on PATH, and `java -version` reports no Java Runtime. Android compile/test execution cannot run in this lane until Gradle wrapper files and JDK 17 are available. Static audit and mock-only Gradle cleanup completed.
 | 2026-05-21 20:19 | Review R001 | plan Step 1: UNKNOWN |
 | 2026-05-21 20:20 | Review R002 | plan Step 1: APPROVE |
+| 2026-05-21 20:23 | Review R003 | code Step 1: APPROVE |
