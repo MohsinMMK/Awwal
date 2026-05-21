@@ -21,21 +21,58 @@ WARNINGS=0
 PASS_COUNT=0
 RESULTS=()
 
+print_emulator_smoke() {
+    cat <<'SMOKE'
+Android Emulator Visual Smoke
+
+Prerequisites:
+  java -version
+  adb version
+  emulator -list-avds
+  cd android-client-shell && ./gradlew assembleDebug
+
+Run/install:
+  adb devices
+  cd android-client-shell && ./gradlew installDebug
+  adb shell monkey -p com.universal.messenger 1
+
+Checklist:
+  - Launcher/chat shell opens with stable header, timeline, and input anchor.
+  - Agent picker switches Hermes/OpenClaw/Aether and clears transient state.
+  - Mock streaming renders incremental assistant text with cursor/progress feel.
+  - Thought pipeline appears/collapses without layout jumps.
+  - Input supports typing, send, empty disabled state, command chips, keyboard spacing.
+  - Mock files show badges, OCR thoughts, file_ocr_card, then clear attachments.
+  - Prompts itinerary/email/budget/flight render map, Gmail, expense, booking cards.
+  - Offline/error/no-agent surfaces remain readable when triggered.
+
+Do not claim pass unless run on emulator/device. Missing SDK/adb/emulator/Gradle/JDK = blocker, not pass.
+SMOKE
+}
+
 for arg in "$@"; do
     case "$arg" in
         --open)
             OPEN_BROWSER=1
             ;;
+        --emulator-smoke)
+            print_emulator_smoke
+            exit 0
+            ;;
         --help|-h)
             cat <<'USAGE'
 Universal Messenger test utility
 
-Usage: ./test.sh [--open]
+Usage: ./test.sh [--open] [--emulator-smoke]
 
 Checks:
   1. Gateway health at $GATEWAY_URL (default: http://localhost:3000)
   2. Bounded SSE sample from /api/chat/stream?prompt=$SSE_PROMPT
   3. Android build scaffold availability
+
+Options:
+  --open            Open browser console after checks
+  --emulator-smoke  Print Android emulator visual smoke checklist and exit
 
 Environment overrides:
   GATEWAY_URL     Gateway base URL

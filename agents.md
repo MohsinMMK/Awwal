@@ -124,3 +124,33 @@ Use the script for fast, honest local verification. It does **not** auto-start l
    ```
 
 *This script reports PASS/WARN/FAIL for gateway health, a bounded SSE sample, and Android Gradle scaffold availability. Missing Android wrapper files are reported as warnings with restore guidance until compile verification is available.*
+
+---
+
+### C. Android Emulator Visual Smoke (when tooling exists)
+Use this path only after Android build tooling is restored. Do not claim visual smoke pass unless commands run on a real emulator/device.
+
+1. Verify local tools:
+   ```bash
+   java -version
+   adb version
+   emulator -list-avds
+   cd android-client-shell && ./gradlew assembleDebug
+   ```
+2. Start an emulator or attach a device, then install app:
+   ```bash
+   adb devices
+   cd android-client-shell && ./gradlew installDebug
+   adb shell monkey -p com.universal.messenger 1
+   ```
+3. Visual checklist:
+   - **Launcher/chat shell:** app opens to midnight Hermes chat, header remains readable, timeline/input anchored, no crash.
+   - **Agent picker:** switch Hermes/OpenClaw/Aether; selected chip/profile updates and transient cards/thoughts clear on switch.
+   - **Streaming mock:** send normal prompt; assistant response appears incrementally with cursor/progress feel, no blocking wait.
+   - **Thought pipeline:** thinking logs appear/collapse without layout jumps.
+   - **Input:** typing, send, empty/disabled behavior, command chips, and keyboard-safe spacing work.
+   - **Files/OCR:** add mock attachments, send, verify preview badges, OCR thought logs, `file_ocr_card`, then attachment strip clears.
+   - **Google cards/SDUI:** prompts `itinerary`, `email`, `budget`, and `help me find a flight` render map, Gmail list, expense chart, and booking card actions.
+   - **State surfaces:** offline/error/no-agent placeholders remain legible if triggered by local toggles or network loss.
+
+Current lane blocker (TP-019): Android SDK/emulator/adb are not on PATH, `$HOME/Library/Android/sdk` is absent, and TP-018 recorded missing Gradle wrapper/JDK. Emulator install/run is blocked until those tools are restored.
