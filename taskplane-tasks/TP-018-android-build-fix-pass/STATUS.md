@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 4
+**Review Counter:** 5
 **Iteration:** 1
 **Size:** M
 
@@ -34,6 +34,8 @@
 - [x] `./test.sh` run
 - [x] `assembleDebug` run
 - [x] Failures fixed or blocker documented
+- [ ] R005 exact verification outputs recorded with exit codes
+- [ ] R005 review rows moved out of Blockers into Reviews table
 
 ---
 
@@ -68,3 +70,4 @@
 | 2026-05-21 20:20 | Review R002 | plan Step 1: APPROVE |
 | 2026-05-21 20:23 | Review R003 | code Step 1: APPROVE |
 | 2026-05-21 20:24 | Review R004 | plan Step 2: APPROVE |
+| 2026-05-21 20:25 | Review R005 | code Step 2: UNKNOWN |
