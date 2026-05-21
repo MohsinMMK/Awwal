@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Send
@@ -18,6 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.universal.messenger.ui.theme.HermesDarkTokens
@@ -27,9 +32,10 @@ fun ChatInputAnchor(
     placeholder: String,
     modifier: Modifier = Modifier,
     onAttachClick: () -> Unit = {},
-    onSendClick: () -> Unit = {}
+    onSendClick: (String) -> Unit = {}
 ) {
     val tokens = HermesDarkTokens
+    var draft by remember { mutableStateOf("") }
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = tokens.surfaces.app,
@@ -63,14 +69,34 @@ fun ChatInputAnchor(
                     .background(tokens.surfaces.input, tokens.radius.pillShape)
                     .padding(horizontal = tokens.spacing.lg, vertical = tokens.spacing.md)
             ) {
-                Text(
-                    text = placeholder,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { innerTextField ->
+                        if (draft.isBlank()) {
+                            Text(
+                                text = placeholder,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        innerTextField()
+                    }
                 )
             }
             IconButton(
-                onClick = onSendClick,
+                onClick = {
+                    val prompt = draft.trim()
+                    if (prompt.isNotEmpty()) {
+                        onSendClick(prompt)
+                        draft = ""
+                    }
+                },
                 modifier = Modifier
                     .size(tokens.spacing.xxl + tokens.spacing.sm)
                     .background(MaterialTheme.colorScheme.primary, tokens.radius.pillShape)

@@ -28,9 +28,9 @@
 - [x] R002: cancellation/error finalization guarded with run-local streaming buffer
 - [x] R002: real streaming state passed through chat shell/timeline
 - [x] R002: SSE default preserved while mock source remains available
-- [ ] R003: agent switch cancels/clears active stream feedback
-- [ ] R003: chat input supports typed prompt send callback
-- [ ] R003: cancel with partial text preserves visible timeline result or discards intentionally
+- [x] R003: agent switch cancels/clears active stream feedback
+- [x] R003: chat input supports typed prompt send callback
+- [x] R003: cancel with partial text preserves visible timeline result or discards intentionally
 
 ---
 

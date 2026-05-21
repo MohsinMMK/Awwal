@@ -121,6 +121,7 @@ class ChatViewModel(
     }
 
     private fun switchAgent(agentId: String) {
+        cancelStreaming()
         _uiState.update { it.copy(activeAgentId = agentId) }
         observeMessagesAndThoughts(agentId)
     }
@@ -336,11 +337,10 @@ class ChatViewModel(
     private fun cancelStreaming() {
         streamingJob?.cancel()
         streamingRunId++
-        val partialText = _uiState.value.streamingText.trim()
         _uiState.update { state ->
             state.copy(
                 streamingText = "",
-                streamingState = if (partialText.isNotEmpty()) StreamingState.Done(partialText) else StreamingState.Idle,
+                streamingState = StreamingState.Idle,
                 isLoading = false
             )
         }

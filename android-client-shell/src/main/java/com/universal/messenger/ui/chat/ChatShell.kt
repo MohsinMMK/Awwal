@@ -24,7 +24,7 @@ fun ChatShell(
     streamingState: StreamingState = StreamingState.Idle,
     onAgentClick: () -> Unit = {},
     onAttachClick: () -> Unit = {},
-    onSendClick: () -> Unit = {},
+    onSendClick: (String) -> Unit = {},
     overlay: @Composable (PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
