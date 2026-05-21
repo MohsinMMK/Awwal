@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.universal.messenger.model.HermesMockAttachments
+import com.universal.messenger.model.StreamingState
 import com.universal.messenger.ui.chat.ChatShell
 import com.universal.messenger.ui.chat.HermesMockMessages
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
@@ -30,6 +31,7 @@ fun ChatScreenPreview(
     ChatShell(
         activeAgentName = "Hermes",
         messages = HermesMockMessages,
+        streamingState = StreamingState.Streaming("Checking live availability and ranking fastest options"),
         listState = listState,
         modifier = modifier,
         inputPlaceholder = "Message Hermes...",
@@ -111,7 +113,7 @@ fun ChatScreenStreamingInputPreview() {
             listState = listState,
             inputPlaceholder = "Message Hermes...",
             attachments = HermesMockAttachments.take(2),
-            isStreaming = true
+            streamingState = StreamingState.Loading
         )
     }
 }

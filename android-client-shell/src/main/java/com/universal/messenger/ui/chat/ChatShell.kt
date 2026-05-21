@@ -9,7 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
+import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtFramePayload
+import com.universal.messenger.model.isActive
 import com.universal.messenger.ui.theme.HermesDarkTokens
 import kotlinx.serialization.json.JsonObject
 
@@ -24,6 +26,7 @@ fun ChatShell(
     thoughts: List<ThoughtFramePayload> = emptyList(),
     attachments: List<InputAttachment> = emptyList(),
     isStreaming: Boolean = false,
+    streamingState: StreamingState = StreamingState.Idle,
     onAgentClick: () -> Unit = {},
     onAttachClick: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
@@ -33,6 +36,7 @@ fun ChatShell(
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
     val tokens = HermesDarkTokens
+    val inputStreaming = isStreaming || streamingState.isActive()
     Scaffold(
         topBar = {
             ChatHeader(
@@ -44,7 +48,7 @@ fun ChatShell(
             ChatInputAnchor(
                 placeholder = inputPlaceholder,
                 attachments = attachments,
-                isStreaming = isStreaming,
+                isStreaming = inputStreaming,
                 onAttachClick = onAttachClick,
                 onRemoveAttachment = onRemoveAttachment,
                 onSendClick = onSend,
@@ -60,6 +64,7 @@ fun ChatShell(
                 listState = listState,
                 flightPayload = flightPayload,
                 thoughts = thoughts,
+                streamingState = streamingState,
                 timelineItem = timelineItem
             )
             overlay(innerPadding)
