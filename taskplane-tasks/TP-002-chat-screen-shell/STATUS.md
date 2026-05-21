@@ -1,11 +1,11 @@
 # TP-002: Chat Screen Shell — Status
 
-**Current Step:** Step 1: Compose shell and timeline foundation
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 1
-**Iteration:** 1
+**Review Counter:** 2
+**Iteration:** 2
 **Size:** M
 
 ---
@@ -19,13 +19,13 @@
 ---
 
 ### Step 1: Compose shell and timeline foundation
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] Create `ui/chat/` split: `ChatShell`, `ChatHeader`, `ChatTimeline`, `ChatBubble`, `ChatInputAnchor`, `EmptyTimelinePlaceholder`, plus tiny mock message model
-- [ ] Preserve `ChatScreenPreview()` and default preview as entrypoints while delegating shell/timeline rendering to new components
-- [ ] Render list-driven user/assistant mock bubbles and empty state using TP-001 Hermes spacing/radius/surface/border/motion tokens
-- [ ] Keep complex existing prototype behaviors out of scope or behind slots; do not implement backend/streaming/OCR/agent persistence/SDUI expansion
-- [ ] Run targeted compile/check if available; if Gradle wrapper/scaffold missing, document blocker
+- [x] Create `ui/chat/` split: `ChatShell`, `ChatHeader`, `ChatTimeline`, `ChatBubble`, `ChatInputAnchor`, `EmptyTimelinePlaceholder`, plus tiny mock message model
+- [x] Preserve `ChatScreenPreview()` and default preview as entrypoints while delegating shell/timeline rendering to new components
+- [x] Render list-driven user/assistant mock bubbles and empty state using TP-001 Hermes spacing/radius/surface/border/motion tokens
+- [x] Keep complex existing prototype behaviors out of scope or behind slots; do not implement backend/streaming/OCR/agent persistence/SDUI expansion
+- [x] Run targeted compile/check if available; if Gradle wrapper/scaffold missing, document blocker
 
 ---
 
@@ -68,10 +68,12 @@
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
 | 2026-05-21 18:18 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-21 18:18 | Step 0 started | Preflight |
+| 2026-05-21 18:22 | Worker iter 1 | done in 242s, tools: 35 |
 
 ---
 
 ## Blockers
 
-*None*
+- 2026-05-21: Android targeted compile/build blocked: `cd android-client-shell && ./gradlew assembleDebug` fails with `/bin/bash: ./gradlew: No such file or directory`; no Gradle wrapper/settings scaffold present in worktree.
 | 2026-05-21 18:19 | Review R001 | plan Step 1: REVISE |
+| 2026-05-21 18:20 | Review R002 | plan Step 1: APPROVE |

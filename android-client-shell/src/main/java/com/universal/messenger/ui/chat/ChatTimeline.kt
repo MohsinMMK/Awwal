@@ -1,0 +1,75 @@
+package com.universal.messenger.ui.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import com.universal.messenger.model.ThoughtFramePayload
+import com.universal.messenger.ui.CognitivePipeline
+import com.universal.messenger.ui.GenerativeUiRenderer
+import com.universal.messenger.ui.theme.HermesDarkTokens
+import kotlinx.serialization.json.JsonObject
+
+@Composable
+fun ChatTimeline(
+    messages: List<ChatMessageUi>,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+    flightPayload: JsonObject? = null,
+    thoughts: List<ThoughtFramePayload> = emptyList(),
+    timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
+) {
+    val tokens = HermesDarkTokens
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(tokens.spacing.lg),
+        contentPadding = PaddingValues(tokens.spacing.lg)
+    ) {
+        if (messages.isEmpty()) {
+            item(key = "empty") {
+                timelineItem { EmptyTimelinePlaceholder() }
+            }
+        } else {
+            items(
+                items = messages,
+                key = { it.id }
+            ) { message ->
+                timelineItem { ChatBubble(message = message) }
+            }
+        }
+
+        flightPayload?.let { schema ->
+            item(key = "flight-card") {
+                timelineItem {
+                    GenerativeUiRenderer(
+                        schema = schema,
+                        onActionClick = { _, _ -> }
+                    )
+                }
+            }
+        }
+
+        if (thoughts.isNotEmpty()) {
+            item(key = "cognitive-pipeline") {
+                timelineItem {
+                    Text(
+                        text = "COGNITIVE PIPELINE LOGS",
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = tokens.spacing.sm)
+                    )
+                    CognitivePipeline(thoughts = thoughts)
+                }
+            }
+        }
+    }
+}
