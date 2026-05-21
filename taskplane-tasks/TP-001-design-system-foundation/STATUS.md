@@ -1,0 +1,79 @@
+# TP-001: Design System Foundation — Status
+
+**Current Step:** Not Started
+**Status:** 🔵 Ready for Execution
+**Last Updated:** 2026-05-21
+**Review Level:** 1
+**Review Counter:** 0
+**Iteration:** 0
+**Size:** M
+
+---
+
+### Step 0: Preflight
+**Status:** ⬜ Not Started
+
+- [ ] Required theme files exist or missing files are documented
+- [ ] Existing theme API understood
+
+---
+
+### Step 1: Define minimal-pro tokens
+**Status:** ⬜ Not Started
+
+- [ ] Add/adjust Hermes color, spacing, radius, surface, border, and motion-duration tokens
+- [ ] Keep palette minimal-pro, not cyber/luxury-heavy
+- [ ] Add preview-safe light/dark defaults if current theme allows
+- [ ] Run targeted compile/check if available
+
+---
+
+### Step 2: Testing & Verification
+**Status:** ⬜ Not Started
+
+- [ ] FULL test suite passing
+- [ ] Android build passes or missing scaffold documented
+- [ ] All failures fixed
+
+---
+
+### Step 3: Documentation & Delivery
+**Status:** ⬜ Not Started
+
+- [ ] `taskplane-tasks/CONTEXT.md` updated if needed
+- [ ] `agents.md` checked if affected
+- [ ] Discoveries logged
+
+---
+
+## Reviews
+
+| # | Type | Step | Verdict | File |
+|---|------|------|---------|------|
+
+---
+
+## Discoveries
+
+| Discovery | Disposition | Location |
+|-----------|-------------|----------|
+
+---
+
+## Execution Log
+
+| Timestamp | Action | Outcome |
+|-----------|--------|---------|
+| 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
+
+---
+
+## Blockers
+
+*None*
+
+---
+
+## Notes
+
+*Reserved for execution notes*
