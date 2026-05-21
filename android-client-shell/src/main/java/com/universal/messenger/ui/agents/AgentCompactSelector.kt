@@ -1,0 +1,110 @@
+package com.universal.messenger.ui.agents
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.universal.messenger.ui.theme.AccentHighlight
+import com.universal.messenger.ui.theme.AccentSuccess
+import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.QuietWarning
+import com.universal.messenger.ui.theme.SlateSurfaceRaised
+import com.universal.messenger.ui.theme.UniversalMessengerTheme
+
+@Composable
+fun AgentCompactSelector(
+    agents: List<AgentPickerModel>,
+    selectedAgentId: String,
+    onAgentSelected: (agentId: String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = HermesDarkTokens.spacing.lg, vertical = HermesDarkTokens.spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
+    ) {
+        items(agents, key = { it.agentId }) { agent ->
+            AgentChip(
+                agent = agent,
+                selected = agent.agentId == selectedAgentId,
+                onClick = { onAgentSelected(agent.agentId) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AgentChip(
+    agent: AgentPickerModel,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val accentColor = agent.accent.tone.color()
+    AssistChip(
+        onClick = onClick,
+        label = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs),
+                modifier = Modifier.heightIn(min = 28.dp)
+            ) {
+                Text(
+                    text = agent.initials,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary else accentColor
+                )
+                Text(
+                    text = agent.name,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        },
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = if (selected) accentColor else SlateSurfaceRaised,
+            labelColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) accentColor else HermesDarkTokens.borders.default
+        ),
+        shape = HermesDarkTokens.radius.pillShape
+    )
+}
+
+@Composable
+internal fun AgentTone.color(): Color = when (this) {
+    AgentTone.Slate -> AccentHighlight
+    AgentTone.Success -> AccentSuccess
+    AgentTone.Warning -> QuietWarning
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0D10)
+@Composable
+private fun AgentCompactSelectorPreview() {
+    UniversalMessengerTheme(darkTheme = true) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            AgentCompactSelector(
+                agents = MockAgentCatalog.defaultAgents,
+                selectedAgentId = "hermes",
+                onAgentSelected = {},
+                modifier = Modifier.padding(vertical = HermesDarkTokens.spacing.md)
+            )
+        }
+    }
+}

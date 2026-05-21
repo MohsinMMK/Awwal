@@ -31,6 +31,7 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
         ├── network/
         │   └── StreamProcessor.kt      # Ktor 3.0+ SSE streaming client
         ├── ui/
+        │   ├── agents/                 # Adaptive agent picker catalog, compact chips, and profile-card selector
         │   ├── GenerativeUiRenderer.kt # Canvas map, charts, and email card SDUI renderers
         │   ├── CognitivePipeline.kt    # Activity timeline logs with pulse animations
         │   ├── ChatScreenPreview.kt    # Preview entrypoint delegating chat shell rendering
@@ -64,6 +65,7 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
 - **Expense Progress Chart (`expense_chart`)**: Displays budget categories, percentages, color legends, and action triggers.
 
 ### 4. Dynamic Agent Hub & Room Persistence
+- **Adaptive Agent Picker**: Compact chip and expanded profile-card Compose selectors let surfaces choose Hermes, OpenClaw, or Aether with task-aware tags while keeping selection state caller-owned.
 - **Multi-Agent Selector**: Switch between custom registered agents (Hermes, OpenClaw, Aether) with independent timeline databases.
 - **Offline Room Caching**: Real-time write-through local cache ensuring all timeline elements persist and load instantly offline.
 
