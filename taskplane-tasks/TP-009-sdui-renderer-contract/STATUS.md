@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 1
+**Review Counter:** 2
 **Iteration:** 2
 **Size:** M
 
@@ -25,6 +25,8 @@
 - [x] Mock payload factories added
 - [x] Renderer dispatch refactored
 - [x] Unknown-widget fallback added
+- [ ] R002: CalendarEvent and FileOcrCard renderer routes compile
+- [ ] R002: Envelope payload contract honored by renderer and mocks
 
 ---
 
@@ -49,6 +51,8 @@
 
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
+| R001 | plan | 1 | APPROVE | `.reviews/R001-plan-step1.md` |
+| R002 | code | 1 | REQUEST CHANGES | `.reviews/R002-code-step1.md` |
 
 ---
 
@@ -74,3 +78,4 @@
 
 *None*
 | 2026-05-21 18:19 | Review R001 | plan Step 1: APPROVE |
+| 2026-05-21 18:23 | Review R002 | code Step 1: UNKNOWN |
