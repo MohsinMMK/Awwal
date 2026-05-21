@@ -21,6 +21,8 @@
 ### Step 1: Hybrid stream source
 **Status:** 🟨 In Progress
 
+**Plan:** Introduce `StreamSource` with `stream(prompt): Flow<AgentFrame>`. Keep Android default local via `MockStreamSource`; optional gateway selected by constructor enum/config, not mandatory backend. Gateway source decodes existing SSE `AgentFrame` envelope and falls back to `MockStreamSource` on connection/decode failure unless strict mode requested. Mock source emits deterministic text, thought, and TP-009 UI widget frames (`map_itinerary`, `gmail_list`, `expense_chart`) for keyword prompts plus generic thought/text. `server.js` changes only if envelope/payload mismatch found. Targeted checks: local deterministic sequence, gateway-unavailable fallback, gateway sample decode; full `./test.sh` and Android build in Step 2.
+
 - [ ] Step 1 plan defines source contract, default mode, fallback policy, gateway contract check, and targeted verification
 - [ ] Stream-source abstraction added
 - [ ] Local mock emits deterministic frames
