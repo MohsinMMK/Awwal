@@ -1,25 +1,25 @@
 # TP-008: Google Workspace Mock Cards — Status
 
-**Current Step:** Not Started
-**Status:** 🔵 Ready for Execution
+**Current Step:** Step 1: Google mock card components
+**Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
 **Review Counter:** 0
-**Iteration:** 0
+**Iteration:** 1
 **Size:** M
 
 ---
 
 ### Step 0: Preflight
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 
-- [ ] Existing renderer widget types reviewed
-- [ ] Mock-only card/action boundary confirmed
+- [x] Existing renderer widget types reviewed
+- [x] Mock-only card/action boundary confirmed
 
 ---
 
 ### Step 1: Google mock card components
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Gmail list/card models and UI added
 - [ ] Calendar event/conflict card models and UI added
@@ -64,6 +64,8 @@
 | Timestamp | Action | Outcome |
 |-----------|--------|---------|
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
+| 2026-05-21 18:35 | Task started | Runtime V2 lane-runner execution |
+| 2026-05-21 18:35 | Step 0 started | Preflight |
 
 ---
 
