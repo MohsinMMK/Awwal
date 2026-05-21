@@ -1,7 +1,7 @@
 # TP-002: Chat Screen Shell — Status
 
 **Current Step:** Step 3: Documentation & Delivery
-**Status:** 🟡 In Progress
+**Status:** ✅ Complete
 **Last Updated:** 2026-05-21
 **Review Level:** 1
 **Review Counter:** 3
@@ -39,11 +39,11 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 
-- [ ] Context updated if needed
-- [ ] `agents.md` checked if affected
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] `agents.md` checked if affected
+- [x] Discoveries logged
 
 ---
 
@@ -58,6 +58,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Chat UI shell now split into reusable Compose pieces | Documented in `taskplane-tasks/CONTEXT.md` and `agents.md` | `android-client-shell/src/main/java/com/universal/messenger/ui/chat/` |
+| Android build verification still blocked by missing Gradle wrapper/scaffold | Logged as blocker; existed before TP-002 | `android-client-shell/` |
 
 ---
 

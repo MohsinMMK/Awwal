@@ -33,7 +33,8 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
         ├── ui/
         │   ├── GenerativeUiRenderer.kt # Canvas map, charts, and email card SDUI renderers
         │   ├── CognitivePipeline.kt    # Activity timeline logs with pulse animations
-        │   ├── ChatScreenPreview.kt    # Rich Compose messenger with animations & attachments
+        │   ├── ChatScreenPreview.kt    # Preview entrypoint delegating chat shell rendering
+        │   ├── chat/                   # Modular header, timeline, bubble, input anchor, and empty state shell
         │   └── theme/
         │       ├── Color.kt            # Hermes Slate palette aliases
         │       ├── HermesTokens.kt     # Minimal-pro spacing, radius, border, surface, and motion tokens
