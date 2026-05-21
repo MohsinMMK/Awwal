@@ -1,6 +1,6 @@
 # TP-015: Integration QA Hardening — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Integration pass
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
@@ -11,7 +11,7 @@
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] All dependencies complete or blockers documented
 - [x] Current git/orch state understood
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Integration pass
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Agent picker, input, streaming, thoughts, cards, files, and states wired together
 - [ ] Duplicate models/components resolved
