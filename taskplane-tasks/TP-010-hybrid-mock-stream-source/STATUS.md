@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 4
+**Review Counter:** 5
 **Iteration:** 1
 **Size:** M
 
@@ -33,6 +33,8 @@
 
 ### Step 2: Testing & Verification
 **Status:** 🟨 In Progress
+
+**Plan:** Run exact checks: `node --check gateway-orchestrator/server.js`; `./test.sh`; `cd android-client-shell && ./gradlew assembleDebug` and record missing-wrapper blocker if command cannot start. Targeted source verification uses code inspection plus repository commands: confirm `MockStreamSource.framesFor()` emits ordered `THOUGHT_FRAME`/`TEXT_FRAME`/`UI_FRAME` for itinerary→`map_itinerary`, email/receipt→`gmail_list`, budget/expense→`expense_chart`, and generic prompt→thought/text without UI; confirm `StreamSourceMode.GATEWAY_WITH_FALLBACK` catches gateway errors and emits `fallback.stream(prompt)`, while `GATEWAY_STRICT` leaves gateway errors uncaught. Record failures/blockers under `Blockers`/`Discoveries` before checking build items; fix caused failures before Step 2 completion.
 
 - [ ] Step 2 plan covers gateway smoke, node syntax, Android build attempt/blocker, and targeted stream-source verification
 - [ ] Targeted stream-source verification completed or blocker documented
@@ -82,3 +84,4 @@
 | 2026-05-21 18:57 | Review R002 | plan Step 1: APPROVE |
 | 2026-05-21 19:01 | Review R003 | code Step 1: APPROVE |
 | 2026-05-21 19:02 | Review R004 | plan Step 2: UNKNOWN |
+| 2026-05-21 19:03 | Review R005 | plan Step 2: UNKNOWN |
