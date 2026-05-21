@@ -33,8 +33,8 @@
 - [x] `./test.sh` run
 - [x] Android build run if scaffold exists
 - [x] Failures fixed
-- [ ] R005 verification evidence and scaffold warning logged
-- [ ] R005 review table and blockers structure repaired
+- [x] R005 verification evidence and scaffold warning logged
+- [x] R005 review table and blockers structure repaired
 
 ---
 
@@ -49,10 +49,16 @@
 ## Reviews
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
+| R001 | plan | 1 | UNKNOWN | `.reviews/R001-plan-step1.md` |
+| R002 | plan | 1 | APPROVE | `.reviews/R002-plan-step1.md` |
+| R003 | code | 1 | APPROVE | `.reviews/R003-code-step1.md` |
+| R004 | plan | 2 | APPROVE | `.reviews/R004-plan-step2.md` |
+| R005 | code | 2 | REVISE | `.reviews/R005-code-step2.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Android Gradle scaffold unavailable for compile verification | `./test.sh` WARN confirmed `android-client-shell/build.gradle.kts` exists but no `gradlew` or `settings.gradle(.kts)` scaffold in repo/worktree; Android build not runnable until scaffold restored | `android-client-shell/` |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
@@ -60,11 +66,8 @@
 | 2026-05-22 | Task staged | PROMPT.md and STATUS.md created |
 | 2026-05-21 20:07 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-21 20:07 | Step 0 started | Preflight |
+| 2026-05-21 20:13 | `./test.sh` | PASS gateway health, PASS bounded SSE sample, WARN Android build scaffold missing, FAIL 0; command exited 0 |
+| 2026-05-21 20:13 | Android build check | Skipped because no Gradle wrapper/settings scaffold exists (`gradlew` and `settings.gradle*` absent) |
 
 ## Blockers
 *None*
-| 2026-05-21 20:08 | Review R001 | plan Step 1: UNKNOWN |
-| 2026-05-21 20:09 | Review R002 | plan Step 1: APPROVE |
-| 2026-05-21 20:11 | Review R003 | code Step 1: APPROVE |
-| 2026-05-21 20:12 | Review R004 | plan Step 2: APPROVE |
-| 2026-05-21 20:13 | Review R005 | code Step 2: REVISE |
