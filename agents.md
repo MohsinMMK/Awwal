@@ -1,0 +1,111 @@
+# Universal Messenger (Hermes) - Project & Agents Manual
+
+Welcome to the **Universal Messenger (Hermes)** system manual! This document outlines the project architecture, directory structure, features, and the easiest ways to test and run the entire system.
+
+---
+
+## 🚀 Overview
+
+The Universal Messenger is a premium AI agent messaging platform featuring a high-performance native Android Jetpack Compose client (styled with an elegant midnight-dark Slate theme) and an Express-based Node.js SSE Gateway Orchestrator. 
+
+It implements an offline-first **MVI (Model-View-Intent)** architecture with native Room database caching, interactive Server-Driven UI (SDUI) widgets, custom timeline scroll transitions, and multi-modal attachment previews.
+
+---
+
+## 📂 Codebase Architecture & Structure
+
+```
+├── agents.md                           # This file (Project Overview & Test Guide)
+├── test.sh                             # [NEW] Single-step interactive testing shell script
+├── gateway-orchestrator/               # Node.js SSE Gateway Server
+│   ├── package.json                    # Declares Express, CORS, and googleapis dependencies
+│   └── server.js                       # Express SSE router, Google Workspace OAuth, & widget streams
+└── android-client-shell/               # Native Android Kotlin Codebase
+    ├── build.gradle.kts                # Gradle configuration (Modern Compose Stack)
+    └── src/main/java/com/universal/messenger/
+        ├── db/                         # Room DB Persistence Layer
+        │   ├── ChatMessageEntity.kt    # Timeline message cache and SDUI JSON serializer
+        │   ├── ThoughtEntity.kt        # Collapsible thought pipeline log cache
+        │   ├── ChatDao.kt              # Room DAO defining query flows and inserts
+        │   └── UniversalMessengerDatabase.kt # DB configuration with migration
+        ├── network/
+        │   └── StreamProcessor.kt      # Ktor 3.0+ SSE streaming client
+        ├── ui/
+        │   ├── GenerativeUiRenderer.kt # Canvas map, charts, and email card SDUI renderers
+        │   ├── CognitivePipeline.kt    # Activity timeline logs with pulse animations
+        │   ├── ChatScreenPreview.kt    # Rich Compose messenger with animations & attachments
+        │   └── theme/
+        │       ├── Color.kt            # Slate & Monochrome premium palette
+        │       └── Theme.kt            # Midnight-dark Slate wrapper theme
+        └── viewmodel/
+            └── ChatViewModel.kt        # MVI State Machine with room-persistent backing
+```
+
+---
+
+## 🌟 Premium Features
+
+### 1. Advanced Jetpack Compose Scroll Animations
+- **Glassmorphic Header Alpha Transitions**: The `TopAppBar` shifts dynamically from solid obsidian to a translucent glassmorphic slate background with a sleek border glow upon scrolling.
+- **Organic Entry Transitions**: Message bubbles, visual cards, and thinking logs slide up and fade in smoothly using a deceleration curve.
+- **Return FAB Overlay**: A spring-supported scale-in Floating Action Button automatically appears when scrolling up, providing a smooth scroll back to the timeline's bottom on a single tap.
+
+### 2. Multi-Modal Attachments UI
+- **Animated Preview Strip**: Horizontal scrollable list showing active files immediately above the bottom input bar.
+- **Obsidian File Badges**: Custom color-coded document indicators for images (`.jpg`), documents (`.pdf`), and spreadsheets (`.xlsx`).
+- **OCR Vision Log Pipeline**: Sending messages with attachments automatically cycles mock processing thought logs (e.g., extracting coordinates, calculating budgets) and renders them in the timeline.
+
+### 3. Server-Driven UI (SDUI) Dashboard Widgets
+- **Interactive Route Map (`map_itinerary`)**: Renders quadratic flight routes and duration badges using a custom Compose canvas.
+- **Gmail List Card (`gmail_list`)**: Beautiful list cards with avatars, subject headers, and dynamic action buttons.
+- **Expense Progress Chart (`expense_chart`)**: Displays budget categories, percentages, color legends, and action triggers.
+
+### 4. Dynamic Agent Hub & Room Persistence
+- **Multi-Agent Selector**: Switch between custom registered agents (Hermes, OpenClaw, Aether) with independent timeline databases.
+- **Offline Room Caching**: Real-time write-through local cache ensuring all timeline elements persist and load instantly offline.
+
+---
+
+## 🛠️ Effortless Testing Guide
+
+To make testing the system as easy as possible, we have provided two main avenues: the **Interactive Web Console** (zero commands needed, fully visual) and a **Terminal Test Script** (`test.sh`).
+
+### A. The Web Console (Recommended & Easiest)
+We built a beautiful, fully featured web console directly into the backend orchestrator so you can test all MVI pipelines, attachments, cognitive streams, and widgets in a browser.
+
+1. **Launch/Check the Server**: 
+   The Node.js server is already running in the background at `http://localhost:3000/`.
+   If you ever need to start it manually, simply run:
+   ```bash
+   cd gateway-orchestrator && npm start
+   ```
+2. **Open the Web Console**:
+   Open your browser to: **[http://localhost:3000/](http://localhost:3000/)**
+3. **Test OCR & Attachments**:
+   - Click the **`+`** button next to the input field. It will cycle and attach mock files (`receipt_snapshot.jpg`, `itinerary_lax.pdf`, `expense_breakdown.xlsx`) with premium badges.
+   - Click **Send** to watch the Vision Engine trigger and output live multi-modal OCR ingestion logs in the Cognitive Pipeline!
+4. **Test SDUI Dashboard Widgets**:
+   Type the following keywords in the message input and click send to trigger their respective interactive widgets:
+   - **`itinerary`** or **`schedule`** ➡️ Triggers the Canvas Route Map widget.
+   - **`email`** or **`receipt`** ➡️ Triggers the Gmail List Card widget.
+   - **`budget`** or **`expense`** ➡️ Triggers the Custom Expense Progress Chart.
+5. **Test Google Workspace / Calendar Actions**:
+   - Type **`help me find a flight`** and click send.
+   - Since the Sandbox is active, it will automatically query mock events, check conflicts, and render a booking card.
+   - Click **Book Flight** or **Choose Delta** inside the card to test dynamic receipt generation and write-back simulation!
+
+---
+
+### B. Single-Step Shell Script (`./test.sh`)
+You can run a complete verification check and automatically launch the browser web console in **one command**!
+
+1. Make the script executable (only needed once):
+   ```bash
+   chmod +x test.sh
+   ```
+2. Run the script:
+   ```bash
+   ./test.sh
+   ```
+
+*This script will verify your server is running, print a live SSE stream chunk in your terminal, and automatically launch your browser directly to the web console!*
