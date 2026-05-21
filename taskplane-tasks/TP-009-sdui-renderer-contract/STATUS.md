@@ -1,6 +1,6 @@
 # TP-009: SDUI Renderer Contract — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: SDUI contract and dispatch
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: SDUI contract and dispatch
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Type-safe widget envelope/models added
 - [ ] Mock payload factories added
