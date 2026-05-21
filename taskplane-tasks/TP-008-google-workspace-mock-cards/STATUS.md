@@ -1,10 +1,10 @@
 # TP-008: Google Workspace Mock Cards — Status
 
-**Current Step:** Step 1: Google mock card components
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
@@ -19,17 +19,17 @@
 ---
 
 ### Step 1: Google mock card components
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] Gmail list/card models and UI added
-- [ ] Calendar event/conflict card models and UI added
-- [ ] Mock action/approval state added
-- [ ] Integrated with renderer contract
+- [x] Gmail list/card models and UI added
+- [x] Calendar event/conflict card models and UI added
+- [x] Mock action/approval state added
+- [x] Integrated with renderer contract
 
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] FULL test suite passing
 - [ ] Android build passes or blocker documented
@@ -72,3 +72,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 18:37 | Review R001 | plan Step 1: APPROVE |
