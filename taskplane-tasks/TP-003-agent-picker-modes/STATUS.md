@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 1
+**Review Counter:** 2
 **Iteration:** 1
 **Size:** M
 
@@ -21,12 +21,12 @@
 ### Step 1: Agent picker components
 **Status:** 🟨 In Progress
 
-- [ ] Mock agent catalog added
-- [ ] Compact chip selector added
-- [ ] Expanded/profile-card selector added
-- [ ] Selected-agent callback API exposed
-- [ ] UI-only catalog/model boundary defined without Room schema changes
-- [ ] Stateless API shape documented in components (`agents`, `selectedAgentId`, `onAgentSelected(agentId)`)
+- [x] Mock agent catalog added
+- [x] Compact chip selector added
+- [x] Expanded/profile-card selector added
+- [x] Selected-agent callback API exposed
+- [x] UI-only catalog/model boundary defined without Room schema changes
+- [x] Stateless API shape documented in components (`agents`, `selectedAgentId`, `onAgentSelected(agentId)`)
 
 ---
 
@@ -76,3 +76,4 @@
 
 *None*
 | 2026-05-21 18:19 | Review R001 | plan Step 1: REVISE |
+| 2026-05-21 18:20 | Review R002 | plan Step 1: APPROVE |
