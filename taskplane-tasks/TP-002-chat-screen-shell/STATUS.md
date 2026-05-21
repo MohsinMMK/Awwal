@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
@@ -19,12 +19,13 @@
 ---
 
 ### Step 1: Compose shell and timeline foundation
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
-- [ ] Create modular chat scaffold/header/timeline components
-- [ ] Preserve existing preview entrypoint
-- [ ] Render user/assistant mock bubbles and empty state
-- [ ] Run targeted compile/check if available
+- [ ] Create `ui/chat/` split: `ChatShell`, `ChatHeader`, `ChatTimeline`, `ChatBubble`, `ChatInputAnchor`, `EmptyTimelinePlaceholder`, plus tiny mock message model
+- [ ] Preserve `ChatScreenPreview()` and default preview as entrypoints while delegating shell/timeline rendering to new components
+- [ ] Render list-driven user/assistant mock bubbles and empty state using TP-001 Hermes spacing/radius/surface/border/motion tokens
+- [ ] Keep complex existing prototype behaviors out of scope or behind slots; do not implement backend/streaming/OCR/agent persistence/SDUI expansion
+- [ ] Run targeted compile/check if available; if Gradle wrapper/scaffold missing, document blocker
 
 ---
 
@@ -73,3 +74,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 18:19 | Review R001 | plan Step 1: REVISE |
