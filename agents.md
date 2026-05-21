@@ -34,8 +34,8 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
         │   ├── agents/                 # Adaptive agent picker catalog, compact chips, and profile-card selector
         │   ├── GenerativeUiRenderer.kt # Canvas map, charts, and email card SDUI renderers
         │   ├── CognitivePipeline.kt    # Activity timeline logs with pulse animations
-        │   ├── ChatScreenPreview.kt    # Preview entrypoint delegating chat shell rendering
-        │   ├── chat/                   # Modular header, timeline, bubble, input anchor, and empty state shell
+        │   ├── ChatScreenPreview.kt    # Integrated preview entrypoint using ChatIntegrationRoute
+        │   ├── chat/                   # Modular route, header, ordered timeline, bubble, input anchor, and state shell
         │   └── theme/
         │       ├── Color.kt            # Hermes Slate palette aliases
         │       ├── HermesTokens.kt     # Minimal-pro spacing, radius, border, surface, and motion tokens
@@ -57,7 +57,7 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
 ### 2. Multi-Modal Attachments UI
 - **Animated Preview Strip**: Horizontal scrollable list showing active files immediately above the bottom input bar.
 - **Obsidian File Badges**: Custom color-coded document indicators for images (`.jpg`), documents (`.pdf`), and spreadsheets (`.xlsx`).
-- **OCR Vision Log Pipeline**: Sending messages with attachments automatically cycles mock processing thought logs (e.g., extracting coordinates, calculating budgets) and renders them in the timeline.
+- **OCR Vision Log Pipeline**: Sending messages with attachments automatically cycles mock processing thought logs, inserts an ordered `file_ocr_card`, then clears sent mock attachments so later messages do not repeat OCR accidentally.
 
 ### 3. Server-Driven UI (SDUI) Dashboard Widgets
 - **Interactive Route Map (`map_itinerary`)**: Renders quadratic flight routes and duration badges using a custom Compose canvas.
@@ -66,7 +66,8 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
 
 ### 4. Dynamic Agent Hub & Room Persistence
 - **Adaptive Agent Picker**: Compact chip and expanded profile-card Compose selectors let surfaces choose Hermes, OpenClaw, or Aether with task-aware tags while keeping selection state caller-owned.
-- **Multi-Agent Selector**: Switch between custom registered agents (Hermes, OpenClaw, Aether) with independent timeline databases.
+- **Integrated Chat Route**: `ChatIntegrationRoute` bridges `ChatUiState` into the Compose shell, preserving ordered bubbles/cards, local mock attachments, thought modes, SDUI actions, offline/error/no-agent states, and streaming lifecycle.
+- **Multi-Agent Selector**: Switch between custom registered agents (Hermes, OpenClaw, Aether) with independent timeline databases and transient card/thought state cleared on switch.
 - **Offline Room Caching**: Real-time write-through local cache ensuring all timeline elements persist and load instantly offline.
 
 ---

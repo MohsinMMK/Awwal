@@ -1,5 +1,7 @@
 package com.universal.messenger.ui.chat
 
+import kotlinx.serialization.json.JsonObject
+
 enum class ChatMessageAuthor {
     User,
     Assistant
@@ -12,6 +14,22 @@ data class ChatMessageUi(
     val timestamp: String,
     val isStreaming: Boolean = false
 )
+
+sealed interface ChatTimelineItem {
+    val id: String
+
+    data class Bubble(val message: ChatMessageUi) : ChatTimelineItem {
+        override val id: String = message.id
+    }
+
+    data class SduiCard(
+        override val id: String,
+        val schema: JsonObject
+    ) : ChatTimelineItem
+}
+
+fun List<ChatMessageUi>.toBubbleTimelineItems(): List<ChatTimelineItem> =
+    map { ChatTimelineItem.Bubble(it) }
 
 val HermesMockMessages = listOf(
     ChatMessageUi(

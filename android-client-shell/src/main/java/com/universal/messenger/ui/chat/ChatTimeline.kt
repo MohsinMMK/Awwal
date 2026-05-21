@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -34,7 +35,9 @@ fun ChatTimeline(
     messages: List<ChatMessageUi>,
     listState: LazyListState,
     modifier: Modifier = Modifier,
+    timelineItems: List<ChatTimelineItem> = messages.toBubbleTimelineItems(),
     flightPayload: JsonObject? = null,
+    cardPayloads: List<JsonObject> = emptyList(),
     fileOcrPayload: JsonObject? = null,
     thoughts: List<ThoughtFramePayload> = emptyList(),
     streamingState: StreamingState = StreamingState.Idle,
@@ -42,21 +45,24 @@ fun ChatTimeline(
     noAgentSelectedState: NoAgentSelectedState? = null,
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
+    onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content ->
         HermesTimelineMotionItem { content() }
     }
 ) {
     val tokens = HermesDarkTokens
-    val displayMessages = if (streamingState.isActive()) {
-        messages + ChatMessageUi(
-            id = "streaming-assistant",
-            author = ChatMessageAuthor.Assistant,
-            text = streamingState.visibleText(),
-            timestamp = "now",
-            isStreaming = true
+    val displayItems = if (streamingState.isActive()) {
+        timelineItems + ChatTimelineItem.Bubble(
+            ChatMessageUi(
+                id = "streaming-assistant",
+                author = ChatMessageAuthor.Assistant,
+                text = streamingState.visibleText(),
+                timestamp = "now",
+                isStreaming = true
+            )
         )
     } else {
-        messages
+        timelineItems
     }
     LazyColumn(
         state = listState,
@@ -72,16 +78,24 @@ fun ChatTimeline(
             item(key = "no-agent-selected") {
                 timelineItem { NoAgentSelectedPlaceholder(state = noAgentSelectedState) }
             }
-        } else if (displayMessages.isEmpty()) {
+        } else if (displayItems.isEmpty()) {
             item(key = "empty") {
                 timelineItem { EmptyTimelinePlaceholder() }
             }
         } else {
             items(
-                items = displayMessages,
+                items = displayItems,
                 key = { it.id }
-            ) { message ->
-                timelineItem { ChatBubble(message = message) }
+            ) { item ->
+                timelineItem {
+                    when (item) {
+                        is ChatTimelineItem.Bubble -> ChatBubble(message = item.message)
+                        is ChatTimelineItem.SduiCard -> GenerativeUiRenderer(
+                            schema = item.schema,
+                            onActionClick = onUiAction
+                        )
+                    }
+                }
             }
         }
 
@@ -91,14 +105,19 @@ fun ChatTimeline(
             }
         }
 
-        flightPayload?.let { schema ->
-            item(key = "flight-card") {
-                timelineItem {
-                    GenerativeUiRenderer(
-                        schema = schema,
-                        onActionClick = { _, _ -> }
-                    )
-                }
+        val timelineCards = buildList {
+            flightPayload?.let { add(it) }
+            addAll(cardPayloads)
+        }
+        itemsIndexed(
+            items = timelineCards,
+            key = { index, schema -> "sdui-card-$index-${schema.hashCode()}" }
+        ) { _, schema ->
+            timelineItem {
+                GenerativeUiRenderer(
+                    schema = schema,
+                    onActionClick = onUiAction
+                )
             }
         }
 
@@ -107,7 +126,7 @@ fun ChatTimeline(
                 timelineItem {
                     GenerativeUiRenderer(
                         schema = schema,
-                        onActionClick = { _, _ -> }
+                        onActionClick = onUiAction
                     )
                 }
             }

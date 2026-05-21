@@ -28,7 +28,7 @@ import com.universal.messenger.ui.google.GmailListCard
 import com.universal.messenger.ui.google.GoogleApprovalCard
 import kotlinx.serialization.json.*
 
-// Styling constants for the Ultra-Minimalist Slate & Monochrome design
+// Minimal-pro Slate constants shared by legacy SDUI renderers.
 val SlateBackground = Color(0xFF0B0C0E)
 val SlateBorder = Color(0xFF1F242C)
 val SlateTextPrimary = Color(0xFFFFFFFF)
@@ -415,11 +415,10 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
                         )
                     )
 
-                    // Draw circular nodes
-                    // Glowing ring (semi-transparent)
+                    // Draw restrained circular nodes
                     drawCircle(
-                        color = AccentSuccess.copy(alpha = 0.3f),
-                        radius = 12.dp.toPx(),
+                        color = AccentSuccess.copy(alpha = 0.18f),
+                        radius = 10.dp.toPx(),
                         center = Offset(startX, startY)
                     )
                     // Inner circle
@@ -429,10 +428,10 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
                         center = Offset(startX, startY)
                     )
 
-                    // Destination glowing ring
+                    // Destination node halo
                     drawCircle(
-                        color = SlateTextPrimary.copy(alpha = 0.3f),
-                        radius = 12.dp.toPx(),
+                        color = SlateTextPrimary.copy(alpha = 0.18f),
+                        radius = 10.dp.toPx(),
                         center = Offset(endX, endY)
                     )
                     // Inner circle

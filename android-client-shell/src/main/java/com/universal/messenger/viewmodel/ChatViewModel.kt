@@ -36,7 +36,7 @@ sealed interface ChatMessage {
 
 // MVI Intents representing user actions
 sealed interface ChatIntent {
-    data class SendMessage(val prompt: String) : ChatIntent
+    data class SendMessage(val prompt: String, val attachments: List<InputAttachment> = emptyList()) : ChatIntent
     data class ExecuteUiAction(val action: String, val payload: Map<String, String>) : ChatIntent
     data class SwitchAgent(val agentId: String) : ChatIntent
     data class RegisterAgent(val name: String, val endpoint: String, val description: String) : ChatIntent
@@ -124,7 +124,18 @@ class ChatViewModel(
 
     private fun switchAgent(agentId: String) {
         cancelStreaming()
-        _uiState.update { it.copy(activeAgentId = agentId) }
+        _uiState.update {
+            it.copy(
+                activeAgentId = agentId,
+                messages = emptyList(),
+                activeThoughts = emptyList(),
+                activeGenerativeUi = null,
+                streamingText = "",
+                streamingState = StreamingState.Idle,
+                isLoading = false,
+                error = null
+            )
+        }
         observeMessagesAndThoughts(agentId)
     }
 
@@ -145,7 +156,7 @@ class ChatViewModel(
 
     fun handleIntent(intent: ChatIntent) {
         when (intent) {
-            is ChatIntent.SendMessage -> startAgentTask(intent.prompt)
+            is ChatIntent.SendMessage -> startAgentTask(intent.prompt, intent.attachments)
             is ChatIntent.ExecuteUiAction -> dispatchAction(intent.action, intent.payload)
             is ChatIntent.SwitchAgent -> switchAgent(intent.agentId)
             is ChatIntent.RegisterAgent -> registerAgent(intent.name, intent.endpoint, intent.description)
@@ -154,7 +165,7 @@ class ChatViewModel(
         }
     }
 
-    private fun startAgentTask(prompt: String) {
+    private fun startAgentTask(prompt: String, attachments: List<InputAttachment> = emptyList()) {
         streamingJob?.cancel()
         val runId = ++streamingRunId
         streamingJob = viewModelScope.launch {
@@ -196,6 +207,46 @@ class ChatViewModel(
                         isLoading = true,
                         error = null
                     )
+                }
+            }
+
+            if (attachments.isNotEmpty()) {
+                val ocrThoughts = HermesMockOcrThoughts
+                val ocrCard = HermesMockOcrSummaryPayload
+                if (chatDao != null) {
+                    ocrThoughts.forEach { thought ->
+                        chatDao.insertThought(
+                            ThoughtEntity(
+                                agentId = currentAgentId,
+                                state = thought.state,
+                                activity = thought.activity,
+                                thought = thought.thought,
+                                connector = thought.connector,
+                                timestamp = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                    chatDao.insertMessage(
+                        ChatMessageEntity(
+                            agentId = currentAgentId,
+                            senderType = "UI",
+                            textContent = null,
+                            cardId = "mock_receipt_ocr",
+                            cardSchema = ocrCard.toString(),
+                            timestamp = System.currentTimeMillis()
+                        )
+                    )
+                } else {
+                    _uiState.update { state ->
+                        state.copy(
+                            activeThoughts = state.activeThoughts + ocrThoughts,
+                            activeGenerativeUi = ocrCard,
+                            messages = state.messages + ChatMessage.GenerativeUiCard(
+                                cardId = "mock_receipt_ocr",
+                                schema = ocrCard
+                            )
+                        )
+                    }
                 }
             }
 
@@ -379,11 +430,32 @@ class ChatViewModel(
                     }
                 }
             } catch (e: Exception) {
-                _uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        error = "Failed to dispatch action: ${e.message}"
+                val fallbackText = "Action '$action' queued in local mock mode. Gateway unavailable: ${e.message}"
+                if (chatDao != null) {
+                    chatDao.insertMessage(
+                        ChatMessageEntity(
+                            agentId = currentAgentId,
+                            senderType = "AGENT",
+                            textContent = fallbackText,
+                            cardId = null,
+                            cardSchema = null,
+                            timestamp = System.currentTimeMillis()
+                        )
                     )
+                    _uiState.update { state ->
+                        state.copy(
+                            isLoading = false,
+                            error = "Gateway action fallback used: ${e.message}"
+                        )
+                    }
+                } else {
+                    _uiState.update { state ->
+                        state.copy(
+                            isLoading = false,
+                            error = "Gateway action fallback used: ${e.message}",
+                            messages = state.messages + ChatMessage.AgentText(fallbackText)
+                        )
+                    }
                 }
             }
         }
