@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
@@ -21,6 +21,7 @@
 ### Step 1: Preview gallery
 **Status:** 🟨 In Progress
 
+- [ ] Preview plan tightened with `ui/preview/PreviewFixtures.kt`, `ChatPreviewGallery.kt`, `ThoughtPreviewGallery.kt`, and `AgentPreviewGallery.kt`; matrix covers chat empty/normal/streaming/OCR, all thought modes, Gmail/calendar/approval/itinerary/expense cards, compact/profile agents, offline/error/no-agent
 - [ ] Core chat preview fixtures added
 - [ ] Thought/streaming previews added
 - [ ] Google and File/OCR card previews added
@@ -72,3 +73,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 19:11 | Review R001 | plan Step 1: UNKNOWN |
