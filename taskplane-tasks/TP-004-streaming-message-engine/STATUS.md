@@ -1,10 +1,10 @@
 # TP-004: Streaming Message Engine — Status
 
-**Current Step:** Step 2: Testing & Verification
+**Current Step:** Step 3: Documentation & Delivery
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 6
+**Review Counter:** 7
 **Iteration:** 1
 **Size:** M
 
@@ -35,7 +35,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] FULL test suite passing
 - [x] Android build passes or blocker documented
@@ -46,7 +46,7 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Context updated if needed
 - [ ] Discoveries logged
@@ -63,6 +63,7 @@
 | R004 | code | 1 | APPROVE | .reviews/R004-code-step1.md |
 | R005 | plan | 2 | REVISE | .reviews/R005-plan-step2.md |
 | R006 | plan | 2 | APPROVE | .reviews/R006-plan-step2.md |
+| R007 | code | 2 | APPROVE | .reviews/R007-code-step2.md |
 
 ---
 
@@ -94,5 +95,3 @@
 - R003 notes: R002 cancellation/error and SSE-default fixes mostly accepted; remaining issues require agent-switch cleanup, input callback, and explicit cancel semantics.
 - R005 plan changes: Step 2 must run `./test.sh`, attempt Android wrapper build with exact blocker if missing plus optional system Gradle fallback, and document static streaming regression checks.
 - Step 2 verification: `./test.sh` passed gateway/SSE console check. Android build blocked by missing wrapper and missing system Gradle. Static checks confirmed typed `onSendClick(String)`, agent switch/cancel clears `StreamingState.Idle`, SSE default remains `useMockStream = false`, and `mockAgentEvents()` remains available.
-| 2026-05-21 18:46 | Review R005 | plan Step 2: REVISE |
-| 2026-05-21 18:47 | Review R006 | plan Step 2: APPROVE |
