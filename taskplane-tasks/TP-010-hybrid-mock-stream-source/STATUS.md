@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
@@ -21,6 +21,7 @@
 ### Step 1: Hybrid stream source
 **Status:** 🟨 In Progress
 
+- [ ] Step 1 plan defines source contract, default mode, fallback policy, gateway contract check, and targeted verification
 - [ ] Stream-source abstraction added
 - [ ] Local mock emits deterministic frames
 - [ ] Gateway frames aligned if needed
@@ -72,3 +73,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 18:56 | Review R001 | plan Step 1: UNKNOWN |
