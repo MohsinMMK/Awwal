@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
@@ -19,7 +19,17 @@
 ---
 
 ### Step 1: Input bar components
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
+
+Plan after R001:
+- Add `model/InputModels.kt` with `InputAttachment`, `InputAttachmentType`, and `InputCommandChip` carrying mock-only display metadata.
+- Add `ui/input/HermesInputBar.kt` as single rendered bottom input surface: internal `rememberSaveable` text state for prototype, caller-owned attachments/streaming, public callback `onSend(text: String, attachments: List<InputAttachment>, command: InputCommandChip?)`.
+- Add small `ui/input/AttachmentPreviewStrip.kt` and `CommandChipRow.kt` helpers if needed; keep `ChatInputAnchor` as compatibility delegate or replace `ChatShell` bottom bar so duplicate bars never render.
+- Send trims text, ignores blank send without attachments, handles IME/send icon, clears text after accepted send, disables while streaming.
+- Mock attachment add cycles deterministic attachments, preview chips show type/name/size/status/accent and remove action with accessible labels.
+- Voice button stays mock-only: no permissions/recorder APIs; disabled while streaming and click emits mock callback/label.
+- Command chips: Email, Calendar, OCR, Expense/Files insert canned prompt into text field and pass selected chip into next send.
+- Preview coverage in `ChatScreenPreview.kt`: normal usable input and empty/streaming/attached states where practical.
 
 - [ ] Text input with send callback added
 - [ ] Mock attachment selector and preview chips added
@@ -72,3 +82,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 18:36 | Review R001 | plan Step 1: REVISE |
