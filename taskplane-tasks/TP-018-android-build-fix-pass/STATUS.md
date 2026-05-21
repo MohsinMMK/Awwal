@@ -1,7 +1,7 @@
 # TP-018: Android Build Fix Pass — Status
 
 **Current Step:** Step 3: Documentation & Delivery
-**Status:** 🟡 In Progress
+**Status:** ✅ Complete
 **Last Updated:** 2026-05-21
 **Review Level:** 2
 **Review Counter:** 6
@@ -40,9 +40,9 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** 🟨 In Progress
-- [ ] Context updated
-- [ ] Discoveries logged
+**Status:** ✅ Complete
+- [x] Context updated
+- [x] Discoveries logged
 
 ---
 
@@ -59,6 +59,8 @@
 ## Discoveries
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Android build execution remains blocked by missing `android-client-shell/gradlew`, missing system Gradle, and missing Java Runtime. | Documented exact command exits; context updated with restore requirement. | `taskplane-tasks/CONTEXT.md`; `STATUS.md` Blockers |
+| Mock-only app has no Hilt annotation usage, so unused Hilt plugin/dependencies were removed to reduce compile risk. | Implemented narrow Gradle cleanup. | `android-client-shell/build.gradle.kts` |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
