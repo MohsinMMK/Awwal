@@ -1,6 +1,6 @@
 # TP-021: Gradle Wrapper Bootstrap — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Add wrapper bootstrap
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
@@ -11,7 +11,7 @@
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Wrapper absence confirmed
 - [x] Compatible Gradle version identified
@@ -20,7 +20,7 @@
 ---
 
 ### Step 1: Add wrapper bootstrap
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Wrapper scripts/properties/jar added or blocker documented
 - [ ] `gradlew` executable
