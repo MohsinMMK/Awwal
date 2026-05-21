@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 3
+**Review Counter:** 4
 **Iteration:** 1
 **Size:** M
 
@@ -31,9 +31,9 @@
 
 ### Step 2: Testing & Verification
 **Status:** 🟨 In Progress
-- [ ] `./test.sh` run
-- [ ] `assembleDebug` run
-- [ ] Failures fixed or blocker documented
+- [x] `./test.sh` run
+- [x] `assembleDebug` run
+- [x] Failures fixed or blocker documented
 
 ---
 
@@ -60,9 +60,11 @@
 | 2026-05-21 20:18 | Step 0 started | Preflight |
 | 2026-05-22 | Initial Android build | `cd android-client-shell && ./gradlew assembleDebug` could not run: `./gradlew` missing. `java -version` reports no Java Runtime; `gradle` not on PATH. |
 | 2026-05-22 | Narrow compile-risk cleanup | Removed unused Hilt Gradle plugin/dependencies from mock-only app because no Android entrypoint/source uses Hilt annotations; keeps local ViewModelProvider path. |
+| 2026-05-22 | Verification | `./test.sh` passed with warning: Android Gradle wrapper missing. `cd android-client-shell && ./gradlew assembleDebug` blocked with `ASSEMBLE_DEBUG_BLOCKED: android-client-shell/gradlew missing`. |
 
 ## Blockers
 - `android-client-shell/gradlew` is missing, `gradle` is not on PATH, and `java -version` reports no Java Runtime. Android compile/test execution cannot run in this lane until Gradle wrapper files and JDK 17 are available. Static audit and mock-only Gradle cleanup completed.
 | 2026-05-21 20:19 | Review R001 | plan Step 1: UNKNOWN |
 | 2026-05-21 20:20 | Review R002 | plan Step 1: APPROVE |
 | 2026-05-21 20:23 | Review R003 | code Step 1: APPROVE |
+| 2026-05-21 20:24 | Review R004 | plan Step 2: APPROVE |
