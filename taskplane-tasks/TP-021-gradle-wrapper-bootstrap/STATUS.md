@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 1
+**Review Counter:** 2
 **Iteration:** 1
 **Size:** S
 
@@ -22,11 +22,11 @@
 ### Step 1: Add wrapper bootstrap
 **Status:** 🟨 In Progress
 
-- [ ] Wrapper scripts/properties/jar added or blocker documented
-- [ ] `gradlew` executable
-- [ ] Distribution URL official and pinned
-- [ ] App code left unchanged unless build config compatibility requires change
-- [ ] Step 1 bootstrap plan records Gradle 8.10.2 official URL, artifact provenance/checksum, expected files, executable check, app-code guard, and blocker path
+- [x] Wrapper scripts/properties/jar added or blocker documented
+- [x] `gradlew` executable
+- [x] Distribution URL official and pinned
+- [x] App code left unchanged unless build config compatibility requires change
+- [x] Step 1 bootstrap plan records Gradle 8.10.2 official URL, artifact provenance/checksum, expected files, executable check, app-code guard, and blocker path
 
 ---
 
@@ -78,3 +78,4 @@
 
 *None*
 | 2026-05-21 20:37 | Review R001 | plan Step 1: REVISE |
+| 2026-05-21 20:37 | Review R002 | plan Step 1: APPROVE |
