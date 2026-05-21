@@ -1,10 +1,10 @@
 # TP-005: Thought Display Modes — Status
 
-**Current Step:** Step 2: Testing & Verification
+**Current Step:** Step 3: Documentation & Delivery
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 3
+**Review Counter:** 4
 **Iteration:** 1
 **Size:** M
 
@@ -30,14 +30,14 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] FULL test suite passing or blocker documented with `./test.sh` outcome
-- [ ] Android build passes or blocker documented with `cd android-client-shell && ./gradlew assembleDebug` outcome
-- [ ] Targeted source verification confirms four modes, hoisted selector state, and no Room schema change
-- [ ] Mode behavior verified for hidden, collapsed latest/count, live latest card, and full chronological timeline
-- [ ] Safe-label search confirms no chain-of-thought/reasoning wording in UI strings
-- [ ] All failures fixed
+- [x] FULL test suite passing or blocker documented with `./test.sh` outcome
+- [x] Android build passes or blocker documented with `cd android-client-shell && ./gradlew assembleDebug` outcome
+- [x] Targeted source verification confirms four modes, hoisted selector state, and no Room schema change
+- [x] Mode behavior verified for hidden, collapsed latest/count, live latest card, and full chronological timeline
+- [x] Safe-label search confirms no chain-of-thought/reasoning wording in UI strings
+- [x] All failures fixed
 
 ---
 
@@ -75,7 +75,8 @@
 
 ## Blockers
 
-*None*
+- Android build verification blocked: `cd android-client-shell && ./gradlew assembleDebug` failed with `/bin/bash: ./gradlew: No such file or directory` (exit 127). This matches pre-existing CONTEXT discovery that Android Gradle wrapper/scaffold is missing, not caused by TP-005.
 | 2026-05-21 18:36 | Review R001 | plan Step 1: REVISE |
 | 2026-05-21 18:37 | Review R002 | plan Step 1: APPROVE |
 | 2026-05-21 18:41 | Review R003 | plan Step 2: REVISE |
+| 2026-05-21 18:42 | Review R004 | plan Step 2: APPROVE |
