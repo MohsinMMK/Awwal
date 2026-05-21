@@ -14,6 +14,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.universal.messenger.ui.chat.ChatMessageAuthor
+import com.universal.messenger.ui.chat.ChatMessageUi
 import com.universal.messenger.ui.chat.ChatShell
 import com.universal.messenger.ui.chat.HermesMockMessages
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
@@ -24,9 +26,17 @@ fun ChatScreenPreview(
 ) {
     val listState = rememberLazyListState()
 
+    val streamingPreviewMessages = HermesMockMessages + ChatMessageUi(
+        id = "assistant-streaming-preview",
+        author = ChatMessageAuthor.Assistant,
+        text = "Checking live availability and ranking fastest options",
+        timestamp = "now",
+        isStreaming = true
+    )
+
     ChatShell(
         activeAgentName = "Hermes",
-        messages = HermesMockMessages,
+        messages = streamingPreviewMessages,
         listState = listState,
         modifier = modifier,
         inputPlaceholder = "Message Hermes...",

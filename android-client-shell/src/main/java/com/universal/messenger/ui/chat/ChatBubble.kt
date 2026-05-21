@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.universal.messenger.ui.streaming.StreamingCursor
+import com.universal.messenger.ui.streaming.StreamingProgressDots
 import com.universal.messenger.ui.theme.HermesDarkTokens
 
 @Composable
@@ -37,12 +40,24 @@ fun ChatBubble(
                 border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
                 shape = bubbleShape(isUser)
             ) {
-                Text(
-                    text = message.text,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(tokens.spacing.md)
-                )
+                if (message.isStreaming && message.text.isBlank()) {
+                    StreamingProgressDots()
+                } else {
+                    Row(
+                        modifier = Modifier.padding(tokens.spacing.md),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Text(
+                            text = message.text,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (message.isStreaming) {
+                            Spacer(modifier = Modifier.padding(start = tokens.spacing.xs))
+                            StreamingCursor()
+                        }
+                    }
+                }
             }
             Text(
                 text = message.timestamp,

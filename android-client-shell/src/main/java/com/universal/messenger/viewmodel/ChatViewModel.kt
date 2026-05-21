@@ -18,6 +18,7 @@ data class ChatUiState(
     val activeThoughts: List<ThoughtFramePayload> = emptyList(),
     val activeGenerativeUi: JsonObject? = null,
     val streamingText: String = "",
+    val streamingState: StreamingState = StreamingState.Idle,
     val isLoading: Boolean = false,
     val error: String? = null,
     val activeAgentId: String = "hermes",
@@ -37,6 +38,7 @@ sealed interface ChatIntent {
     data class ExecuteUiAction(val action: String, val payload: Map<String, String>) : ChatIntent
     data class SwitchAgent(val agentId: String) : ChatIntent
     data class RegisterAgent(val name: String, val endpoint: String, val description: String) : ChatIntent
+    data object CancelStreaming : ChatIntent
 }
 
 class ChatViewModel(
@@ -49,6 +51,7 @@ class ChatViewModel(
 
     private var messageCollectionJob: kotlinx.coroutines.Job? = null
     private var thoughtCollectionJob: kotlinx.coroutines.Job? = null
+    private var streamingJob: kotlinx.coroutines.Job? = null
 
     init {
         chatDao?.let { dao ->
@@ -141,11 +144,13 @@ class ChatViewModel(
             is ChatIntent.ExecuteUiAction -> dispatchAction(intent.action, intent.payload)
             is ChatIntent.SwitchAgent -> switchAgent(intent.agentId)
             is ChatIntent.RegisterAgent -> registerAgent(intent.name, intent.endpoint, intent.description)
+            ChatIntent.CancelStreaming -> cancelStreaming()
         }
     }
 
     private fun startAgentTask(prompt: String) {
-        viewModelScope.launch {
+        streamingJob?.cancel()
+        streamingJob = viewModelScope.launch {
             val currentAgentId = _uiState.value.activeAgentId
             if (chatDao != null) {
                 // Clear any thoughts before starting new agent run for this agent
@@ -166,6 +171,7 @@ class ChatViewModel(
                         activeThoughts = emptyList(),
                         activeGenerativeUi = null,
                         streamingText = "",
+                        streamingState = StreamingState.Loading,
                         isLoading = true,
                         error = null
                     )
@@ -178,6 +184,7 @@ class ChatViewModel(
                         activeThoughts = emptyList(),
                         activeGenerativeUi = null,
                         streamingText = "",
+                        streamingState = StreamingState.Loading,
                         isLoading = true,
                         error = null
                     )
@@ -190,8 +197,10 @@ class ChatViewModel(
                         FrameType.TEXT_FRAME -> {
                             val textPayload = Json.decodeFromJsonElement<TextFramePayload>(frame.payload)
                             _uiState.update { state ->
+                                val nextText = (state.streamingText + " " + textPayload.text).trim()
                                 state.copy(
-                                    streamingText = state.streamingText + " " + textPayload.text,
+                                    streamingText = nextText,
+                                    streamingState = StreamingState.Streaming(nextText),
                                     isLoading = false
                                 )
                             }
@@ -261,6 +270,7 @@ class ChatViewModel(
                 _uiState.update { state ->
                     state.copy(
                         error = "Network stream connection failed: ${e.message}",
+                        streamingState = StreamingState.Error(e.message ?: "Stream failed", state.streamingText),
                         isLoading = false
                     )
                 }
@@ -284,6 +294,7 @@ class ChatViewModel(
                 _uiState.update { state ->
                     state.copy(
                         streamingText = "",
+                        streamingState = StreamingState.Done(finalStreamingText),
                         isLoading = false
                     )
                 }
@@ -297,10 +308,23 @@ class ChatViewModel(
                     state.copy(
                         messages = finalMessages,
                         streamingText = "",
+                        streamingState = StreamingState.Done(state.streamingText),
                         isLoading = false
                     )
                 }
             }
+        }
+    }
+
+    private fun cancelStreaming() {
+        streamingJob?.cancel()
+        val partialText = _uiState.value.streamingText.trim()
+        _uiState.update { state ->
+            state.copy(
+                streamingText = "",
+                streamingState = if (partialText.isNotEmpty()) StreamingState.Done(partialText) else StreamingState.Idle,
+                isLoading = false
+            )
         }
     }
 

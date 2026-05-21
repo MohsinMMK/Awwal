@@ -9,7 +9,8 @@ data class ChatMessageUi(
     val id: String,
     val author: ChatMessageAuthor,
     val text: String,
-    val timestamp: String
+    val timestamp: String,
+    val isStreaming: Boolean = false
 )
 
 val HermesMockMessages = listOf(

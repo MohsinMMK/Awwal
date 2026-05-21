@@ -1,17 +1,17 @@
 # TP-004: Streaming Message Engine — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Streaming state and UI hooks
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Current ViewModel/StreamProcessor read
 - [x] TP-002 chat shell available or blocker documented
@@ -19,12 +19,12 @@
 ---
 
 ### Step 1: Streaming state and UI hooks
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
-- [ ] Streaming state model added
-- [ ] Mock incremental stream source added
-- [ ] Cursor/progress indicator added
-- [ ] Send action path wired for prototype
+- [x] Streaming state model added
+- [x] Mock incremental stream source added
+- [x] Cursor/progress indicator added
+- [x] Send action path wired for prototype
 
 ---
 
@@ -49,6 +49,7 @@
 
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
+| R001 | plan | 1 | APPROVE | .reviews/R001-plan-step1-APPROVE.md |
 
 ---
 
