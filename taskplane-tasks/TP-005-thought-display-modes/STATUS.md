@@ -42,10 +42,10 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 
-- [ ] Context updated if needed
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -53,6 +53,10 @@
 
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
+| R001 | plan | Step 1 | REVISE | `.reviews/R001-plan-step1.md` |
+| R002 | plan | Step 1 | APPROVE | `.reviews/R002-plan-step1.md` |
+| R003 | plan | Step 2 | REVISE | `.reviews/R003-plan-step2.md` |
+| R004 | plan | Step 2 | APPROVE | `.reviews/R004-plan-step2.md` |
 
 ---
 
@@ -60,6 +64,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Thought display mode selection is UI/view-state only; no Room migration needed. | Documented in CONTEXT.md | `model/ThoughtDisplayMode.kt`, `ui/thoughts/ThoughtModeSelector.kt`, `ui/CognitivePipeline.kt` |
+| Android Gradle wrapper is still missing, blocking assembleDebug verification. | Blocker documented; matches pre-existing CONTEXT item | `android-client-shell/` |
 
 ---
 
@@ -70,13 +76,13 @@
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
 | 2026-05-21 18:35 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-21 18:35 | Step 0 started | Preflight |
+| 2026-05-21 18:36 | Review R001 | plan Step 1: REVISE |
+| 2026-05-21 18:37 | Review R002 | plan Step 1: APPROVE |
+| 2026-05-21 18:41 | Review R003 | plan Step 2: REVISE |
+| 2026-05-21 18:42 | Review R004 | plan Step 2: APPROVE |
 
 ---
 
 ## Blockers
 
 - Android build verification blocked: `cd android-client-shell && ./gradlew assembleDebug` failed with `/bin/bash: ./gradlew: No such file or directory` (exit 127). This matches pre-existing CONTEXT discovery that Android Gradle wrapper/scaffold is missing, not caused by TP-005.
-| 2026-05-21 18:36 | Review R001 | plan Step 1: REVISE |
-| 2026-05-21 18:37 | Review R002 | plan Step 1: APPROVE |
-| 2026-05-21 18:41 | Review R003 | plan Step 2: REVISE |
-| 2026-05-21 18:42 | Review R004 | plan Step 2: APPROVE |
