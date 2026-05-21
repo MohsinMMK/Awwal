@@ -22,6 +22,8 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
 │   └── server.js                       # Express SSE router, Google Workspace OAuth, & widget streams
 └── android-client-shell/               # Native Android Kotlin Codebase
     ├── build.gradle.kts                # Gradle configuration (Modern Compose Stack)
+    ├── settings.gradle.kts             # Standalone Gradle settings for android-client-shell
+    ├── gradle/libs.versions.toml       # Android/Kotlin/Compose dependency catalog
     └── src/main/java/com/universal/messenger/
         ├── db/                         # Room DB Persistence Layer
         │   ├── ChatMessageEntity.kt    # Timeline message cache and SDUI JSON serializer
@@ -118,4 +120,4 @@ Use the script for fast, honest local verification. It does **not** auto-start l
    ./test.sh --open
    ```
 
-*This script reports PASS/WARN/FAIL for gateway health, a bounded SSE sample, and Android Gradle scaffold availability. Missing Android wrapper/settings files are reported as warnings with restore guidance until compile verification is available.*
+*This script reports PASS/WARN/FAIL for gateway health, a bounded SSE sample, and Android Gradle scaffold availability. Missing Android wrapper files are reported as warnings with restore guidance until compile verification is available.*

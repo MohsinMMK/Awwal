@@ -1,7 +1,7 @@
 # TP-016: Android Gradle Scaffold — Status
 
-**Current Step:** Step 2: Testing & Verification
-**Status:** 🟡 In Progress
+**Current Step:** Step 3: Documentation & Delivery
+**Status:** ✅ Complete
 **Last Updated:** 2026-05-21
 **Review Level:** 2
 **Review Counter:** 7
@@ -37,10 +37,10 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
-- [ ] Context updated
-- [ ] `agents.md` checked
-- [ ] Discoveries logged
+**Status:** ✅ Complete
+- [x] Context updated
+- [x] `agents.md` checked
+- [x] Discoveries logged
 
 ---
 
@@ -49,7 +49,11 @@
 |---|------|------|---------|------|
 | R001 | Plan | 1 | REVISE | `.reviews/R001-plan-step1.md` |
 | R002 | Plan | 1 | REVISE | `.reviews/R002-plan-step1.md` |
+| R003 | Plan | 1 | APPROVE | `.reviews/R003-plan-step1.md` |
+| R004 | Code | 1 | APPROVE | `.reviews/R004-code-step1.md` |
 | R005 | Plan | 2 | REVISE | `.reviews/R005-plan-step2.md` |
+| R006 | Plan | 2 | APPROVE | `.reviews/R006-plan-step2.md` |
+| R007 | Code | 2 | APPROVE | `.reviews/R007-code-step2.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -57,6 +61,8 @@
 | `android-client-shell` has only app-level `build.gradle.kts`; no `settings.gradle.kts`, version catalog, wrapper, `AndroidManifest.xml`, or `proguard-rules.pro`. | Step 1 will add in-scope standalone settings/catalog and document wrapper/manifest/proguard as explicit blockers unless scope expands. | `android-client-shell/` |
 | Existing app build uses plugin aliases `android.application`, `kotlin.android`, `kotlin.plugin.serialization`, `hilt.android`, plus literal `kotlin-kapt`; catalog must provide aliases or build file must stop using them. | Step 1 will add version catalog for aliases to preserve build file style. | `android-client-shell/build.gradle.kts` |
 | `AndroidManifest.xml`, `proguard-rules.pro`, and any `MainActivity.kt` are outside TP-016 declared file scope. | Treat as build blockers/follow-up unless supervisor amends scope; do not add nonexistent `.MainActivity` manifest entry. | `PROMPT.md` File Scope |
+| `test.sh` now distinguishes restored `settings.gradle.kts` from missing `gradlew`, preventing stale "no wrapper/settings scaffold" warning once settings/catalog exist. | Keep warning until official wrapper files are restored/generated with JDK 17 and Gradle 8.10.2. | `test.sh` |
+| `./test.sh` passed gateway and SSE checks but warned about missing Android wrapper; direct `assembleDebug` attempt is blocked by `./gradlew` absence. | Build status remains honest warning/blocker, not success. | `android-client-shell/gradlew` |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
