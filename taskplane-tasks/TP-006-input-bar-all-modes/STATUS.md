@@ -50,8 +50,8 @@ Plan after R001:
 ### Step 3: Documentation & Delivery
 **Status:** 🟨 In Progress
 
-- [ ] Context updated if needed
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -69,6 +69,7 @@ Plan after R001:
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
 | Android Gradle wrapper missing | Build verification blocked: `cd android-client-shell && ./gradlew assembleDebug` returns `/bin/bash: ./gradlew: No such file or directory`; existing CONTEXT item covers scaffold gap. | `android-client-shell/` |
+| Input bar component structure | Documented in shared context for future chat/viewmodel integration. | `model/InputModels.kt`, `ui/input/`, `ui/chat/ChatInputAnchor.kt` |
 
 ---
 
