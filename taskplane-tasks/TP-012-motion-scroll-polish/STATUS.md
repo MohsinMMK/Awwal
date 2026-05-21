@@ -1,6 +1,6 @@
 # TP-012: Motion Scroll Polish — Status
 
-**Current Step:** Step 2: Testing & Verification
+**Current Step:** Step 3: Documentation & Delivery
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
@@ -35,16 +35,16 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] FULL test suite passing
-- [ ] Android build passes or blocker documented
-- [ ] All failures fixed
+- [x] FULL test suite passing
+- [x] Android build passes or blocker documented
+- [x] All failures fixed
 
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Context updated if needed
 - [ ] Discoveries logged
@@ -78,6 +78,6 @@
 
 ## Blockers
 
-*None*
+- Android build unavailable: `cd android-client-shell && ./gradlew assembleDebug` failed with `/bin/bash: ./gradlew: No such file or directory`; known scaffold/wrapper gap already logged in `taskplane-tasks/CONTEXT.md`.
 | 2026-05-21 19:01 | Review R001 | plan Step 1: UNKNOWN |
 | 2026-05-21 19:02 | Review R002 | plan Step 1: APPROVE |
