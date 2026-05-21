@@ -1,6 +1,6 @@
 # TP-013: Compose Preview Gallery — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Preview gallery
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
@@ -11,7 +11,7 @@
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Available components and mock factories reviewed
 - [x] Missing upstream task outputs documented as blockers if absent
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Preview gallery
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Core chat preview fixtures added
 - [ ] Thought/streaming previews added
