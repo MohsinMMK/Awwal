@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.universal.messenger.model.SduiWidgetType
 import kotlinx.serialization.json.*
 
 // Styling constants for the Ultra-Minimalist Slate & Monochrome design
@@ -35,20 +36,84 @@ fun GenerativeUiRenderer(
     onActionClick: (action: String, payload: Map<String, String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val type = schema["type"]?.jsonPrimitive?.content ?: "empty"
-    
-    when (type) {
-        "card" -> RenderCard(schema, onActionClick, modifier)
-        "text" -> RenderText(schema, modifier)
-        "row" -> RenderRow(schema, onActionClick, modifier)
-        "column" -> RenderColumn(schema, onActionClick, modifier)
-        "button" -> RenderButton(schema, onActionClick, modifier)
-        "flight_option" -> RenderFlightOption(schema, modifier)
-        "status_banner" -> RenderStatusBanner(schema, modifier)
-        "integration_badge" -> RenderIntegrationBadge(schema, modifier)
-        "map_itinerary" -> RenderMapItinerary(schema, modifier)
-        "gmail_list" -> RenderGmailList(schema, onActionClick, modifier)
-        "expense_chart" -> RenderExpenseChart(schema, onActionClick, modifier)
+    val dispatch = schema.toSduiDispatch()
+
+    when (dispatch.widgetType) {
+        SduiWidgetType.Card -> RenderCard(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.Text -> RenderText(dispatch.payload, modifier)
+        SduiWidgetType.Row -> RenderRow(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.Column -> RenderColumn(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.Button -> RenderButton(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.FlightOption -> RenderFlightOption(dispatch.payload, modifier)
+        SduiWidgetType.StatusBanner -> RenderStatusBanner(dispatch.payload, modifier)
+        SduiWidgetType.IntegrationBadge -> RenderIntegrationBadge(dispatch.payload, modifier)
+        SduiWidgetType.MapItinerary -> RenderMapItinerary(dispatch.payload, modifier)
+        SduiWidgetType.GmailList -> RenderGmailList(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.CalendarEvent -> RenderCalendarEvent(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.FileOcrCard -> RenderFileOcrCard(dispatch.payload, modifier)
+        SduiWidgetType.ExpenseChart -> RenderExpenseChart(dispatch.payload, onActionClick, modifier)
+        null -> RenderUnknownWidget(dispatch.rawType, schema, modifier)
+    }
+}
+
+private data class SduiDispatch(
+    val rawType: String?,
+    val widgetType: SduiWidgetType?,
+    val payload: JsonObject
+)
+
+private fun JsonObject.toSduiDispatch(): SduiDispatch {
+    val rawType = this["type"]?.jsonPrimitive?.contentOrNull
+    val payload = this["payload"] as? JsonObject ?: this
+    return SduiDispatch(
+        rawType = rawType,
+        widgetType = SduiWidgetType.fromWireName(rawType),
+        payload = payload
+    )
+}
+
+@Composable
+private fun RenderUnknownWidget(
+    type: String?,
+    schema: JsonObject,
+    modifier: Modifier = Modifier
+) {
+    val knownKeys = schema.keys.sorted().joinToString(", ")
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = SlateBackground),
+        border = BorderStroke(1.dp, SlateBorder)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "UNSUPPORTED WIDGET",
+                color = SlateTextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.SansSerif,
+                letterSpacing = 1.5.sp
+            )
+            Text(
+                text = type?.let { "Type: $it" } ?: "Missing widget type",
+                color = SlateTextSecondary,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.SansSerif,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            if (knownKeys.isNotBlank()) {
+                Text(
+                    text = "Fields: $knownKeys",
+                    color = SlateTextSecondary,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
     }
 }
 
@@ -759,6 +824,146 @@ private fun RenderExpenseChart(
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.SansSerif
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenderCalendarEvent(
+    schema: JsonObject,
+    onActionClick: (String, Map<String, String>) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val title = schema["title"]?.jsonPrimitive?.content ?: "Calendar event"
+    val timeRange = schema["timeRange"]?.jsonPrimitive?.content ?: "Time pending"
+    val location = schema["location"]?.jsonPrimitive?.contentOrNull
+    val action = schema["action"] as? JsonObject
+    val actionId = action?.get("id")?.jsonPrimitive?.contentOrNull
+    val actionLabel = action?.get("label")?.jsonPrimitive?.contentOrNull ?: "Open Calendar"
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = SlateBackground),
+        border = BorderStroke(1.dp, SlateBorder)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "CALENDAR HOLD",
+                color = SlateTextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.SansSerif,
+                letterSpacing = 1.5.sp
+            )
+            Text(
+                text = title,
+                color = SlateTextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.SansSerif,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+            Text(
+                text = listOfNotNull(timeRange, location).joinToString(" • "),
+                color = SlateTextSecondary,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.SansSerif,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            if (actionId != null) {
+                OutlinedButton(
+                    onClick = { onActionClick(actionId, mapOf("title" to title, "timeRange" to timeRange)) },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SlateTextPrimary),
+                    border = BorderStroke(1.dp, SlateBorder),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                ) {
+                    Text(
+                        text = actionLabel,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.SansSerif
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenderFileOcrCard(schema: JsonObject, modifier: Modifier = Modifier) {
+    val fileName = schema["fileName"]?.jsonPrimitive?.content ?: "attachment"
+    val fileType = schema["fileType"]?.jsonPrimitive?.content ?: "file"
+    val summary = schema["summary"]?.jsonPrimitive?.content ?: "OCR summary pending."
+    val extractedFields = schema["extractedFields"] as? JsonObject ?: JsonObject(emptyMap())
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = SlateBackground),
+        border = BorderStroke(1.dp, SlateBorder)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "FILES / OCR",
+                color = SlateTextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.SansSerif,
+                letterSpacing = 1.5.sp
+            )
+            Text(
+                text = fileName,
+                color = SlateTextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.SansSerif,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+            Text(
+                text = fileType,
+                color = SlateTextSecondary,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.SansSerif,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+            Text(
+                text = summary,
+                color = SlateTextSecondary,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.SansSerif,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+            extractedFields.forEach { (label, value) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = label.uppercase(),
+                        color = SlateTextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.SansSerif
+                    )
+                    Text(
+                        text = value.jsonPrimitive.contentOrNull ?: "—",
+                        color = SlateTextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.SansSerif
+                    )
+                }
             }
         }
     }
