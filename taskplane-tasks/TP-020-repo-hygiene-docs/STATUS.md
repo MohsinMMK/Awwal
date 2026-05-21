@@ -1,24 +1,24 @@
 # TP-020: Repo Hygiene Docs — Status
 
-**Current Step:** Not Started
-**Status:** 🔵 Ready for Execution
-**Last Updated:** 2026-05-22
+**Current Step:** Step 0: Preflight
+**Status:** 🟡 In Progress
+**Last Updated:** 2026-05-21
 **Review Level:** 1
 **Review Counter:** 0
-**Iteration:** 0
+**Iteration:** 1
 **Size:** S
 
 ---
 
 ### Step 0: Preflight
-**Status:** ⬜ Not Started
-- [ ] Current artifacts inspected
-- [ ] Runtime vs history files identified
+**Status:** ✅ Complete
+- [x] Current artifacts inspected
+- [x] Runtime vs history files identified
 
 ---
 
 ### Step 1: Hygiene docs/gitignore
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] `.gitignore` updated if needed
 - [ ] Artifact policy documented
 - [ ] Task history preserved unless convention says otherwise
@@ -53,6 +53,8 @@
 | Timestamp | Action | Outcome |
 |-----------|--------|---------|
 | 2026-05-22 | Task staged | PROMPT.md and STATUS.md created |
+| 2026-05-21 20:07 | Task started | Runtime V2 lane-runner execution |
+| 2026-05-21 20:07 | Step 0 started | Preflight |
 
 ## Blockers
 *None*
