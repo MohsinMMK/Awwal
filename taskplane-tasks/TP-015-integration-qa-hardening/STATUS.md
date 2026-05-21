@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 8
+**Review Counter:** 9
 **Iteration:** 1
 **Size:** M
 
@@ -47,10 +47,10 @@
 ### Step 2: Testing & Verification
 **Status:** 🟨 In Progress
 
-- [ ] FULL test suite passing
-- [ ] Android build passes or blocker documented
-- [ ] Key preview/demo states verified
-- [ ] All failures fixed
+- [x] FULL test suite passing
+- [x] Android build passes or blocker documented
+- [x] Key preview/demo states verified
+- [x] All failures fixed
 
 ---
 
@@ -89,7 +89,7 @@
 
 ## Blockers
 
-*None*
+- Android build cannot run: `android-client-shell/gradlew` and settings scaffold missing. Tried `cd android-client-shell && ./gradlew assembleDebug`; shell reported missing wrapper/scaffold. Existing TP-001 context tracks restore need.
 | 2026-05-21 19:18 | Review R001 | plan Step 1: REVISE |
 | 2026-05-21 19:18 | Review R002 | plan Step 1: APPROVE |
 | 2026-05-21 19:26 | Review R003 | code Step 1: REVISE |
@@ -98,3 +98,4 @@
 | 2026-05-21 19:35 | Review R006 | code Step 1: REVISE |
 | 2026-05-21 19:38 | Review R007 | code Step 1: REVISE |
 | 2026-05-21 19:40 | Review R008 | code Step 1: APPROVE |
+| 2026-05-21 19:40 | Review R009 | plan Step 2: APPROVE |
