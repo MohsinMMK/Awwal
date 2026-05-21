@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.StreamingState
+import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.isActive
 import com.universal.messenger.ui.theme.HermesDarkTokens
@@ -27,6 +28,8 @@ fun ChatShell(
     attachments: List<InputAttachment> = emptyList(),
     isStreaming: Boolean = false,
     streamingState: StreamingState = StreamingState.Idle,
+    thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
+    onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
     onAgentClick: () -> Unit = {},
     onAttachClick: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
@@ -65,6 +68,8 @@ fun ChatShell(
                 flightPayload = flightPayload,
                 thoughts = thoughts,
                 streamingState = streamingState,
+                thoughtDisplayMode = thoughtDisplayMode,
+                onThoughtDisplayModeChange = onThoughtDisplayModeChange,
                 timelineItem = timelineItem
             )
             overlay(innerPadding)

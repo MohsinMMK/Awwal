@@ -23,7 +23,8 @@ data class ChatUiState(
     val isLoading: Boolean = false,
     val error: String? = null,
     val activeAgentId: String = "hermes",
-    val availableAgents: List<AgentEntity> = emptyList()
+    val availableAgents: List<AgentEntity> = emptyList(),
+    val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline
 )
 
 // Represents cached chat messages in the timeline
@@ -40,6 +41,7 @@ sealed interface ChatIntent {
     data class SwitchAgent(val agentId: String) : ChatIntent
     data class RegisterAgent(val name: String, val endpoint: String, val description: String) : ChatIntent
     data object CancelStreaming : ChatIntent
+    data class SetThoughtDisplayMode(val mode: ThoughtDisplayMode) : ChatIntent
 }
 
 class ChatViewModel(
@@ -148,6 +150,7 @@ class ChatViewModel(
             is ChatIntent.SwitchAgent -> switchAgent(intent.agentId)
             is ChatIntent.RegisterAgent -> registerAgent(intent.name, intent.endpoint, intent.description)
             ChatIntent.CancelStreaming -> cancelStreaming()
+            is ChatIntent.SetThoughtDisplayMode -> _uiState.update { it.copy(thoughtDisplayMode = intent.mode) }
         }
     }
 

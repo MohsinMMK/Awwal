@@ -28,7 +28,7 @@ data class TextFramePayload(
 data class ThoughtFramePayload(
     val state: String, // RUNNING, SUCCESS, FAILED
     val activity: String, // E.g., "Querying calendar..."
-    val thought: String? = null, // Inner reasoning logs
+    val thought: String? = null, // Mock activity details
     val connector: String? = null // E.g., "google_workspace", "meta_business"
 )
 
