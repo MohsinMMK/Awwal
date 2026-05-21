@@ -1,6 +1,6 @@
 # TP-011: Empty Error Offline States — Status
 
-**Current Step:** Step 1: State surfaces
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: State surfaces
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 
 - [x] Empty timeline state added
 - [x] Streaming error/retry state added
