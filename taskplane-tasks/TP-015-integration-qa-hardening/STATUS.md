@@ -1,20 +1,20 @@
 # TP-015: Integration QA Hardening — Status
 
-**Current Step:** Not Started
-**Status:** 🔵 Ready for Execution
+**Current Step:** Step 0: Preflight
+**Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
 **Review Counter:** 0
-**Iteration:** 0
+**Iteration:** 1
 **Size:** M
 
 ---
 
 ### Step 0: Preflight
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
-- [ ] All dependencies complete or blockers documented
-- [ ] Current git/orch state understood
+- [x] All dependencies complete or blockers documented
+- [x] Current git/orch state understood
 
 ---
 
@@ -66,6 +66,8 @@
 | Timestamp | Action | Outcome |
 |-----------|--------|---------|
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
+| 2026-05-21 19:16 | Task started | Runtime V2 lane-runner execution |
+| 2026-05-21 19:16 | Step 0 started | Preflight |
 
 ---
 
