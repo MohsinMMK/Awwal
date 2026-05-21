@@ -123,7 +123,7 @@ Use the script for fast, honest local verification. It does **not** auto-start l
    ./test.sh --open
    ```
 
-*This script reports PASS/WARN/FAIL for gateway health, a bounded SSE sample, and Android Gradle scaffold availability. Missing Android wrapper files are reported as warnings with restore guidance until compile verification is available.*
+*This script reports PASS/WARN/FAIL for gateway health, a bounded SSE sample, and Android Gradle wrapper availability. Wrapper files are now checked into `android-client-shell/`; actual `assembleDebug` still requires local JDK 17+ and Android tooling.*
 
 ---
 
@@ -153,4 +153,4 @@ Use this path only after Android build tooling is restored. Do not claim visual 
    - **Google cards/SDUI:** prompts `itinerary`, `email`, `budget`, and `help me find a flight` render map, Gmail list, expense chart, and booking card actions.
    - **State surfaces:** offline/error/no-agent placeholders remain legible if triggered by local toggles or network loss.
 
-Current lane blocker (TP-019): Android SDK/emulator/adb are not on PATH, `$HOME/Library/Android/sdk` is absent, and TP-018 recorded missing Gradle wrapper/JDK. Emulator install/run is blocked until those tools are restored.
+Current lane blocker (updated TP-021): Android SDK/emulator/adb are not on PATH and `$HOME/Library/Android/sdk` is absent. Gradle wrapper files are restored, but local Gradle execution/emulator install remains blocked until JDK 17+ and Android SDK tools are installed.
