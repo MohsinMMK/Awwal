@@ -21,6 +21,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universal.messenger.model.SduiWidgetType
+import com.universal.messenger.ui.google.CalendarEventCard
+import com.universal.messenger.ui.google.GmailListCard
+import com.universal.messenger.ui.google.GoogleApprovalCard
 import kotlinx.serialization.json.*
 
 // Styling constants for the Ultra-Minimalist Slate & Monochrome design
@@ -48,8 +51,9 @@ fun GenerativeUiRenderer(
         SduiWidgetType.StatusBanner -> RenderStatusBanner(dispatch.payload, modifier)
         SduiWidgetType.IntegrationBadge -> RenderIntegrationBadge(dispatch.payload, modifier)
         SduiWidgetType.MapItinerary -> RenderMapItinerary(dispatch.payload, modifier)
-        SduiWidgetType.GmailList -> RenderGmailList(dispatch.payload, onActionClick, modifier)
-        SduiWidgetType.CalendarEvent -> RenderCalendarEvent(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.GmailList -> GmailListCard(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.CalendarEvent -> CalendarEventCard(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.GoogleActionApproval -> GoogleApprovalCard(dispatch.payload, onActionClick, modifier)
         SduiWidgetType.FileOcrCard -> RenderFileOcrCard(dispatch.payload, modifier)
         SduiWidgetType.ExpenseChart -> RenderExpenseChart(dispatch.payload, onActionClick, modifier)
         null -> RenderUnknownWidget(dispatch.rawType, schema, modifier)

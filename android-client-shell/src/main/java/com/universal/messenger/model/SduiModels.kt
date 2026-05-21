@@ -18,6 +18,7 @@ enum class SduiWidgetType(val wireName: String) {
     @SerialName("map_itinerary") MapItinerary("map_itinerary"),
     @SerialName("gmail_list") GmailList("gmail_list"),
     @SerialName("calendar_event") CalendarEvent("calendar_event"),
+    @SerialName("google_action_approval") GoogleActionApproval("google_action_approval"),
     @SerialName("file_ocr_card") FileOcrCard("file_ocr_card"),
     @SerialName("expense_chart") ExpenseChart("expense_chart");
 
