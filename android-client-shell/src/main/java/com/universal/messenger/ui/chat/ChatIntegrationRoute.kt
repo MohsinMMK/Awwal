@@ -5,11 +5,13 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.universal.messenger.db.AgentEntity
+import com.universal.messenger.model.HermesMockAttachments
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
@@ -112,6 +114,10 @@ fun ChatIntegrationRoute(
     val shellState = uiState.toChatShellState(offlineModeState)
     val agents = uiState.availableAgents.map { it.toAgentPickerModel() }
         .ifEmpty { MockAgentCatalog.defaultAgents }
+    val localAttachments = remember {
+        mutableStateListOf<InputAttachment>().apply { addAll(attachments) }
+    }
+    var nextMockAttachmentIndex by remember { mutableStateOf(localAttachments.size) }
 
     ChatShell(
         activeAgentName = shellState.activeAgentName,
@@ -123,7 +129,7 @@ fun ChatIntegrationRoute(
         cardPayloads = shellState.cardPayloads,
         fileOcrPayload = shellState.fileOcrPayload,
         thoughts = uiState.activeThoughts,
-        attachments = attachments,
+        attachments = localAttachments,
         isStreaming = uiState.isLoading,
         streamingState = uiState.streamingState,
         offlineModeState = shellState.offlineModeState,
@@ -131,11 +137,22 @@ fun ChatIntegrationRoute(
         thoughtDisplayMode = uiState.thoughtDisplayMode,
         onThoughtDisplayModeChange = { onIntent(ChatIntent.SetThoughtDisplayMode(it)) },
         onAgentClick = { pickerOpen = true },
-        onAttachClick = onAttachClick,
-        onRemoveAttachment = onRemoveAttachment,
+        onAttachClick = {
+            val next = HermesMockAttachments[nextMockAttachmentIndex % HermesMockAttachments.size]
+            if (localAttachments.none { it.id == next.id }) localAttachments.add(next)
+            nextMockAttachmentIndex++
+            onAttachClick()
+        },
+        onRemoveAttachment = { attachment ->
+            localAttachments.removeAll { it.id == attachment.id }
+            onRemoveAttachment(attachment)
+        },
         onSend = { prompt: String, sentAttachments: List<InputAttachment>, _: InputCommandChip? ->
             onIntent(ChatIntent.SendMessage(prompt, sentAttachments))
-            if (sentAttachments.isNotEmpty()) onClearAttachments()
+            if (sentAttachments.isNotEmpty()) {
+                localAttachments.removeAll { sent -> sentAttachments.any { it.id == sent.id } }
+                onClearAttachments()
+            }
         },
         onVoiceMockClick = onVoiceMockClick,
         onUiAction = { action, payload -> onIntent(ChatIntent.ExecuteUiAction(action, payload)) },
