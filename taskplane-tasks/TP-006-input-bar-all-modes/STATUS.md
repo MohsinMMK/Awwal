@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Input bar components
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 Plan after R001:
 - Add `model/InputModels.kt` with `InputAttachment`, `InputAttachmentType`, and `InputCommandChip` carrying mock-only display metadata.
@@ -39,7 +39,7 @@ Plan after R001:
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] FULL test suite passing
 - [ ] Android build passes or blocker documented
