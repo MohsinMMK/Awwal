@@ -1,6 +1,6 @@
 # TP-013: Compose Preview Gallery — Status
 
-**Current Step:** Step 2: Testing & Verification
+**Current Step:** Step 3: Documentation & Delivery
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
@@ -30,16 +30,16 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] FULL test suite passing
-- [ ] Android build passes or blocker documented
-- [ ] All failures fixed
+- [x] FULL test suite passing
+- [x] Android build passes or blocker documented
+- [x] All failures fixed
 
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Context updated if needed
 - [ ] Discoveries logged
@@ -72,6 +72,6 @@
 
 ## Blockers
 
-*None*
+- Android build verification blocked: `cd android-client-shell && ./gradlew assembleDebug` cannot run because `android-client-shell/gradlew` is missing; existing TP-001 context notes Gradle wrapper/scaffold absent.
 | 2026-05-21 19:11 | Review R001 | plan Step 1: UNKNOWN |
 | 2026-05-21 19:12 | Review R002 | plan Step 1: APPROVE |
