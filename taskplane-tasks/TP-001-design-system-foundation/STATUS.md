@@ -1,25 +1,25 @@
 # TP-001: Design System Foundation — Status
 
-**Current Step:** Not Started
-**Status:** 🔵 Ready for Execution
+**Current Step:** Step 1: Define minimal-pro tokens
+**Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
 **Review Counter:** 0
-**Iteration:** 0
+**Iteration:** 1
 **Size:** M
 
 ---
 
 ### Step 0: Preflight
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 
-- [ ] Required theme files exist or missing files are documented
-- [ ] Existing theme API understood
+- [x] Required theme files exist or missing files are documented
+- [x] Existing theme API understood
 
 ---
 
 ### Step 1: Define minimal-pro tokens
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Add/adjust Hermes color, spacing, radius, surface, border, and motion-duration tokens
 - [ ] Keep palette minimal-pro, not cyber/luxury-heavy
@@ -57,6 +57,7 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| `taskplane-tasks/CONTEXT.md` missing in lane worktree | Will document during delivery if still absent | taskplane-tasks/CONTEXT.md |
 
 ---
 
@@ -65,6 +66,10 @@
 | Timestamp | Action | Outcome |
 |-----------|--------|---------|
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
+| 2026-05-21 18:11 | Task started | Runtime V2 lane-runner execution |
+| 2026-05-21 18:11 | Step 0 started | Preflight |
+| 2026-05-21 18:12 | Step 0 completed | Theme files Color.kt, Theme.kt, Type.kt exist; HermesTokens.kt missing as expected artifact; existing API uses UniversalMessengerTheme + Typography + slate color aliases |
+| 2026-05-21 18:12 | Step 1 started | Define minimal-pro tokens |
 
 ---
 
