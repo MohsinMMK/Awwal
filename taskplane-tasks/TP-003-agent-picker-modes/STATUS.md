@@ -1,20 +1,20 @@
 # TP-003: Agent Picker Modes — Status
 
-**Current Step:** Not Started
-**Status:** 🔵 Ready for Execution
+**Current Step:** Step 0: Preflight
+**Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
 **Review Counter:** 0
-**Iteration:** 0
+**Iteration:** 1
 **Size:** M
 
 ---
 
 ### Step 0: Preflight
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
-- [ ] Existing agent model/storage reviewed
-- [ ] TP-001 tokens available or blocker documented
+- [x] Existing agent model/storage reviewed
+- [x] TP-001 tokens available or blocker documented
 
 ---
 
@@ -65,6 +65,8 @@
 | Timestamp | Action | Outcome |
 |-----------|--------|---------|
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
+| 2026-05-21 18:18 | Task started | Runtime V2 lane-runner execution |
+| 2026-05-21 18:18 | Step 0 started | Preflight |
 
 ---
 
