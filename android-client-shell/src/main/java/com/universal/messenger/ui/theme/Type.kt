@@ -6,31 +6,31 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// High-fidelity fonts utilizing modern Outfit or Inter font families (with standard Sans-Serif system fallback)
+// System sans fallback keeps previews deterministic until branded fonts ship.
 val OutfitFontFamily = FontFamily.SansSerif
 val InterFontFamily = FontFamily.SansSerif
 
-// Custom Material 3 Typography using Outfit for headers/displays and Inter for body text
+// Minimal-pro Material 3 type ramp: steady weights, readable line-height, restrained spacing.
 val Typography = Typography(
     displayLarge = TextStyle(
         fontFamily = OutfitFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 57.sp,
-        lineHeight = 64.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 48.sp,
+        lineHeight = 56.sp,
         letterSpacing = (-0.25).sp
     ),
     displayMedium = TextStyle(
         fontFamily = OutfitFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 45.sp,
-        lineHeight = 52.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 40.sp,
+        lineHeight = 48.sp,
         letterSpacing = 0.sp
     ),
     displaySmall = TextStyle(
         fontFamily = OutfitFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 36.sp,
-        lineHeight = 44.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 32.sp,
+        lineHeight = 40.sp,
         letterSpacing = 0.sp
     ),
     headlineLarge = TextStyle(
