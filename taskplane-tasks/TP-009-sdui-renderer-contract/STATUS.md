@@ -25,8 +25,8 @@
 - [x] Mock payload factories added
 - [x] Renderer dispatch refactored
 - [x] Unknown-widget fallback added
-- [ ] R002: CalendarEvent and FileOcrCard renderer routes compile
-- [ ] R002: Envelope payload contract honored by renderer and mocks
+- [x] R002: CalendarEvent and FileOcrCard renderer routes compile
+- [x] R002: Envelope payload contract honored by renderer and mocks
 
 ---
 
