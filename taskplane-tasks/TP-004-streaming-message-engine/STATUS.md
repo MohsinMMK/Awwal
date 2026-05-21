@@ -1,10 +1,10 @@
 # TP-004: Streaming Message Engine — Status
 
-**Current Step:** Step 1: Streaming state and UI hooks
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 3
+**Review Counter:** 4
 **Iteration:** 1
 **Size:** M
 
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Streaming state and UI hooks
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Streaming state model added
 - [x] Mock incremental stream source added
@@ -35,7 +35,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] FULL test suite passing
 - [ ] Android build passes or blocker documented
@@ -58,6 +58,7 @@
 | R001 | plan | 1 | APPROVE | .reviews/R001-plan-step1.md |
 | R002 | code | 1 | REVISE | .reviews/R002-code-step1.md |
 | R003 | code | 1 | REVISE | .reviews/R003-code-step1.md |
+| R004 | code | 1 | APPROVE | .reviews/R004-code-step1.md |
 
 ---
 
@@ -86,5 +87,3 @@
 
 - R002 suggestions: no Android build run by reviewer; worktree lacks Gradle wrapper.
 - R003 notes: R002 cancellation/error and SSE-default fixes mostly accepted; remaining issues require agent-switch cleanup, input callback, and explicit cancel semantics.
-| 2026-05-21 18:40 | Review R002 | code Step 1: REVISE |
-| 2026-05-21 18:42 | Review R003 | code Step 1: REVISE |
