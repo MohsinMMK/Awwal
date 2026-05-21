@@ -4,3 +4,4 @@
 
 - [ ] **Android Gradle wrapper/scaffold missing** — `android-client-shell/` contains `build.gradle.kts`, but no `gradlew`; repo root also lacks wrapper/settings scaffold, so Compose compile verification is unavailable until scaffold is restored. (discovered during TP-001)
 - [x] **Hermes theme tokens introduced** — Minimal-pro Compose foundation now lives in `ui/theme/HermesTokens.kt`, with restrained color, spacing, radius, border, surface, and motion tokens wired through `Color.kt`, `Theme.kt`, and `Type.kt`. (discovered during TP-001)
+- [x] **Agent picker UI components introduced** — Adaptive agent picker lives under `android-client-shell/src/main/java/com/universal/messenger/ui/agents/` with UI-only catalog metadata, compact chips, and bottom-sheet-ready profile selector. Room `AgentEntity` schema remains unchanged. (discovered during TP-003)

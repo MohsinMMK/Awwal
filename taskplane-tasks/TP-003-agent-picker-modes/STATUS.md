@@ -1,6 +1,6 @@
 # TP-003: Agent Picker Modes — Status
 
-**Current Step:** Step 2: Testing & Verification
+**Current Step:** Step 3: Documentation & Delivery
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
@@ -31,7 +31,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] FULL test suite passing
 - [x] Android build passes or blocker documented
@@ -40,11 +40,11 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
-- [ ] Context updated if needed
-- [ ] `agents.md` checked if affected
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] `agents.md` checked if affected
+- [x] Discoveries logged
 
 ---
 
@@ -59,6 +59,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Agent picker metadata should stay UI-only to avoid Room migration for task tags | Implemented in `ui/agents/AgentCatalog.kt`; `AgentEntity` unchanged | `android-client-shell/src/main/java/com/universal/messenger/ui/agents/` |
+| Android Gradle build remains blocked by missing wrapper/scaffold | Blocker documented; existing TP-001 context retained | `taskplane-tasks/CONTEXT.md` |
 
 ---
 
