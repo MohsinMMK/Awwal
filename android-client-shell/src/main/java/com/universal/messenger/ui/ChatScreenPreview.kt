@@ -8,11 +8,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +83,9 @@ fun ChatScreenPreview(
         label = "topBarBorder"
     )
 
+    val attachedFiles = remember { mutableStateListOf<String>() }
+    var attachmentCycleCount by remember { mutableStateOf(0) }
+
     // States for premium Agent Selector Dropdown Menu & Dialog
     val registeredAgents = remember {
         mutableStateListOf(
@@ -96,26 +103,28 @@ fun ChatScreenPreview(
     var registerUrl by remember { mutableStateOf("") }
 
     // High-fidelity active Thinking Pipeline mock state
-    val mockThoughts = listOf(
-        ThoughtFramePayload(
-            state = "SUCCESS",
-            activity = "Searching flights",
-            thought = "Checking Delta and United schedules for JFK to LAX departure on 2026-05-22.",
-            connector = "sabre_api"
-        ),
-        ThoughtFramePayload(
-            state = "SUCCESS",
-            activity = "Comparing prices",
-            thought = "Delta DL-1204 is the cheapest non-stop option at $380, saving 15% over next best option.",
-            connector = "analytics_engine"
-        ),
-        ThoughtFramePayload(
-            state = "RUNNING",
-            activity = "Preparing recommendations",
-            thought = "Formatting flight cards and rendering real-time booking options with interactive flows.",
-            connector = "gateway_orchestrator"
+    val mockThoughts = remember {
+        mutableStateListOf(
+            ThoughtFramePayload(
+                state = "SUCCESS",
+                activity = "Searching flights",
+                thought = "Checking Delta and United schedules for JFK to LAX departure on 2026-05-22.",
+                connector = "sabre_api"
+            ),
+            ThoughtFramePayload(
+                state = "SUCCESS",
+                activity = "Comparing prices",
+                thought = "Delta DL-1204 is the cheapest non-stop option at $380, saving 15% over next best option.",
+                connector = "analytics_engine"
+            ),
+            ThoughtFramePayload(
+                state = "RUNNING",
+                activity = "Preparing recommendations",
+                thought = "Formatting flight cards and rendering real-time booking options with interactive flows.",
+                connector = "gateway_orchestrator"
+            )
         )
-    )
+    }
 
     // Flight booking payload showcasing full fidelity Generative UI components
     val flightPayload = buildJsonObject {
@@ -282,41 +291,163 @@ fun ChatScreenPreview(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize()
                     .border(BorderStroke(1.dp, MonochromeSlateBorder)),
                 color = SoftObsidian
             ) {
-                Row(
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(BorderStroke(1.dp, MonochromeSlateBorder), RoundedCornerShape(24.dp))
-                            .background(DeepCharcoalSlate, RoundedCornerShape(24.dp))
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // 1. Horizontal Scrollable Attachment Preview Strip
+                    AnimatedVisibility(
+                        visible = attachedFiles.isNotEmpty(),
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
                     ) {
-                        Text(
-                            text = "Message Agent...",
-                            color = CoolGraySecondary,
-                            fontSize = 14.sp
-                        )
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items(attachedFiles) { file ->
+                                AnimatedTimelineItem {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .background(DeepCharcoalSlate, RoundedCornerShape(12.dp))
+                                            .border(1.dp, CoolSlateBlueAccent.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .background(
+                                                    if (file.endsWith(".jpg"))
+                                                        Color(0xFF2E333D)
+                                                    else if (file.endsWith(".pdf"))
+                                                        Color(0xFF3B2E2E)
+                                                    else
+                                                        Color(0xFF2D3C34),
+                                                    RoundedCornerShape(4.dp)
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = if (file.endsWith(".jpg")) "IMG" else if (file.endsWith(".pdf")) "PDF" else "XLSX",
+                                                color = WhitePrimary,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = file,
+                                            color = WhitePrimary,
+                                            fontSize = 11.sp,
+                                            maxLines = 1
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove attachment",
+                                            tint = CoolGraySecondary,
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clickable { attachedFiles.remove(file) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                    IconButton(
-                        onClick = {},
+
+                    // 2. Action Input Bar Row
+                    Row(
                         modifier = Modifier
-                            .background(CoolSlateBlueAccent, RoundedCornerShape(50))
-                            .size(40.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Send,
-                            contentDescription = "Send message",
-                            tint = SoftObsidian,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        // Sleek minimalist '+' attachment action button
+                        IconButton(
+                            onClick = {
+                                val mockFiles = listOf("receipt_snapshot.jpg", "itinerary_lax.pdf", "expense_breakdown.xlsx")
+                                if (attachedFiles.size < 5) {
+                                    attachedFiles.add(mockFiles[attachmentCycleCount % mockFiles.size])
+                                    attachmentCycleCount++
+                                }
+                            },
+                            modifier = Modifier
+                                .border(1.dp, MonochromeSlateBorder, RoundedCornerShape(50))
+                                .background(DeepCharcoalSlate, RoundedCornerShape(50))
+                                .size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add attachment",
+                                tint = CoolSlateBlueAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        // Message text box field
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(BorderStroke(1.dp, MonochromeSlateBorder), RoundedCornerShape(24.dp))
+                                .background(DeepCharcoalSlate, RoundedCornerShape(24.dp))
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = if (attachedFiles.isEmpty()) "Message Agent..." else "Send with ${attachedFiles.size} attachment(s)...",
+                                color = if (attachedFiles.isEmpty()) CoolGraySecondary else CoolSlateBlueAccent,
+                                fontSize = 14.sp
+                            )
+                        }
+
+                        // Send message button
+                        IconButton(
+                            onClick = {
+                                if (attachedFiles.isNotEmpty()) {
+                                    mockThoughts.clear()
+                                    mockThoughts.add(
+                                        ThoughtFramePayload(
+                                            state = "SUCCESS",
+                                            activity = "Multi-Modal Ingestion",
+                                            thought = "Processing active attachment(s): ${attachedFiles.joinToString(", ")}. Initializing Vision parser...",
+                                            connector = "gemini_vision"
+                                        )
+                                    )
+                                    mockThoughts.add(
+                                        ThoughtFramePayload(
+                                            state = "SUCCESS",
+                                            activity = "Document Ingestion",
+                                            thought = "Extracted structural invoice tables and booking nodes. Parsing coordinates...",
+                                            connector = "gateway_orchestrator"
+                                        )
+                                    )
+                                    mockThoughts.add(
+                                        ThoughtFramePayload(
+                                            state = "RUNNING",
+                                            activity = "Recalculating Ledger",
+                                            thought = "Analyzing expense items against calendar reservations. Refreshing UI canvas stream...",
+                                            connector = "analytics_engine"
+                                        )
+                                    )
+                                    attachedFiles.clear()
+                                }
+                            },
+                            modifier = Modifier
+                                .background(CoolSlateBlueAccent, RoundedCornerShape(50))
+                                .size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Send,
+                                contentDescription = "Send message",
+                                tint = SoftObsidian,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
