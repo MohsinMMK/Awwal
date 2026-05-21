@@ -1,8 +1,8 @@
 # TP-006: Input Bar All Modes — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
-**Last Updated:** 2026-05-21
+**Last Updated:** 2026-05-22
 **Review Level:** 1
 **Review Counter:** 2
 **Iteration:** 1
@@ -11,7 +11,7 @@
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Chat shell integration point identified
 - [x] Existing attachment behavior reviewed
@@ -41,9 +41,9 @@ Plan after R001:
 ### Step 2: Testing & Verification
 **Status:** 🟨 In Progress
 
-- [ ] FULL test suite passing
-- [ ] Android build passes or blocker documented
-- [ ] All failures fixed
+- [x] FULL test suite passing
+- [x] Android build passes or blocker documented
+- [x] All failures fixed
 
 ---
 
@@ -59,6 +59,8 @@ Plan after R001:
 
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
+| R001 | Plan | 1 | REVISE | `.reviews/R001-plan-step1.md` |
+| R002 | Plan | 1 | APPROVE | `.reviews/R002-plan-step1.md` |
 
 ---
 
@@ -66,6 +68,7 @@ Plan after R001:
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Android Gradle wrapper missing | Build verification blocked: `cd android-client-shell && ./gradlew assembleDebug` returns `/bin/bash: ./gradlew: No such file or directory`; existing CONTEXT item covers scaffold gap. | `android-client-shell/` |
 
 ---
 
@@ -76,11 +79,12 @@ Plan after R001:
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
 | 2026-05-21 18:35 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-21 18:35 | Step 0 started | Preflight |
+| 2026-05-22 | Review R001 | plan Step 1: REVISE |
+| 2026-05-22 | Review R002 | plan Step 1: APPROVE |
+| 2026-05-22 | Verification | `./test.sh` passed; Android assemble blocked by missing wrapper. |
 
 ---
 
 ## Blockers
 
-*None*
-| 2026-05-21 18:36 | Review R001 | plan Step 1: REVISE |
-| 2026-05-21 18:37 | Review R002 | plan Step 1: APPROVE |
+- Android build cannot run because `android-client-shell/gradlew` is missing. Existing `taskplane-tasks/CONTEXT.md` discovery from TP-001 tracks scaffold restoration need.
