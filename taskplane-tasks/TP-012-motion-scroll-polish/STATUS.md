@@ -1,6 +1,6 @@
 # TP-012: Motion Scroll Polish — Status
 
-**Current Step:** Step 1: Timeline motion and scroll polish
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Timeline motion and scroll polish
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Subtle entry transitions added
   - Plan: add `ui/motion/TimelineMotion.kt` with token-duration `HermesTimelineMotionItem` using stable `AnimatedVisibility`, small vertical offset, fade, no infinite/repeating motion; wire default `ChatTimeline.timelineItem` through helper so all `ChatShell` consumers get motion, and remove preview-local duplicate.
@@ -35,7 +35,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] FULL test suite passing
 - [ ] Android build passes or blocker documented
