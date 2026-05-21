@@ -69,6 +69,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3:1.3.0-beta03")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation-android")
 
     // Ktor Client 3.0+ (Server-Sent Events streaming client)
