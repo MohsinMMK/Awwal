@@ -1,17 +1,17 @@
 # TP-007: File OCR Mock Flow — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Existing attachment and SDUI renderer code reviewed
 - [x] Mock-only boundary confirmed
@@ -19,17 +19,17 @@
 ---
 
 ### Step 1: File/OCR mock UI and data
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 
-- [ ] Mock file models added
-- [ ] File badge/preview components added
-- [ ] OCR activity steps added
-- [ ] Extracted summary/result card added
+- [x] Mock file models added
+- [x] File badge/preview components added
+- [x] OCR activity steps added
+- [x] Extracted summary/result card added
 
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] FULL test suite passing
 - [ ] Android build passes or blocker documented
@@ -49,6 +49,7 @@
 
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
+| R001 | plan | 1 | APPROVE | .reviews/R001-plan-step1.md |
 
 ---
 
