@@ -38,10 +38,10 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] Context updated if needed
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -57,6 +57,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Android Gradle wrapper still missing, so Android assemble cannot be verified in-lane. | Build blocker documented; `./test.sh` passed. | `android-client-shell/` |
+| File/OCR mock flow reuses TP-006 `InputAttachment` data and TP-009 `file_ocr_card` SDUI contract. | Logged in context. | `model/FileOcrModels.kt`, `ui/files/`, `ui/chat/` |
 
 ---
 
