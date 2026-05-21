@@ -1,21 +1,28 @@
 package com.universal.messenger.ui
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +39,7 @@ import com.universal.messenger.ui.theme.MonochromeSlateBorder
 import com.universal.messenger.ui.theme.SoftObsidian
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import com.universal.messenger.ui.theme.WhitePrimary
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -44,6 +52,33 @@ data class Agent(val name: String, val description: String, val endpoint: String
 fun ChatScreenPreview(
     modifier: Modifier = Modifier
 ) {
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    val isScrolled by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        }
+    }
+
+    val showScrollToBottom by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 1
+        }
+    }
+
+    val topAppBarBgColor by animateColorAsState(
+        targetValue = if (isScrolled) SoftObsidian.copy(alpha = 0.85f) else SoftObsidian,
+        animationSpec = tween(durationMillis = 300, easing = EaseInOutQuad),
+        label = "topBarBg"
+    )
+
+    val topAppBarBorderColor by animateColorAsState(
+        targetValue = if (isScrolled) MonochromeSlateBorder.copy(alpha = 0.5f) else MonochromeSlateBorder,
+        animationSpec = tween(durationMillis = 300, easing = EaseInOutQuad),
+        label = "topBarBorder"
+    )
+
     // States for premium Agent Selector Dropdown Menu & Dialog
     val registeredAgents = remember {
         mutableStateListOf(
@@ -238,9 +273,9 @@ fun ChatScreenPreview(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = SoftObsidian
+                    containerColor = topAppBarBgColor
                 ),
-                modifier = Modifier.border(BorderStroke(1.dp, MonochromeSlateBorder))
+                modifier = Modifier.border(BorderStroke(1.dp, topAppBarBorderColor))
             )
         },
         bottomBar = {
@@ -289,119 +324,164 @@ fun ChatScreenPreview(
         containerColor = SoftObsidian,
         modifier = modifier
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(vertical = 16.dp)
-        ) {
-            // 1. User Chat Bubble
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        modifier = Modifier.fillMaxWidth(0.85f)
-                    ) {
-                        Surface(
-                            color = DeepCharcoalSlate,
-                            border = BorderStroke(1.dp, MonochromeSlateBorder),
-                            shape = RoundedCornerShape(
-                                topStart = 16.dp,
-                                topEnd = 16.dp,
-                                bottomStart = 16.dp,
-                                bottomEnd = 2.dp
-                            )
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(vertical = 16.dp)
+            ) {
+                // 1. User Chat Bubble
+                item {
+                    AnimatedTimelineItem {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
                         ) {
-                            Text(
-                                text = "Can you find me a non-stop flight from JFK to LAX tomorrow afternoon?",
-                                color = WhitePrimary,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(12.dp)
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                modifier = Modifier.fillMaxWidth(0.85f)
+                            ) {
+                                Surface(
+                                    color = DeepCharcoalSlate,
+                                    border = BorderStroke(1.dp, MonochromeSlateBorder),
+                                    shape = RoundedCornerShape(
+                                        topStart = 16.dp,
+                                        topEnd = 16.dp,
+                                        bottomStart = 16.dp,
+                                        bottomEnd = 2.dp
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Can you find me a non-stop flight from JFK to LAX tomorrow afternoon?",
+                                        color = WhitePrimary,
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "13:40",
+                                    color = CoolGraySecondary,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.padding(top = 4.dp, end = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2. Agent Chat Bubble
+                item {
+                    AnimatedTimelineItem {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Start
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.Start,
+                                modifier = Modifier.fillMaxWidth(0.85f)
+                            ) {
+                                Surface(
+                                    color = SoftObsidian,
+                                    border = BorderStroke(1.dp, MonochromeSlateBorder),
+                                    shape = RoundedCornerShape(
+                                        topStart = 16.dp,
+                                        topEnd = 16.dp,
+                                        bottomStart = 2.dp,
+                                        bottomEnd = 16.dp
+                                    )
+                                ) {
+                                    Text(
+                                        text = "I've searched across sabre_api and analyzed 12 flight options. Here is the best direct flight matching your timeline and preferences:",
+                                        color = WhitePrimary,
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "13:41",
+                                    color = CoolGraySecondary,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. Rendered Generative UI Card
+                item {
+                    AnimatedTimelineItem {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp)
+                        ) {
+                            GenerativeUiRenderer(
+                                schema = flightPayload,
+                                onActionClick = { _, _ -> }
                             )
                         }
-                        Text(
-                            text = "13:40",
-                            color = CoolGraySecondary,
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(top = 4.dp, end = 4.dp)
-                        )
+                    }
+                }
+
+                // 4. Active Cognitive Pipeline Panel
+                item {
+                    AnimatedTimelineItem {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp)
+                        ) {
+                            Text(
+                                text = "COGNITIVE PIPELINE LOGS",
+                                color = CoolGraySecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                            CognitivePipeline(
+                                thoughts = mockThoughts
+                            )
+                        }
                     }
                 }
             }
 
-            // 2. Agent Chat Bubble
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Start
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.Start,
-                        modifier = Modifier.fillMaxWidth(0.85f)
-                    ) {
-                        Surface(
-                            color = SoftObsidian,
-                            border = BorderStroke(1.dp, MonochromeSlateBorder),
-                            shape = RoundedCornerShape(
-                                topStart = 16.dp,
-                                topEnd = 16.dp,
-                                bottomStart = 2.dp,
-                                bottomEnd = 16.dp
-                            )
-                        ) {
-                            Text(
-                                text = "I've searched across sabre_api and analyzed 12 flight options. Here is the best direct flight matching your timeline and preferences:",
-                                color = WhitePrimary,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(12.dp)
-                            )
+            // Quick Scroll-to-Bottom FAB Overlay
+            AnimatedVisibility(
+                visible = showScrollToBottom,
+                enter = scaleIn(animationSpec = spring(stiffness = Spring.StiffnessLow)) + fadeIn(),
+                exit = scaleOut(animationSpec = spring(stiffness = Spring.StiffnessLow)) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(innerPadding)
+                    .padding(end = 24.dp, bottom = 24.dp)
+            ) {
+                FloatingActionButton(
+                    onClick = {
+                        coroutineScope.launch {
+                            // Smooth scroll down to the bottom
+                            listState.animateScrollToItem(index = 3)
                         }
-                        Text(
-                            text = "13:41",
-                            color = CoolGraySecondary,
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            // 3. Rendered Generative UI Card
-            item {
-                Column(
+                    },
+                    containerColor = SoftObsidian,
+                    contentColor = CoolSlateBlueAccent,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp),
+                    shape = RoundedCornerShape(50),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp)
+                        .size(48.dp)
+                        .border(1.dp, MonochromeSlateBorder, RoundedCornerShape(50))
                 ) {
-                    GenerativeUiRenderer(
-                        schema = flightPayload,
-                        onActionClick = { _, _ -> }
-                    )
-                }
-            }
-
-            // 4. Active Cognitive Pipeline Panel
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp)
-                ) {
-                    Text(
-                        text = "COGNITIVE PIPELINE LOGS",
-                        color = CoolGraySecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                    CognitivePipeline(
-                        thoughts = mockThoughts
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Scroll to bottom",
+                        modifier = Modifier.size(24.dp),
+                        tint = CoolSlateBlueAccent
                     )
                 }
             }
@@ -496,6 +576,28 @@ fun ChatScreenPreview(
             tonalElevation = 6.dp,
             modifier = Modifier.border(1.dp, MonochromeSlateBorder, RoundedCornerShape(28.dp))
         )
+    }
+}
+
+@Composable
+fun AnimatedTimelineItem(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        visible = true
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(durationMillis = 600, easing = LinearOutSlowInEasing)) +
+                slideInVertically(
+                    initialOffsetY = { 80 },
+                    animationSpec = tween(durationMillis = 600, easing = LinearOutSlowInEasing)
+                ),
+        modifier = modifier
+    ) {
+        content()
     }
 }
 
