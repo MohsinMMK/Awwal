@@ -1,7 +1,7 @@
 # TP-009: SDUI Renderer Contract — Status
 
-**Current Step:** Step 2: Testing & Verification
-**Status:** 🟡 In Progress
+**Current Step:** Step 3: Documentation & Delivery
+**Status:** ✅ Complete
 **Last Updated:** 2026-05-21
 **Review Level:** 2
 **Review Counter:** 5
@@ -40,10 +40,10 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 
-- [ ] Context updated if needed
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -62,6 +62,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| SDUI envelope/dispatch contract now central path for widget cards | Logged in `taskplane-tasks/CONTEXT.md` | `android-client-shell/src/main/java/com/universal/messenger/model/SduiModels.kt`, `android-client-shell/src/main/java/com/universal/messenger/ui/sdui/SduiMockPayloads.kt`, `android-client-shell/src/main/java/com/universal/messenger/ui/GenerativeUiRenderer.kt` |
+| Android build remains blocked by missing Gradle wrapper | Existing TP-001 context item still applies; blocker logged in Step 2 | `android-client-shell/gradlew` |
 
 ---
 
