@@ -94,6 +94,7 @@ fun ChatIntegrationRoute(
     attachments: List<InputAttachment> = emptyList(),
     onAttachClick: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
+    onClearAttachments: () -> Unit = {},
     onVoiceMockClick: () -> Unit = {},
     offlineModeState: OfflineModeState = OfflineModeState(
         enabled = true,
@@ -127,6 +128,7 @@ fun ChatIntegrationRoute(
         onRemoveAttachment = onRemoveAttachment,
         onSend = { prompt: String, sentAttachments: List<InputAttachment>, _: InputCommandChip? ->
             onIntent(ChatIntent.SendMessage(prompt, sentAttachments))
+            if (sentAttachments.isNotEmpty()) onClearAttachments()
         },
         onVoiceMockClick = onVoiceMockClick,
         onUiAction = { action, payload -> onIntent(ChatIntent.ExecuteUiAction(action, payload)) },
