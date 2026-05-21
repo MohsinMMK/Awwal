@@ -21,6 +21,7 @@ import com.universal.messenger.model.isActive
 import com.universal.messenger.model.visibleText
 import com.universal.messenger.ui.CognitivePipeline
 import com.universal.messenger.ui.GenerativeUiRenderer
+import com.universal.messenger.ui.motion.HermesTimelineMotionItem
 import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
 import com.universal.messenger.ui.states.OfflineModeBanner
 import com.universal.messenger.ui.states.StreamingErrorStateCard
@@ -40,7 +41,9 @@ fun ChatTimeline(
     noAgentSelectedState: NoAgentSelectedState? = null,
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
-    timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
+    timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content ->
+        HermesTimelineMotionItem { content() }
+    }
 ) {
     val tokens = HermesDarkTokens
     val displayMessages = if (streamingState.isActive()) {

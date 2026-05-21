@@ -1,5 +1,7 @@
 package com.universal.messenger.ui.chat
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -26,13 +29,29 @@ import com.universal.messenger.ui.theme.HermesDarkTokens
 fun ChatHeader(
     activeAgentName: String,
     modifier: Modifier = Modifier,
+    isScrolled: Boolean = false,
     onAgentClick: () -> Unit = {}
 ) {
     val tokens = HermesDarkTokens
+    val surfaceColor by animateColorAsState(
+        targetValue = if (isScrolled) {
+            tokens.surfaces.panel.copy(alpha = 0.98f)
+        } else {
+            tokens.surfaces.app.copy(alpha = 0.94f)
+        },
+        animationSpec = tween(tokens.motion.quick),
+        label = "chat-header-surface"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isScrolled) tokens.borders.default else tokens.borders.subtle,
+        animationSpec = tween(tokens.motion.quick),
+        label = "chat-header-border"
+    )
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = tokens.surfaces.app.copy(alpha = 0.94f),
-        border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle)
+        color = surfaceColor,
+        tonalElevation = if (isScrolled) tokens.spacing.xs else tokens.spacing.xxs,
+        border = BorderStroke(tokens.spacing.xxs / 2, borderColor)
     ) {
         Row(
             modifier = Modifier

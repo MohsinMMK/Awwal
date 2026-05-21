@@ -1,13 +1,7 @@
 package com.universal.messenger.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,10 +52,7 @@ fun ChatScreenPreview(
         },
         thoughts = HermesMockThoughts,
         thoughtDisplayMode = thoughtDisplayMode,
-        onThoughtDisplayModeChange = { thoughtDisplayMode = it },
-        timelineItem = { content ->
-            AnimatedTimelineItem { content() }
-        }
+        onThoughtDisplayModeChange = { thoughtDisplayMode = it }
     )
 }
 
@@ -85,27 +76,6 @@ private val HermesMockThoughts = listOf(
         connector = "travel_mock"
     )
 )
-
-fun AnimatedTimelineItem(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        visible = true
-    }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(durationMillis = 280, easing = LinearOutSlowInEasing)) +
-            slideInVertically(
-                initialOffsetY = { 32 },
-                animationSpec = tween(durationMillis = 280, easing = LinearOutSlowInEasing)
-            ),
-        modifier = modifier
-    ) {
-        content()
-    }
-}
 
 @Preview(showBackground = true, backgroundColor = 0xFF0B0C0E)
 @Composable

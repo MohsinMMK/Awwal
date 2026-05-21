@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 1
+**Review Counter:** 2
 **Iteration:** 1
 **Size:** M
 
@@ -21,15 +21,15 @@
 ### Step 1: Timeline motion and scroll polish
 **Status:** 🟨 In Progress
 
-- [ ] Subtle entry transitions added
+- [x] Subtle entry transitions added
   - Plan: add `ui/motion/TimelineMotion.kt` with token-duration `HermesTimelineMotionItem` using stable `AnimatedVisibility`, small vertical offset, fade, no infinite/repeating motion; wire default `ChatTimeline.timelineItem` through helper so all `ChatShell` consumers get motion, and remove preview-local duplicate.
-- [ ] Return-to-bottom affordance added
+- [x] Return-to-bottom affordance added
   - Plan: derive `isAtBottom`/`showReturnToBottom` from `LazyListState`; auto-scroll only when near bottom or streaming item appears, suppress scroll stealing when user reads older messages; add restrained FAB overlay in `ChatShell` that animates in and calls `animateScrollToItem(lastIndex)`.
-- [ ] Header/background scroll state treatment added if feasible
+- [x] Header/background scroll state treatment added if feasible
   - Plan: derive scrolled flag from `LazyListState.firstVisibleItemIndex/firstVisibleItemScrollOffset`; pass to `ChatHeader(isScrolled)` for subtle surface alpha/elevation/border shift only.
-- [ ] Animations kept accessible/restrained
+- [x] Animations kept accessible/restrained
   - Plan: use existing Hermes motion tokens/short tweens, stable LazyColumn keys, small offsets, no flashy/cyber effects, no re-trigger from streaming text recomposition.
-- [ ] Verification plan captured
+- [x] Verification plan captured
   - Plan: run `./test.sh`; run `cd android-client-shell && ./gradlew assembleDebug` or document known missing wrapper blocker from CONTEXT.md.
 
 ---
@@ -80,3 +80,4 @@
 
 *None*
 | 2026-05-21 19:01 | Review R001 | plan Step 1: UNKNOWN |
+| 2026-05-21 19:02 | Review R002 | plan Step 1: APPROVE |
