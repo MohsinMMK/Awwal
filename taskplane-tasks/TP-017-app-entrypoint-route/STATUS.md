@@ -1,6 +1,6 @@
 # TP-017: App Entrypoint Route — Status
 
-**Current Step:** Step 2: Testing & Verification
+**Current Step:** Step 3: Documentation & Delivery
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
@@ -39,10 +39,10 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
-- [ ] Context updated if needed
-- [ ] `agents.md` checked
-- [ ] Discoveries logged
+**Status:** ✅ Complete
+- [x] Context updated if needed
+- [x] `agents.md` checked
+- [x] Discoveries logged
 
 ---
 
@@ -69,6 +69,7 @@
 | 2026-05-21 20:07 | Step 0 started | Preflight |
 | 2026-05-21 20:13 | `./test.sh` | PASS gateway health, PASS bounded SSE sample, WARN Android build scaffold missing, FAIL 0; command exited 0 |
 | 2026-05-21 20:13 | Android build check | Skipped because no Gradle wrapper/settings scaffold exists (`gradlew` and `settings.gradle*` absent) |
+| 2026-05-21 20:14 | Documentation | Updated `taskplane-tasks/CONTEXT.md` and `agents.md` for Android app entrypoint |
 
 ## Blockers
 *None*
