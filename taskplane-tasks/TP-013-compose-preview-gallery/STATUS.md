@@ -1,20 +1,20 @@
 # TP-013: Compose Preview Gallery — Status
 
-**Current Step:** Not Started
-**Status:** 🔵 Ready for Execution
+**Current Step:** Step 0: Preflight
+**Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
 **Review Counter:** 0
-**Iteration:** 0
+**Iteration:** 1
 **Size:** M
 
 ---
 
 ### Step 0: Preflight
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
-- [ ] Available components and mock factories reviewed
-- [ ] Missing upstream task outputs documented as blockers if absent
+- [x] Available components and mock factories reviewed
+- [x] Missing upstream task outputs documented as blockers if absent
 
 ---
 
@@ -64,6 +64,8 @@
 | Timestamp | Action | Outcome |
 |-----------|--------|---------|
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
+| 2026-05-21 19:09 | Task started | Runtime V2 lane-runner execution |
+| 2026-05-21 19:09 | Step 0 started | Preflight |
 
 ---
 
