@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
@@ -19,11 +19,12 @@
 ---
 
 ### Step 1: Thought mode model and UI
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
-- [ ] `ThoughtDisplayMode` added
-- [ ] Selector/control UI added
-- [ ] Mock activity logs render per mode
+- [ ] `ThoughtDisplayMode` model defines Hidden, Collapsed Logs, Live Pipeline, Full Timeline semantics
+- [ ] Caller-owned selector UI added under `ui/thoughts/` with safe Activity/Pipeline/Logs labels
+- [ ] Thought display mode state threaded through chat shell/timeline/pipeline without Room schema changes
+- [ ] Mock activity logs render per mode, including hidden section and full chronological timeline
 - [ ] Labels avoid real chain-of-thought exposure
 
 ---
@@ -72,3 +73,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 18:36 | Review R001 | plan Step 1: REVISE |
