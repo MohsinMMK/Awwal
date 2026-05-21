@@ -83,6 +83,8 @@ Plan after R001:
 | 2026-05-22 | Review R001 | plan Step 1: REVISE |
 | 2026-05-22 | Review R002 | plan Step 1: APPROVE |
 | 2026-05-22 | Verification | `./test.sh` passed; Android assemble blocked by missing wrapper. |
+| 2026-05-21 18:41 | Worker iter 1 | done in 346s, tools: 71 |
+| 2026-05-21 18:41 | Task complete | .DONE created |
 
 ---
 
