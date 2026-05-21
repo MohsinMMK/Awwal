@@ -27,8 +27,8 @@
 - [x] Distribution URL official and pinned
 - [x] App code left unchanged unless build config compatibility requires change
 - [x] Step 1 bootstrap plan records Gradle 8.10.2 official URL, artifact provenance/checksum, expected files, executable check, app-code guard, and blocker path
-- [ ] Replace distribution launcher scripts with standard Gradle wrapper scripts referencing `gradle/wrapper/gradle-wrapper.jar` and `org.gradle.wrapper.GradleWrapperMain`
-- [ ] Record wrapper jar provenance and SHA-256 in STATUS.md Discoveries
+- [x] Replace distribution launcher scripts with standard Gradle wrapper scripts referencing `gradle/wrapper/gradle-wrapper.jar` and `org.gradle.wrapper.GradleWrapperMain`
+- [x] Record wrapper jar provenance and SHA-256 in STATUS.md Discoveries
 
 ---
 
@@ -62,7 +62,7 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
-| Step 1 wrapper plan | Use Gradle 8.10.2 for AGP 8.7.3 via official `https://services.gradle.org/distributions/gradle-8.10.2-bin.zip`; create standard wrapper files in `android-client-shell/`; source `gradle-wrapper.jar` only via `gradle wrapper` when Gradle exists or from official Gradle distribution if network/JDK permit; include `distributionSha256Sum` when known; verify `gradlew` mode with `git ls-files --stage`; avoid app code edits unless wrapper execution exposes compatibility issue; if Java/Gradle/network prevents safe artifact creation, document exact blocker. | Step 1 plan review R001 |
+| Step 1 wrapper plan | Use Gradle 8.10.2 for AGP 8.7.3 via official `https://services.gradle.org/distributions/gradle-8.10.2-bin.zip`; distribution SHA-256 `31c55713e40233a8303827ceb42ca48a47267a0ad4bab9177123121e71524c26`; create standard wrapper files in `android-client-shell/`; source `gradle-wrapper.jar` from official Gradle 8.10.2 distribution nested in `lib/plugins/gradle-wrapper-main-8.10.2.jar` as `gradle-wrapper.jar`, jar SHA-256 `2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046`; wrapper scripts copied from Gradle v8.10.2 upstream templates and verified to reference `gradle/wrapper/gradle-wrapper.jar` plus `org.gradle.wrapper.GradleWrapperMain`; verify `gradlew` mode with `git ls-files --stage`; avoid app code edits unless wrapper execution exposes compatibility issue; if Java/Gradle/network prevents safe artifact creation, document exact blocker. | Step 1 plan review R001/R003 |
 
 ---
 
