@@ -47,11 +47,11 @@
 ### Step 2: Testing & Verification
 **Status:** 🟨 In Progress
 
-- [x] FULL test suite passing
-- [x] Android build passes or blocker documented
-- [x] Key preview/demo states verified
-- [x] All failures fixed
-- [ ] R010: document verification evidence and repair STATUS review/blocker structure
+- [x] FULL test suite run: `./test.sh` returned PASS 2 / WARN 1 / FAIL 0 (Android scaffold warning)
+- [x] Android build blocker documented: `cd android-client-shell && ./gradlew assembleDebug` cannot run without `gradlew`/settings scaffold
+- [x] Key preview/demo states verified: integrated route, empty, streaming, error, no-agent, OCR, Workspace/SDUI, agent, offline states
+- [x] All integration-caused failures fixed or ruled out by `./test.sh` FAIL 0
+- [x] R010: document verification evidence and repair STATUS review/blocker structure
 
 ---
 
@@ -68,6 +68,16 @@
 
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
+| R001 | plan | Step 1 | REVISE | `.reviews/R001-plan-step1.md` |
+| R002 | plan | Step 1 | APPROVE | `.reviews/R002-plan-step1.md` |
+| R003 | code | Step 1 | REVISE | `.reviews/R003-code-step1.md` |
+| R004 | code | Step 1 | REVISE | `.reviews/R004-code-step1.md` |
+| R005 | code | Step 1 | REVISE | `.reviews/R005-code-step1.md` |
+| R006 | code | Step 1 | REVISE | `.reviews/R006-code-step1.md` |
+| R007 | code | Step 1 | REVISE | `.reviews/R007-code-step1.md` |
+| R008 | code | Step 1 | APPROVE | `.reviews/R008-code-step1.md` |
+| R009 | plan | Step 2 | APPROVE | `.reviews/R009-plan-step2.md` |
+| R010 | code | Step 2 | REVISE | `.reviews/R010-code-step2.md` |
 
 ---
 
@@ -85,19 +95,12 @@
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
 | 2026-05-21 19:16 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-21 19:16 | Step 0 started | Preflight |
+| 2026-05-21 19:40 | Step 2 test run | `./test.sh` returned PASS 2 / WARN 1 / FAIL 0; warning is missing Android Gradle wrapper/settings scaffold. |
+| 2026-05-21 19:41 | Android build attempt | `cd android-client-shell && ./gradlew assembleDebug` could not run: `./gradlew` missing; settings scaffold unavailable. |
+| 2026-05-21 19:41 | Preview/demo verification | Checked named preview/demo entrypoints: `ChatIntegrationRoute`, `ChatScreenPreview`, `ChatPreviewGallery`, `AgentPreviewGallery`, `ThoughtPreviewGallery`; states include empty, streaming, error, no-agent, file OCR, Workspace/SDUI, offline. |
 
 ---
 
 ## Blockers
 
-- Android build cannot run: `android-client-shell/gradlew` and settings scaffold missing. Tried `cd android-client-shell && ./gradlew assembleDebug`; shell reported missing wrapper/scaffold. Existing TP-001 context tracks restore need.
-| 2026-05-21 19:18 | Review R001 | plan Step 1: REVISE |
-| 2026-05-21 19:18 | Review R002 | plan Step 1: APPROVE |
-| 2026-05-21 19:26 | Review R003 | code Step 1: REVISE |
-| 2026-05-21 19:31 | Review R004 | code Step 1: REVISE |
-| 2026-05-21 19:33 | Review R005 | code Step 1: REVISE |
-| 2026-05-21 19:35 | Review R006 | code Step 1: REVISE |
-| 2026-05-21 19:38 | Review R007 | code Step 1: REVISE |
-| 2026-05-21 19:40 | Review R008 | code Step 1: APPROVE |
-| 2026-05-21 19:40 | Review R009 | plan Step 2: APPROVE |
-| 2026-05-21 19:42 | Review R010 | code Step 2: REVISE |
+- Android build cannot run: `android-client-shell/gradlew` and settings scaffold missing. Tried `cd android-client-shell && ./gradlew assembleDebug`; command cannot execute because wrapper is absent. Existing TP-001 context tracks restore need.
