@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** S
 
@@ -18,16 +18,16 @@
 ---
 
 ### Step 1: Hygiene docs/gitignore
-**Status:** 🟨 In Progress
-- [ ] `.gitignore` updated if needed
-- [ ] Artifact policy documented
-- [ ] Task history preserved unless convention says otherwise
-- [ ] No user/tool dirs deleted
+**Status:** ✅ Complete
+- [x] `.gitignore` updated if needed
+- [x] Artifact policy documented
+- [x] Task history preserved unless convention says otherwise
+- [x] No user/tool dirs deleted
 
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] `./test.sh` run
 - [ ] `git status --short` documented
 - [ ] Issues fixed
@@ -58,3 +58,4 @@
 
 ## Blockers
 *None*
+| 2026-05-21 20:08 | Review R001 | plan Step 1: APPROVE |

@@ -1,5 +1,11 @@
 # Taskplane Context
 
+## Taskplane Artifact Hygiene
+
+Track task history that explains work done: each task folder's `PROMPT.md`, `STATUS.md`, `.reviews/`, and runtime-created `.DONE` marker after completion. These files are project history and should remain visible unless future convention explicitly excludes them.
+
+Ignore runtime-only coordination artifacts that can be regenerated or belong to active lane execution: `.taskplane/`, `.task-wrap-up`, pid/lock files, and task-local `tmp/` or `runtime/` folders. Do not delete user/tool directories such as `.pi` or `.antigravitycli` without explicit approval; document unexpected artifacts before cleanup.
+
 ## Discoveries
 
 - [ ] **Android Gradle wrapper/scaffold missing** — `android-client-shell/` contains `build.gradle.kts`, but no `gradlew`; repo root also lacks wrapper/settings scaffold, so Compose compile verification is unavailable until scaffold is restored. (discovered during TP-001)

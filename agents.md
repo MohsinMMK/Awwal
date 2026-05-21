@@ -20,6 +20,7 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
 ├── gateway-orchestrator/               # Node.js SSE Gateway Server
 │   ├── package.json                    # Declares Express, CORS, and googleapis dependencies
 │   └── server.js                       # Express SSE router, Google Workspace OAuth, & widget streams
+├── taskplane-tasks/                    # Tracked Taskplane task history and context
 └── android-client-shell/               # Native Android Kotlin Codebase
     ├── build.gradle.kts                # Gradle configuration (Modern Compose Stack)
     └── src/main/java/com/universal/messenger/
