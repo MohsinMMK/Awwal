@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 2
+**Review Counter:** 3
 **Iteration:** 1
 **Size:** M
 
@@ -18,7 +18,7 @@
 ---
 
 ### Step 1: Wire app entrypoint
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 - [x] MainActivity/manifest added if missing
 - [x] MainActivity uses local ViewModelProvider.Factory for ChatViewModel constructor deps
 - [x] Integrated chat route rendered as root
@@ -63,3 +63,4 @@
 *None*
 | 2026-05-21 20:08 | Review R001 | plan Step 1: UNKNOWN |
 | 2026-05-21 20:09 | Review R002 | plan Step 1: APPROVE |
+| 2026-05-21 20:11 | Review R003 | code Step 1: APPROVE |
