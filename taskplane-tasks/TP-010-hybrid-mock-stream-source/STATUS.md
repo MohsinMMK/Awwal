@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 3
+**Review Counter:** 4
 **Iteration:** 1
 **Size:** M
 
@@ -34,6 +34,9 @@
 ### Step 2: Testing & Verification
 **Status:** 🟨 In Progress
 
+- [ ] Step 2 plan covers gateway smoke, node syntax, Android build attempt/blocker, and targeted stream-source verification
+- [ ] Targeted stream-source verification completed or blocker documented
+- [ ] Gateway syntax/smoke verification completed
 - [ ] FULL test suite passing
 - [ ] Android build passes or blocker documented
 - [ ] All failures fixed
@@ -78,3 +81,4 @@
 | 2026-05-21 18:56 | Review R001 | plan Step 1: UNKNOWN |
 | 2026-05-21 18:57 | Review R002 | plan Step 1: APPROVE |
 | 2026-05-21 19:01 | Review R003 | code Step 1: APPROVE |
+| 2026-05-21 19:02 | Review R004 | plan Step 2: UNKNOWN |
