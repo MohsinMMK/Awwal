@@ -1,10 +1,10 @@
 # TP-015: Integration QA Hardening — Status
 
-**Current Step:** Step 1: Integration pass
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 7
+**Review Counter:** 8
 **Iteration:** 1
 **Size:** M
 
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Integration pass
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Inventory current contracts and identify owners for state/data flow
 - [x] Agent picker, input, streaming, thoughts, cards, files, and states wired together via `ChatUiState` → `ChatShell` adapter
@@ -45,7 +45,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] FULL test suite passing
 - [ ] Android build passes or blocker documented
@@ -97,3 +97,4 @@
 | 2026-05-21 19:33 | Review R005 | code Step 1: REVISE |
 | 2026-05-21 19:35 | Review R006 | code Step 1: REVISE |
 | 2026-05-21 19:38 | Review R007 | code Step 1: REVISE |
+| 2026-05-21 19:40 | Review R008 | code Step 1: APPROVE |
