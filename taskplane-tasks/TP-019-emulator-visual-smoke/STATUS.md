@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** S
 
@@ -18,11 +18,11 @@
 ---
 
 ### Step 1: Visual smoke checklist
-**Status:** 🟨 In Progress
-- [ ] Checklist documented
-- [ ] MVP surfaces covered
-- [ ] Safe helper added if useful
-- [ ] Actual run/blocker recorded
+**Status:** ✅ Complete
+- [x] Checklist documented
+- [x] MVP surfaces covered
+- [x] Safe helper added if useful
+- [x] Actual run/blocker recorded
 
 **Plan:** Update `agents.md` with emulator visual smoke commands plus manual checklist. Include MVP surfaces: launcher/chat shell, agent picker, mock streaming, thought pipeline, input/send, mock file/OCR card flow, SDUI Google Workspace cards, offline/error/no-agent banners if reachable. Keep helper changes minimal: add only non-flaky guidance/script output if existing `test.sh` already safely reports environment. Record this lane's actual blocker: no Android SDK tools, no Gradle wrapper/JDK from TP-018, so emulator install cannot be claimed.
 
@@ -46,10 +46,12 @@
 ## Reviews
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
+| R001 | plan | Step 1 | APPROVE | `.reviews/R001-plan-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Emulator visual smoke blocked in this lane: Android SDK path absent and `adb`/`emulator` unavailable, while TP-018 build execution remains blocked by missing Gradle wrapper/JDK. | Documented in `agents.md` and STATUS; verification will attempt install only if tooling appears. | `agents.md`; `test.sh`; `taskplane-tasks/TP-019-emulator-visual-smoke/STATUS.md` |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
@@ -60,6 +62,11 @@
 | 2026-05-22 | SDK/emulator/adb check | `ANDROID_HOME` and `ANDROID_SDK_ROOT` unset; `adb`, `emulator`, and `sdkmanager` not found on PATH; `$HOME/Library/Android/sdk` absent. |
 | 2026-05-22 | TP-018 result confirmed | TP-018 complete; Android build execution still blocked by missing `android-client-shell/gradlew`, missing system Gradle, and missing Java Runtime. |
 | 2026-05-22 | Step 1 plan hydrated | Plan targets `agents.md` visual smoke checklist, no flaky automation, actual blocker recorded. |
+| 2026-05-22 | Step 1 plan review | R001 APPROVE. |
+| 2026-05-22 | Visual smoke checklist documented | Added Android Emulator Visual Smoke section to `agents.md` with verify/build/install commands and manual checklist. |
+| 2026-05-22 | MVP smoke surfaces covered | Checklist covers chat shell, agent picker, streaming mock, thoughts, input, files/OCR, Google SDUI cards, and state surfaces. |
+| 2026-05-22 | Safe helper added | Added `./test.sh --emulator-smoke` checklist-only helper; it prints commands/checklist and exits without starting emulator or installing app. |
+| 2026-05-22 | Actual visual smoke blocker recorded | Emulator run/install blocked: no SDK path, `adb`, `emulator`, Gradle wrapper, or JDK available. |
 
 ## Blockers
-*None*
+- Emulator visual smoke cannot run in this lane because Android SDK/emulator/adb are unavailable and TP-018 confirmed Android build execution is blocked by missing `android-client-shell/gradlew`, system Gradle, and Java Runtime.
