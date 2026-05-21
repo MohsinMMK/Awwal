@@ -31,9 +31,9 @@
 ### Step 2: Testing & Verification
 **Status:** ⬜ Not Started
 
-- [ ] FULL test suite passing
-- [ ] Android build passes or blocker documented
-- [ ] All failures fixed
+- [x] FULL test suite passing
+- [x] Android build passes or blocker documented
+- [x] All failures fixed
 
 ---
 
@@ -71,5 +71,5 @@
 
 ## Blockers
 
-*None*
+- Android build verification blocked: `android-client-shell/gradlew` missing; known scaffold issue already recorded in `taskplane-tasks/CONTEXT.md`.
 | 2026-05-21 18:56 | Review R001 | plan Step 1: APPROVE |
