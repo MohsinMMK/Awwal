@@ -1,98 +1,249 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # Universal Messenger - Quick Test Utility
-# Designed for Mac OS
+# Fast, honest local verification for gateway SSE and Android build availability.
 
-# Colors for terminal styling
+set -u
+
 GREEN='\033[0;32m'
 CYAN='\033[0;36m'
 YELLOW='\033[1;33m'
 RED='\033[0;31m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
-echo -e "${CYAN}====================================================${NC}"
-echo -e "${CYAN}   Universal Messenger - Effortless Testing Tool   ${NC}"
-echo -e "${CYAN}====================================================${NC}"
+GATEWAY_URL="${GATEWAY_URL:-http://localhost:3000}"
+SSE_PROMPT="${SSE_PROMPT:-budget}"
+SSE_TIMEOUT="${SSE_TIMEOUT:-8}"
+SSE_MAX_FRAMES="${SSE_MAX_FRAMES:-6}"
+OPEN_BROWSER=0
+FAILURES=0
+WARNINGS=0
+PASS_COUNT=0
+RESULTS=()
 
-# 1. Check if the server is running on port 3000
-echo -e "Checking if Gateway Orchestrator is running on port 3000..."
-SERVER_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/ || echo "000")
+for arg in "$@"; do
+    case "$arg" in
+        --open)
+            OPEN_BROWSER=1
+            ;;
+        --help|-h)
+            cat <<'USAGE'
+Universal Messenger test utility
 
-if [ "$SERVER_STATUS" = "200" ]; then
-    echo -e "${GREEN}✓ Gateway Orchestrator is active and healthy!${NC}\n"
-else
-    echo -e "${YELLOW}⚠ Gateway Orchestrator is not running on port 3000.${NC}"
-    echo -e "Starting the server in the background for you now..."
-    
-    # Try starting the server
-    cd gateway-orchestrator
-    npm start > /dev/null 2>&1 &
-    SERVER_PID=$!
-    
-    # Wait for a couple of seconds for server initialization
-    sleep 2
-    
-    SERVER_STATUS_NEW=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/ || echo "000")
-    if [ "$SERVER_STATUS_NEW" = "200" ]; then
-        echo -e "${GREEN}✓ Server started successfully in background! (PID: $SERVER_PID)${NC}\n"
-    else
-        echo -e "${RED}✗ Failed to automatically start server.${NC}"
-        echo -e "Please run the following manually in another tab:"
-        echo -e "  ${CYAN}cd gateway-orchestrator && npm start${NC}\n"
-        exit 1
+Usage: ./test.sh [--open]
+
+Checks:
+  1. Gateway health at $GATEWAY_URL (default: http://localhost:3000)
+  2. Bounded SSE sample from /api/chat/stream?prompt=$SSE_PROMPT
+  3. Android build scaffold availability
+
+Environment overrides:
+  GATEWAY_URL     Gateway base URL
+  SSE_PROMPT      Prompt used for sample stream (default: budget)
+  SSE_TIMEOUT     Seconds before SSE sample times out (default: 8)
+  SSE_MAX_FRAMES  Max SSE data frames to print (default: 6)
+
+Exit codes:
+  0 = gateway/SSE passed; warnings may exist
+  1 = gateway or SSE verification failed
+USAGE
+            exit 0
+            ;;
+        *)
+            echo -e "${RED}FAIL${NC} Unknown argument: $arg"
+            echo "Run ./test.sh --help for usage."
+            exit 1
+            ;;
+    esac
+done
+
+record() {
+    local level="$1"
+    local name="$2"
+    local message="$3"
+
+    RESULTS+=("$level|$name|$message")
+    case "$level" in
+        PASS)
+            PASS_COUNT=$((PASS_COUNT + 1))
+            echo -e "${GREEN}PASS${NC} $name — $message"
+            ;;
+        WARN)
+            WARNINGS=$((WARNINGS + 1))
+            echo -e "${YELLOW}WARN${NC} $name — $message"
+            ;;
+        FAIL)
+            FAILURES=$((FAILURES + 1))
+            echo -e "${RED}FAIL${NC} $name — $message"
+            ;;
+    esac
+}
+
+print_header() {
+    echo -e "${CYAN}====================================================${NC}"
+    echo -e "${CYAN}   Universal Messenger - Verification Tool         ${NC}"
+    echo -e "${CYAN}====================================================${NC}"
+}
+
+check_gateway() {
+    echo -e "\n${CYAN}[1/3] Gateway health${NC}"
+    local status
+    status=$(curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 4 "$GATEWAY_URL/" 2>/dev/null)
+    if [ -z "$status" ]; then
+        status="000"
     fi
-    cd ..
-fi
 
-# 2. Run a sample curl stream test in the terminal
-echo -e "${CYAN}[Step 1/2] Simulating a live SSE AI stream in your terminal...${NC}"
-echo -e "Query: \"budget\" (triggers the Expense Chart widget stream)"
-echo -e "--------------------------------------------------------"
+    if [ "$status" = "200" ]; then
+        record PASS "Gateway" "$GATEWAY_URL responded HTTP 200"
+        return 0
+    fi
 
-# Curl the streaming endpoint, extract matching JSON payload text frames, and print them
-curl -s -N "http://localhost:3000/api/chat/stream?prompt=budget" | while read -r line; do
-    if [[ $line == data:* ]]; then
-        # Clean the "data: " prefix and parse
-        JSON_STR="${line#data: }"
-        
-        # Simple extraction of text frame if jq is not available, fallback safely
-        if command -v jq &> /dev/null; then
-            TYPE=$(echo "$JSON_STR" | jq -r '.type' 2>/dev/null)
-            if [ "$TYPE" = "TEXT_FRAME" ]; then
-                TEXT=$(echo "$JSON_STR" | jq -r '.payload.text' 2>/dev/null)
-                printf "${GREEN}%s${NC}" "$TEXT"
-            elif [ "$TYPE" = "THOUGHT_FRAME" ]; then
-                ACTIVITY=$(echo "$JSON_STR" | jq -r '.payload.activity' 2>/dev/null)
-                THOUGHT=$(echo "$JSON_STR" | jq -r '.payload.thought' 2>/dev/null)
-                CONNECTOR=$(echo "$JSON_STR" | jq -r '.payload.connector' 2>/dev/null)
-                printf "\n${YELLOW}⚙ thought: [%s] %s (%s)${NC}\n" "$CONNECTOR" "$ACTIVITY" "$THOUGHT"
-            elif [ "$TYPE" = "UI_FRAME" ]; then
-                TITLE=$(echo "$JSON_STR" | jq -r '.payload.schema.title' 2>/dev/null)
-                if [ "$TITLE" = "null" ] || [ -z "$TITLE" ]; then
-                    TITLE="Interactive SDUI Widget"
-                fi
-                printf "\n${CYAN}✦ [SDUI CARD STREAMED]: %s${NC}\n" "$TITLE"
-            fi
-        else
-            # Fail-safe regex print if jq isn't installed
-            if [[ $JSON_STR =~ "\"text\":\"" ]]; then
-                TEXT_EXTRACTED=$(echo "$JSON_STR" | sed -n 's/.*"text":"\([^"]*\)".*/\1/p')
-                printf "${GREEN}%s${NC}" "$TEXT_EXTRACTED"
+    record FAIL "Gateway" "$GATEWAY_URL unavailable (HTTP $status). Start it with: cd gateway-orchestrator && npm start"
+    return 1
+}
+
+print_frame() {
+    local json="$1"
+
+    if command -v jq >/dev/null 2>&1; then
+        local type text activity thought connector title
+        type=$(printf "%s" "$json" | jq -r '.type // empty' 2>/dev/null)
+        case "$type" in
+            TEXT_FRAME)
+                text=$(printf "%s" "$json" | jq -r '.payload.text // empty' 2>/dev/null)
+                printf "  ${GREEN}TEXT${NC} %s\n" "$text"
+                ;;
+            THOUGHT_FRAME)
+                activity=$(printf "%s" "$json" | jq -r '.payload.activity // empty' 2>/dev/null)
+                thought=$(printf "%s" "$json" | jq -r '.payload.thought // empty' 2>/dev/null)
+                connector=$(printf "%s" "$json" | jq -r '.payload.connector // empty' 2>/dev/null)
+                printf "  ${YELLOW}THOUGHT${NC} [%s] %s (%s)\n" "$connector" "$activity" "$thought"
+                ;;
+            UI_FRAME)
+                title=$(printf "%s" "$json" | jq -r '.payload.schema.title // .payload.title // "Interactive SDUI Widget"' 2>/dev/null)
+                printf "  ${CYAN}UI${NC} %s\n" "$title"
+                ;;
+            *)
+                printf "  FRAME %s\n" "$json"
+                ;;
+        esac
+    else
+        printf "  FRAME %s\n" "$json"
+    fi
+}
+
+check_sse() {
+    echo -e "\n${CYAN}[2/3] Bounded SSE sample${NC}"
+    echo "Prompt: \"$SSE_PROMPT\"; timeout: ${SSE_TIMEOUT}s; max frames: $SSE_MAX_FRAMES"
+
+    local frames=0
+    local stream_url="$GATEWAY_URL/api/chat/stream?prompt=$SSE_PROMPT"
+
+    while IFS= read -r line; do
+        if [[ "$line" == data:* ]]; then
+            local json="${line#data: }"
+            frames=$((frames + 1))
+            print_frame "$json"
+            if [ "$frames" -ge "$SSE_MAX_FRAMES" ]; then
+                break
             fi
         fi
+    done < <(curl -sS -N --connect-timeout 2 --max-time "$SSE_TIMEOUT" "$stream_url" 2>/dev/null)
+
+    if [ "$frames" -gt 0 ]; then
+        record PASS "SSE" "received $frames frame(s) from $stream_url"
+        return 0
     fi
-done
-echo -e "\n--------------------------------------------------------"
-echo -e "${GREEN}✓ Stream processing verified successfully in terminal!${NC}\n"
 
-# 3. Open Web Console automatically in default browser
-echo -e "${CYAN}[Step 2/2] Launching the Premium Web Console in your browser...${NC}"
-echo -e "This will open ${CYAN}http://localhost:3000/${NC} instantly where you can test attachments, widgets, and OAuth flows visually."
+    record FAIL "SSE" "no data frames received from $stream_url within ${SSE_TIMEOUT}s"
+    return 1
+}
 
-# Use macOS open command
-open http://localhost:3000/
+check_android() {
+    echo -e "\n${CYAN}[3/3] Android build availability${NC}"
 
-echo -e "\n${GREEN}====================================================${NC}"
-echo -e "${GREEN}             All Verification Completed!            ${NC}"
-echo -e "       Open your browser to start playing!        "
-echo -e "${GREEN}====================================================${NC}"
+    local root_gradlew="./gradlew"
+    local app_gradlew="android-client-shell/gradlew"
+    local root_settings=""
+    local app_settings=""
+    local app_build="android-client-shell/build.gradle.kts"
+
+    [ -f "settings.gradle.kts" ] && root_settings="settings.gradle.kts"
+    [ -f "settings.gradle" ] && root_settings="settings.gradle"
+    [ -f "android-client-shell/settings.gradle.kts" ] && app_settings="android-client-shell/settings.gradle.kts"
+    [ -f "android-client-shell/settings.gradle" ] && app_settings="android-client-shell/settings.gradle"
+
+    if [ -x "$app_gradlew" ]; then
+        if [ -n "$app_settings" ] || [ -n "$root_settings" ]; then
+            record PASS "Android build" "wrapper found at $app_gradlew; run: cd android-client-shell && ./gradlew assembleDebug"
+        else
+            record WARN "Android build" "$app_gradlew exists, but settings.gradle(.kts) missing; restore scaffold before assembleDebug"
+        fi
+        return 0
+    fi
+
+    if [ -x "$root_gradlew" ]; then
+        if [ -n "$root_settings" ]; then
+            record PASS "Android build" "root wrapper/settings found; run: ./gradlew :android-client-shell:assembleDebug"
+        else
+            record WARN "Android build" "root gradlew exists, but settings.gradle(.kts) missing; restore scaffold before assembleDebug"
+        fi
+        return 0
+    fi
+
+    if [ -f "$app_build" ]; then
+        record WARN "Android build" "$app_build exists, but no Gradle wrapper/settings scaffold found; restore gradlew + settings.gradle(.kts) before claiming Android build pass"
+    else
+        record WARN "Android build" "android-client-shell build file missing; restore Android scaffold before build verification"
+    fi
+}
+
+maybe_open_browser() {
+    if [ "$OPEN_BROWSER" -ne 1 ]; then
+        echo -e "\nBrowser launch skipped. Use ${CYAN}./test.sh --open${NC} to open $GATEWAY_URL after checks."
+        return 0
+    fi
+
+    if [ -n "${CI:-}" ]; then
+        record WARN "Browser" "CI environment detected; not opening browser"
+        return 0
+    fi
+
+    if command -v open >/dev/null 2>&1; then
+        open "$GATEWAY_URL/"
+        record PASS "Browser" "opened $GATEWAY_URL"
+        return 0
+    fi
+
+    record WARN "Browser" "open command unavailable; visit $GATEWAY_URL manually"
+}
+
+print_summary() {
+    echo -e "\n${CYAN}Summary${NC}"
+    printf "  PASS: %s\n" "$PASS_COUNT"
+    printf "  WARN: %s\n" "$WARNINGS"
+    printf "  FAIL: %s\n" "$FAILURES"
+
+    if [ "$FAILURES" -gt 0 ]; then
+        echo -e "${RED}Verification failed.${NC} Fix FAIL items above, then rerun ./test.sh."
+    elif [ "$WARNINGS" -gt 0 ]; then
+        echo -e "${YELLOW}Verification passed with warnings.${NC} Warnings are honest gaps, not hidden success."
+    else
+        echo -e "${GREEN}Verification passed.${NC}"
+    fi
+}
+
+print_header
+if check_gateway; then
+    check_sse
+else
+    record FAIL "SSE" "skipped because gateway health failed"
+fi
+check_android
+maybe_open_browser
+print_summary
+
+if [ "$FAILURES" -gt 0 ]; then
+    exit 1
+fi
+exit 0

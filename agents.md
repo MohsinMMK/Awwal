@@ -102,15 +102,19 @@ We built a beautiful, fully featured web console directly into the backend orche
 ---
 
 ### B. Single-Step Shell Script (`./test.sh`)
-You can run a complete verification check and automatically launch the browser web console in **one command**!
+Use the script for fast, honest local verification. It does **not** auto-start long-running services or hide missing Android build scaffold as success.
 
-1. Make the script executable (only needed once):
+1. Start the gateway in another terminal when needed:
    ```bash
-   chmod +x test.sh
+   cd gateway-orchestrator && npm start
    ```
-2. Run the script:
+2. Run verification from the repo root:
    ```bash
    ./test.sh
    ```
+3. Open the browser console after checks when desired:
+   ```bash
+   ./test.sh --open
+   ```
 
-*This script will verify your server is running, print a live SSE stream chunk in your terminal, and automatically launch your browser directly to the web console!*
+*This script reports PASS/WARN/FAIL for gateway health, a bounded SSE sample, and Android Gradle scaffold availability. Missing Android wrapper/settings files are reported as warnings with restore guidance until compile verification is available.*
