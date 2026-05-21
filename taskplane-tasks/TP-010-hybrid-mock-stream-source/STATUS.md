@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Hybrid stream source
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Stream-source abstraction added
 - [ ] Local mock emits deterministic frames
