@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 1
+**Review Counter:** 2
 **Iteration:** 1
 **Size:** M
 
@@ -19,11 +19,11 @@
 
 ### Step 1: Fix compile errors
 **Status:** 🟨 In Progress
-- [ ] Build tooling blocker recorded with exact commands/output
-- [ ] Static Kotlin/Gradle source audit run for likely compile failures
-- [ ] Compile errors fixed narrowly
-- [ ] Mock-only scope preserved
-- [ ] Targeted build iterations run or external blocker documented
+- [x] Build tooling blocker recorded with exact commands/output
+- [x] Static Kotlin/Gradle source audit run for likely compile failures
+- [x] Compile errors fixed narrowly
+- [x] Mock-only scope preserved
+- [x] Targeted build iterations run or external blocker documented
 
 **Plan:** Capture available tooling first (`./gradlew assembleDebug`, `java -version`, `gradle -v`). If wrapper/JDK/Gradle remain unavailable, avoid generating wrapper outside file scope and use static audit only. Fix narrow issues in allowed Android files in this order: missing imports, Compose/Material API mismatches, Kotlin type errors, missing resources/catalog aliases. Preserve mock-only scope: no backend bootstrap, OAuth, file permissions, Room schema churn, or real service wiring. Iteration command is `cd android-client-shell && ./gradlew assembleDebug` when wrapper/JDK exist; otherwise record exact external blocker and defer final verification to Step 2.
 
@@ -59,7 +59,9 @@
 | 2026-05-21 20:18 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-21 20:18 | Step 0 started | Preflight |
 | 2026-05-22 | Initial Android build | `cd android-client-shell && ./gradlew assembleDebug` could not run: `./gradlew` missing. `java -version` reports no Java Runtime; `gradle` not on PATH. |
+| 2026-05-22 | Narrow compile-risk cleanup | Removed unused Hilt Gradle plugin/dependencies from mock-only app because no Android entrypoint/source uses Hilt annotations; keeps local ViewModelProvider path. |
 
 ## Blockers
-*None*
+- `android-client-shell/gradlew` is missing, `gradle` is not on PATH, and `java -version` reports no Java Runtime. Android compile/test execution cannot run in this lane until Gradle wrapper files and JDK 17 are available. Static audit and mock-only Gradle cleanup completed.
 | 2026-05-21 20:19 | Review R001 | plan Step 1: UNKNOWN |
+| 2026-05-21 20:20 | Review R002 | plan Step 1: APPROVE |

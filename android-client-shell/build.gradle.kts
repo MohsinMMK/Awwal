@@ -3,7 +3,6 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.plugin.serialization)
-    alias(libs.plugins.hilt.android)
     id("kotlin-kapt")
 }
 
@@ -86,9 +85,6 @@ dependencies {
     implementation("androidx.room:room-ktx:2.7.0-alpha04")
     kapt("androidx.room:room-compiler:2.7.0-alpha04")
 
-    // Dependency Injection
-    implementation("google.dagger:hilt-android:2.51.1")
-    kapt("google.dagger:hilt-compiler:2.51.1")
 
     // Coil (Image Loading)
     implementation("io.coil-kt:coil-compose:3.0.0-alpha06")
