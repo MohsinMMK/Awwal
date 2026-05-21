@@ -33,9 +33,9 @@
 ### Step 2: Testing & Verification
 **Status:** 🟨 In Progress
 
-- [ ] FULL test suite passing
-- [ ] Android build passes or blocker documented
-- [ ] All failures fixed
+- [x] FULL test suite passing
+- [x] Android build passes or blocker documented
+- [x] All failures fixed
 
 ---
 
@@ -74,6 +74,6 @@
 
 ## Blockers
 
-*None*
+- 2026-05-21: Android build blocked: `cd android-client-shell && ./gradlew assembleDebug` cannot run because `android-client-shell/gradlew` is missing. Existing CONTEXT.md TP-001 discovery already notes missing Android Gradle wrapper/scaffold.
 | 2026-05-21 18:19 | Review R001 | plan Step 1: REVISE |
 | 2026-05-21 18:20 | Review R002 | plan Step 1: APPROVE |
