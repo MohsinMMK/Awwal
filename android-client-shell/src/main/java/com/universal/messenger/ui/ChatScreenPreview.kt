@@ -15,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.universal.messenger.model.HermesMockAttachments
+import com.universal.messenger.model.HermesMockOcrSummaryPayload
+import com.universal.messenger.model.HermesMockOcrThoughts
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
@@ -55,7 +57,8 @@ fun ChatScreenPreview(
         onVoiceMockClick = {
             // Mock-only affordance: no microphone permission or recorder state.
         },
-        thoughts = HermesMockThoughts,
+        fileOcrPayload = HermesMockOcrSummaryPayload,
+        thoughts = HermesMockThoughts + HermesMockOcrThoughts,
         thoughtDisplayMode = thoughtDisplayMode,
         onThoughtDisplayModeChange = { thoughtDisplayMode = it },
         timelineItem = { content ->

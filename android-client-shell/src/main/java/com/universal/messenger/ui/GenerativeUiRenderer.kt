@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universal.messenger.model.SduiWidgetType
+import com.universal.messenger.model.ExtractedOcrSummary
+import com.universal.messenger.ui.files.FileOcrSummaryCard
 import com.universal.messenger.ui.google.CalendarEventCard
 import com.universal.messenger.ui.google.GmailListCard
 import com.universal.messenger.ui.google.GoogleApprovalCard
@@ -902,73 +904,19 @@ private fun RenderCalendarEvent(
 
 @Composable
 private fun RenderFileOcrCard(schema: JsonObject, modifier: Modifier = Modifier) {
-    val fileName = schema["fileName"]?.jsonPrimitive?.content ?: "attachment"
-    val fileType = schema["fileType"]?.jsonPrimitive?.content ?: "file"
-    val summary = schema["summary"]?.jsonPrimitive?.content ?: "OCR summary pending."
-    val extractedFields = schema["extractedFields"] as? JsonObject ?: JsonObject(emptyMap())
+    val extractedFields = (schema["extractedFields"] as? JsonObject)
+        ?.mapValues { (_, value) -> value.jsonPrimitive.contentOrNull ?: "—" }
+        .orEmpty()
 
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = SlateBackground),
-        border = BorderStroke(1.dp, SlateBorder)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "FILES / OCR",
-                color = SlateTextPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.SansSerif,
-                letterSpacing = 1.5.sp
-            )
-            Text(
-                text = fileName,
-                color = SlateTextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.SansSerif,
-                modifier = Modifier.padding(top = 10.dp)
-            )
-            Text(
-                text = fileType,
-                color = SlateTextSecondary,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.SansSerif,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-            Text(
-                text = summary,
-                color = SlateTextSecondary,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.SansSerif,
-                modifier = Modifier.padding(top = 10.dp)
-            )
-            extractedFields.forEach { (label, value) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = label.uppercase(),
-                        color = SlateTextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.SansSerif
-                    )
-                    Text(
-                        text = value.jsonPrimitive.contentOrNull ?: "—",
-                        color = SlateTextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.SansSerif
-                    )
-                }
-            }
-        }
-    }
+    FileOcrSummaryCard(
+        summary = ExtractedOcrSummary(
+            fileName = schema["fileName"]?.jsonPrimitive?.content ?: "attachment",
+            fileType = schema["fileType"]?.jsonPrimitive?.content ?: "file",
+            summary = schema["summary"]?.jsonPrimitive?.content ?: "OCR summary pending.",
+            confidenceLabel = schema["confidenceLabel"]?.jsonPrimitive?.content ?: "Mock confidence",
+            extractedFields = extractedFields,
+            nextActionLabel = schema["nextActionLabel"]?.jsonPrimitive?.content ?: "Review extraction"
+        ),
+        modifier = modifier.padding(vertical = 8.dp)
+    )
 }

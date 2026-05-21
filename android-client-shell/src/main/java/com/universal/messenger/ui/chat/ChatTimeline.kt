@@ -29,6 +29,7 @@ fun ChatTimeline(
     listState: LazyListState,
     modifier: Modifier = Modifier,
     flightPayload: JsonObject? = null,
+    fileOcrPayload: JsonObject? = null,
     thoughts: List<ThoughtFramePayload> = emptyList(),
     streamingState: StreamingState = StreamingState.Idle,
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
@@ -68,6 +69,17 @@ fun ChatTimeline(
 
         flightPayload?.let { schema ->
             item(key = "flight-card") {
+                timelineItem {
+                    GenerativeUiRenderer(
+                        schema = schema,
+                        onActionClick = { _, _ -> }
+                    )
+                }
+            }
+        }
+
+        fileOcrPayload?.let { schema ->
+            item(key = "file-ocr-card") {
                 timelineItem {
                     GenerativeUiRenderer(
                         schema = schema,
