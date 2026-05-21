@@ -1,13 +1,7 @@
 package com.universal.messenger.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +11,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.universal.messenger.model.HermesMockAttachments
 import com.universal.messenger.model.HermesMockOcrSummaryPayload
 import com.universal.messenger.model.HermesMockOcrThoughts
+import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
@@ -60,10 +55,7 @@ fun ChatScreenPreview(
         fileOcrPayload = HermesMockOcrSummaryPayload,
         thoughts = HermesMockThoughts + HermesMockOcrThoughts,
         thoughtDisplayMode = thoughtDisplayMode,
-        onThoughtDisplayModeChange = { thoughtDisplayMode = it },
-        timelineItem = { content ->
-            AnimatedTimelineItem { content() }
-        }
+        onThoughtDisplayModeChange = { thoughtDisplayMode = it }
     )
 }
 
@@ -87,27 +79,6 @@ private val HermesMockThoughts = listOf(
         connector = "travel_mock"
     )
 )
-
-fun AnimatedTimelineItem(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        visible = true
-    }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(durationMillis = 280, easing = LinearOutSlowInEasing)) +
-            slideInVertically(
-                initialOffsetY = { 32 },
-                animationSpec = tween(durationMillis = 280, easing = LinearOutSlowInEasing)
-            ),
-        modifier = modifier
-    ) {
-        content()
-    }
-}
 
 @Preview(showBackground = true, backgroundColor = 0xFF0B0C0E)
 @Composable
@@ -143,6 +114,39 @@ fun ChatScreenStreamingInputPreview() {
             inputPlaceholder = "Message Hermes...",
             attachments = HermesMockAttachments.take(2),
             streamingState = StreamingState.Loading
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0C0E)
+@Composable
+fun ChatScreenErrorPreview() {
+    val listState = rememberLazyListState()
+    UniversalMessengerTheme {
+        ChatShell(
+            activeAgentName = "Hermes",
+            messages = emptyList(),
+            listState = listState,
+            inputPlaceholder = "Message Hermes...",
+            streamingState = StreamingState.Error(
+                message = "Gateway unavailable in local prototype.",
+                text = "I found two likely options before the stream paused."
+            )
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0C0E)
+@Composable
+fun ChatScreenNoAgentPreview() {
+    val listState = rememberLazyListState()
+    UniversalMessengerTheme {
+        ChatShell(
+            activeAgentName = "No agent",
+            messages = emptyList(),
+            listState = listState,
+            inputPlaceholder = "Choose agent first...",
+            noAgentSelectedState = NoAgentSelectedState()
         )
     }
 }

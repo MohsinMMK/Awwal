@@ -12,6 +12,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import com.universal.messenger.model.NoAgentSelectedState
+import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
@@ -19,6 +21,10 @@ import com.universal.messenger.model.isActive
 import com.universal.messenger.model.visibleText
 import com.universal.messenger.ui.CognitivePipeline
 import com.universal.messenger.ui.GenerativeUiRenderer
+import com.universal.messenger.ui.motion.HermesTimelineMotionItem
+import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
+import com.universal.messenger.ui.states.OfflineModeBanner
+import com.universal.messenger.ui.states.StreamingErrorStateCard
 import com.universal.messenger.ui.theme.HermesDarkTokens
 import com.universal.messenger.ui.thoughts.ThoughtModeSelector
 import kotlinx.serialization.json.JsonObject
@@ -32,9 +38,13 @@ fun ChatTimeline(
     fileOcrPayload: JsonObject? = null,
     thoughts: List<ThoughtFramePayload> = emptyList(),
     streamingState: StreamingState = StreamingState.Idle,
+    offlineModeState: OfflineModeState = OfflineModeState(),
+    noAgentSelectedState: NoAgentSelectedState? = null,
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
-    timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
+    timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content ->
+        HermesTimelineMotionItem { content() }
+    }
 ) {
     val tokens = HermesDarkTokens
     val displayMessages = if (streamingState.isActive()) {
@@ -54,7 +64,15 @@ fun ChatTimeline(
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.lg),
         contentPadding = PaddingValues(tokens.spacing.lg)
     ) {
-        if (displayMessages.isEmpty()) {
+        item(key = "offline-mode") {
+            timelineItem { OfflineModeBanner(state = offlineModeState) }
+        }
+
+        if (noAgentSelectedState != null) {
+            item(key = "no-agent-selected") {
+                timelineItem { NoAgentSelectedPlaceholder(state = noAgentSelectedState) }
+            }
+        } else if (displayMessages.isEmpty()) {
             item(key = "empty") {
                 timelineItem { EmptyTimelinePlaceholder() }
             }
@@ -64,6 +82,12 @@ fun ChatTimeline(
                 key = { it.id }
             ) { message ->
                 timelineItem { ChatBubble(message = message) }
+            }
+        }
+
+        if (streamingState is StreamingState.Error) {
+            item(key = "streaming-error") {
+                timelineItem { StreamingErrorStateCard(state = streamingState) }
             }
         }
 
