@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 1
+**Review Counter:** 2
 **Iteration:** 1
 **Size:** M
 
@@ -25,6 +25,9 @@
 - [x] Mock incremental stream source added
 - [x] Cursor/progress indicator added
 - [x] Send action path wired for prototype
+- [ ] R002: cancellation/error finalization guarded with run-local streaming buffer
+- [ ] R002: real streaming state passed through chat shell/timeline
+- [ ] R002: SSE default preserved while mock source remains available
 
 ---
 
@@ -49,7 +52,8 @@
 
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
-| R001 | plan | 1 | APPROVE | .reviews/R001-plan-step1-APPROVE.md |
+| R001 | plan | 1 | APPROVE | .reviews/R001-plan-step1.md |
+| R002 | code | 1 | REVISE | .reviews/R002-code-step1.md |
 
 ---
 
@@ -73,3 +77,8 @@
 ## Blockers
 
 *None*
+
+## Notes
+
+- R002 suggestions: no Android build run by reviewer; worktree lacks Gradle wrapper.
+| 2026-05-21 18:40 | Review R002 | code Step 1: REVISE |
