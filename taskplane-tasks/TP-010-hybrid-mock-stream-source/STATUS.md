@@ -1,10 +1,10 @@
 # TP-010: Hybrid Mock Stream Source — Status
 
-**Current Step:** Step 1: Hybrid stream source
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 2
+**Review Counter:** 3
 **Iteration:** 1
 **Size:** M
 
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Hybrid stream source
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 **Plan:** Introduce `StreamSource` with `stream(prompt): Flow<AgentFrame>`. Keep Android default local via `MockStreamSource`; optional gateway selected by constructor enum/config, not mandatory backend. Gateway source decodes existing SSE `AgentFrame` envelope and falls back to `MockStreamSource` on connection/decode failure unless strict mode requested. Mock source emits deterministic text, thought, and TP-009 UI widget frames (`map_itinerary`, `gmail_list`, `expense_chart`) for keyword prompts plus generic thought/text. `server.js` changes only if envelope/payload mismatch found. Targeted checks: local deterministic sequence, gateway-unavailable fallback, gateway sample decode; full `./test.sh` and Android build in Step 2.
 
@@ -77,3 +77,4 @@
 *None*
 | 2026-05-21 18:56 | Review R001 | plan Step 1: UNKNOWN |
 | 2026-05-21 18:57 | Review R002 | plan Step 1: APPROVE |
+| 2026-05-21 19:01 | Review R003 | code Step 1: APPROVE |
