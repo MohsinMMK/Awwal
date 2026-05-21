@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** S
 
@@ -19,7 +19,17 @@
 ---
 
 ### Step 1: Fast dev verification loop
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
+
+Plan:
+- Refactor `test.sh` into explicit checks: gateway health, bounded SSE sample, Android build availability, optional browser open.
+- Do not auto-start the gateway by default; report `FAIL` with `cd gateway-orchestrator && npm start` guidance when unavailable.
+- Bound SSE with timeout/max frame count and report `FAIL` if no usable frames arrive.
+- Detect `android-client-shell/gradlew`, root `gradlew`, `settings.gradle(.kts)`, and build files; report missing scaffold as `WARN` with actionable restore/run message, never as passed build.
+- Keep script non-destructive: no installs, no writes, no background process leak, browser launch only when requested and skipped in CI/unavailable `open`.
+- Use `PASS`/`WARN`/`FAIL` labels plus summary; exit non-zero only for gateway/SSE failures, not missing Android scaffold.
+- Update `agents.md` because command UX changes from auto-start/auto-open to explicit flags.
+- Verify gateway running, gateway absent, and Android scaffold missing scenarios.
 
 - [ ] `test.sh` reports gateway/SSE status clearly
 - [ ] Android build availability check added
@@ -72,3 +82,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 19:10 | Review R001 | plan Step 1: REVISE |
