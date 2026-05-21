@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -108,10 +109,10 @@ fun ChatTimeline(
             flightPayload?.let { add(it) }
             addAll(cardPayloads)
         }
-        items(
+        itemsIndexed(
             items = timelineCards,
-            key = { schema -> "sdui-card-${schema.hashCode()}" }
-        ) { schema ->
+            key = { index, schema -> "sdui-card-$index-${schema.hashCode()}" }
+        ) { _, schema ->
             timelineItem {
                 GenerativeUiRenderer(
                     schema = schema,
