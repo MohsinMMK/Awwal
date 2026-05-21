@@ -9,6 +9,15 @@ android-client-shell/local.properties
 android-client-shell/*.iml
 android-client-shell/.idea/
 
+# Taskplane runtime
+.taskplane/
+taskplane-tasks/**/.task-wrap-up
+taskplane-tasks/**/.pid
+taskplane-tasks/**/.lock
+taskplane-tasks/**/tmp/
+taskplane-tasks/**/runtime/
+taskplane-tasks/**/.runtime/
+
 # General
 .DS_Store
 *.log
