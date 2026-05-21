@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 1
+**Review Counter:** 2
 **Iteration:** 1
 **Size:** M
 
@@ -31,10 +31,10 @@ Plan after R001:
 - Command chips: Email, Calendar, OCR, Expense/Files insert canned prompt into text field and pass selected chip into next send.
 - Preview coverage in `ChatScreenPreview.kt`: normal usable input and empty/streaming/attached states where practical.
 
-- [ ] Text input with send callback added
-- [ ] Mock attachment selector and preview chips added
-- [ ] Voice mock button added
-- [ ] Command chips added
+- [x] Text input with send callback added
+- [x] Mock attachment selector and preview chips added
+- [x] Voice mock button added
+- [x] Command chips added
 
 ---
 
@@ -83,3 +83,4 @@ Plan after R001:
 
 *None*
 | 2026-05-21 18:36 | Review R001 | plan Step 1: REVISE |
+| 2026-05-21 18:37 | Review R002 | plan Step 1: APPROVE |

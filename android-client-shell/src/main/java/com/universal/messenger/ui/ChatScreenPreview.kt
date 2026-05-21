@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.universal.messenger.model.HermesMockAttachments
 import com.universal.messenger.ui.chat.ChatShell
 import com.universal.messenger.ui.chat.HermesMockMessages
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
@@ -23,6 +24,8 @@ fun ChatScreenPreview(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    var attachments by remember { mutableStateOf(HermesMockAttachments.take(1)) }
+    var attachmentIndex by remember { mutableStateOf(1) }
 
     ChatShell(
         activeAgentName = "Hermes",
@@ -30,6 +33,23 @@ fun ChatScreenPreview(
         listState = listState,
         modifier = modifier,
         inputPlaceholder = "Message Hermes...",
+        attachments = attachments,
+        onAttachClick = {
+            val next = HermesMockAttachments[attachmentIndex % HermesMockAttachments.size]
+            if (attachments.none { it.id == next.id }) {
+                attachments = attachments + next
+            }
+            attachmentIndex += 1
+        },
+        onRemoveAttachment = { removed ->
+            attachments = attachments.filterNot { it.id == removed.id }
+        },
+        onSend = { _, _, _ ->
+            attachments = emptyList()
+        },
+        onVoiceMockClick = {
+            // Mock-only affordance: no microphone permission or recorder state.
+        },
         timelineItem = { content ->
             AnimatedTimelineItem { content() }
         }
@@ -76,6 +96,22 @@ fun ChatScreenEmptyPreview() {
             messages = emptyList(),
             listState = listState,
             inputPlaceholder = "Message Hermes..."
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0C0E)
+@Composable
+fun ChatScreenStreamingInputPreview() {
+    val listState = rememberLazyListState()
+    UniversalMessengerTheme {
+        ChatShell(
+            activeAgentName = "Hermes",
+            messages = emptyList(),
+            listState = listState,
+            inputPlaceholder = "Message Hermes...",
+            attachments = HermesMockAttachments.take(2),
+            isStreaming = true
         )
     }
 }

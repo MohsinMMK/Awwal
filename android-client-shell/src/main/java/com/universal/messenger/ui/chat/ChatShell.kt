@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.universal.messenger.model.InputAttachment
+import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.ui.theme.HermesDarkTokens
 import kotlinx.serialization.json.JsonObject
@@ -20,9 +22,13 @@ fun ChatShell(
     inputPlaceholder: String = "Message Agent...",
     flightPayload: JsonObject? = null,
     thoughts: List<ThoughtFramePayload> = emptyList(),
+    attachments: List<InputAttachment> = emptyList(),
+    isStreaming: Boolean = false,
     onAgentClick: () -> Unit = {},
     onAttachClick: () -> Unit = {},
-    onSendClick: () -> Unit = {},
+    onRemoveAttachment: (InputAttachment) -> Unit = {},
+    onSend: (String, List<InputAttachment>, InputCommandChip?) -> Unit = { _, _, _ -> },
+    onVoiceMockClick: () -> Unit = {},
     overlay: @Composable (PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
@@ -37,8 +43,12 @@ fun ChatShell(
         bottomBar = {
             ChatInputAnchor(
                 placeholder = inputPlaceholder,
+                attachments = attachments,
+                isStreaming = isStreaming,
                 onAttachClick = onAttachClick,
-                onSendClick = onSendClick
+                onRemoveAttachment = onRemoveAttachment,
+                onSendClick = onSend,
+                onVoiceMockClick = onVoiceMockClick
             )
         },
         containerColor = tokens.surfaces.app,
