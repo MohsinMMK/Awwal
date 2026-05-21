@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** S
 
@@ -21,10 +21,10 @@
 ### Step 1: State surfaces
 **Status:** ⬜ Not Started
 
-- [ ] Empty timeline state added
-- [ ] Streaming error/retry state added
-- [ ] Offline/mock mode banner/status added
-- [ ] No-agent-selected placeholder added if applicable
+- [x] Empty timeline state added
+- [x] Streaming error/retry state added
+- [x] Offline/mock mode banner/status added
+- [x] No-agent-selected placeholder added if applicable
 
 ---
 
@@ -72,3 +72,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 18:56 | Review R001 | plan Step 1: APPROVE |

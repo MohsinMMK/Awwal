@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.universal.messenger.model.HermesMockAttachments
+import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
@@ -140,6 +141,39 @@ fun ChatScreenStreamingInputPreview() {
             inputPlaceholder = "Message Hermes...",
             attachments = HermesMockAttachments.take(2),
             streamingState = StreamingState.Loading
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0C0E)
+@Composable
+fun ChatScreenErrorPreview() {
+    val listState = rememberLazyListState()
+    UniversalMessengerTheme {
+        ChatShell(
+            activeAgentName = "Hermes",
+            messages = emptyList(),
+            listState = listState,
+            inputPlaceholder = "Message Hermes...",
+            streamingState = StreamingState.Error(
+                message = "Gateway unavailable in local prototype.",
+                text = "I found two likely options before the stream paused."
+            )
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0C0E)
+@Composable
+fun ChatScreenNoAgentPreview() {
+    val listState = rememberLazyListState()
+    UniversalMessengerTheme {
+        ChatShell(
+            activeAgentName = "No agent",
+            messages = emptyList(),
+            listState = listState,
+            inputPlaceholder = "Choose agent first...",
+            noAgentSelectedState = NoAgentSelectedState()
         )
     }
 }

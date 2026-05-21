@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
+import com.universal.messenger.model.NoAgentSelectedState
+import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
@@ -28,6 +30,8 @@ fun ChatShell(
     attachments: List<InputAttachment> = emptyList(),
     isStreaming: Boolean = false,
     streamingState: StreamingState = StreamingState.Idle,
+    offlineModeState: OfflineModeState = OfflineModeState(),
+    noAgentSelectedState: NoAgentSelectedState? = null,
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
     onAgentClick: () -> Unit = {},
@@ -68,6 +72,8 @@ fun ChatShell(
                 flightPayload = flightPayload,
                 thoughts = thoughts,
                 streamingState = streamingState,
+                offlineModeState = offlineModeState,
+                noAgentSelectedState = noAgentSelectedState,
                 thoughtDisplayMode = thoughtDisplayMode,
                 onThoughtDisplayModeChange = onThoughtDisplayModeChange,
                 timelineItem = timelineItem
