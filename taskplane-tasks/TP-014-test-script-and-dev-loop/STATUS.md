@@ -1,6 +1,6 @@
 # TP-014: Test Script and Dev Loop — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 3: Documentation & Delivery
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
@@ -11,7 +11,7 @@
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Existing `test.sh` behavior reviewed
 - [x] Current Android build scaffold checked
@@ -48,10 +48,10 @@ Plan:
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
-- [ ] `agents.md` updated if needed
-- [ ] Discoveries logged
+- [x] `agents.md` updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -66,6 +66,8 @@ Plan:
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Android Gradle wrapper/settings scaffold still missing; `test.sh` now reports this as WARN instead of build pass. | Existing CONTEXT.md discovery kept; no new scaffold work in scope. | `android-client-shell/`, `taskplane-tasks/CONTEXT.md` |
+| `test.sh` UX changed to no auto-start/no auto-open by default, with optional `--open`. | Documented in `agents.md`. | `test.sh`, `agents.md` |
 
 ---
 
