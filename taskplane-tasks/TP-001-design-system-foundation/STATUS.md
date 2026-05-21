@@ -1,7 +1,7 @@
 # TP-001: Design System Foundation — Status
 
 **Current Step:** Step 3: Documentation & Delivery
-**Status:** 🟡 In Progress
+**Status:** ✅ Complete
 **Last Updated:** 2026-05-21
 **Review Level:** 1
 **Review Counter:** 1
@@ -38,11 +38,11 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] `taskplane-tasks/CONTEXT.md` updated if needed
-- [ ] `agents.md` checked if affected
-- [ ] Discoveries logged
+- [x] `taskplane-tasks/CONTEXT.md` updated if needed
+- [x] `agents.md` checked if affected
+- [x] Discoveries logged
 
 ---
 
@@ -58,8 +58,9 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
-| `taskplane-tasks/CONTEXT.md` missing in lane worktree | Will document during delivery if still absent | taskplane-tasks/CONTEXT.md |
-| Android Gradle wrapper missing from `android-client-shell/` | Targeted compile unavailable; full build must use root/project scaffold if present or document blocker | android-client-shell/gradlew |
+| `taskplane-tasks/CONTEXT.md` missing in lane worktree | Created during delivery with TP-001 theme/scaffold discoveries | taskplane-tasks/CONTEXT.md |
+| Android Gradle wrapper missing from `android-client-shell/` | Targeted/full Android build unavailable; documented in STATUS and taskplane-tasks/CONTEXT.md | android-client-shell/gradlew |
+| Hermes design tokens now centralized | `HermesTokens.kt` contains minimal-pro spacing, radius, surface, border, and motion tokens wired into theme docs | android-client-shell/src/main/java/com/universal/messenger/ui/theme/HermesTokens.kt |
 
 ---
 
@@ -79,6 +80,8 @@
 | 2026-05-21 18:31 | Full test suite | `./test.sh` passed after `npm install` restored gateway dependencies |
 | 2026-05-21 18:32 | Android build | `cd android-client-shell && ./gradlew assembleDebug` failed: `/bin/bash: ./gradlew: No such file or directory`; no root wrapper/settings scaffold found |
 | 2026-05-21 18:33 | Failure triage | Gateway test failure fixed by installing dependencies; Android build failure is pre-existing missing wrapper/scaffold, documented as unavailable |
+| 2026-05-21 18:35 | Documentation | `agents.md` theme file list updated for `HermesTokens.kt` and `Type.kt` |
+| 2026-05-21 18:36 | Discoveries | STATUS discoveries updated for centralized Hermes tokens and missing Android scaffold |
 
 ---
 
