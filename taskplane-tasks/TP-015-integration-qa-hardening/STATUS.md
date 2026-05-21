@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 4
+**Review Counter:** 5
 **Iteration:** 1
 **Size:** M
 
@@ -30,6 +30,8 @@
 - [x] R003: wire `ChatIntegrationRoute` into reachable preview/demo entrypoint
 - [x] R003: clear sent attachments after send to avoid repeated OCR
 - [x] R004: preserve SDUI card order within chat timeline
+- [ ] R005: make SDUI timeline keys unique for repeated card ids
+- [ ] R005: clear transient card/thought/error state on agent switch
 
 **Plan additions from R001:**
 - Sequence: inventory contracts; build `ChatUiState` mapper to `ChatShell` props; wire agent callbacks/input/attachments/thought selector/streaming/SDUI + OCR cards; preserve preview fixtures and local mock stream defaults; modify gateway only for SDUI envelope mismatch.
@@ -90,3 +92,4 @@
 | 2026-05-21 19:18 | Review R002 | plan Step 1: APPROVE |
 | 2026-05-21 19:26 | Review R003 | code Step 1: REVISE |
 | 2026-05-21 19:31 | Review R004 | code Step 1: REVISE |
+| 2026-05-21 19:33 | Review R005 | code Step 1: REVISE |
