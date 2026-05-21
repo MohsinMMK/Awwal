@@ -88,7 +88,10 @@ print_header() {
 check_gateway() {
     echo -e "\n${CYAN}[1/3] Gateway health${NC}"
     local status
-    status=$(curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 4 "$GATEWAY_URL/" 2>/dev/null || printf "000")
+    status=$(curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 4 "$GATEWAY_URL/" 2>/dev/null)
+    if [ -z "$status" ]; then
+        status="000"
+    fi
 
     if [ "$status" = "200" ]; then
         record PASS "Gateway" "$GATEWAY_URL responded HTTP 200"
