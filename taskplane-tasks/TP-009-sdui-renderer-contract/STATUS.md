@@ -4,8 +4,8 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 0
-**Iteration:** 1
+**Review Counter:** 1
+**Iteration:** 2
 **Size:** M
 
 ---
@@ -21,10 +21,10 @@
 ### Step 1: SDUI contract and dispatch
 **Status:** 🟨 In Progress
 
-- [ ] Type-safe widget envelope/models added
-- [ ] Mock payload factories added
-- [ ] Renderer dispatch refactored
-- [ ] Unknown-widget fallback added
+- [x] Type-safe widget envelope/models added
+- [x] Mock payload factories added
+- [x] Renderer dispatch refactored
+- [x] Unknown-widget fallback added
 
 ---
 
@@ -66,9 +66,11 @@
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
 | 2026-05-21 18:18 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-21 18:18 | Step 0 started | Preflight |
+| 2026-05-21 18:21 | Worker iter 1 | done in 167s, tools: 29 |
 
 ---
 
 ## Blockers
 
 *None*
+| 2026-05-21 18:19 | Review R001 | plan Step 1: APPROVE |

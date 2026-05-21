@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.universal.messenger.model.SduiWidgetType
 import kotlinx.serialization.json.*
 
 // Styling constants for the Ultra-Minimalist Slate & Monochrome design
@@ -35,20 +36,81 @@ fun GenerativeUiRenderer(
     onActionClick: (action: String, payload: Map<String, String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val type = schema["type"]?.jsonPrimitive?.content ?: "empty"
-    
-    when (type) {
-        "card" -> RenderCard(schema, onActionClick, modifier)
-        "text" -> RenderText(schema, modifier)
-        "row" -> RenderRow(schema, onActionClick, modifier)
-        "column" -> RenderColumn(schema, onActionClick, modifier)
-        "button" -> RenderButton(schema, onActionClick, modifier)
-        "flight_option" -> RenderFlightOption(schema, modifier)
-        "status_banner" -> RenderStatusBanner(schema, modifier)
-        "integration_badge" -> RenderIntegrationBadge(schema, modifier)
-        "map_itinerary" -> RenderMapItinerary(schema, modifier)
-        "gmail_list" -> RenderGmailList(schema, onActionClick, modifier)
-        "expense_chart" -> RenderExpenseChart(schema, onActionClick, modifier)
+    val dispatch = schema.toSduiDispatch()
+
+    when (dispatch.widgetType) {
+        SduiWidgetType.Card -> RenderCard(schema, onActionClick, modifier)
+        SduiWidgetType.Text -> RenderText(schema, modifier)
+        SduiWidgetType.Row -> RenderRow(schema, onActionClick, modifier)
+        SduiWidgetType.Column -> RenderColumn(schema, onActionClick, modifier)
+        SduiWidgetType.Button -> RenderButton(schema, onActionClick, modifier)
+        SduiWidgetType.FlightOption -> RenderFlightOption(schema, modifier)
+        SduiWidgetType.StatusBanner -> RenderStatusBanner(schema, modifier)
+        SduiWidgetType.IntegrationBadge -> RenderIntegrationBadge(schema, modifier)
+        SduiWidgetType.MapItinerary -> RenderMapItinerary(schema, modifier)
+        SduiWidgetType.GmailList -> RenderGmailList(schema, onActionClick, modifier)
+        SduiWidgetType.CalendarEvent -> RenderCalendarEvent(schema, onActionClick, modifier)
+        SduiWidgetType.FileOcrCard -> RenderFileOcrCard(schema, modifier)
+        SduiWidgetType.ExpenseChart -> RenderExpenseChart(schema, onActionClick, modifier)
+        null -> RenderUnknownWidget(dispatch.rawType, schema, modifier)
+    }
+}
+
+private data class SduiDispatch(
+    val rawType: String?,
+    val widgetType: SduiWidgetType?
+)
+
+private fun JsonObject.toSduiDispatch(): SduiDispatch {
+    val rawType = this["type"]?.jsonPrimitive?.contentOrNull
+    return SduiDispatch(
+        rawType = rawType,
+        widgetType = SduiWidgetType.fromWireName(rawType)
+    )
+}
+
+@Composable
+private fun RenderUnknownWidget(
+    type: String?,
+    schema: JsonObject,
+    modifier: Modifier = Modifier
+) {
+    val knownKeys = schema.keys.sorted().joinToString(", ")
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = SlateBackground),
+        border = BorderStroke(1.dp, SlateBorder)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "UNSUPPORTED WIDGET",
+                color = SlateTextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.SansSerif,
+                letterSpacing = 1.5.sp
+            )
+            Text(
+                text = type?.let { "Type: $it" } ?: "Missing widget type",
+                color = SlateTextSecondary,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.SansSerif,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            if (knownKeys.isNotBlank()) {
+                Text(
+                    text = "Fields: $knownKeys",
+                    color = SlateTextSecondary,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
     }
 }
 
