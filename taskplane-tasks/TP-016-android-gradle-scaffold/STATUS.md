@@ -19,7 +19,7 @@
 
 ### Step 1: Restore build scaffold
 **Status:** 🟨 In Progress
-- [ ] Plan captures standalone `android-client-shell` settings shape, plugin versions/catalog choice, wrapper provenance, manifest risk, and verification commands
+- [x] Plan captures standalone `android-client-shell` settings shape, plugin versions/catalog choice, wrapper provenance, manifest risk, and verification commands
 - [ ] Settings/version catalog or build file aligned
 - [ ] Gradle wrapper added or blocker documented
 - [ ] Package/module layout preserved
