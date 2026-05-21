@@ -35,8 +35,10 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
         │   ├── CognitivePipeline.kt    # Activity timeline logs with pulse animations
         │   ├── ChatScreenPreview.kt    # Rich Compose messenger with animations & attachments
         │   └── theme/
-        │       ├── Color.kt            # Slate & Monochrome premium palette
-        │       └── Theme.kt            # Midnight-dark Slate wrapper theme
+        │       ├── Color.kt            # Hermes Slate palette aliases
+        │       ├── HermesTokens.kt     # Minimal-pro spacing, radius, border, surface, and motion tokens
+        │       ├── Theme.kt            # Preview-safe Hermes Material theme wrapper
+        │       └── Type.kt             # Typography scale for Compose surfaces
         └── viewmodel/
             └── ChatViewModel.kt        # MVI State Machine with room-persistent backing
 ```
