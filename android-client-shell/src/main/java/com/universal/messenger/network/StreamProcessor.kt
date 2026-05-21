@@ -21,7 +21,7 @@ import java.io.IOException
 class StreamProcessor(
     private val client: HttpClient,
     private val json: Json,
-    private val useMockStream: Boolean = true
+    private val useMockStream: Boolean = false
 ) {
     /**
      * Establishes a Server-Sent Events connection to the Gateway Orchestrator

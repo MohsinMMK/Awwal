@@ -25,9 +25,9 @@
 - [x] Mock incremental stream source added
 - [x] Cursor/progress indicator added
 - [x] Send action path wired for prototype
-- [ ] R002: cancellation/error finalization guarded with run-local streaming buffer
-- [ ] R002: real streaming state passed through chat shell/timeline
-- [ ] R002: SSE default preserved while mock source remains available
+- [x] R002: cancellation/error finalization guarded with run-local streaming buffer
+- [x] R002: real streaming state passed through chat shell/timeline
+- [x] R002: SSE default preserved while mock source remains available
 
 ---
 

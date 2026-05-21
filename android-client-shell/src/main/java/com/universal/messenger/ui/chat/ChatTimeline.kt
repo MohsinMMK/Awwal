@@ -11,7 +11,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtFramePayload
+import com.universal.messenger.model.isActive
+import com.universal.messenger.model.visibleText
 import com.universal.messenger.ui.CognitivePipeline
 import com.universal.messenger.ui.GenerativeUiRenderer
 import com.universal.messenger.ui.theme.HermesDarkTokens
@@ -24,22 +27,34 @@ fun ChatTimeline(
     modifier: Modifier = Modifier,
     flightPayload: JsonObject? = null,
     thoughts: List<ThoughtFramePayload> = emptyList(),
+    streamingState: StreamingState = StreamingState.Idle,
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
     val tokens = HermesDarkTokens
+    val displayMessages = if (streamingState.isActive()) {
+        messages + ChatMessageUi(
+            id = "streaming-assistant",
+            author = ChatMessageAuthor.Assistant,
+            text = streamingState.visibleText(),
+            timestamp = "now",
+            isStreaming = true
+        )
+    } else {
+        messages
+    }
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.lg),
         contentPadding = PaddingValues(tokens.spacing.lg)
     ) {
-        if (messages.isEmpty()) {
+        if (displayMessages.isEmpty()) {
             item(key = "empty") {
                 timelineItem { EmptyTimelinePlaceholder() }
             }
         } else {
             items(
-                items = messages,
+                items = displayMessages,
                 key = { it.id }
             ) { message ->
                 timelineItem { ChatBubble(message = message) }

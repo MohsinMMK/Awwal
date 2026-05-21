@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.universal.messenger.db.*
 import com.universal.messenger.model.*
 import com.universal.messenger.network.StreamProcessor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +53,7 @@ class ChatViewModel(
     private var messageCollectionJob: kotlinx.coroutines.Job? = null
     private var thoughtCollectionJob: kotlinx.coroutines.Job? = null
     private var streamingJob: kotlinx.coroutines.Job? = null
+    private var streamingRunId: Long = 0L
 
     init {
         chatDao?.let { dao ->
@@ -150,8 +152,10 @@ class ChatViewModel(
 
     private fun startAgentTask(prompt: String) {
         streamingJob?.cancel()
+        val runId = ++streamingRunId
         streamingJob = viewModelScope.launch {
             val currentAgentId = _uiState.value.activeAgentId
+            val streamBuffer = StringBuilder()
             if (chatDao != null) {
                 // Clear any thoughts before starting new agent run for this agent
                 chatDao.clearThoughtsForAgent(currentAgentId)
@@ -196,13 +200,17 @@ class ChatViewModel(
                     when (frame.type) {
                         FrameType.TEXT_FRAME -> {
                             val textPayload = Json.decodeFromJsonElement<TextFramePayload>(frame.payload)
-                            _uiState.update { state ->
-                                val nextText = (state.streamingText + " " + textPayload.text).trim()
-                                state.copy(
-                                    streamingText = nextText,
-                                    streamingState = StreamingState.Streaming(nextText),
-                                    isLoading = false
-                                )
+                            if (streamingRunId == runId) {
+                                if (streamBuffer.isNotEmpty()) streamBuffer.append(' ')
+                                streamBuffer.append(textPayload.text)
+                                val nextText = streamBuffer.toString()
+                                _uiState.update { state ->
+                                    state.copy(
+                                        streamingText = nextText,
+                                        streamingState = StreamingState.Streaming(nextText),
+                                        isLoading = false
+                                    )
+                                }
                             }
                         }
                         FrameType.THOUGHT_FRAME -> {
@@ -265,19 +273,28 @@ class ChatViewModel(
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 System.err.println("Error streaming agent events: ${e.message}")
-                _uiState.update { state ->
-                    state.copy(
-                        error = "Network stream connection failed: ${e.message}",
-                        streamingState = StreamingState.Error(e.message ?: "Stream failed", state.streamingText),
-                        isLoading = false
-                    )
+                if (streamingRunId == runId) {
+                    val partialText = streamBuffer.toString().trim()
+                    _uiState.update { state ->
+                        state.copy(
+                            error = "Network stream connection failed: ${e.message}",
+                            streamingState = StreamingState.Error(e.message ?: "Stream failed", partialText),
+                            streamingText = partialText,
+                            isLoading = false
+                        )
+                    }
                 }
+                return@launch
             }
 
+            if (streamingRunId != runId) return@launch
+
             // Flush finished stream text to the timeline cache
-            val finalStreamingText = _uiState.value.streamingText.trim()
+            val finalStreamingText = streamBuffer.toString().trim()
             if (chatDao != null) {
                 if (finalStreamingText.isNotEmpty()) {
                     chatDao.insertMessage(
@@ -300,15 +317,15 @@ class ChatViewModel(
                 }
             } else {
                 _uiState.update { state ->
-                    val finalMessages = if (state.streamingText.isNotEmpty()) {
-                        state.messages + ChatMessage.AgentText(state.streamingText)
+                    val finalMessages = if (finalStreamingText.isNotEmpty()) {
+                        state.messages + ChatMessage.AgentText(finalStreamingText)
                     } else {
                         state.messages
                     }
                     state.copy(
                         messages = finalMessages,
                         streamingText = "",
-                        streamingState = StreamingState.Done(state.streamingText),
+                        streamingState = StreamingState.Done(finalStreamingText),
                         isLoading = false
                     )
                 }
@@ -318,6 +335,7 @@ class ChatViewModel(
 
     private fun cancelStreaming() {
         streamingJob?.cancel()
+        streamingRunId++
         val partialText = _uiState.value.streamingText.trim()
         _uiState.update { state ->
             state.copy(
