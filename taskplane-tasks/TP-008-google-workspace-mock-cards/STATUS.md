@@ -38,10 +38,10 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] Context updated if needed
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -56,6 +56,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Google Workspace cards now live as mock-only UI/model layer with explicit simulated confirmations. | Logged in shared context. | `android-client-shell/src/main/java/com/universal/messenger/ui/google/`, `android-client-shell/src/main/java/com/universal/messenger/model/GoogleWorkspaceModels.kt` |
+| Android Gradle wrapper still missing, so Compose build cannot run in this worktree. | Blocker documented; existing TP-001 context item remains applicable. | `android-client-shell/` |
 
 ---
 
