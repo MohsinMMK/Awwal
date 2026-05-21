@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 1
+**Review Counter:** 2
 **Iteration:** 1
 **Size:** S
 
@@ -29,10 +29,10 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** 🟨 In Progress
-- [ ] `./test.sh` run
-- [ ] Emulator/install attempted if available
-- [ ] Issues fixed
+**Status:** ✅ Complete
+- [x] `./test.sh` run
+- [x] Emulator/install attempted if available
+- [x] Issues fixed
 
 **Plan:** Run `./test.sh` from repo root and fix script/doc regressions. Run `./test.sh --emulator-smoke` to verify helper output. Re-check `adb`, `emulator`, SDK path, `java`, and Gradle wrapper before deciding whether `cd android-client-shell && ./gradlew installDebug` is possible. If tooling remains absent, record exact blocker and do not claim emulator pass.
 
@@ -49,11 +49,12 @@
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
 | R001 | plan | Step 1 | APPROVE | `.reviews/R001-plan-step1.md` |
+| R002 | plan | Step 2 | APPROVE | `.reviews/R002-plan-step2.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
-| Emulator visual smoke blocked in this lane: Android SDK path absent and `adb`/`emulator` unavailable, while TP-018 build execution remains blocked by missing Gradle wrapper/JDK. | Documented in `agents.md` and STATUS; verification will attempt install only if tooling appears. | `agents.md`; `test.sh`; `taskplane-tasks/TP-019-emulator-visual-smoke/STATUS.md` |
+| Emulator visual smoke blocked in this lane: Android SDK path absent and `adb`/`emulator` unavailable, while TP-018 build execution remains blocked by missing Gradle wrapper/JDK. | Documented in `agents.md` and STATUS; `./test.sh --emulator-smoke` prints runnable checklist; `cd android-client-shell && ./gradlew installDebug` exits 127 until wrapper exists. | `agents.md`; `test.sh`; `taskplane-tasks/TP-019-emulator-visual-smoke/STATUS.md` |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
@@ -70,6 +71,10 @@
 | 2026-05-22 | Safe helper added | Added `./test.sh --emulator-smoke` checklist-only helper; it prints commands/checklist and exits without starting emulator or installing app. |
 | 2026-05-22 | Actual visual smoke blocker recorded | Emulator run/install blocked: no SDK path, `adb`, `emulator`, Gradle wrapper, or JDK available. |
 | 2026-05-22 | Step 2 plan hydrated | Plan covers `./test.sh`, `--emulator-smoke`, tool re-checks, install attempt only if possible, and blocker recording. |
+| 2026-05-22 | Step 2 plan review | R002 APPROVE. |
+| 2026-05-22 | `./test.sh` run | Exit 0; PASS 2, WARN 1, FAIL 0. Gateway/SSE passed; Android build warning says settings scaffold exists but Gradle wrapper missing. |
+| 2026-05-22 | Emulator/install attempted if available | `./test.sh --emulator-smoke` exit 0; SDK path missing, `adb`/`emulator` absent, `java -version` exit 1, `cd android-client-shell && ./gradlew installDebug` exit 127 (`./gradlew: No such file or directory`). |
+| 2026-05-22 | Script/doc issue check | `bash -n test.sh` passed; `./test.sh --help` includes `--emulator-smoke`; no caused FAIL items from available checks. |
 
 ## Blockers
 - Emulator visual smoke cannot run in this lane because Android SDK/emulator/adb are unavailable and TP-018 confirmed Android build execution is blocked by missing `android-client-shell/gradlew`, system Gradle, and Java Runtime.
