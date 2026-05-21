@@ -1,6 +1,6 @@
 # TP-017: App Entrypoint Route — Status
 
-**Current Step:** Step 1: Wire app entrypoint
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
@@ -29,7 +29,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] `./test.sh` run
 - [ ] Android build run if scaffold exists
 - [ ] Failures fixed
