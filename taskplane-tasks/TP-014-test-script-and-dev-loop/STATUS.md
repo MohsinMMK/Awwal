@@ -78,6 +78,8 @@ Plan:
 | 2026-05-21 | Task staged | PROMPT.md and STATUS.md created |
 | 2026-05-21 19:09 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-21 19:09 | Step 0 started | Preflight |
+| 2026-05-21 19:14 | Worker iter 1 | done in 274s, tools: 56 |
+| 2026-05-21 19:14 | Task complete | .DONE created |
 
 ---
 
