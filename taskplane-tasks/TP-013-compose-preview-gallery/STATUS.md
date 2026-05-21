@@ -1,7 +1,7 @@
 # TP-013: Compose Preview Gallery — Status
 
 **Current Step:** Step 3: Documentation & Delivery
-**Status:** 🟡 In Progress
+**Status:** ✅ Complete
 **Last Updated:** 2026-05-21
 **Review Level:** 1
 **Review Counter:** 2
@@ -39,10 +39,10 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] Context updated if needed
-- [ ] Discoveries logged
+- [x] Context updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -57,6 +57,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Preview gallery now centralizes deterministic visual fixtures for chat, thoughts, Workspace/SDUI cards, agents, and state surfaces | Added to context | `ui/preview/*`, `taskplane-tasks/CONTEXT.md` |
+| Android build remains blocked by missing Gradle wrapper | Documented as blocker; pre-existing TP-001 scaffold gap | `android-client-shell/gradlew` |
 
 ---
 
