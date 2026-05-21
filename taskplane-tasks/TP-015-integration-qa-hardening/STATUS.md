@@ -1,7 +1,7 @@
 # TP-015: Integration QA Hardening — Status
 
 **Current Step:** Step 3: Documentation & Delivery
-**Status:** 🟡 In Progress
+**Status:** ✅ Complete
 **Last Updated:** 2026-05-21
 **Review Level:** 2
 **Review Counter:** 11
@@ -56,11 +56,11 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
-- [ ] `agents.md` updated if needed
-- [ ] `taskplane-tasks/CONTEXT.md` updated
-- [ ] Discoveries logged
+- [x] `agents.md` updated if needed
+- [x] `taskplane-tasks/CONTEXT.md` updated
+- [x] Discoveries logged
 
 ---
 
@@ -85,6 +85,8 @@
 
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Integrated chat route now owns UI bridge and mock attachment lifecycle | Documented in `agents.md` and `taskplane-tasks/CONTEXT.md`; implemented in Compose route | `android-client-shell/src/main/java/com/universal/messenger/ui/chat/ChatIntegrationRoute.kt` |
+| Android build verification remains blocked by missing Gradle wrapper/settings scaffold | Existing blocker retained; `./test.sh` reports WARN not hidden pass | `android-client-shell/` |
 
 ---
 
