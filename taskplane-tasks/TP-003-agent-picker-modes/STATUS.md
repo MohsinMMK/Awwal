@@ -1,17 +1,17 @@
 # TP-003: Agent Picker Modes — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Agent picker components
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Existing agent model/storage reviewed
 - [x] TP-001 tokens available or blocker documented
@@ -19,12 +19,14 @@
 ---
 
 ### Step 1: Agent picker components
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
 - [ ] Mock agent catalog added
 - [ ] Compact chip selector added
 - [ ] Expanded/profile-card selector added
 - [ ] Selected-agent callback API exposed
+- [ ] UI-only catalog/model boundary defined without Room schema changes
+- [ ] Stateless API shape documented in components (`agents`, `selectedAgentId`, `onAgentSelected(agentId)`)
 
 ---
 
@@ -73,3 +75,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 18:19 | Review R001 | plan Step 1: REVISE |
