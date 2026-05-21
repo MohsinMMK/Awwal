@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 2
+**Review Counter:** 3
 **Iteration:** 1
 **Size:** S
 
@@ -27,6 +27,8 @@
 - [x] Distribution URL official and pinned
 - [x] App code left unchanged unless build config compatibility requires change
 - [x] Step 1 bootstrap plan records Gradle 8.10.2 official URL, artifact provenance/checksum, expected files, executable check, app-code guard, and blocker path
+- [ ] Replace distribution launcher scripts with standard Gradle wrapper scripts referencing `gradle/wrapper/gradle-wrapper.jar` and `org.gradle.wrapper.GradleWrapperMain`
+- [ ] Record wrapper jar provenance and SHA-256 in STATUS.md Discoveries
 
 ---
 
@@ -79,3 +81,4 @@
 *None*
 | 2026-05-21 20:37 | Review R001 | plan Step 1: REVISE |
 | 2026-05-21 20:37 | Review R002 | plan Step 1: APPROVE |
+| 2026-05-21 20:40 | Review R003 | code Step 1: REVISE |
