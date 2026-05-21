@@ -6,6 +6,7 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "thoughts")
 data class ThoughtEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val agentId: String = "hermes",
     val state: String, // "SUCCESS", "RUNNING", "FAILED"
     val activity: String,
     val thought: String?,

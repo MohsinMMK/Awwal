@@ -3,6 +3,7 @@ package com.universal.messenger.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,6 +11,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,11 +37,29 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
+data class Agent(val name: String, val description: String, val endpoint: String = "")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreenPreview(
     modifier: Modifier = Modifier
 ) {
+    // States for premium Agent Selector Dropdown Menu & Dialog
+    val registeredAgents = remember {
+        mutableStateListOf(
+            Agent("Hermes", "Google Workspace & calendar coordinator. Specialty: travel, itineraries, calendar sync, receipt processing."),
+            Agent("Apollo", "Code analyzer and technical debugger running local models."),
+            Agent("Athena", "Strategic planner and knowledge graphs manager.")
+        )
+    }
+    var activeAgent by remember { mutableStateOf(registeredAgents[0]) }
+    var showAgentDropdown by remember { mutableStateOf(false) }
+    var showRegisterModal by remember { mutableStateOf(false) }
+
+    var registerName by remember { mutableStateOf("") }
+    var registerDesc by remember { mutableStateOf("") }
+    var registerUrl by remember { mutableStateOf("") }
+
     // High-fidelity active Thinking Pipeline mock state
     val mockThoughts = listOf(
         ThoughtFramePayload(
@@ -118,22 +142,98 @@ fun ChatScreenPreview(
                             fontFamily = FontFamily.SansSerif,
                             letterSpacing = 2.sp
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Box(
+                        
+                        // Beautiful Premium Agent Selector Dropdown Menu
+                        Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier
-                                    .size(6.dp)
-                                    .background(CoolSlateBlueAccent, RoundedCornerShape(50))
-                            )
-                            Text(
-                                text = "AGENT ACTIVE",
-                                color = CoolSlateBlueAccent,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
-                            )
+                                    .clickable { showAgentDropdown = true }
+                                    .border(1.dp, MonochromeSlateBorder, RoundedCornerShape(16.dp))
+                                    .background(DeepCharcoalSlate, RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(CoolSlateBlueAccent, RoundedCornerShape(50))
+                                )
+                                Text(
+                                    text = activeAgent.name.uppercase(),
+                                    color = WhitePrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = showAgentDropdown,
+                                onDismissRequest = { showAgentDropdown = false },
+                                modifier = Modifier
+                                    .width(280.dp)
+                                    .background(SoftObsidian.copy(alpha = 0.95f))
+                                    .border(1.dp, MonochromeSlateBorder, RoundedCornerShape(12.dp))
+                            ) {
+                                registeredAgents.forEach { agent ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .background(
+                                                                if (agent == activeAgent) CoolSlateBlueAccent else CoolGraySecondary,
+                                                                RoundedCornerShape(50)
+                                                            )
+                                                    )
+                                                    Text(
+                                                        text = agent.name,
+                                                        color = WhitePrimary,
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                                Text(
+                                                    text = agent.description,
+                                                    color = CoolGraySecondary,
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 14.sp,
+                                                    modifier = Modifier.padding(top = 2.dp)
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            activeAgent = agent
+                                            showAgentDropdown = false
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                Divider(color = MonochromeSlateBorder, thickness = 1.dp)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "+ REGISTER CUSTOM AGENT",
+                                            color = CoolSlateBlueAccent,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    },
+                                    onClick = {
+                                        showAgentDropdown = false
+                                        showRegisterModal = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 },
@@ -306,6 +406,96 @@ fun ChatScreenPreview(
                 }
             }
         }
+    }
+
+    // Modal Dialog for registering custom agent
+    if (showRegisterModal) {
+        AlertDialog(
+            onDismissRequest = { showRegisterModal = false },
+            title = {
+                Text(
+                    text = "REGISTER CUSTOM AGENT",
+                    color = WhitePrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = registerName,
+                        onValueChange = { registerName = it },
+                        label = { Text("Agent Name", color = CoolGraySecondary) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = WhitePrimary,
+                            unfocusedTextColor = WhitePrimary,
+                            focusedBorderColor = CoolSlateBlueAccent,
+                            unfocusedBorderColor = MonochromeSlateBorder
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = registerDesc,
+                        onValueChange = { registerDesc = it },
+                        label = { Text("Description", color = CoolGraySecondary) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = WhitePrimary,
+                            unfocusedTextColor = WhitePrimary,
+                            focusedBorderColor = CoolSlateBlueAccent,
+                            unfocusedBorderColor = MonochromeSlateBorder
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = registerUrl,
+                        onValueChange = { registerUrl = it },
+                        label = { Text("Endpoint API URL", color = CoolGraySecondary) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = WhitePrimary,
+                            unfocusedTextColor = WhitePrimary,
+                            focusedBorderColor = CoolSlateBlueAccent,
+                            unfocusedBorderColor = MonochromeSlateBorder
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (registerName.isNotEmpty() && registerDesc.isNotEmpty()) {
+                            // RegisterAgent intent logic
+                            registeredAgents.add(Agent(registerName, registerDesc, registerUrl))
+                            showRegisterModal = false
+                            registerName = ""
+                            registerDesc = ""
+                            registerUrl = ""
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CoolSlateBlueAccent)
+                ) {
+                    Text("Register", color = SoftObsidian, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showRegisterModal = false }
+                ) {
+                    Text("Cancel", color = CoolGraySecondary)
+                }
+            },
+            containerColor = SoftObsidian,
+            tonalElevation = 6.dp,
+            modifier = Modifier.border(1.dp, MonochromeSlateBorder, RoundedCornerShape(28.dp))
+        )
     }
 }
 

@@ -820,6 +820,157 @@ app.get('/api/chat/stream', async (req, res) => {
 
   console.log(`Starting stream for prompt: "${prompt}"`);
 
+  // Keyword-based premium widgets routing
+  const lowPrompt = prompt.toLowerCase();
+  if (lowPrompt.includes('itinerary') || lowPrompt.includes('schedule')) {
+    console.log("[Stream] Streaming custom itinerary map card...");
+    (async () => {
+      try {
+        sendSSE(res, 'TEXT_FRAME', {
+          text: "I have prepared your interactive trip itinerary and route map. Check out the direct flight connection below."
+        });
+        await delay(1000);
+
+        sendSSE(res, 'THOUGHT_FRAME', {
+          state: "SUCCESS",
+          activity: "Generating Route Map",
+          thought: "Mapping direct flight itinerary from JFK to LAX. Custom rendering using Android vector Canvas.",
+          connector: "sabre_api"
+        });
+        await delay(1000);
+
+        sendSSE(res, 'UI_FRAME', {
+          cardId: "map_itinerary_101",
+          schema: {
+            type: "map_itinerary",
+            origin: "JFK",
+            destination: "LAX",
+            duration: "6h 15m"
+          }
+        });
+        await delay(500);
+        res.end();
+      } catch (err) {
+        console.error(err);
+        res.end();
+      }
+    })();
+    return;
+  }
+
+  if (lowPrompt.includes('email') || lowPrompt.includes('receipt')) {
+    console.log("[Stream] Streaming custom Gmail workspace card...");
+    (async () => {
+      try {
+        sendSSE(res, 'TEXT_FRAME', {
+          text: "I've fetched your recent travel-related emails from your linked Workspace account."
+        });
+        await delay(1000);
+
+        sendSSE(res, 'THOUGHT_FRAME', {
+          state: "SUCCESS",
+          activity: "Syncing Workspace Gmail",
+          thought: "Scanning recent incoming receipts and flight confirmations using Google Workspace API.",
+          connector: "google_workspace"
+        });
+        await delay(1000);
+
+        sendSSE(res, 'UI_FRAME', {
+          cardId: "gmail_list_101",
+          schema: {
+            type: "gmail_list",
+            emails: [
+              {
+                sender: "Google Calendar",
+                avatar: "G",
+                avatarColor: "#4285F4",
+                subject: "Travel Conflict Auto-Resolution",
+                snippet: "Your flight Delta DL-101 (JFK -> LAX) has been successfully blocked out in your calendar.",
+                date: "Today, 3:15 PM"
+              },
+              {
+                sender: "Delta Air Lines",
+                avatar: "D",
+                avatarColor: "#C8102E",
+                subject: "Your flight receipt - DL101 JFK to LAX",
+                snippet: "Thank you for choosing Delta. Your e-ticket receipt is attached (Cost: $640).",
+                date: "Yesterday"
+              },
+              {
+                sender: "Airbnb Booking",
+                avatar: "A",
+                avatarColor: "#FF5A5F",
+                subject: "Reservation Confirmed: Los Angeles Loft",
+                snippet: "Check-in instructions and details for your upcoming stay in LA.",
+                date: "May 20"
+              }
+            ]
+          }
+        });
+        await delay(500);
+        res.end();
+      } catch (err) {
+        console.error(err);
+        res.end();
+      }
+    })();
+    return;
+  }
+
+  if (lowPrompt.includes('budget') || lowPrompt.includes('expense')) {
+    console.log("[Stream] Streaming custom expense budget visualizer card...");
+    (async () => {
+      try {
+        sendSSE(res, 'TEXT_FRAME', {
+          text: "Here is your detailed travel budget and expenditure breakdown for the upcoming Los Angeles trip."
+        });
+        await delay(1000);
+
+        sendSSE(res, 'THOUGHT_FRAME', {
+          state: "SUCCESS",
+          activity: "Aggregating Expenses",
+          thought: "Scanning travel booking receipts to visualize category-wise expenditures on premium UI dashboard.",
+          connector: "analytics_engine"
+        });
+        await delay(1000);
+
+        sendSSE(res, 'UI_FRAME', {
+          cardId: "expense_chart_101",
+          schema: {
+            type: "expense_chart",
+            total: "$1,240",
+            categories: [
+              {
+                name: "Flights",
+                amount: "$640",
+                color: "#3B82F6",
+                ratio: 0.51
+              },
+              {
+                name: "Hotels",
+                amount: "$420",
+                color: "#10B981",
+                ratio: 0.34
+              },
+              {
+                name: "Dining",
+                amount: "$180",
+                color: "#6B7280",
+                ratio: 0.15
+              }
+            ]
+          }
+        });
+        await delay(500);
+        res.end();
+      } catch (err) {
+        console.error(err);
+        res.end();
+      }
+    })();
+    return;
+  }
+
   // Check if Ollama is active
   const selectedModel = await getOllamaModel();
   
@@ -1138,6 +1289,70 @@ app.get('/api/chat/stream', async (req, res) => {
 app.post('/api/chat/action', async (req, res) => {
   const { action, payload } = req.body;
   console.log(`Received user action: "${action}" with payload:`, payload);
+
+  if (action === 'summarize_email') {
+    return res.status(200).json({
+      success: true,
+      text: `Email Summary from "${payload.sender}":\nThis email confirms your travel booking details for your upcoming trip. All conflicts are resolved and calendar items are up to date.`,
+      updatedUi: {
+        cardId: "email_summary_card",
+        schema: {
+          type: "card",
+          title: "Email Summary",
+          style: {
+            border: "thin",
+            padding: "medium",
+            theme: "slate"
+          },
+          children: [
+            {
+              type: "status_banner",
+              status: "SUCCESS",
+              title: `Summarized: ${payload.subject}`,
+              subtitle: `Sender: ${payload.sender}`
+            },
+            {
+              type: "text",
+              text: "The sender confirms that your reservations have been successfully locked and verified. No action is required.",
+              style: "body"
+            }
+          ]
+        }
+      }
+    });
+  }
+
+  if (action === 'export_pdf_receipt') {
+    return res.status(200).json({
+      success: true,
+      text: `Successfully exported travel budget receipt PDF (Total: ${payload.total}). A copy has been saved to your local downloads directory.`,
+      updatedUi: {
+        cardId: "pdf_export_success",
+        schema: {
+          type: "card",
+          title: "PDF Export Complete",
+          style: {
+            border: "thick",
+            padding: "medium",
+            theme: "monochrome"
+          },
+          children: [
+            {
+              type: "status_banner",
+              status: "SUCCESS",
+              title: "PDF Receipt Generated",
+              subtitle: `Total Documented: ${payload.total}`
+            },
+            {
+              type: "text",
+              text: "The generated PDF contains itemized details of flights, hotel stays, and dining category costs.",
+              style: "body"
+            }
+          ]
+        }
+      }
+    });
+  }
 
   if (action === 'connect_google') {
     return res.status(200).json({

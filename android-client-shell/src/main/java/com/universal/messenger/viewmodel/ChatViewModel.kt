@@ -19,7 +19,9 @@ data class ChatUiState(
     val activeGenerativeUi: JsonObject? = null,
     val streamingText: String = "",
     val isLoading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val activeAgentId: String = "hermes",
+    val availableAgents: List<AgentEntity> = emptyList()
 )
 
 // Represents cached chat messages in the timeline
@@ -33,6 +35,8 @@ sealed interface ChatMessage {
 sealed interface ChatIntent {
     data class SendMessage(val prompt: String) : ChatIntent
     data class ExecuteUiAction(val action: String, val payload: Map<String, String>) : ChatIntent
+    data class SwitchAgent(val agentId: String) : ChatIntent
+    data class RegisterAgent(val name: String, val endpoint: String, val description: String) : ChatIntent
 }
 
 class ChatViewModel(
@@ -43,47 +47,91 @@ class ChatViewModel(
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
+    private var messageCollectionJob: kotlinx.coroutines.Job? = null
+    private var thoughtCollectionJob: kotlinx.coroutines.Job? = null
+
     init {
         chatDao?.let { dao ->
             viewModelScope.launch {
-                dao.getMessages().collect { entities ->
-                    val mappedMessages = entities.map { entity ->
-                        when (entity.senderType) {
-                            "USER" -> ChatMessage.User(entity.textContent ?: "")
-                            "AGENT" -> ChatMessage.AgentText(entity.textContent ?: "")
-                            "UI" -> {
-                                val schemaObj = try {
-                                    entity.cardSchema?.let {
-                                        Json.decodeFromString<JsonObject>(it)
-                                    } ?: JsonObject(emptyMap())
-                                } catch (e: Exception) {
-                                    JsonObject(emptyMap())
-                                }
-                                ChatMessage.GenerativeUiCard(
-                                    cardId = entity.cardId ?: "",
-                                    schema = schemaObj
-                                )
-                            }
-                            else -> ChatMessage.AgentText(entity.textContent ?: "")
-                        }
-                    }
-                    _uiState.update { it.copy(messages = mappedMessages) }
-                }
-            }
-
-            viewModelScope.launch {
-                dao.getThoughts().collect { entities ->
-                    val mappedThoughts = entities.map { entity ->
-                        ThoughtFramePayload(
-                            state = entity.state,
-                            activity = entity.activity,
-                            thought = entity.thought,
-                            connector = entity.connector
+                dao.getAgents().collect { agents ->
+                    if (agents.isEmpty()) {
+                        val defaultAgents = listOf(
+                            AgentEntity(agentId = "hermes", name = "Hermes", avatarUrl = "", description = "Calendar & Travel", endpoint = ""),
+                            AgentEntity(agentId = "openclaw", name = "OpenClaw", avatarUrl = "", description = "System Specialist", endpoint = ""),
+                            AgentEntity(agentId = "aether", name = "Aether", avatarUrl = "", description = "Budget Analyst", endpoint = "")
                         )
+                        defaultAgents.forEach { dao.insertAgent(it) }
                     }
-                    _uiState.update { it.copy(activeThoughts = mappedThoughts) }
+                    _uiState.update { it.copy(availableAgents = agents) }
                 }
             }
+            observeMessagesAndThoughts(_uiState.value.activeAgentId)
+        }
+    }
+
+    private fun observeMessagesAndThoughts(agentId: String) {
+        val dao = chatDao ?: return
+        
+        messageCollectionJob?.cancel()
+        messageCollectionJob = viewModelScope.launch {
+            dao.getMessages(agentId).collect { entities ->
+                val mappedMessages = entities.map { entity ->
+                    when (entity.senderType) {
+                        "USER" -> ChatMessage.User(entity.textContent ?: "")
+                        "AGENT" -> ChatMessage.AgentText(entity.textContent ?: "")
+                        "UI" -> {
+                            val schemaObj = try {
+                                entity.cardSchema?.let {
+                                    Json.decodeFromString<JsonObject>(it)
+                                } ?: JsonObject(emptyMap())
+                            } catch (e: Exception) {
+                                JsonObject(emptyMap())
+                            }
+                            ChatMessage.GenerativeUiCard(
+                                cardId = entity.cardId ?: "",
+                                schema = schemaObj
+                            )
+                        }
+                        else -> ChatMessage.AgentText(entity.textContent ?: "")
+                    }
+                }
+                _uiState.update { it.copy(messages = mappedMessages) }
+            }
+        }
+
+        thoughtCollectionJob?.cancel()
+        thoughtCollectionJob = viewModelScope.launch {
+            dao.getThoughts(agentId).collect { entities ->
+                val mappedThoughts = entities.map { entity ->
+                    ThoughtFramePayload(
+                        state = entity.state,
+                        activity = entity.activity,
+                        thought = entity.thought,
+                        connector = entity.connector
+                    )
+                }
+                _uiState.update { it.copy(activeThoughts = mappedThoughts) }
+            }
+        }
+    }
+
+    private fun switchAgent(agentId: String) {
+        _uiState.update { it.copy(activeAgentId = agentId) }
+        observeMessagesAndThoughts(agentId)
+    }
+
+    private fun registerAgent(name: String, endpoint: String, description: String) {
+        val dao = chatDao ?: return
+        viewModelScope.launch {
+            val agentId = name.lowercase().replace(" ", "_")
+            val newAgent = AgentEntity(
+                agentId = agentId,
+                name = name,
+                avatarUrl = "",
+                description = description,
+                endpoint = endpoint
+            )
+            dao.insertAgent(newAgent)
         }
     }
 
@@ -91,17 +139,21 @@ class ChatViewModel(
         when (intent) {
             is ChatIntent.SendMessage -> startAgentTask(intent.prompt)
             is ChatIntent.ExecuteUiAction -> dispatchAction(intent.action, intent.payload)
+            is ChatIntent.SwitchAgent -> switchAgent(intent.agentId)
+            is ChatIntent.RegisterAgent -> registerAgent(intent.name, intent.endpoint, intent.description)
         }
     }
 
     private fun startAgentTask(prompt: String) {
         viewModelScope.launch {
+            val currentAgentId = _uiState.value.activeAgentId
             if (chatDao != null) {
-                // Clear any thoughts before starting new agent run
-                chatDao.clearThoughts()
+                // Clear any thoughts before starting new agent run for this agent
+                chatDao.clearThoughtsForAgent(currentAgentId)
                 // Optimistically insert user message into DB
                 chatDao.insertMessage(
                     ChatMessageEntity(
+                        agentId = currentAgentId,
                         senderType = "USER",
                         textContent = prompt,
                         cardId = null,
@@ -149,6 +201,7 @@ class ChatViewModel(
                             if (chatDao != null) {
                                 chatDao.insertThought(
                                     ThoughtEntity(
+                                        agentId = currentAgentId,
                                         state = thoughtPayload.state,
                                         activity = thoughtPayload.activity,
                                         thought = thoughtPayload.thought,
@@ -175,6 +228,7 @@ class ChatViewModel(
                             if (chatDao != null) {
                                 chatDao.insertMessage(
                                     ChatMessageEntity(
+                                        agentId = currentAgentId,
                                         senderType = "UI",
                                         textContent = null,
                                         cardId = uiPayload.cardId,
@@ -218,6 +272,7 @@ class ChatViewModel(
                 if (finalStreamingText.isNotEmpty()) {
                     chatDao.insertMessage(
                         ChatMessageEntity(
+                            agentId = currentAgentId,
                             senderType = "AGENT",
                             textContent = finalStreamingText,
                             cardId = null,
@@ -252,6 +307,7 @@ class ChatViewModel(
     private fun dispatchAction(action: String, payload: Map<String, String>) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
+            val currentAgentId = _uiState.value.activeAgentId
             try {
                 // Call Ktor Client REST endpoint to process interactive widget button clicks
                 val resultText = streamProcessor.sendUiAction(action, payload)
@@ -260,6 +316,7 @@ class ChatViewModel(
                 if (chatDao != null) {
                     chatDao.insertMessage(
                         ChatMessageEntity(
+                            agentId = currentAgentId,
                             senderType = "AGENT",
                             textContent = resultText,
                             cardId = null,
