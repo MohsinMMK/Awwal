@@ -1,7 +1,7 @@
 # TP-020: Repo Hygiene Docs — Status
 
-**Current Step:** Step 2: Testing & Verification
-**Status:** 🟡 In Progress
+**Current Step:** Step 3: Documentation & Delivery
+**Status:** ✅ Complete
 **Last Updated:** 2026-05-21
 **Review Level:** 1
 **Review Counter:** 1
@@ -35,9 +35,9 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
-- [ ] Context updated
-- [ ] Discoveries logged
+**Status:** ✅ Complete
+- [x] Context updated
+- [x] Discoveries logged
 
 ---
 
@@ -51,6 +51,7 @@
 | `./test.sh` passes with Android scaffold warning | Expected until Gradle wrapper/settings restored | test.sh output |
 | `git status --short` shows only TP-020 STATUS.md after test checkpoint | Expected in-progress task state | repo root |
 | No doc/script issues found after verification; no source fix required for Step 2 | Documented verification result | STATUS.md |
+| Hygiene policy now defines tracked task history, ignored runtime coordination files, and expected in-progress git status | Added to reusable Taskplane context | taskplane-tasks/CONTEXT.md |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
