@@ -78,6 +78,7 @@
 | R008 | code | Step 1 | APPROVE | `.reviews/R008-code-step1.md` |
 | R009 | plan | Step 2 | APPROVE | `.reviews/R009-plan-step2.md` |
 | R010 | code | Step 2 | REVISE | `.reviews/R010-code-step2.md` |
+| R011 | code | Step 2 | APPROVE | `.reviews/R011-code-step2.md` |
 
 ---
 
@@ -106,4 +107,3 @@
 ## Blockers
 
 - Android build cannot run: `android-client-shell/gradlew` and settings scaffold missing. Tried `cd android-client-shell && ./gradlew assembleDebug`; command cannot execute because wrapper is absent. Existing TP-001 context tracks restore need.
-| 2026-05-21 19:43 | Review R011 | code Step 2: APPROVE |
