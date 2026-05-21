@@ -1,6 +1,6 @@
 # TP-017: App Entrypoint Route — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Wire app entrypoint
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
@@ -18,7 +18,7 @@
 ---
 
 ### Step 1: Wire app entrypoint
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] MainActivity/manifest added if missing
 - [ ] Integrated chat route rendered as root
 - [ ] Previews preserved
