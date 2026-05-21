@@ -1,6 +1,6 @@
 # TP-018: Android Build Fix Pass — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Fix compile errors
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
@@ -11,14 +11,14 @@
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 - [x] TP-016/TP-017 outputs confirmed
 - [x] Initial Android build run
 
 ---
 
 ### Step 1: Fix compile errors
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] Compile errors fixed narrowly
 - [ ] Mock-only scope preserved
 - [ ] Targeted build iterations run
