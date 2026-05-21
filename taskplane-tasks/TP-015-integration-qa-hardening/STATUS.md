@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 6
+**Review Counter:** 7
 **Iteration:** 1
 **Size:** M
 
@@ -33,6 +33,7 @@
 - [x] R005: make SDUI timeline keys unique for repeated card ids
 - [x] R005: clear transient card/thought/error state on agent switch
 - [x] R006: make integrated route own add/remove/clear mock attachment state
+- [ ] R007: make legacy SDUI card list keys unique
 
 **Plan additions from R001:**
 - Sequence: inventory contracts; build `ChatUiState` mapper to `ChatShell` props; wire agent callbacks/input/attachments/thought selector/streaming/SDUI + OCR cards; preserve preview fixtures and local mock stream defaults; modify gateway only for SDUI envelope mismatch.
@@ -95,3 +96,4 @@
 | 2026-05-21 19:31 | Review R004 | code Step 1: REVISE |
 | 2026-05-21 19:33 | Review R005 | code Step 1: REVISE |
 | 2026-05-21 19:35 | Review R006 | code Step 1: REVISE |
+| 2026-05-21 19:38 | Review R007 | code Step 1: REVISE |
