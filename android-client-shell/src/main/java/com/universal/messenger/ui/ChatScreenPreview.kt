@@ -14,6 +14,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.universal.messenger.model.ThoughtDisplayMode
+import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.ui.chat.ChatShell
 import com.universal.messenger.ui.chat.HermesMockMessages
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
@@ -23,6 +25,7 @@ fun ChatScreenPreview(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    var thoughtDisplayMode by remember { mutableStateOf(ThoughtDisplayMode.LivePipeline) }
 
     ChatShell(
         activeAgentName = "Hermes",
@@ -30,13 +33,36 @@ fun ChatScreenPreview(
         listState = listState,
         modifier = modifier,
         inputPlaceholder = "Message Hermes...",
+        thoughts = HermesMockThoughts,
+        thoughtDisplayMode = thoughtDisplayMode,
+        onThoughtDisplayModeChange = { thoughtDisplayMode = it },
         timelineItem = { content ->
             AnimatedTimelineItem { content() }
         }
     )
 }
 
-@Composable
+private val HermesMockThoughts = listOf(
+    ThoughtFramePayload(
+        state = "SUCCESS",
+        activity = "Parsing travel request",
+        thought = "Captured route, date window, and cabin preferences from user message.",
+        connector = "local_parser"
+    ),
+    ThoughtFramePayload(
+        state = "SUCCESS",
+        activity = "Checking calendar availability",
+        thought = "Compared requested departure window with mock calendar events.",
+        connector = "calendar_mock"
+    ),
+    ThoughtFramePayload(
+        state = "RUNNING",
+        activity = "Ranking flight options",
+        thought = "Sorting direct flights by arrival time, duration, and budget fit.",
+        connector = "travel_mock"
+    )
+)
+
 fun AnimatedTimelineItem(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit

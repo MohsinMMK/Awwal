@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.ui.theme.HermesDarkTokens
 import kotlinx.serialization.json.JsonObject
@@ -20,6 +21,8 @@ fun ChatShell(
     inputPlaceholder: String = "Message Agent...",
     flightPayload: JsonObject? = null,
     thoughts: List<ThoughtFramePayload> = emptyList(),
+    thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
+    onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
     onAgentClick: () -> Unit = {},
     onAttachClick: () -> Unit = {},
     onSendClick: () -> Unit = {},
@@ -50,6 +53,8 @@ fun ChatShell(
                 listState = listState,
                 flightPayload = flightPayload,
                 thoughts = thoughts,
+                thoughtDisplayMode = thoughtDisplayMode,
+                onThoughtDisplayModeChange = onThoughtDisplayModeChange,
                 timelineItem = timelineItem
             )
             overlay(innerPadding)
