@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 4
+**Review Counter:** 5
 **Iteration:** 1
 **Size:** M
 
@@ -33,6 +33,8 @@
 - [x] `./test.sh` run
 - [x] Android build run if scaffold exists
 - [x] Failures fixed
+- [ ] R005 verification evidence and scaffold warning logged
+- [ ] R005 review table and blockers structure repaired
 
 ---
 
@@ -65,3 +67,4 @@
 | 2026-05-21 20:09 | Review R002 | plan Step 1: APPROVE |
 | 2026-05-21 20:11 | Review R003 | code Step 1: APPROVE |
 | 2026-05-21 20:12 | Review R004 | plan Step 2: APPROVE |
+| 2026-05-21 20:13 | Review R005 | code Step 2: REVISE |
