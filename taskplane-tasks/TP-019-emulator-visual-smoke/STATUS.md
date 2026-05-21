@@ -1,6 +1,6 @@
 # TP-019: Emulator Visual Smoke — Status
 
-**Current Step:** Step 1: Visual smoke checklist
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
@@ -29,10 +29,12 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] `./test.sh` run
 - [ ] Emulator/install attempted if available
 - [ ] Issues fixed
+
+**Plan:** Run `./test.sh` from repo root and fix script/doc regressions. Run `./test.sh --emulator-smoke` to verify helper output. Re-check `adb`, `emulator`, SDK path, `java`, and Gradle wrapper before deciding whether `cd android-client-shell && ./gradlew installDebug` is possible. If tooling remains absent, record exact blocker and do not claim emulator pass.
 
 ---
 
@@ -67,6 +69,7 @@
 | 2026-05-22 | MVP smoke surfaces covered | Checklist covers chat shell, agent picker, streaming mock, thoughts, input, files/OCR, Google SDUI cards, and state surfaces. |
 | 2026-05-22 | Safe helper added | Added `./test.sh --emulator-smoke` checklist-only helper; it prints commands/checklist and exits without starting emulator or installing app. |
 | 2026-05-22 | Actual visual smoke blocker recorded | Emulator run/install blocked: no SDK path, `adb`, `emulator`, Gradle wrapper, or JDK available. |
+| 2026-05-22 | Step 2 plan hydrated | Plan covers `./test.sh`, `--emulator-smoke`, tool re-checks, install attempt only if possible, and blocker recording. |
 
 ## Blockers
 - Emulator visual smoke cannot run in this lane because Android SDK/emulator/adb are unavailable and TP-018 confirmed Android build execution is blocked by missing `android-client-shell/gradlew`, system Gradle, and Java Runtime.
