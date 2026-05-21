@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
@@ -21,10 +21,19 @@
 ### Step 1: Integration pass
 **Status:** 🟨 In Progress
 
-- [ ] Agent picker, input, streaming, thoughts, cards, files, and states wired together
-- [ ] Duplicate models/components resolved
+- [ ] Inventory current contracts and identify owners for state/data flow
+- [ ] Agent picker, input, streaming, thoughts, cards, files, and states wired together via `ChatUiState` → `ChatShell` adapter
+- [ ] Duplicate models/components resolved with canonical owners and compatibility shims kept minimal
 - [ ] Minimal-pro consistency enforced
-- [ ] Local mock path works without backend
+- [ ] Local mock path works without backend, preserving `MockStreamSource` fallback and mock fixtures
+- [ ] Step 1 smoke checks pass: imports, preview fixtures, local send/card/OCR/no-agent/offline states
+
+**Plan additions from R001:**
+- Sequence: inventory contracts; build `ChatUiState` mapper to `ChatShell` props; wire agent callbacks/input/attachments/thought selector/streaming/SDUI + OCR cards; preserve preview fixtures and local mock stream defaults; modify gateway only for SDUI envelope mismatch.
+- State ownership: route/shell owns selected agent, attachments, thought display mode, and local preview controls; `ChatViewModel` owns persisted messages/thoughts and streaming lifecycle; UI state models carry offline/error/no-agent surfaces.
+- Canonical models: `ChatMessage` remains persistence/domain source; `ChatMessageUi` remains Compose timeline surface; agent picker catalog remains UI-only; `SduiEnvelope`/`SduiWidgetType` remain card contract with raw JSON only as compatibility payload.
+- Non-goals: no real OAuth/OCR/LLM, no mandatory backend, no hiding missing Gradle scaffold.
+- Acceptance: agent switch updates timeline; send renders user + streaming + final agent text; keyword card renders; attachment mock renders OCR thoughts/card; offline mock banner and no-agent state remain reachable.
 
 ---
 
@@ -74,3 +83,4 @@
 ## Blockers
 
 *None*
+| 2026-05-21 19:18 | Review R001 | plan Step 1: REVISE |
