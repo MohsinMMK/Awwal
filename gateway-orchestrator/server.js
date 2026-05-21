@@ -843,9 +843,12 @@ app.get('/api/chat/stream', async (req, res) => {
           cardId: "map_itinerary_101",
           schema: {
             type: "map_itinerary",
-            origin: "JFK",
-            destination: "LAX",
-            duration: "6h 15m"
+            version: 1,
+            payload: {
+              origin: "JFK",
+              destination: "LAX",
+              duration: "6h 15m"
+            }
           }
         });
         await delay(500);
@@ -879,32 +882,35 @@ app.get('/api/chat/stream', async (req, res) => {
           cardId: "gmail_list_101",
           schema: {
             type: "gmail_list",
-            emails: [
-              {
-                sender: "Google Calendar",
-                avatar: "G",
-                avatarColor: "#4285F4",
-                subject: "Travel Conflict Auto-Resolution",
-                snippet: "Your flight Delta DL-101 (JFK -> LAX) has been successfully blocked out in your calendar.",
-                date: "Today, 3:15 PM"
-              },
-              {
-                sender: "Delta Air Lines",
-                avatar: "D",
-                avatarColor: "#C8102E",
-                subject: "Your flight receipt - DL101 JFK to LAX",
-                snippet: "Thank you for choosing Delta. Your e-ticket receipt is attached (Cost: $640).",
-                date: "Yesterday"
-              },
-              {
-                sender: "Airbnb Booking",
-                avatar: "A",
-                avatarColor: "#FF5A5F",
-                subject: "Reservation Confirmed: Los Angeles Loft",
-                snippet: "Check-in instructions and details for your upcoming stay in LA.",
-                date: "May 20"
-              }
-            ]
+            version: 1,
+            payload: {
+              emails: [
+                {
+                  sender: "Google Calendar",
+                  avatar: "G",
+                  avatarColor: "#4285F4",
+                  subject: "Travel Conflict Auto-Resolution",
+                  snippet: "Your flight Delta DL-101 (JFK -> LAX) has been successfully blocked out in your calendar.",
+                  date: "Today, 3:15 PM"
+                },
+                {
+                  sender: "Delta Air Lines",
+                  avatar: "D",
+                  avatarColor: "#C8102E",
+                  subject: "Your flight receipt - DL101 JFK to LAX",
+                  snippet: "Thank you for choosing Delta. Your e-ticket receipt is attached (Cost: $640).",
+                  date: "Yesterday"
+                },
+                {
+                  sender: "Airbnb Booking",
+                  avatar: "A",
+                  avatarColor: "#FF5A5F",
+                  subject: "Reservation Confirmed: Los Angeles Loft",
+                  snippet: "Check-in instructions and details for your upcoming stay in LA.",
+                  date: "May 20"
+                }
+              ]
+            }
           }
         });
         await delay(500);
@@ -938,27 +944,30 @@ app.get('/api/chat/stream', async (req, res) => {
           cardId: "expense_chart_101",
           schema: {
             type: "expense_chart",
-            total: "$1,240",
-            categories: [
-              {
-                name: "Flights",
-                amount: "$640",
-                color: "#3B82F6",
-                ratio: 0.51
-              },
-              {
-                name: "Hotels",
-                amount: "$420",
-                color: "#10B981",
-                ratio: 0.34
-              },
-              {
-                name: "Dining",
-                amount: "$180",
-                color: "#6B7280",
-                ratio: 0.15
-              }
-            ]
+            version: 1,
+            payload: {
+              total: "$1,240",
+              categories: [
+                {
+                  name: "Flights",
+                  amount: "$640",
+                  color: "#3B82F6",
+                  ratio: 0.51
+                },
+                {
+                  name: "Hotels",
+                  amount: "$420",
+                  color: "#10B981",
+                  ratio: 0.34
+                },
+                {
+                  name: "Dining",
+                  amount: "$180",
+                  color: "#6B7280",
+                  ratio: 0.15
+                }
+              ]
+            }
           }
         });
         await delay(500);
