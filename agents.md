@@ -23,6 +23,8 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
 ├── taskplane-tasks/                    # Tracked Taskplane task history and context
 └── android-client-shell/               # Native Android Kotlin Codebase
     ├── build.gradle.kts                # Gradle configuration (Modern Compose Stack)
+    ├── settings.gradle.kts             # Standalone Gradle settings for android-client-shell
+    ├── gradle/libs.versions.toml       # Android/Kotlin/Compose dependency catalog
     ├── src/main/AndroidManifest.xml    # Launcher manifest for MainActivity
     └── src/main/java/com/universal/messenger/
         ├── MainActivity.kt             # Compose app entrypoint rendering ChatIntegrationRoute
@@ -121,4 +123,4 @@ Use the script for fast, honest local verification. It does **not** auto-start l
    ./test.sh --open
    ```
 
-*This script reports PASS/WARN/FAIL for gateway health, a bounded SSE sample, and Android Gradle scaffold availability. Missing Android wrapper/settings files are reported as warnings with restore guidance until compile verification is available.*
+*This script reports PASS/WARN/FAIL for gateway health, a bounded SSE sample, and Android Gradle scaffold availability. Missing Android wrapper files are reported as warnings with restore guidance until compile verification is available.*

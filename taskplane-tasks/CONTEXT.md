@@ -10,7 +10,7 @@ Expected clean-task status may still show current task `STATUS.md` while a lane 
 
 ## Discoveries
 
-- [ ] **Android Gradle wrapper/scaffold missing** — `android-client-shell/` contains `build.gradle.kts`, but no `gradlew`; repo root also lacks wrapper/settings scaffold, so Compose compile verification is unavailable until scaffold is restored. (discovered during TP-001)
+- [ ] **Android Gradle wrapper still missing after scaffold restore** — `android-client-shell/settings.gradle.kts` and `gradle/libs.versions.toml` now define standalone Android project metadata, but `gradlew` cannot be generated locally because `gradle` and Java runtime are unavailable; Compose compile verification remains blocked until official wrapper files are restored/generated with JDK 17 + Gradle 8.10.2. (updated during TP-016)
 - [x] **Hermes theme tokens introduced** — Minimal-pro Compose foundation now lives in `ui/theme/HermesTokens.kt`, with restrained color, spacing, radius, border, surface, and motion tokens wired through `Color.kt`, `Theme.kt`, and `Type.kt`. (discovered during TP-001)
 - [x] **Chat shell split introduced** — Chat screen preview now delegates to modular Compose pieces in `android-client-shell/src/main/java/com/universal/messenger/ui/chat/`: `ChatShell`, `ChatHeader`, `ChatTimeline`, `ChatBubble`, `ChatInputAnchor`, `EmptyTimelinePlaceholder`, and `ChatModels`. (discovered during TP-002)
 - [x] **Agent picker UI components introduced** — Adaptive agent picker lives under `android-client-shell/src/main/java/com/universal/messenger/ui/agents/` with UI-only catalog metadata, compact chips, and bottom-sheet-ready profile selector. Room `AgentEntity` schema remains unchanged. (discovered during TP-003)
