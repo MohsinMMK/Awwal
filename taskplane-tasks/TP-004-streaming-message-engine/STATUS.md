@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 2
-**Review Counter:** 4
+**Review Counter:** 5
 **Iteration:** 1
 **Size:** M
 
@@ -39,6 +39,8 @@
 
 - [ ] FULL test suite passing
 - [ ] Android build passes or blocker documented
+- [ ] R005: Android verification attempts include wrapper failure and optional system Gradle fallback
+- [ ] R005: streaming regression checks documented for typed send, cancel, agent switch, and SSE/mock source
 - [ ] All failures fixed
 
 ---
@@ -59,6 +61,7 @@
 | R002 | code | 1 | REVISE | .reviews/R002-code-step1.md |
 | R003 | code | 1 | REVISE | .reviews/R003-code-step1.md |
 | R004 | code | 1 | APPROVE | .reviews/R004-code-step1.md |
+| R005 | plan | 2 | REVISE | .reviews/R005-plan-step2.md |
 
 ---
 
@@ -87,3 +90,5 @@
 
 - R002 suggestions: no Android build run by reviewer; worktree lacks Gradle wrapper.
 - R003 notes: R002 cancellation/error and SSE-default fixes mostly accepted; remaining issues require agent-switch cleanup, input callback, and explicit cancel semantics.
+- R005 plan changes: Step 2 must run `./test.sh`, attempt Android wrapper build with exact blocker if missing plus optional system Gradle fallback, and document static streaming regression checks.
+| 2026-05-21 18:46 | Review R005 | plan Step 2: REVISE |
