@@ -69,7 +69,7 @@ fun ChatUiState.toChatShellState(
                 )
             )
             is ChatMessage.GenerativeUiCard -> ChatTimelineItem.SduiCard(
-                id = "sdui-${message.cardId.ifBlank { index.toString() }}",
+                id = "sdui-$index-${message.cardId.ifBlank { message.schema.hashCode().toString() }}",
                 schema = message.schema
             )
         }

@@ -124,7 +124,18 @@ class ChatViewModel(
 
     private fun switchAgent(agentId: String) {
         cancelStreaming()
-        _uiState.update { it.copy(activeAgentId = agentId) }
+        _uiState.update {
+            it.copy(
+                activeAgentId = agentId,
+                messages = emptyList(),
+                activeThoughts = emptyList(),
+                activeGenerativeUi = null,
+                streamingText = "",
+                streamingState = StreamingState.Idle,
+                isLoading = false,
+                error = null
+            )
+        }
         observeMessagesAndThoughts(agentId)
     }
 
