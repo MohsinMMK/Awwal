@@ -23,7 +23,9 @@ It implements an offline-first **MVI (Model-View-Intent)** architecture with nat
 ├── taskplane-tasks/                    # Tracked Taskplane task history and context
 └── android-client-shell/               # Native Android Kotlin Codebase
     ├── build.gradle.kts                # Gradle configuration (Modern Compose Stack)
+    ├── src/main/AndroidManifest.xml    # Launcher manifest for MainActivity
     └── src/main/java/com/universal/messenger/
+        ├── MainActivity.kt             # Compose app entrypoint rendering ChatIntegrationRoute
         ├── db/                         # Room DB Persistence Layer
         │   ├── ChatMessageEntity.kt    # Timeline message cache and SDUI JSON serializer
         │   ├── ThoughtEntity.kt        # Collapsible thought pipeline log cache
