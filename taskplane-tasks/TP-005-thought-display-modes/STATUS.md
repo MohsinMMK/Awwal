@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-21
 **Review Level:** 1
-**Review Counter:** 2
+**Review Counter:** 3
 **Iteration:** 1
 **Size:** M
 
@@ -30,10 +30,13 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 
-- [ ] FULL test suite passing
-- [ ] Android build passes or blocker documented
+- [ ] FULL test suite passing or blocker documented with `./test.sh` outcome
+- [ ] Android build passes or blocker documented with `cd android-client-shell && ./gradlew assembleDebug` outcome
+- [ ] Targeted source verification confirms four modes, hoisted selector state, and no Room schema change
+- [ ] Mode behavior verified for hidden, collapsed latest/count, live latest card, and full chronological timeline
+- [ ] Safe-label search confirms no chain-of-thought/reasoning wording in UI strings
 - [ ] All failures fixed
 
 ---
@@ -75,3 +78,4 @@
 *None*
 | 2026-05-21 18:36 | Review R001 | plan Step 1: REVISE |
 | 2026-05-21 18:37 | Review R002 | plan Step 1: APPROVE |
+| 2026-05-21 18:41 | Review R003 | plan Step 2: REVISE |
