@@ -31,8 +31,8 @@
 - [x] R006: Make `agents.md` boot-complete check fail closed before install/launch
 - [x] R007: Make `agents.md` TP-026 emulator command select only `emulator-*` serials, keeping attached-device fallback separate
 - [x] R007: Remove stray review rows from `## Blockers` and keep blocker section clean
-- [ ] R008: Make `agents.md` install/start fail closed before emulator cleanup can mask errors
-- [ ] R008: Guard `sdkmanager` install in `agents.md` so normal reruns do not hit network when packages exist
+- [x] R008: Make `agents.md` install/start fail closed before emulator cleanup can mask errors
+- [x] R008: Guard `sdkmanager` install in `agents.md` so normal reruns do not hit network when packages exist
 
 ---
 

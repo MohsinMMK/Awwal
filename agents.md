@@ -143,12 +143,14 @@ For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt
    ```
 2. Start TP-026 emulator or attach a device, then install/launch app:
    ```bash
+   set -e
    export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
    export ANDROID_SDK_ROOT="$ANDROID_HOME"
    export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 
    # One-time setup if missing; non-destructive, deterministic AVD name.
-   yes | sdkmanager "emulator" "system-images;android-35;google_apis;arm64-v8a"
+   sdkmanager --list_installed | grep -q '^  emulator ' || yes | sdkmanager "emulator"
+   sdkmanager --list_installed | grep -q '^  system-images;android-35;google_apis;arm64-v8a ' || yes | sdkmanager "system-images;android-35;google_apis;arm64-v8a"
    avdmanager list avd | grep -q "Name: Hermes_TP026_API_35" || \
      echo no | avdmanager create avd -n Hermes_TP026_API_35 -k "system-images;android-35;google_apis;arm64-v8a" --device "pixel_6"
 
