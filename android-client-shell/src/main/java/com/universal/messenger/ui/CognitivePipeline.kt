@@ -27,7 +27,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -135,7 +135,7 @@ private fun LivePipelineCard(
                     .padding(top = 12.dp, start = 4.dp)
                     .fillMaxWidth()
             ) {
-                Divider(color = SlateBorder, thickness = 1.dp, modifier = Modifier.padding(bottom = 12.dp))
+                HorizontalDivider(color = SlateBorder, thickness = 1.dp, modifier = Modifier.padding(bottom = 12.dp))
                 thoughts.takeLast(3).forEachIndexed { index, thought ->
                     ActivityTimelineRow(
                         thought = thought,
