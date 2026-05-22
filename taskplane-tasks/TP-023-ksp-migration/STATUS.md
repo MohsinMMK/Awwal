@@ -1,6 +1,6 @@
 # TP-023: KSP Migration — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Migrate annotation processing to KSP
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Migrate annotation processing to KSP
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] KSP plugin/version alias added
 - [ ] Kapt plugin replaced where feasible
 - [ ] `kapt(...)` dependencies replaced with `ksp(...)`
