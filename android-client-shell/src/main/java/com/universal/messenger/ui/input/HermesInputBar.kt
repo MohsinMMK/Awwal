@@ -2,6 +2,7 @@ package com.universal.messenger.ui.input
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.ImeAction
 import com.universal.messenger.model.HermesCommandChips
 import com.universal.messenger.model.InputAttachment
@@ -78,28 +81,63 @@ fun HermesInputBar(
                 .padding(horizontal = tokens.spacing.lg, vertical = tokens.spacing.md),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (isStreaming) "Hermes is responding" else "Compose",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.labelLarge
-                )
-                if (isStreaming) {
-                    HermesStatusPill(
-                        text = "Streaming",
-                        accent = MaterialTheme.colorScheme.primary
-                    )
+            if (isStreaming || selectedCommand != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (selectedCommand != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
+                            modifier = Modifier
+                                .clip(tokens.radius.pillShape)
+                                .background(tokens.surfaces.panelRaised)
+                                .padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.xs)
+                        ) {
+                            Text(
+                                text = selectedCommand.label,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Surface(
+                                onClick = {
+                                    selectedCommandId = null
+                                    text = ""
+                                },
+                                enabled = enabled,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                shape = tokens.radius.pillShape
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear selected action",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(tokens.spacing.xs)
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Ready",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                    if (isStreaming) {
+                        HermesStatusPill(
+                            text = "Streaming",
+                            accent = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
 
             AnimatedVisibility(visible = toolsOpen) {
                 Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)) {
                     Text(
-                        text = "Tools",
+                        text = "Quick actions",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium
                     )
@@ -112,24 +150,41 @@ fun HermesInputBar(
                             toolsOpen = false
                         }
                     )
-                    Surface(
-                        onClick = {
-                            onAddAttachment()
-                            toolsOpen = false
-                        },
-                        enabled = enabled,
-                        color = tokens.surfaces.panelRaised,
-                        border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
-                        shape = tokens.radius.pillShape
+                    Text(
+                        text = "Attachments",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
                     ) {
-                        Text(
-                            text = "Attach mock file",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(
-                                horizontal = tokens.spacing.md,
-                                vertical = tokens.spacing.sm
+                        Surface(
+                            onClick = {
+                                onAddAttachment()
+                                toolsOpen = false
+                            },
+                            enabled = enabled,
+                            color = tokens.surfaces.panelRaised,
+                            border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
+                            shape = tokens.radius.pillShape
+                        ) {
+                            Text(
+                                text = "Add document",
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(
+                                    horizontal = tokens.spacing.md,
+                                    vertical = tokens.spacing.sm
+                                )
                             )
+                        }
+                        Text(
+                            text = "Files stay attached only to this chat.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .weight(1f, fill = false)
                         )
                     }
                 }

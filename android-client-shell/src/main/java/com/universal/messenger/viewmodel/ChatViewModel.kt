@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
@@ -99,12 +100,17 @@ class ChatViewModel(
         chatDao?.let { dao ->
             viewModelScope.launch {
                 dao.getAgents().collect { agents ->
-                    if (agents.isEmpty()) {
+                    val resolvedAgents = if (agents.isEmpty()) {
                         runCatching { streamProcessor.listConnectedAgents() }
                             .getOrDefault(defaultDevAgents)
-                            .forEach { dao.insertAgent(it.toAgentEntity()) }
+                            .map { it.toAgentEntity() }
+                            .also { discoveredAgents ->
+                                discoveredAgents.forEach { dao.insertAgent(it) }
+                            }
+                    } else {
+                        agents
                     }
-                    agents.forEach { agent ->
+                    resolvedAgents.forEach { agent ->
                         dao.upsertSession(
                             AgentSessionEntity(
                                 agentId = agent.agentId,
@@ -117,7 +123,7 @@ class ChatViewModel(
                             )
                         )
                     }
-                    _uiState.update { it.copy(availableAgents = agents) }
+                    _uiState.update { it.copy(availableAgents = resolvedAgents) }
                 }
             }
             inboxCollectionJob = viewModelScope.launch {
@@ -135,6 +141,7 @@ class ChatViewModel(
 
         sessionCollectionJob?.cancel()
         sessionCollectionJob = viewModelScope.launch {
+            ensureSessionExists(agentId)
             dao.getSessionsForAgent(agentId).collect { sessions ->
                 var nextSessionId = _uiState.value.activeSessionId
                 var shouldResubscribe = false
@@ -243,6 +250,7 @@ class ChatViewModel(
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val connected = streamProcessor.connectAgent(name, endpoint, apiKey)
+                val now = System.currentTimeMillis()
                 dao.insertAgent(connected.toAgentEntity())
                 dao.upsertSession(
                     AgentSessionEntity(
@@ -251,8 +259,8 @@ class ChatViewModel(
                         title = connected.name,
                         summary = connected.description,
                         status = "active",
-                        createdAt = System.currentTimeMillis(),
-                        lastActivityAt = System.currentTimeMillis()
+                        createdAt = now,
+                        lastActivityAt = now
                     )
                 )
                 _uiState.update {
@@ -310,7 +318,8 @@ class ChatViewModel(
     private fun startNewSession(agentId: String) {
         val dao = chatDao ?: return
         viewModelScope.launch {
-            val sessionId = "session_${System.currentTimeMillis()}"
+            val now = System.currentTimeMillis()
+            val sessionId = "session_$now"
             dao.upsertSession(
                 AgentSessionEntity(
                     agentId = agentId,
@@ -318,8 +327,8 @@ class ChatViewModel(
                     title = "New session",
                     summary = "",
                     status = "active",
-                    createdAt = System.currentTimeMillis(),
-                    lastActivityAt = System.currentTimeMillis()
+                    createdAt = now,
+                    lastActivityAt = now
                 )
             )
             switchAgent(agentId, sessionId)
@@ -608,6 +617,7 @@ class ChatViewModel(
             } catch (e: Exception) {
                 val fallbackText = "Action '$action' queued in local mock mode. Gateway unavailable: ${e.message}"
                 if (chatDao != null) {
+                    val fallbackTimestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
                             agentId = currentAgentId,
@@ -616,9 +626,10 @@ class ChatViewModel(
                             textContent = fallbackText,
                             cardId = null,
                             cardSchema = null,
-                            timestamp = System.currentTimeMillis()
+                            timestamp = fallbackTimestamp
                         )
                     )
+                    touchSession(currentAgentId, currentSessionId, fallbackText, fallbackTimestamp)
                     _uiState.update { state ->
                         state.copy(
                             isLoading = false,
@@ -677,6 +688,25 @@ class ChatViewModel(
             sessionId = sessionId,
             summary = summary,
             lastActivityAt = timestamp
+        )
+    }
+
+    private suspend fun ensureSessionExists(agentId: String) {
+        val dao = chatDao ?: return
+        if (dao.getSessionsForAgent(agentId).first().isNotEmpty()) return
+
+        val now = System.currentTimeMillis()
+        val agent = _uiState.value.availableAgents.firstOrNull { it.agentId == agentId }
+        dao.upsertSession(
+            AgentSessionEntity(
+                agentId = agentId,
+                sessionId = defaultSessionId(agentId),
+                title = agent?.name ?: agentId,
+                summary = agent?.description.orEmpty(),
+                status = "active",
+                createdAt = now,
+                lastActivityAt = now
+            )
         )
     }
 

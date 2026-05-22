@@ -124,9 +124,19 @@ fun ChatIntegrationRoute(
 ) {
     var pickerOpen by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
-    val shellState = uiState.toChatShellState(offlineModeState)
-    val agents = uiState.availableAgents.map { it.toAgentPickerModel() }
-        .ifEmpty { MockAgentCatalog.defaultAgents }
+    val shellState = remember(
+        uiState.messages,
+        uiState.activeGenerativeUi,
+        uiState.availableAgents,
+        uiState.activeAgentId,
+        offlineModeState
+    ) {
+        uiState.toChatShellState(offlineModeState)
+    }
+    val agents = remember(uiState.availableAgents) {
+        uiState.availableAgents.map { it.toAgentPickerModel() }
+            .ifEmpty { MockAgentCatalog.defaultAgents }
+    }
     val localAttachments = remember(uiState.activeAgentId, uiState.activeSessionId) {
         mutableStateListOf<InputAttachment>().apply { addAll(attachments) }
     }

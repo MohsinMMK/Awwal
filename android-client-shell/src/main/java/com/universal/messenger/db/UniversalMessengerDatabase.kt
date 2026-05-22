@@ -8,12 +8,21 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [ChatMessageEntity::class, ThoughtEntity::class, AgentEntity::class, AgentSessionEntity::class],
     version = 4,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class UniversalMessengerDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE agents ADD COLUMN agentType TEXT NOT NULL DEFAULT 'hermes'")
+                db.execSQL("ALTER TABLE agents ADD COLUMN status TEXT NOT NULL DEFAULT 'connected'")
+                db.execSQL("ALTER TABLE agents ADD COLUMN capabilities TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE agents ADD COLUMN validatedAt INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE chat_messages ADD COLUMN sessionId TEXT NOT NULL DEFAULT 'default'")
@@ -35,13 +44,6 @@ abstract class UniversalMessengerDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATION_2_3 = object : Migration(2, 3) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE agents ADD COLUMN agentType TEXT NOT NULL DEFAULT 'hermes'")
-                db.execSQL("ALTER TABLE agents ADD COLUMN status TEXT NOT NULL DEFAULT 'connected'")
-                db.execSQL("ALTER TABLE agents ADD COLUMN capabilities TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE agents ADD COLUMN validatedAt INTEGER NOT NULL DEFAULT 0")
-            }
-        }
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_2_3, MIGRATION_3_4)
     }
 }
