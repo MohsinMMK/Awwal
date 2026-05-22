@@ -1,20 +1,20 @@
 # TP-023: KSP Migration — Status
 
-**Current Step:** Not Started
-**Status:** 🔵 Ready for Execution
+**Current Step:** Step 0: Preflight
+**Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
 **Review Counter:** 0
-**Iteration:** 0
+**Iteration:** 1
 **Size:** M
 
 ---
 
 ### Step 0: Preflight
-**Status:** ⬜ Not Started
-- [ ] Current kapt warning confirmed
-- [ ] `kapt(...)` usages/plugins identified
-- [ ] Compatible KSP version confirmed
+**Status:** ✅ Complete
+- [x] Current kapt warning confirmed
+- [x] `kapt(...)` usages/plugins identified
+- [x] Compatible KSP version confirmed
 
 ---
 
@@ -55,6 +55,11 @@
 | Timestamp | Action | Outcome |
 |-----------|--------|---------|
 | 2026-05-22 | Task staged | PROMPT.md and STATUS.md created |
+| 2026-05-22 08:07 | Task started | Runtime V2 lane-runner execution |
+| 2026-05-22 08:07 | Step 0 started | Preflight |
+| 2026-05-22 | Preflight assembleDebug | Confirmed warning: `Kapt currently doesn't support language version 2.0+. Falling back to 1.9.` |
+| 2026-05-22 | Preflight scan | Found `kotlin-kapt` plugin alias and one `kapt("androidx.room:room-compiler:2.7.0-alpha04")`; no Hilt plugin applied in module |
+| 2026-05-22 | KSP compatibility | Maven metadata lists `com.google.devtools.ksp` `2.0.21-1.0.28` for Kotlin `2.0.21` |
 
 ## Blockers
 *None*
