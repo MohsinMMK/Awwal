@@ -37,8 +37,8 @@
 
 ### Step 3: Documentation & Delivery
 **Status:** 🟨 In Progress
-- [ ] Context updated
-- [ ] Discoveries logged
+- [x] Context updated
+- [x] Discoveries logged
 
 ---
 
@@ -49,6 +49,8 @@
 ## Discoveries
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Homebrew Android command-line tools root contains platform-tools adb and cmdline-tools sdkmanager/avdmanager; shell PATH may still omit adb. | Added `test.sh` bootstrap and docs PATH export. | `test.sh`, `agents.md`, `taskplane-tasks/CONTEXT.md` |
+| No emulator/device attached during verification; SDK bootstrap works and `assembleDebug` passes, but visual smoke still needs real device. | Documented as honest WARN, not failure. | `./test.sh`, `./test.sh --emulator-smoke` |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
