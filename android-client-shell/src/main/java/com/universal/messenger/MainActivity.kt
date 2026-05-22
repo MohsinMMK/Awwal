@@ -120,8 +120,7 @@ private class ChatViewModelFactory(
             UniversalMessengerDatabase::class.java,
             "universal_messenger.db"
         )
-            .addMigrations(UniversalMessengerDatabase.MIGRATION_3_4)
-            .addMigrations(UniversalMessengerDatabase.MIGRATION_2_3)
+            .addMigrations(*UniversalMessengerDatabase.ALL_MIGRATIONS)
             .build()
     }
 

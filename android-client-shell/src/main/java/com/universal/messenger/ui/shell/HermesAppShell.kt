@@ -30,6 +30,12 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
+import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +72,7 @@ import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 
 enum class HermesAppSection {
     Home,
@@ -72,8 +80,6 @@ enum class HermesAppSection {
     Vault,
     Chat
 }
-
-private val WideShellBreakpoint = 840.dp
 
 @Composable
 fun HermesAppShell(
@@ -84,158 +90,166 @@ fun HermesAppShell(
     onUnlockVault: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var widePrimarySection by rememberSaveable { mutableStateOf(currentSection.takeIf { it != HermesAppSection.Chat } ?: HermesAppSection.Home) }
-
-    LaunchedEffect(currentSection) {
-        if (currentSection != HermesAppSection.Chat) {
-            widePrimarySection = currentSection
-        }
+    val topLevelSection = if (currentSection == HermesAppSection.Chat) {
+        HermesAppSection.Home
+    } else {
+        currentSection
     }
 
-    BoxWithConstraints(
+    NavigationSuiteScaffold(
         modifier = modifier
             .fillMaxSize()
-            .background(HermesDarkTokens.surfaces.app)
+            .background(HermesDarkTokens.surfaces.app),
+        containerColor = HermesDarkTokens.surfaces.app,
+        navigationSuiteItems = {
+            item(
+                selected = topLevelSection == HermesAppSection.Home,
+                onClick = { onSectionChange(HermesAppSection.Home) },
+                icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                label = { Text("Home") }
+            )
+            item(
+                selected = topLevelSection == HermesAppSection.Agents,
+                onClick = { onSectionChange(HermesAppSection.Agents) },
+                icon = { Icon(Icons.Filled.People, contentDescription = "Agents") },
+                label = { Text("Agents") }
+            )
+            item(
+                selected = topLevelSection == HermesAppSection.Vault,
+                onClick = { onSectionChange(HermesAppSection.Vault) },
+                icon = { Icon(Icons.Filled.VpnKey, contentDescription = "Vault") },
+                label = { Text("Vault") }
+            )
+        }
     ) {
-        val isWideLayout = maxWidth >= WideShellBreakpoint
-
-        if (!isWideLayout) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                HermesPrimarySectionContent(
-                    section = currentSection,
+        when (topLevelSection) {
+            HermesAppSection.Home,
+            HermesAppSection.Chat -> HomeAdaptiveScaffold(
+                uiState = uiState,
+                currentSection = currentSection,
+                onIntent = onIntent,
+                onSectionChange = onSectionChange
+            )
+            HermesAppSection.Agents -> SectionPane(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(HermesDarkTokens.spacing.md)
+            ) {
+                AgentsScreen(
                     uiState = uiState,
                     onIntent = onIntent,
-                    onUnlockVault = onUnlockVault,
-                    onSectionChange = onSectionChange,
-                    bottomPadding = 88.dp,
+                    onOpenChat = { agentId ->
+                        onIntent(ChatIntent.OpenChat(agentId))
+                        onSectionChange(HermesAppSection.Chat)
+                    },
+                    bottomPadding = HermesDarkTokens.spacing.lg,
                     includeStatusBarsPadding = true
                 )
-
-                if (currentSection != HermesAppSection.Chat) {
-                    BottomDock(
-                        currentSection = currentSection,
-                        onSectionChange = onSectionChange,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(HermesDarkTokens.spacing.md)
-                    )
-                }
             }
-            return@BoxWithConstraints
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(HermesDarkTokens.spacing.md),
-            horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
-        ) {
-            WideRail(
-                currentSection = widePrimarySection,
-                onSectionChange = { section ->
-                    widePrimarySection = section
-                    if (currentSection != HermesAppSection.Chat) {
-                        onSectionChange(section)
-                    }
-                },
-                modifier = Modifier.fillMaxHeight()
-            )
-
-            SectionPane(
+            HermesAppSection.Vault -> SectionPane(
                 modifier = Modifier
-                    .weight(0.95f)
-                    .fillMaxHeight()
+                    .fillMaxSize()
+                    .padding(HermesDarkTokens.spacing.md)
             ) {
-                HermesPrimarySectionContent(
-                    section = widePrimarySection,
+                VaultScreen(
                     uiState = uiState,
-                    onIntent = onIntent,
                     onUnlockVault = onUnlockVault,
-                    onSectionChange = onSectionChange,
-                    bottomPadding = HermesDarkTokens.spacing.md,
-                    includeStatusBarsPadding = false
+                    onGeneratePairingToken = { label, agentType, capabilities, expiresInHours ->
+                        onIntent(
+                            ChatIntent.GeneratePairingToken(
+                                label = label,
+                                agentType = agentType,
+                                capabilities = capabilities,
+                                expiresInHours = expiresInHours
+                            )
+                        )
+                    },
+                    onRevoke = { onIntent(ChatIntent.RevokePairingToken(it)) },
+                    onLockVault = { onIntent(ChatIntent.LockVault) },
+                    onDismissGeneratedToken = { onIntent(ChatIntent.ClearGeneratedPairingToken) },
+                    bottomPadding = HermesDarkTokens.spacing.lg,
+                    includeStatusBarsPadding = true
                 )
-            }
-
-            SectionPane(
-                modifier = Modifier
-                    .weight(1.25f)
-                    .fillMaxHeight()
-            ) {
-                if (currentSection == HermesAppSection.Chat) {
-                    ChatIntegrationRoute(
-                        uiState = uiState,
-                        onIntent = onIntent,
-                        onBackClick = { onSectionChange(widePrimarySection) },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    WideChatPlaceholder(primarySection = widePrimarySection)
-                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-private fun HermesPrimarySectionContent(
-    section: HermesAppSection,
+private fun HomeAdaptiveScaffold(
     uiState: ChatUiState,
     onIntent: (ChatIntent) -> Unit,
-    onUnlockVault: () -> Unit,
+    currentSection: HermesAppSection,
     onSectionChange: (HermesAppSection) -> Unit,
-    bottomPadding: Dp,
-    includeStatusBarsPadding: Boolean
 ) {
-    when (section) {
-        HermesAppSection.Home -> HomeInboxScreen(
-            summaries = uiState.inboxSummaries,
-            onOpenChat = { agentId, sessionId ->
-                onIntent(ChatIntent.OpenChat(agentId, sessionId))
-                onSectionChange(HermesAppSection.Chat)
-            },
-            bottomPadding = bottomPadding,
-            includeStatusBarsPadding = includeStatusBarsPadding
-        )
-        HermesAppSection.Agents -> AgentsScreen(
-            uiState = uiState,
-            onIntent = onIntent,
-            onOpenChat = { agentId ->
-                onIntent(ChatIntent.OpenChat(agentId))
-                onSectionChange(HermesAppSection.Chat)
-            },
-            bottomPadding = bottomPadding,
-            includeStatusBarsPadding = includeStatusBarsPadding
-        )
-        HermesAppSection.Vault -> VaultScreen(
-            uiState = uiState,
-            onUnlockVault = onUnlockVault,
-            onGeneratePairingToken = { label, agentType, capabilities, expiresInHours ->
-                onIntent(
-                    ChatIntent.GeneratePairingToken(
-                        label = label,
-                        agentType = agentType,
-                        capabilities = capabilities,
-                        expiresInHours = expiresInHours
-                    )
-                )
-            },
-            onRevoke = { onIntent(ChatIntent.RevokePairingToken(it)) },
-            onLockVault = { onIntent(ChatIntent.LockVault) },
-            onDismissGeneratedToken = { onIntent(ChatIntent.ClearGeneratedPairingToken) },
-            bottomPadding = bottomPadding,
-            includeStatusBarsPadding = includeStatusBarsPadding
-        )
-        HermesAppSection.Chat -> ChatIntegrationRoute(
-            uiState = uiState,
-            onIntent = onIntent,
-            onBackClick = { onSectionChange(HermesAppSection.Home) },
-            modifier = Modifier.fillMaxSize()
-        )
+    if (currentSection != HermesAppSection.Chat) {
+        SectionPane(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(HermesDarkTokens.spacing.md)
+        ) {
+            HomeInboxScreen(
+                summaries = uiState.inboxSummaries,
+                onOpenChat = { agentId, sessionId ->
+                    onIntent(ChatIntent.OpenChat(agentId, sessionId))
+                    onSectionChange(HermesAppSection.Chat)
+                },
+                bottomPadding = HermesDarkTokens.spacing.lg,
+                includeStatusBarsPadding = true
+            )
+        }
+        return
     }
+
+    val scope = rememberCoroutineScope()
+    val navigator = rememberListDetailPaneScaffoldNavigator<Any>()
+    val detailDestination: Any = "${uiState.activeAgentId}:${uiState.activeSessionId}"
+
+    LaunchedEffect(uiState.activeAgentId, uiState.activeSessionId) {
+        navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, detailDestination)
+    }
+
+    NavigableListDetailPaneScaffold(
+        navigator = navigator,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(HermesDarkTokens.spacing.md),
+        listPane = {
+            AnimatedPane {
+                SectionPane(modifier = Modifier.fillMaxSize()) {
+                    HomeInboxScreen(
+                        summaries = uiState.inboxSummaries,
+                        onOpenChat = { agentId, sessionId ->
+                            onIntent(ChatIntent.OpenChat(agentId, sessionId))
+                            onSectionChange(HermesAppSection.Chat)
+                        },
+                        bottomPadding = HermesDarkTokens.spacing.lg,
+                        includeStatusBarsPadding = true
+                    )
+                }
+            }
+        },
+        detailPane = {
+            AnimatedPane {
+                SectionPane(modifier = Modifier.fillMaxSize()) {
+                    if (currentSection == HermesAppSection.Chat) {
+                        ChatIntegrationRoute(
+                            uiState = uiState,
+                            onIntent = onIntent,
+                            onBackClick = {
+                                scope.launch { navigator.navigateBack() }
+                                onSectionChange(HermesAppSection.Home)
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        HomeChatPlaceholder()
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -802,9 +816,7 @@ private fun SectionPane(
 }
 
 @Composable
-private fun WideChatPlaceholder(
-    primarySection: HermesAppSection
-) {
+private fun HomeChatPlaceholder() {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -815,8 +827,8 @@ private fun WideChatPlaceholder(
             Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)) {
                 HermesSectionHeader(
                     eyebrow = "Chat detail",
-                    title = "Open a conversation beside ${primarySection.name.lowercase()}",
-                    subtitle = "Large screens keep navigation and conversation visible together. Pick an existing session or agent to dock chat here."
+                    title = "Select a chat to open it here",
+                    subtitle = "The official list-detail flow keeps your inbox visible while the conversation docks beside it on larger Android windows."
                 )
             }
         }
