@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
-**Review Counter:** 7
+**Review Counter:** 8
 **Iteration:** 1
 **Size:** M
 
@@ -31,6 +31,8 @@
 - [x] R006: Make `agents.md` boot-complete check fail closed before install/launch
 - [x] R007: Make `agents.md` TP-026 emulator command select only `emulator-*` serials, keeping attached-device fallback separate
 - [x] R007: Remove stray review rows from `## Blockers` and keep blocker section clean
+- [ ] R008: Make `agents.md` install/start fail closed before emulator cleanup can mask errors
+- [ ] R008: Guard `sdkmanager` install in `agents.md` so normal reruns do not hit network when packages exist
 
 ---
 
@@ -72,6 +74,7 @@
 | R005 | Code | 1 | REVISE | `.reviews/R005-code-step1.md` |
 | R006 | Code | 1 | REVISE | `.reviews/R006-code-step1.md` |
 | R007 | Code | 1 | REVISE | `.reviews/R007-code-step1.md` |
+| R008 | Code | 1 | REVISE | `.reviews/R008-code-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -99,6 +102,8 @@
 | 2026-05-22 15:01 | Step 1 code review | R005 REVISE: guard AVD create and remove monkey success evidence from plan |
 | 2026-05-22 15:04 | Step 1 code review | R006 REVISE: boot-complete check must stop install/launch on timeout |
 | 2026-05-22 15:06 | Step 1 code review | R007 REVISE: TP-026 emulator serial selection must avoid attached devices; Blockers section had stray review rows |
+| 2026-05-22 15:09 | Step 1 code review | R008 REVISE: install/start must fail closed; sdkmanager setup must be guarded for reruns |
 
 ## Blockers
 *None*
+| 2026-05-22 09:30 | Review R008 | code Step 1: REVISE |
