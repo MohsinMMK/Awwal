@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
-**Review Counter:** 8
+**Review Counter:** 9
 **Iteration:** 1
 **Size:** M
 
@@ -75,6 +75,7 @@
 | R006 | Code | 1 | REVISE | `.reviews/R006-code-step1.md` |
 | R007 | Code | 1 | REVISE | `.reviews/R007-code-step1.md` |
 | R008 | Code | 1 | REVISE | `.reviews/R008-code-step1.md` |
+| R009 | Code | 1 | REVISE | `.reviews/R009-code-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -103,7 +104,7 @@
 | 2026-05-22 15:04 | Step 1 code review | R006 REVISE: boot-complete check must stop install/launch on timeout |
 | 2026-05-22 15:06 | Step 1 code review | R007 REVISE: TP-026 emulator serial selection must avoid attached devices; Blockers section had stray review rows |
 | 2026-05-22 15:09 | Step 1 code review | R008 REVISE: install/start must fail closed; sdkmanager setup must be guarded for reruns |
+| 2026-05-22 15:12 | Step 1 code review | R009 REVISE: remove review rows auto-appended under Blockers |
 
 ## Blockers
 *None*
-| 2026-05-22 09:30 | Review R008 | code Step 1: REVISE |
