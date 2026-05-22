@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.plugin.serialization)
-    id("kotlin-kapt")
+    alias(libs.plugins.kotlin.kapt)
 }
 
 android {
@@ -70,11 +70,10 @@ dependencies {
     implementation("androidx.compose.animation:animation-android")
 
     // Ktor Client 3.0+ (Server-Sent Events streaming client)
-    implementation("io.ktor:ktor-client-core:3.0.0-beta-2")
-    implementation("io.ktor:ktor-client-okhttp:3.0.0-beta-2")
-    implementation("io.ktor:ktor-client-sse:3.0.0-beta-2") // Native SSE Support
-    implementation("io.ktor:ktor-client-content-negotiation:3.0.0-beta-2")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:3.0.0-beta-2")
+    implementation("io.ktor:ktor-client-core:3.0.0")
+    implementation("io.ktor:ktor-client-okhttp:3.0.0")
+    implementation("io.ktor:ktor-client-content-negotiation:3.0.0")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:3.0.0")
 
     // Kotlinx Serialization & Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.1")
@@ -87,7 +86,7 @@ dependencies {
 
 
     // Coil (Image Loading)
-    implementation("io.coil-kt:coil-compose:3.0.0-alpha06")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
     // Debugging / Testing
     testImplementation("junit:junit:4.13.2")

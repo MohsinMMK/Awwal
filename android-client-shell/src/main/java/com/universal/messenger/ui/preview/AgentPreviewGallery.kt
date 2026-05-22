@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.preview
 
+import com.universal.messenger.model.StreamingState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,7 +62,7 @@ fun PreviewOfflineAndErrorStates() {
             ) {
                 OfflineModeBanner(state = HermesPreviewFixtures.mockOfflineState)
                 StreamingErrorStateCard(
-                    state = HermesPreviewFixtures.errorState,
+                    state = HermesPreviewFixtures.errorState as StreamingState.Error,
                     onRetry = {}
                 )
             }

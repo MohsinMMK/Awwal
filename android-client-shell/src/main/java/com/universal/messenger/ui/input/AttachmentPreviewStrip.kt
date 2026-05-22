@@ -57,8 +57,8 @@ private fun AttachmentChip(
     val tokens = HermesDarkTokens
     Row(
         modifier = modifier
-            .border(BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default), tokens.radius.lgShape)
-            .background(tokens.surfaces.panelRaised, tokens.radius.lgShape)
+            .border(BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default), tokens.radius.largeShape)
+            .background(tokens.surfaces.panelRaised, tokens.radius.largeShape)
             .padding(start = tokens.spacing.sm, top = tokens.spacing.xs, bottom = tokens.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
@@ -68,7 +68,7 @@ private fun AttachmentChip(
             color = attachment.type.accent,
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier
-                .border(BorderStroke(tokens.spacing.xxs / 2, attachment.type.accent), tokens.radius.smShape)
+                .border(BorderStroke(tokens.spacing.xxs / 2, attachment.type.accent), tokens.radius.smallShape)
                 .padding(horizontal = tokens.spacing.xs, vertical = tokens.spacing.xxs)
         )
         Column {
