@@ -1,10 +1,10 @@
 # TP-026: Emulator AVD Install Smoke — Status
 
-**Current Step:** Step 1: Emulator/device install smoke
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
-**Review Counter:** 9
+**Review Counter:** 10
 **Iteration:** 1
 **Size:** M
 
@@ -19,7 +19,7 @@
 ---
 
 ### Step 1: Emulator/device install smoke
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 - [x] Step 1 command plan documented with safety guards, package choices, timeouts, and evidence criteria
 - [x] Install/launch attempted on existing target if available
 - [x] Emulator package/system image installed if feasible
@@ -37,7 +37,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] `./test.sh` passes
 - [ ] `assembleDebug` passes
 - [ ] Smoke pass/blocker recorded
@@ -76,6 +76,7 @@
 | R007 | Code | 1 | REVISE | `.reviews/R007-code-step1.md` |
 | R008 | Code | 1 | REVISE | `.reviews/R008-code-step1.md` |
 | R009 | Code | 1 | REVISE | `.reviews/R009-code-step1.md` |
+| R010 | Code | 1 | UNAVAILABLE | reviewer exited 143/no output |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -105,6 +106,7 @@
 | 2026-05-22 15:06 | Step 1 code review | R007 REVISE: TP-026 emulator serial selection must avoid attached devices; Blockers section had stray review rows |
 | 2026-05-22 15:09 | Step 1 code review | R008 REVISE: install/start must fail closed; sdkmanager setup must be guarded for reruns |
 | 2026-05-22 15:12 | Step 1 code review | R009 REVISE: remove review rows auto-appended under Blockers |
+| 2026-05-22 15:13 | Step 1 code review | R010 UNAVAILABLE after R009 fixes; proceeding with caution per review protocol |
 
 ## Blockers
 *None*
