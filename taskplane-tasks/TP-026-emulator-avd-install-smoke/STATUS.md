@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
-**Review Counter:** 1
+**Review Counter:** 2
 **Iteration:** 1
 **Size:** M
 
@@ -51,13 +51,16 @@
 2. Re-check existing targets: `adb devices -l`; if any row state is `device`, run `adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk` and `adb shell monkey -p com.universal.messenger 1`; success evidence is install `Success`, monkey exit 0, optional `adb logcat -d -t 200 | grep -i "com.universal.messenger\|FATAL EXCEPTION"` no app crash.
 3. If no target and `emulator` missing, timebox package discovery/install: `sdkmanager --list_installed | grep -E "emulator|system-images;android-35;google_apis;arm64-v8a"`; install with `yes | sdkmanager "emulator" "system-images;android-35;google_apis;arm64-v8a"` only if license/download proceeds non-interactively; acceptable blocker is exact license/download/package error.
 4. Use deterministic AVD `Hermes_TP026_API_35`; inspect existing via `avdmanager list avd | grep -A8 "Name: Hermes_TP026_API_35"`; reuse only that AVD; never delete or overwrite user AVDs; create only when absent: `echo no | avdmanager create avd -n Hermes_TP026_API_35 -k "system-images;android-35;google_apis;arm64-v8a" --device "pixel_6"`.
-5. Boot timeboxed emulator: `emulator -avd Hermes_TP026_API_35 -no-snapshot-save -no-boot-anim` in background, then `adb wait-for-device` and poll `adb shell getprop sys.boot_completed` up to 180s for `1`; if booted, run install/monkey evidence commands. Do not claim visual pass without real device/emulator.
-6. Keep `./test.sh` default non-blocking; add helper text only if it improves repeatability.
+5. Boot timeboxed emulator with PID tracking: `emulator -avd Hermes_TP026_API_35 -no-snapshot-save -no-boot-anim & EMU_PID=$!`; bound wait with a 180s loop over `adb devices | grep -q "device$"` and `adb shell getprop sys.boot_completed` rather than raw `adb wait-for-device`; if booted, run install/monkey evidence commands.
+6. Cleanup after smoke/blocker capture without deleting AVD/global SDK content: prefer `adb emu kill`; if emulator command is still running, `kill "$EMU_PID"` as fallback.
+7. Record blocker/pass evidence in exact targets: `STATUS.md` Discoveries/Blockers, `taskplane-tasks/CONTEXT.md`, and `agents.md`; include command, exit status when available, and short output snippet for SDK install, AVD create/reuse, emulator boot, APK install, and launch.
+8. Keep `./test.sh` default non-blocking; add helper text only if it improves repeatability.
 
 ## Reviews
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
 | R001 | Plan | 1 | REVISE | `.reviews/R001-plan-step1.md` |
+| R002 | Plan | 1 | REVISE | `.reviews/R002-plan-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -74,7 +77,9 @@
 | 2026-05-22 09:04 | Step 0 started | Preflight |
 | 2026-05-22 14:35 | Step 0 completed | adb/sdkmanager/avdmanager found; emulator missing; no devices attached |
 | 2026-05-22 14:36 | Step 1 plan review | R001 REVISE: add concrete command path, bounded installs, AVD safety guard, launch evidence |
+| 2026-05-22 14:39 | Step 1 plan review | R002 REVISE: bound wait-for-device, add emulator cleanup, name evidence targets |
 
 ## Blockers
 *None*
 | 2026-05-22 09:06 | Review R001 | plan Step 1: UNKNOWN |
+| 2026-05-22 09:08 | Review R002 | plan Step 1: UNKNOWN |
