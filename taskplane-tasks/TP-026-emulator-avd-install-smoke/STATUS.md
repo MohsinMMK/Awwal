@@ -28,7 +28,7 @@
 - [x] R004: Add bounded `sys.boot_completed=1` wait loop to `agents.md` smoke commands before install/launch
 - [x] R005: Guard `avdmanager create avd` in `agents.md` so existing `Hermes_TP026_API_35` is reused
 - [x] R005: Update Step 1 command plan to use `adb shell am start -n com.universal.messenger/.MainActivity` instead of monkey success evidence
-- [ ] R006: Make `agents.md` boot-complete check fail closed before install/launch
+- [x] R006: Make `agents.md` boot-complete check fail closed before install/launch
 
 ---
 

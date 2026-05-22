@@ -163,7 +163,11 @@ For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt
      fi
      sleep 3
    done
-   test -n "$SERIAL" && test "$(adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')" = "1"
+   test -n "$SERIAL" && test "$(adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')" = "1" || {
+     echo "emulator failed to boot within 180s"
+     adb -s "$SERIAL" emu kill 2>/dev/null || kill "$EMU_PID" 2>/dev/null || true
+     exit 1
+   }
    adb -s "$SERIAL" install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk
    adb -s "$SERIAL" shell am start -n com.universal.messenger/.MainActivity
    adb -s "$SERIAL" emu kill || kill "$EMU_PID"
