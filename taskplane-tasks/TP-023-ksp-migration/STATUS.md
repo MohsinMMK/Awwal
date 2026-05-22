@@ -1,7 +1,7 @@
 # TP-023: KSP Migration — Status
 
-**Current Step:** Step 2: Testing & Verification
-**Status:** 🟡 In Progress
+**Current Step:** Step 3: Documentation & Delivery
+**Status:** ✅ Complete
 **Last Updated:** 2026-05-22
 **Review Level:** 2
 **Review Counter:** 4
@@ -37,9 +37,9 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
-- [ ] Context updated if needed
-- [ ] Discoveries logged
+**Status:** ✅ Complete
+- [x] Context updated if needed
+- [x] Discoveries logged
 
 ---
 
@@ -54,6 +54,7 @@
 ## Discoveries
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Kotlin `2.0.21` compatible KSP plugin is `2.0.21-1.0.28`; module had only Room kapt processing and no applied Hilt plugin | Migrated Room compiler to KSP; no Hilt compiler change needed | `android-client-shell/gradle/libs.versions.toml`, `android-client-shell/build.gradle.kts` |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
