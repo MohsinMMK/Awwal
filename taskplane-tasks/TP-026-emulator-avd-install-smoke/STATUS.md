@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
-**Review Counter:** 5
+**Review Counter:** 6
 **Iteration:** 1
 **Size:** M
 
@@ -28,6 +28,7 @@
 - [x] R004: Add bounded `sys.boot_completed=1` wait loop to `agents.md` smoke commands before install/launch
 - [x] R005: Guard `avdmanager create avd` in `agents.md` so existing `Hermes_TP026_API_35` is reused
 - [x] R005: Update Step 1 command plan to use `adb shell am start -n com.universal.messenger/.MainActivity` instead of monkey success evidence
+- [ ] R006: Make `agents.md` boot-complete check fail closed before install/launch
 
 ---
 
@@ -67,6 +68,7 @@
 | R003 | Plan | 1 | APPROVE | `.reviews/R003-plan-step1.md` |
 | R004 | Code | 1 | REVISE | `.reviews/R004-code-step1.md` |
 | R005 | Code | 1 | REVISE | `.reviews/R005-code-step1.md` |
+| R006 | Code | 1 | REVISE | `.reviews/R006-code-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -92,6 +94,7 @@
 | 2026-05-22 14:40 | Step 1 plan review | R003 APPROVE; execute with serial selection if multiple devices |
 | 2026-05-22 14:58 | Step 1 code review | R004 REVISE: agents.md command sequence needs bounded boot-complete wait before install |
 | 2026-05-22 15:01 | Step 1 code review | R005 REVISE: guard AVD create and remove monkey success evidence from plan |
+| 2026-05-22 15:04 | Step 1 code review | R006 REVISE: boot-complete check must stop install/launch on timeout |
 
 ## Blockers
 *None*
@@ -100,3 +103,4 @@
 | 2026-05-22 09:09 | Review R003 | plan Step 1: APPROVE |
 | 2026-05-22 09:25 | Review R004 | code Step 1: REVISE |
 | 2026-05-22 09:26 | Review R005 | code Step 1: REVISE |
+| 2026-05-22 09:27 | Review R006 | code Step 1: REVISE |
