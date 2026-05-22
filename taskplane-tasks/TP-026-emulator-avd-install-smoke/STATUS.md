@@ -38,10 +38,10 @@
 
 ### Step 2: Testing & Verification
 **Status:** 🟨 In Progress
-- [ ] `./test.sh` passes
-- [ ] `assembleDebug` passes
-- [ ] Smoke pass/blocker recorded
-- [ ] Failures fixed
+- [x] `./test.sh` passes
+- [x] `assembleDebug` passes
+- [x] Smoke pass/blocker recorded
+- [x] Failures fixed
 
 ---
 
@@ -89,6 +89,10 @@
 | Installed Android Emulator `36.5.11` and `system-images;android-35;google_apis;arm64-v8a` via `yes \| sdkmanager`; first combined command hit 300s after installing emulator, second system-image-only command completed within 600s. | Emulator/AVD creation feasible on this machine. | Step 1 smoke |
 | Created deterministic AVD `Hermes_TP026_API_35` with `pixel_6`, target Android 15 Google APIs `google_apis/arm64-v8a`, path `/Users/mohsinkhan/.android/avd/Hermes_TP026_API_35.avd`. | Use this AVD for TP-026 install/launch smoke; do not delete user AVDs. | Step 1 smoke |
 | Headless emulator booted on `emulator-5554` (`sys.boot_completed=1` at poll 8); `adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk` returned `Success`; `adb shell am start -n com.universal.messenger/.MainActivity` returned `Starting: Intent { cmp=com.universal.messenger/.MainActivity }` and exit 0; emulator killed with `adb emu kill`. | Install/launch smoke passed headlessly; visual checklist not claimed. | Step 1 smoke |
+| `./test.sh` passed with warnings: gateway HTTP 200, SSE 3 frames, Android wrapper found; warning was no emulator/device attached during default non-blocking check. | Accepted; default test intentionally avoids booting emulator. | Step 2 verification |
+| `cd android-client-shell && ./gradlew assembleDebug` returned `BUILD SUCCESSFUL in 8s`; APK tasks up-to-date. | Build verification passed. | Step 2 verification |
+| Verification smoke booted `Hermes_TP026_API_35` headlessly, selected `emulator-5554`, reached `sys.boot_completed=1` at poll 8, `adb install -r ...HermesAndroidClient-debug.apk` returned `Success`, and `adb shell am start -n com.universal.messenger/.MainActivity` returned `Starting: Intent { cmp=com.universal.messenger/.MainActivity }`; emulator killed cleanly. | Install/launch smoke verified again; visual pass still not claimed. | Step 2 verification |
+| No caused failures remained after rerun: `./test.sh` had zero FAIL, Gradle build succeeded, install/launch smoke succeeded. | Nothing further to fix for Step 2. | Step 2 verification |
 | `adb shell monkey -p com.universal.messenger 1` returned rc 251 despite OK log output. | Prefer explicit `adb shell am start -n com.universal.messenger/.MainActivity` for repeatable automation. | Step 1 smoke |
 
 ## Execution Log
