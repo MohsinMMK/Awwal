@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
-**Review Counter:** 3
+**Review Counter:** 4
 **Iteration:** 1
 **Size:** M
 
@@ -25,6 +25,7 @@
 - [x] Emulator package/system image installed if feasible
 - [x] AVD created/reused if feasible
 - [x] Result/blocker captured
+- [ ] R004: Add bounded `sys.boot_completed=1` wait loop to `agents.md` smoke commands before install/launch
 
 ---
 
@@ -62,6 +63,7 @@
 | R001 | Plan | 1 | REVISE | `.reviews/R001-plan-step1.md` |
 | R002 | Plan | 1 | REVISE | `.reviews/R002-plan-step1.md` |
 | R003 | Plan | 1 | APPROVE | `.reviews/R003-plan-step1.md` |
+| R004 | Code | 1 | REVISE | `.reviews/R004-code-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -85,9 +87,11 @@
 | 2026-05-22 14:36 | Step 1 plan review | R001 REVISE: add concrete command path, bounded installs, AVD safety guard, launch evidence |
 | 2026-05-22 14:39 | Step 1 plan review | R002 REVISE: bound wait-for-device, add emulator cleanup, name evidence targets |
 | 2026-05-22 14:40 | Step 1 plan review | R003 APPROVE; execute with serial selection if multiple devices |
+| 2026-05-22 14:58 | Step 1 code review | R004 REVISE: agents.md command sequence needs bounded boot-complete wait before install |
 
 ## Blockers
 *None*
 | 2026-05-22 09:06 | Review R001 | plan Step 1: UNKNOWN |
 | 2026-05-22 09:08 | Review R002 | plan Step 1: UNKNOWN |
 | 2026-05-22 09:09 | Review R003 | plan Step 1: APPROVE |
+| 2026-05-22 09:25 | Review R004 | code Step 1: REVISE |
