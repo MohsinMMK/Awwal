@@ -1,6 +1,6 @@
 # TP-023: KSP Migration — Status
 
-**Current Step:** Step 1: Migrate annotation processing to KSP
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
@@ -28,7 +28,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] `./test.sh` passes
 - [ ] `assembleDebug` passes
 - [ ] Kapt warning gone or documented
