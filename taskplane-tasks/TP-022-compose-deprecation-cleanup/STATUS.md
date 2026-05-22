@@ -1,17 +1,17 @@
 # TP-022: Compose Deprecation Cleanup — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Replace deprecated Compose APIs
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** S
 
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 
 - [x] Current `assembleDebug` warnings inspected
 - [x] Deprecated API sites confirmed
@@ -19,12 +19,12 @@
 ---
 
 ### Step 1: Replace deprecated Compose APIs
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 
-- [ ] `Divider` replaced with `HorizontalDivider`
-- [ ] `Icons.Filled.Send` replaced with `Icons.AutoMirrored.Filled.Send`
-- [ ] Behavior unchanged
-- [ ] No broad refactors
+- [x] `Divider` replaced with `HorizontalDivider`
+- [x] `Icons.Filled.Send` replaced with `Icons.AutoMirrored.Filled.Send`
+- [x] Behavior unchanged
+- [x] No broad refactors
 
 ---
 
@@ -49,6 +49,7 @@
 
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
+| R001 | Plan | Step 1 | APPROVE | `.reviews/R001-plan-step1.md` |
 
 ---
 
@@ -72,3 +73,4 @@
 ## Blockers
 
 *None*
+| 2026-05-22 07:53 | Review R001 | plan Step 1: APPROVE |

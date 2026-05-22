@@ -664,7 +664,7 @@ private fun RenderGmailList(
                             }
                         }
                         if (index < emails.size - 1) {
-                            Divider(
+                            HorizontalDivider(
                                 color = SlateBorder,
                                 thickness = 1.dp,
                                 modifier = Modifier.padding(top = 12.dp)
