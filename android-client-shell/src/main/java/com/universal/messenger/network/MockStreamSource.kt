@@ -39,7 +39,7 @@ class MockStreamSource(
     private fun itineraryFrames(): List<AgentFrame> = listOf(
         thoughtFrame("RUNNING", "Checking route context", "Choosing deterministic JFK to LAX preview route.", "mock_travel"),
         textFrame("Scanning routes now — found nonstop JFK to LAX options."),
-        thoughtFrame("SUCCESS", "Generating Route Map", "Prepared mock map itinerary widget with TP-009 envelope.", "mock_travel"),
+        thoughtFrame("SUCCESS", "Generating Route Map", "Prepared mock map itinerary widget payload.", "mock_travel"),
         uiFrame("map_itinerary_mock", itinerarySchema())
     )
 
