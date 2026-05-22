@@ -60,6 +60,8 @@
 | 2026-05-22 13:55 | Step 1 documented | Install/launch blocked by missing `adb`/`emulator`; `agents.md`, `test.sh --emulator-smoke`, and CONTEXT updated with APK path, fallback install commands, and visual checklist. |
 | 2026-05-22 14:00 | Step 2 verified | `./test.sh` passed 3/3; emulator smoke blocked because `adb` and `emulator` commands are unavailable. |
 | 2026-05-22 14:05 | Step 3 delivery | Docs and discoveries updated with final smoke status. |
+| 2026-05-22 08:23 | Worker iter 1 | done in 322s, tools: 52 |
+| 2026-05-22 08:23 | Task complete | .DONE created |
 
 ## Blockers
 *None*
