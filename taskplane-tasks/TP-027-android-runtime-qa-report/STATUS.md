@@ -1,11 +1,11 @@
 # TP-027: Android Runtime QA Report — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Final QA report/docs
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 1
-**Review Counter:** 0
-**Iteration:** 1
+**Review Counter:** 1
+**Iteration:** 2
 **Size:** S
 
 ---
@@ -18,11 +18,11 @@
 ---
 
 ### Step 1: Final QA report/docs
-**Status:** ⬜ Not Started
-- [ ] `agents.md` QA state updated
-- [ ] Context status updated
-- [ ] Evidence/commands included
-- [ ] Next task recommended if blocker remains
+**Status:** ✅ Complete
+- [x] `agents.md` QA state updated
+- [x] Context status updated
+- [x] Evidence/commands included
+- [x] Next task recommended if blocker remains
 
 ---
 
@@ -55,6 +55,8 @@
 | 2026-05-22 | Task staged | PROMPT.md and STATUS.md created |
 | 2026-05-22 09:49 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-22 09:49 | Step 0 started | Preflight |
+| 2026-05-22 09:55 | Worker iter 1 | done in 370s, tools: 20 |
 
 ## Blockers
 *None*
+| 2026-05-22 09:50 | Review R001 | plan Step 1: APPROVE |
