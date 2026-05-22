@@ -67,10 +67,10 @@
 | 2026-05-22 | KSP compatibility | Maven metadata lists `com.google.devtools.ksp` `2.0.21-1.0.28` for Kotlin `2.0.21` |
 | 2026-05-22 | Step 1 assembleDebug | KSP migration compiled: `:kspDebugKotlin`, `BUILD SUCCESSFUL`; no Hilt plugin was applied before migration |
 | 2026-05-22 | Step 2 verification | `./test.sh` passed 3/3; `assembleDebug` passed; kapt fallback warning absent |
-
-## Blockers
-*None*
 | 2026-05-22 08:09 | Review R001 | plan Step 1: APPROVE |
 | 2026-05-22 08:13 | Review R002 | code Step 1: APPROVE |
 | 2026-05-22 08:13 | Review R003 | plan Step 2: APPROVE |
 | 2026-05-22 08:15 | Review R004 | code Step 2: APPROVE |
+
+## Blockers
+*None*
