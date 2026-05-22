@@ -119,5 +119,3 @@
 
 ## Blockers
 *None*
-| 2026-05-22 09:43 | Review R011 | plan Step 2: APPROVE |
-| 2026-05-22 09:46 | Review R012 | code Step 2: APPROVE |
