@@ -25,7 +25,7 @@
 - [x] Emulator package/system image installed if feasible
 - [x] AVD created/reused if feasible
 - [x] Result/blocker captured
-- [ ] R004: Add bounded `sys.boot_completed=1` wait loop to `agents.md` smoke commands before install/launch
+- [x] R004: Add bounded `sys.boot_completed=1` wait loop to `agents.md` smoke commands before install/launch
 
 ---
 

@@ -153,10 +153,19 @@ For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt
 
    # Boot, wait until `adb shell getprop sys.boot_completed` returns 1, then install/launch.
    emulator -avd Hermes_TP026_API_35 -no-window -no-snapshot-save -no-boot-anim -gpu swiftshader_indirect &
-   adb devices -l
-   adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk
-   adb shell am start -n com.universal.messenger/.MainActivity
-   adb emu kill
+   EMU_PID=$!
+   SERIAL=""
+   for i in $(seq 1 60); do
+     SERIAL=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
+     if [ -n "$SERIAL" ] && [ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+       break
+     fi
+     sleep 3
+   done
+   test -n "$SERIAL" && test "$(adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')" = "1"
+   adb -s "$SERIAL" install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk
+   adb -s "$SERIAL" shell am start -n com.universal.messenger/.MainActivity
+   adb -s "$SERIAL" emu kill || kill "$EMU_PID"
    ```
    Direct APK install fallback on already-connected target:
    ```bash
