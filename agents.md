@@ -149,7 +149,8 @@ For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt
 
    # One-time setup if missing; non-destructive, deterministic AVD name.
    yes | sdkmanager "emulator" "system-images;android-35;google_apis;arm64-v8a"
-   echo no | avdmanager create avd -n Hermes_TP026_API_35 -k "system-images;android-35;google_apis;arm64-v8a" --device "pixel_6"
+   avdmanager list avd | grep -q "Name: Hermes_TP026_API_35" || \
+     echo no | avdmanager create avd -n Hermes_TP026_API_35 -k "system-images;android-35;google_apis;arm64-v8a" --device "pixel_6"
 
    # Boot, wait until `adb shell getprop sys.boot_completed` returns 1, then install/launch.
    emulator -avd Hermes_TP026_API_35 -no-window -no-snapshot-save -no-boot-anim -gpu swiftshader_indirect &

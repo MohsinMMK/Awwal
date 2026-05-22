@@ -26,8 +26,8 @@
 - [x] AVD created/reused if feasible
 - [x] Result/blocker captured
 - [x] R004: Add bounded `sys.boot_completed=1` wait loop to `agents.md` smoke commands before install/launch
-- [ ] R005: Guard `avdmanager create avd` in `agents.md` so existing `Hermes_TP026_API_35` is reused
-- [ ] R005: Update Step 1 command plan to use `adb shell am start -n com.universal.messenger/.MainActivity` instead of monkey success evidence
+- [x] R005: Guard `avdmanager create avd` in `agents.md` so existing `Hermes_TP026_API_35` is reused
+- [x] R005: Update Step 1 command plan to use `adb shell am start -n com.universal.messenger/.MainActivity` instead of monkey success evidence
 
 ---
 
@@ -51,10 +51,10 @@
 ## Step 1 Command Plan
 
 1. Bootstrap SDK PATH: `export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools; export ANDROID_SDK_ROOT="$ANDROID_HOME"; export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"`.
-2. Re-check existing targets: `adb devices -l`; if any row state is `device`, run `adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk` and `adb shell monkey -p com.universal.messenger 1`; success evidence is install `Success`, monkey exit 0, optional `adb logcat -d -t 200 | grep -i "com.universal.messenger\|FATAL EXCEPTION"` no app crash.
+2. Re-check existing targets: `adb devices -l`; if any row state is `device`, run `adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk` and `adb shell am start -n com.universal.messenger/.MainActivity`; success evidence is install `Success`, `am start` exit 0 with `Starting: Intent { cmp=com.universal.messenger/.MainActivity }`, optional `adb logcat -d -t 200 | grep -i "com.universal.messenger\|FATAL EXCEPTION"` no app crash. `adb shell monkey -p com.universal.messenger 1` was tried and discarded because it returned rc 251 despite OK log output.
 3. If no target and `emulator` missing, timebox package discovery/install: `sdkmanager --list_installed | grep -E "emulator|system-images;android-35;google_apis;arm64-v8a"`; install with `yes | sdkmanager "emulator" "system-images;android-35;google_apis;arm64-v8a"` only if license/download proceeds non-interactively; acceptable blocker is exact license/download/package error.
 4. Use deterministic AVD `Hermes_TP026_API_35`; inspect existing via `avdmanager list avd | grep -A8 "Name: Hermes_TP026_API_35"`; reuse only that AVD; never delete or overwrite user AVDs; create only when absent: `echo no | avdmanager create avd -n Hermes_TP026_API_35 -k "system-images;android-35;google_apis;arm64-v8a" --device "pixel_6"`.
-5. Boot timeboxed emulator with PID tracking: `emulator -avd Hermes_TP026_API_35 -no-snapshot-save -no-boot-anim & EMU_PID=$!`; bound wait with a 180s loop over `adb devices | grep -q "device$"` and `adb shell getprop sys.boot_completed` rather than raw `adb wait-for-device`; if booted, run install/monkey evidence commands.
+5. Boot timeboxed emulator with PID tracking: `emulator -avd Hermes_TP026_API_35 -no-snapshot-save -no-boot-anim & EMU_PID=$!`; bound wait with a 180s loop over `adb devices | grep -q "device$"` and `adb shell getprop sys.boot_completed` rather than raw `adb wait-for-device`; if booted, run install and `adb shell am start -n com.universal.messenger/.MainActivity` evidence commands.
 6. Cleanup after smoke/blocker capture without deleting AVD/global SDK content: prefer `adb emu kill`; if emulator command is still running, `kill "$EMU_PID"` as fallback.
 7. Record blocker/pass evidence in exact targets: `STATUS.md` Discoveries/Blockers, `taskplane-tasks/CONTEXT.md`, and `agents.md`; include command, exit status when available, and short output snippet for SDK install, AVD create/reuse, emulator boot, APK install, and launch.
 8. Keep `./test.sh` default non-blocking; add helper text only if it improves repeatability.
