@@ -1,6 +1,6 @@
 # TP-024: Emulator Install Smoke — Status
 
-**Current Step:** Step 2: Testing & Verification
+**Current Step:** Step 3: Documentation & Delivery
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 1
@@ -35,9 +35,9 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
-- [ ] Docs updated
-- [ ] Discoveries logged
+**Status:** ✅ Complete
+- [x] Docs updated
+- [x] Discoveries logged
 
 ---
 
@@ -48,6 +48,7 @@
 ## Discoveries
 | Discovery | Disposition | Location |
 |-----------|-------------|----------|
+| Debug APK exists locally, but Android device tooling absent. | Documented blocker and future smoke commands; no pass claimed. | `agents.md`, `taskplane-tasks/CONTEXT.md`, `test.sh --emulator-smoke` |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
@@ -58,6 +59,7 @@
 | 2026-05-22 13:50 | Step 0 preflight | `adb`/`emulator` missing on PATH; Java present at `/opt/homebrew/bin/java`; debug APK exists at `android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk`. |
 | 2026-05-22 13:55 | Step 1 documented | Install/launch blocked by missing `adb`/`emulator`; `agents.md`, `test.sh --emulator-smoke`, and CONTEXT updated with APK path, fallback install commands, and visual checklist. |
 | 2026-05-22 14:00 | Step 2 verified | `./test.sh` passed 3/3; emulator smoke blocked because `adb` and `emulator` commands are unavailable. |
+| 2026-05-22 14:05 | Step 3 delivery | Docs and discoveries updated with final smoke status. |
 
 ## Blockers
 *None*
