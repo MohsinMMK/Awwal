@@ -262,7 +262,7 @@ private fun ConnectorChip(connector: String?) {
             onClick = {},
             label = { Text(it, fontSize = 8.sp, color = SlateTextSecondary) },
             colors = AssistChipDefaults.assistChipColors(containerColor = Color.Black),
-            border = AssistChipDefaults.assistChipBorder(borderColor = SlateBorder),
+            border = BorderStroke(1.dp, SlateBorder),
             modifier = Modifier.height(20.dp)
         )
     }

@@ -338,7 +338,7 @@ private fun RenderIntegrationBadge(schema: JsonObject, modifier: Modifier = Modi
                 AssistChip(
                     onClick = {},
                     label = { Text(name, fontSize = 10.sp, color = SlateTextPrimary) },
-                    border = AssistChipDefaults.assistChipBorder(borderColor = SlateBorder, borderWidth = 1.dp),
+                    border = BorderStroke(1.dp, SlateBorder),
                     colors = AssistChipDefaults.assistChipColors(containerColor = SlateBackground),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.height(28.dp)
