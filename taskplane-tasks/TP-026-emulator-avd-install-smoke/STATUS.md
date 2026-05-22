@@ -29,8 +29,8 @@
 - [x] R005: Guard `avdmanager create avd` in `agents.md` so existing `Hermes_TP026_API_35` is reused
 - [x] R005: Update Step 1 command plan to use `adb shell am start -n com.universal.messenger/.MainActivity` instead of monkey success evidence
 - [x] R006: Make `agents.md` boot-complete check fail closed before install/launch
-- [ ] R007: Make `agents.md` TP-026 emulator command select only `emulator-*` serials, keeping attached-device fallback separate
-- [ ] R007: Remove stray review rows from `## Blockers` and keep blocker section clean
+- [x] R007: Make `agents.md` TP-026 emulator command select only `emulator-*` serials, keeping attached-device fallback separate
+- [x] R007: Remove stray review rows from `## Blockers` and keep blocker section clean
 
 ---
 
@@ -102,10 +102,3 @@
 
 ## Blockers
 *None*
-| 2026-05-22 09:06 | Review R001 | plan Step 1: UNKNOWN |
-| 2026-05-22 09:08 | Review R002 | plan Step 1: UNKNOWN |
-| 2026-05-22 09:09 | Review R003 | plan Step 1: APPROVE |
-| 2026-05-22 09:25 | Review R004 | code Step 1: REVISE |
-| 2026-05-22 09:26 | Review R005 | code Step 1: REVISE |
-| 2026-05-22 09:27 | Review R006 | code Step 1: REVISE |
-| 2026-05-22 09:29 | Review R007 | code Step 1: REVISE |

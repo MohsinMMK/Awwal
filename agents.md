@@ -157,7 +157,7 @@ For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt
    EMU_PID=$!
    SERIAL=""
    for i in $(seq 1 60); do
-     SERIAL=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
+     SERIAL=$(adb devices | awk 'NR>1 && $1 ~ /^emulator-/ && $2=="device" {print $1; exit}')
      if [ -n "$SERIAL" ] && [ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
        break
      fi
