@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
-**Review Counter:** 2
+**Review Counter:** 3
 **Iteration:** 1
 **Size:** M
 
@@ -21,10 +21,10 @@
 ### Step 1: Emulator/device install smoke
 **Status:** 🟨 In Progress
 - [x] Step 1 command plan documented with safety guards, package choices, timeouts, and evidence criteria
-- [ ] Install/launch attempted on existing target if available
-- [ ] Emulator package/system image installed if feasible
-- [ ] AVD created/reused if feasible
-- [ ] Result/blocker captured
+- [x] Install/launch attempted on existing target if available
+- [x] Emulator package/system image installed if feasible
+- [x] AVD created/reused if feasible
+- [x] Result/blocker captured
 
 ---
 
@@ -61,6 +61,7 @@
 |---|------|------|---------|------|
 | R001 | Plan | 1 | REVISE | `.reviews/R001-plan-step1.md` |
 | R002 | Plan | 1 | REVISE | `.reviews/R002-plan-step1.md` |
+| R003 | Plan | 1 | APPROVE | `.reviews/R003-plan-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -68,6 +69,11 @@
 | TP-025 PATH bootstrap exposes `adb`, `sdkmanager`, and `avdmanager` under `/opt/homebrew/share/android-commandlinetools`; `emulator` binary is not on PATH (`/bin/bash: emulator: command not found`). | Treat emulator package install as Step 1 work; device smoke can still use adb if target exists. | Step 0 preflight |
 | Debug APK exists at `android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk`; package `com.universal.messenger`; launcher activity `.MainActivity`. | Use for install/launch smoke commands. | Step 0 preflight |
 | `adb devices -l` returned only header: `List of devices attached`; no connected device/emulator. | Step 1 must try SDK/emulator setup or document external blocker. | Step 0 preflight |
+| Existing target check repeated before install; `adb devices -l` still returned only header, so no install/launch attempt could target hardware/emulator. | Proceeded to SDK/emulator package feasibility. | Step 1 smoke |
+| Installed Android Emulator `36.5.11` and `system-images;android-35;google_apis;arm64-v8a` via `yes \| sdkmanager`; first combined command hit 300s after installing emulator, second system-image-only command completed within 600s. | Emulator/AVD creation feasible on this machine. | Step 1 smoke |
+| Created deterministic AVD `Hermes_TP026_API_35` with `pixel_6`, target Android 15 Google APIs `google_apis/arm64-v8a`, path `/Users/mohsinkhan/.android/avd/Hermes_TP026_API_35.avd`. | Use this AVD for TP-026 install/launch smoke; do not delete user AVDs. | Step 1 smoke |
+| Headless emulator booted on `emulator-5554` (`sys.boot_completed=1` at poll 8); `adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk` returned `Success`; `adb shell am start -n com.universal.messenger/.MainActivity` returned `Starting: Intent { cmp=com.universal.messenger/.MainActivity }` and exit 0; emulator killed with `adb emu kill`. | Install/launch smoke passed headlessly; visual checklist not claimed. | Step 1 smoke |
+| `adb shell monkey -p com.universal.messenger 1` returned rc 251 despite OK log output. | Prefer explicit `adb shell am start -n com.universal.messenger/.MainActivity` for repeatable automation. | Step 1 smoke |
 
 ## Execution Log
 | Timestamp | Action | Outcome |
@@ -78,8 +84,10 @@
 | 2026-05-22 14:35 | Step 0 completed | adb/sdkmanager/avdmanager found; emulator missing; no devices attached |
 | 2026-05-22 14:36 | Step 1 plan review | R001 REVISE: add concrete command path, bounded installs, AVD safety guard, launch evidence |
 | 2026-05-22 14:39 | Step 1 plan review | R002 REVISE: bound wait-for-device, add emulator cleanup, name evidence targets |
+| 2026-05-22 14:40 | Step 1 plan review | R003 APPROVE; execute with serial selection if multiple devices |
 
 ## Blockers
 *None*
 | 2026-05-22 09:06 | Review R001 | plan Step 1: UNKNOWN |
 | 2026-05-22 09:08 | Review R002 | plan Step 1: UNKNOWN |
+| 2026-05-22 09:09 | Review R003 | plan Step 1: APPROVE |

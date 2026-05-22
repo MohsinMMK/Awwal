@@ -141,17 +141,27 @@ For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt
    cd android-client-shell && ./gradlew assembleDebug
    ls -la build/outputs/apk/debug/HermesAndroidClient-debug.apk
    ```
-2. Start an emulator or attach a device, then install/launch app:
+2. Start TP-026 emulator or attach a device, then install/launch app:
    ```bash
-   adb devices
-   cd android-client-shell
-   ./gradlew installDebug
-   adb shell monkey -p com.universal.messenger 1
+   export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+   export ANDROID_SDK_ROOT="$ANDROID_HOME"
+   export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+
+   # One-time setup if missing; non-destructive, deterministic AVD name.
+   yes | sdkmanager "emulator" "system-images;android-35;google_apis;arm64-v8a"
+   echo no | avdmanager create avd -n Hermes_TP026_API_35 -k "system-images;android-35;google_apis;arm64-v8a" --device "pixel_6"
+
+   # Boot, wait until `adb shell getprop sys.boot_completed` returns 1, then install/launch.
+   emulator -avd Hermes_TP026_API_35 -no-window -no-snapshot-save -no-boot-anim -gpu swiftshader_indirect &
+   adb devices -l
+   adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk
+   adb shell am start -n com.universal.messenger/.MainActivity
+   adb emu kill
    ```
-   Direct APK install fallback:
+   Direct APK install fallback on already-connected target:
    ```bash
    adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk
-   adb shell monkey -p com.universal.messenger 1
+   adb shell am start -n com.universal.messenger/.MainActivity
    ```
 3. Visual checklist:
    - **Launcher/chat shell:** app opens to midnight Hermes chat, header remains readable, timeline/input anchored, no crash.
@@ -163,4 +173,4 @@ For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt
    - **Google cards/SDUI:** prompts `itinerary`, `email`, `budget`, and `help me find a flight` render map, Gmail list, expense chart, and booking card actions.
    - **State surfaces:** offline/error/no-agent placeholders remain legible if triggered by local toggles or network loss.
 
-Current SDK status (updated TP-025): debug APK exists at `android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk`; Java is available; `adb`, `sdkmanager`, and `avdmanager` are discoverable from Homebrew Android command-line tools via `./test.sh` PATH bootstrap. Install/start an emulator or attach a device before claiming visual smoke pass.
+Current SDK status (updated TP-026): debug APK exists at `android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk`; Java is available; `adb`, `sdkmanager`, `avdmanager`, and `emulator` are discoverable from Homebrew Android command-line tools via PATH bootstrap. TP-026 installed emulator `36.5.11`, Android 35 Google APIs ARM64 image, created AVD `Hermes_TP026_API_35`, booted it headlessly, installed APK with `Success`, and launched `com.universal.messenger/.MainActivity` via `adb shell am start` with exit 0. `adb shell monkey -p com.universal.messenger 1` returned 251 despite OK log output, so prefer explicit `am start` for smoke automation. Visual checklist still requires human-visible emulator/device session before claiming visual pass.
