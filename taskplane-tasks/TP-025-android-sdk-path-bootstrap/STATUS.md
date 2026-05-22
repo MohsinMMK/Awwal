@@ -1,6 +1,6 @@
 # TP-025: Android SDK Path Bootstrap — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 1
@@ -11,14 +11,14 @@
 ---
 
 ### Step 0: Preflight
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 - [x] Tool locations confirmed
 - [x] Current emulator-smoke behavior checked
 
 ---
 
 ### Step 1: Deterministic SDK path bootstrap
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 - [x] `test.sh` path discovery/helper added
 - [x] `adb devices` invokable from script
 - [x] Docs PATH export added
@@ -27,7 +27,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] `./test.sh` passes
 - [ ] Emulator smoke helper run or documented
 - [ ] `assembleDebug` passes
