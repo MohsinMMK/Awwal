@@ -1,6 +1,6 @@
 # TP-025: Android SDK Path Bootstrap — Status
 
-**Current Step:** Step 2: Testing & Verification
+**Current Step:** Step 3: Documentation & Delivery
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 1
@@ -27,7 +27,7 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** 🟨 In Progress
+**Status:** ✅ Complete
 - [x] `./test.sh` passes
 - [x] Emulator smoke helper run or documented
 - [x] `assembleDebug` passes
@@ -36,7 +36,7 @@
 ---
 
 ### Step 3: Documentation & Delivery
-**Status:** ⬜ Not Started
+**Status:** 🟨 In Progress
 - [ ] Context updated
 - [ ] Discoveries logged
 
