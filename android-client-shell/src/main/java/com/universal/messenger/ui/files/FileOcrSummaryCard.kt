@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,43 +16,24 @@ import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.ExtractedOcrSummary
 import com.universal.messenger.model.HermesReceiptOcrSummary
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesSectionHeader
+import com.universal.messenger.ui.theme.HermesSurfaceCard
 
 @Composable
 fun FileOcrSummaryCard(
     summary: ExtractedOcrSummary,
     modifier: Modifier = Modifier
 ) {
-    val tokens = HermesDarkTokens
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = tokens.radius.largeShape,
-        colors = CardDefaults.cardColors(containerColor = tokens.surfaces.panelRaised),
-        border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default)
+    HermesSurfaceCard(
+        modifier = modifier,
+        borderColor = HermesDarkTokens.borders.default
     ) {
-        Column(
-            modifier = Modifier.padding(tokens.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.md)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)) {
-                Text(
-                    text = "FILES / OCR RESULT",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = summary.fileName,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "${summary.fileType} • ${summary.confidenceLabel}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)) {
+            HermesSectionHeader(
+                eyebrow = "File OCR",
+                title = summary.fileName,
+                subtitle = "${summary.fileType} • ${summary.confidenceLabel}"
+            )
 
             Text(
                 text = summary.summary,
@@ -62,7 +41,7 @@ fun FileOcrSummaryCard(
                 style = MaterialTheme.typography.bodyMedium
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)) {
+            Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)) {
                 summary.extractedFields.forEach { (label, value) ->
                     OcrFieldRow(label = label, value = value)
                 }
@@ -73,8 +52,8 @@ fun FileOcrSummaryCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
-                    .background(tokens.surfaces.input, tokens.radius.mediumShape)
-                    .padding(horizontal = tokens.spacing.sm, vertical = tokens.spacing.xs)
+                    .background(HermesDarkTokens.surfaces.input, HermesDarkTokens.radius.mediumShape)
+                    .padding(horizontal = HermesDarkTokens.spacing.sm, vertical = HermesDarkTokens.spacing.xs)
             )
         }
     }

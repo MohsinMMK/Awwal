@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.HermesMockOcrFiles
 import com.universal.messenger.model.MockOcrFile
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesSectionHeader
 
 @Composable
 fun FilePreviewStrip(
@@ -103,11 +104,10 @@ fun MockFileOcrAttachmentDeck(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
     ) {
-        Text(
-            text = "Mock attachments",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold
+        HermesSectionHeader(
+            eyebrow = "Attachments",
+            title = "Mock files",
+            subtitle = "Local previews only. Nothing uploads or mutates storage."
         )
         FilePreviewStrip(files = files)
     }

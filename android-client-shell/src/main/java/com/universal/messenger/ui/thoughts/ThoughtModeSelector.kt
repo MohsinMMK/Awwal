@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesSectionHeader
 
 @Composable
 fun ThoughtModeSelector(
@@ -31,18 +32,17 @@ fun ThoughtModeSelector(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = tokens.surfaces.panel,
-        shape = tokens.radius.mediumShape,
+        shape = tokens.radius.largeShape,
         border = BorderStroke(1.dp, tokens.borders.subtle)
     ) {
         Column(
-            modifier = Modifier.padding(tokens.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+            modifier = Modifier.padding(tokens.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.md)
         ) {
-            Text(
-                text = "Activity visibility",
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold
+            HermesSectionHeader(
+                eyebrow = "Thought visibility",
+                title = "Activity visibility",
+                subtitle = selectedMode.description
             )
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -69,11 +69,6 @@ fun ThoughtModeSelector(
                     )
                 }
             }
-            Text(
-                text = selectedMode.description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
         }
     }
 }

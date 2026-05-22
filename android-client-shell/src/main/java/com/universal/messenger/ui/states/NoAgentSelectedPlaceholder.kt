@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesSectionHeader
+import com.universal.messenger.ui.theme.HermesStatusPill
 
 @Composable
 fun NoAgentSelectedPlaceholder(
@@ -31,19 +33,12 @@ fun NoAgentSelectedPlaceholder(
             modifier = Modifier.padding(tokens.spacing.xl),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.md)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)) {
-                Text(
-                    text = state.title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = state.message,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+            HermesStatusPill(text = "Agent required", accent = MaterialTheme.colorScheme.primary)
+            HermesSectionHeader(
+                eyebrow = "Workspace routing",
+                title = state.title,
+                subtitle = state.message
+            )
             Surface(
                 onClick = { onChooseAgent?.invoke() },
                 enabled = onChooseAgent != null,
@@ -55,6 +50,7 @@ fun NoAgentSelectedPlaceholder(
                     text = state.actionLabel,
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(
                         horizontal = tokens.spacing.md,
                         vertical = tokens.spacing.sm

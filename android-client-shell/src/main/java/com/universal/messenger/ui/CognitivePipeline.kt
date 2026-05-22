@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
+import com.universal.messenger.ui.theme.HermesConnectorPill
+import com.universal.messenger.ui.theme.HermesDarkTokens
 
 @Composable
 fun CognitivePipeline(
@@ -200,13 +202,13 @@ private fun PipelineSurface(
                         color = SlateTextSecondary.copy(alpha = borderPulseAlpha),
                         style = Stroke(width = 1.dp.toPx())
                     )
-                }
-            },
-        color = SlateBackground,
-        shape = RoundedCornerShape(8.dp),
+            }
+        },
+        color = HermesDarkTokens.surfaces.panel,
+        shape = HermesDarkTokens.radius.largeShape,
         border = if (latestThought.state != "RUNNING") BorderStroke(1.dp, SlateBorder) else null
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             content()
         }
     }
@@ -258,13 +260,7 @@ private fun ActivityStatusIndicator(state: String) {
 @Composable
 private fun ConnectorChip(connector: String?) {
     connector?.let {
-        AssistChip(
-            onClick = {},
-            label = { Text(it, fontSize = 8.sp, color = SlateTextSecondary) },
-            colors = AssistChipDefaults.assistChipColors(containerColor = Color.Black),
-            border = BorderStroke(1.dp, SlateBorder),
-            modifier = Modifier.height(20.dp)
-        )
+        HermesConnectorPill(text = it)
     }
 }
 

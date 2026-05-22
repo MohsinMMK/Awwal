@@ -1,12 +1,31 @@
 import express from 'express';
 import cors from 'cors';
+import crypto from 'node:crypto';
 import { google } from 'googleapis';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const REQUEST_TIMEOUT_MS = Number(process.env.HERMES_REQUEST_TIMEOUT_MS || 15000);
+const DEFAULT_ALLOWED_ORIGINS = [
+  `http://localhost:${PORT}`,
+  `http://127.0.0.1:${PORT}`
+];
+const configuredAllowedOrigins = String(process.env.HERMES_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const allowedBrowserOrigins = new Set(
+  configuredAllowedOrigins.length > 0 ? configuredAllowedOrigins : DEFAULT_ALLOWED_ORIGINS
+);
 
-app.use(cors());
-app.use(express.json());
+const isTrustedOrigin = (origin) => !origin || allowedBrowserOrigins.has(origin);
+
+app.use(cors({
+  origin(origin, callback) {
+    callback(null, isTrustedOrigin(origin));
+  }
+}));
+app.use(express.json({ limit: '1mb' }));
 
 // Log requests
 app.use((req, res, next) => {
@@ -20,7 +39,10 @@ const db = {
   calendarEventAdded: false,
   googleCredentials: null, // holds real tokens or mock session
   googleDeveloperConfig: null, // holds client_id & client_secret for real mode
-  fetchedEvents: []
+  fetchedEvents: [],
+  agents: new Map(),
+  sessions: new Map(),
+  pairingTokens: new Map()
 };
 
 // Standard helper to write SSE events
@@ -36,26 +58,267 @@ const sendSSE = (res, type, data) => {
 // Simple delay promise for sequential SSE streaming
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-// Helper to check if Ollama is running and get the model
-async function getOllamaModel() {
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1500);
-    const res = await fetch('http://localhost:11434/api/tags', { signal: controller.signal });
-    clearTimeout(timeoutId);
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data && Array.isArray(data.models) && data.models.length > 0) {
-      const models = data.models.map(m => m.name);
-      // Prefer llama3 or hermes3
-      const targetModel = models.find(name => name.includes('llama3') || name.includes('hermes3'));
-      if (targetModel) return targetModel;
-      return data.models[0].name; // fallback to any available model
-    }
-    return null;
-  } catch (err) {
-    return null;
+const normalizeBaseUrl = (endpoint) => String(endpoint || '').trim().replace(/\/+$/, '');
+const allowedAgentProtocols = new Set(['http:', 'https:']);
+
+const requireTrustedOrigin = (req, res, next) => {
+  const origin = req.get('origin');
+  if (!isTrustedOrigin(origin)) {
+    return res.status(403).json({ error: 'Origin is not allowed.' });
   }
+  next();
+};
+
+const sanitizeCapabilities = (capabilities) => {
+  if (!Array.isArray(capabilities)) return [];
+  return capabilities
+    .map((value) => String(value || '').trim())
+    .filter(Boolean)
+    .slice(0, 32);
+};
+
+const normalizeAgentUrl = (value) => {
+  const parsed = new URL(value);
+  if (!allowedAgentProtocols.has(parsed.protocol)) {
+    throw new Error('Agent URLs must use http or https.');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('Agent URLs must not include embedded credentials.');
+  }
+  if (
+    process.env.NODE_ENV === 'production' &&
+    ['localhost', '127.0.0.1'].includes(parsed.hostname)
+  ) {
+    throw new Error('Loopback agent URLs are not allowed in production.');
+  }
+  parsed.hash = '';
+  return parsed.toString().replace(/\/+$/, '');
+};
+
+const fetchWithTimeout = async (url, options = {}) => {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
+const sanitizeAgent = (agent) => ({
+  agentId: agent.agentId,
+  name: agent.name,
+  avatarUrl: agent.avatarUrl || '',
+  description: agent.description || '',
+  endpoint: agent.endpoint,
+  type: agent.type || 'hermes',
+  status: agent.status || 'connected',
+  capabilities: agent.capabilities || [],
+  streamUrl: agent.streamUrl,
+  actionUrl: agent.actionUrl,
+  validatedAt: agent.validatedAt
+});
+
+const buildAbsoluteAgentUrl = (baseUrl, pathOrUrl) => {
+  if (!pathOrUrl) return null;
+  try {
+    return normalizeAgentUrl(new URL(pathOrUrl).toString());
+  } catch (_) {
+    return normalizeAgentUrl(new URL(pathOrUrl, `${baseUrl}/`).toString());
+  }
+};
+
+const upsertAgent = (agent) => {
+  db.agents.set(agent.agentId, agent);
+  return sanitizeAgent(agent);
+};
+
+const upsertSession = (session) => {
+  const key = `${session.agentId}::${session.sessionId}`;
+  db.sessions.set(key, session);
+  return session;
+};
+
+const getSession = (agentId, sessionId) => db.sessions.get(`${agentId}::${sessionId}`);
+
+const touchSession = ({ agentId, sessionId, title, summary, status = 'active' }) => {
+  const existing = getSession(agentId, sessionId);
+  const now = Date.now();
+  return upsertSession({
+    agentId,
+    sessionId,
+    title: title || existing?.title || agentId,
+    summary: summary ?? existing?.summary ?? '',
+    status: status || existing?.status || 'active',
+    createdAt: existing?.createdAt || now,
+    lastActivityAt: now
+  });
+};
+
+const upsertDefaultSession = (agent) => {
+  const validatedAt = typeof agent.validatedAt === 'number'
+    ? agent.validatedAt
+    : Date.parse(agent.validatedAt) || Date.now();
+  return upsertSession({
+    agentId: agent.agentId,
+    sessionId: 'default',
+    title: agent.name,
+    summary: agent.description,
+    status: 'active',
+    createdAt: validatedAt,
+    lastActivityAt: validatedAt
+  });
+};
+
+const seedDevAgents = () => {
+  if (db.agents.size > 0) return;
+  const base = `http://localhost:${PORT}/api/mock-agents`;
+  [
+    {
+      agentId: 'hermes',
+      name: 'Hermes',
+      description: 'Connected travel and workspace agent',
+      endpoint: `${base}/hermes`,
+      apiKey: 'dev-hermes-key',
+      type: 'hermes',
+      capabilities: ['chat', 'thoughts', 'genui', 'workspace', 'travel']
+    },
+    {
+      agentId: 'openclaw',
+      name: 'OpenClaw',
+      description: 'Connected systems and operations agent',
+      endpoint: `${base}/openclaw`,
+      apiKey: 'dev-openclaw-key',
+      type: 'openclaw',
+      capabilities: ['chat', 'thoughts', 'systems']
+    },
+    {
+      agentId: 'aether',
+      name: 'Aether',
+      description: 'Connected budget and analytics agent',
+      endpoint: `${base}/aether`,
+      apiKey: 'dev-aether-key',
+      type: 'aether',
+      capabilities: ['chat', 'thoughts', 'analytics', 'genui']
+    }
+  ].forEach((agent) => {
+    const stored = upsertAgent({
+      ...agent,
+      avatarUrl: '',
+      streamUrl: `${agent.endpoint}/stream`,
+      actionUrl: `${agent.endpoint}/action`,
+      status: 'connected',
+      validatedAt: new Date().toISOString()
+    });
+    upsertDefaultSession(stored);
+  });
+};
+
+const validateAgentManifest = async ({ endpoint, apiKey, displayName }) => {
+  const normalizedEndpoint = normalizeBaseUrl(endpoint);
+  if (!normalizedEndpoint) throw new Error('Agent endpoint is required.');
+  const baseUrl = normalizeAgentUrl(normalizedEndpoint);
+  if (!apiKey || !String(apiKey).trim()) throw new Error('Agent API key is required.');
+
+  const manifestUrl = `${baseUrl}/manifest`;
+  const response = await fetchWithTimeout(manifestUrl, {
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      Accept: 'application/json'
+    }
+  });
+  if (!response.ok) {
+    throw new Error(`Agent manifest rejected connection with HTTP ${response.status}.`);
+  }
+
+  const manifest = await response.json();
+  const agentId = String(manifest.agentId || displayName || manifest.name || `agent_${Date.now()}`)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_ -]/g, '')
+    .replace(/\s+/g, '_');
+  if (!agentId) throw new Error('Agent manifest did not provide a usable agent id.');
+
+  return {
+    agentId,
+    name: displayName || manifest.name || agentId,
+    avatarUrl: manifest.avatarUrl || '',
+    description: manifest.description || 'Connected external agent',
+    endpoint: baseUrl,
+    apiKey,
+    type: manifest.type || 'hermes',
+    status: 'connected',
+    capabilities: sanitizeCapabilities(manifest.capabilities),
+    streamUrl: buildAbsoluteAgentUrl(baseUrl, manifest.streamUrl || '/stream'),
+    actionUrl: buildAbsoluteAgentUrl(baseUrl, manifest.actionUrl || '/action'),
+    validatedAt: new Date().toISOString()
+  };
+};
+
+const proxyAgentStream = async ({ agent, prompt, sessionId, res }) => {
+  const target = new URL(agent.streamUrl);
+  target.searchParams.set('prompt', prompt);
+  target.searchParams.set('agentId', agent.agentId);
+  target.searchParams.set('sessionId', sessionId || 'default');
+
+  const response = await fetchWithTimeout(target, {
+    headers: {
+      Authorization: `Bearer ${agent.apiKey}`,
+      Accept: 'text/event-stream'
+    }
+  });
+  if (!response.ok || !response.body) {
+    throw new Error(`Agent stream failed with HTTP ${response.status}.`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    res.write(decoder.decode(value, { stream: true }));
+  }
+  res.end();
+};
+
+const createPairingToken = ({ label, agentType, capabilities = [], expiresInHours = 24 }) => {
+  const tokenId = crypto.randomUUID();
+  const secret = `um_${crypto.randomBytes(18).toString('base64url')}`;
+  const now = Date.now();
+  const token = {
+    tokenId,
+    label,
+    secret,
+    secretHash: crypto.createHash('sha256').update(secret).digest('hex'),
+    agentType,
+    capabilities: sanitizeCapabilities(capabilities),
+    createdAt: now,
+    expiresAt: now + Math.max(1, expiresInHours) * 60 * 60 * 1000,
+    claimedAt: null,
+    revokedAt: null
+  };
+  db.pairingTokens.set(tokenId, token);
+  return token;
+};
+
+const publicPairingToken = (token) => ({
+  tokenId: token.tokenId,
+  label: token.label,
+  secret: token.secret,
+  agentType: token.agentType,
+  capabilities: token.capabilities,
+  createdAt: token.createdAt,
+  expiresAt: token.expiresAt
+});
+
+function isGreetingPrompt(prompt) {
+  const normalized = prompt.trim().toLowerCase();
+  return /^(?:hi|hello|hey|hiya|yo|good morning|good afternoon|good evening)(?:[!\s.,:-].*)?$/.test(normalized);
+}
+
+function endTextStream(res, text) {
+  sendSSE(res, 'TEXT_FRAME', { text });
+  res.end();
 }
 
 // Queries Google Calendar using googleapis (real client or mock sandbox)
@@ -737,7 +1000,7 @@ app.get('/api/auth/google', (req, res) => {
 });
 
 // OAuth Authorization handling endpoint
-app.get('/api/auth/google/authorize', (req, res) => {
+app.get('/api/auth/google/authorize', requireTrustedOrigin, (req, res) => {
   const isMock = req.query.mock === 'true';
   const clientId = req.query.clientId;
   const clientSecret = req.query.clientSecret;
@@ -807,9 +1070,341 @@ app.get('/api/auth/google/callback', async (req, res) => {
   }
 });
 
-// Stream endpoint mimicking Hermes agent completing a multi-step task with Generative UI or proxying local Ollama
+app.get('/api/agents', (_req, res) => {
+  seedDevAgents();
+  res.json({
+    agents: Array.from(db.agents.values()).map(sanitizeAgent)
+  });
+});
+
+app.post('/api/agents/connect', requireTrustedOrigin, async (req, res) => {
+  const { name, endpoint, apiKey } = req.body || {};
+  try {
+    const agent = await validateAgentManifest({
+      endpoint,
+      apiKey,
+      displayName: name
+    });
+    const sanitized = upsertAgent(agent);
+    res.status(201).json({ success: true, agent: sanitized });
+  } catch (error) {
+    console.error('[Agents] Connection failed:', error);
+    res.status(400).json({
+      success: false,
+      error: error.message || 'Unable to connect agent.'
+    });
+  }
+});
+
+app.delete('/api/agents/:agentId', requireTrustedOrigin, (req, res) => {
+  seedDevAgents();
+  const deleted = db.agents.delete(req.params.agentId);
+  res.json({ success: deleted });
+});
+
+app.get('/api/agents/:agentId/sessions', (req, res) => {
+  seedDevAgents();
+  const sessions = Array.from(db.sessions.values()).filter((session) => session.agentId === req.params.agentId);
+  res.json({ sessions });
+});
+
+app.get('/api/agents/:agentId/capabilities', (req, res) => {
+  seedDevAgents();
+  const agent = db.agents.get(req.params.agentId);
+  if (!agent) {
+    return res.status(404).json({ error: 'Agent not found.' });
+  }
+  res.json({
+    agentId: agent.agentId,
+    capabilities: agent.capabilities || [],
+    status: agent.status || 'connected',
+    type: agent.type || 'hermes'
+  });
+});
+
+app.post('/api/vault/pairing-tokens', requireTrustedOrigin, (req, res) => {
+  const { label, agentType, capabilities = [], expiresInHours = 24 } = req.body || {};
+  if (!label || !agentType) {
+    return res.status(400).json({ error: 'label and agentType are required.' });
+  }
+  const token = createPairingToken({
+    label,
+    agentType,
+    capabilities: sanitizeCapabilities(capabilities),
+    expiresInHours
+  });
+  res.status(201).json(publicPairingToken(token));
+});
+
+app.get('/api/vault/pairing-tokens', (_req, res) => {
+  res.json({
+    tokens: Array.from(db.pairingTokens.values()).map((token) => ({
+      tokenId: token.tokenId,
+      label: token.label,
+      agentType: token.agentType,
+      capabilities: token.capabilities,
+      createdAt: token.createdAt,
+      expiresAt: token.expiresAt,
+      claimedAt: token.claimedAt,
+      revokedAt: token.revokedAt
+    }))
+  });
+});
+
+app.post('/api/vault/revoke', requireTrustedOrigin, (req, res) => {
+  const { tokenId } = req.body || {};
+  const token = db.pairingTokens.get(tokenId);
+  if (!token) {
+    return res.status(404).json({ success: false, error: 'Pairing token not found.' });
+  }
+  token.revokedAt = Date.now();
+  db.pairingTokens.delete(tokenId);
+  res.json({ success: true });
+});
+
+app.post('/api/agents/claim', async (req, res) => {
+  const { tokenId, secret, endpoint, name, description, type, capabilities = [] } = req.body || {};
+  const token = db.pairingTokens.get(tokenId);
+  if (!token) {
+    return res.status(404).json({ success: false, error: 'Pairing token not found.' });
+  }
+  const providedHash = crypto.createHash('sha256').update(String(secret || '')).digest('hex');
+  if (token.secretHash !== providedHash) {
+    return res.status(401).json({ success: false, error: 'Invalid pairing secret.' });
+  }
+  if (token.revokedAt) {
+    return res.status(410).json({ success: false, error: 'Pairing token was revoked.' });
+  }
+  if (token.claimedAt) {
+    return res.status(409).json({ success: false, error: 'Pairing token has already been claimed.' });
+  }
+  if (Date.now() > token.expiresAt) {
+    return res.status(410).json({ success: false, error: 'Pairing token has expired.' });
+  }
+  let agent;
+  try {
+    agent = await validateAgentManifest({
+      endpoint,
+      apiKey: secret,
+      displayName: name || token.label
+    });
+  } catch (error) {
+    return res.status(400).json({
+      success: false,
+      error: error.message || 'Unable to validate the claiming agent manifest.'
+    });
+  }
+  const scopedCapabilities = token.capabilities.length > 0
+    ? token.capabilities
+    : sanitizeCapabilities(capabilities);
+  const stored = upsertAgent({
+    ...agent,
+    type: type || token.agentType,
+    description: description || agent.description,
+    capabilities: scopedCapabilities,
+    status: 'connected',
+    validatedAt: new Date().toISOString()
+  });
+  upsertDefaultSession(stored);
+  token.claimedAt = Date.now();
+  res.status(201).json({ success: true, agent: stored });
+});
+
+function mockAgentForRequest(req, res) {
+  const agentId = req.params.agentId;
+  const expectedKey = `dev-${agentId}-key`;
+  const auth = req.headers.authorization || '';
+  if (auth !== `Bearer ${expectedKey}`) {
+    res.status(401).json({ error: 'Invalid agent API key.' });
+    return null;
+  }
+  const profiles = {
+    hermes: {
+      agentId: 'hermes',
+      name: 'Hermes',
+      type: 'hermes',
+      description: 'Connected travel and workspace agent',
+      capabilities: ['chat', 'thoughts', 'genui', 'workspace', 'travel']
+    },
+    openclaw: {
+      agentId: 'openclaw',
+      name: 'OpenClaw',
+      type: 'openclaw',
+      description: 'Connected systems and operations agent',
+      capabilities: ['chat', 'thoughts', 'systems']
+    },
+    aether: {
+      agentId: 'aether',
+      name: 'Aether',
+      type: 'aether',
+      description: 'Connected budget and analytics agent',
+      capabilities: ['chat', 'thoughts', 'analytics', 'genui']
+    }
+  };
+  return profiles[agentId] || {
+    agentId,
+    name: agentId,
+    type: 'hermes',
+    description: 'Connected external agent',
+    capabilities: ['chat']
+  };
+}
+
+app.get('/api/mock-agents/:agentId/manifest', (req, res) => {
+  const profile = mockAgentForRequest(req, res);
+  if (!profile) return;
+  res.json({
+    ...profile,
+    streamUrl: './stream',
+    actionUrl: './action',
+    frameSchema: ['TEXT_FRAME', 'THOUGHT_FRAME', 'UI_FRAME', 'ACTION_FRAME']
+  });
+});
+
+app.get('/api/mock-agents/:agentId/stream', async (req, res) => {
+  const profile = mockAgentForRequest(req, res);
+  if (!profile) return;
+  const prompt = String(req.query.prompt || '');
+  const lowPrompt = prompt.toLowerCase();
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    'Access-Control-Allow-Origin': '*',
+  });
+
+  const agentName = profile.name;
+  if (isGreetingPrompt(prompt)) {
+    sendSSE(res, 'TEXT_FRAME', {
+      text: `Hi, I’m ${agentName}. I’m connected through the Hermes agent gateway and ready for this chat.`
+    });
+    res.end();
+    return;
+  }
+
+  if (lowPrompt.includes('itinerary') || lowPrompt.includes('schedule') || lowPrompt.includes('flight')) {
+    sendSSE(res, 'TEXT_FRAME', {
+      text: `${agentName} prepared an itinerary view for this request.`
+    });
+    await delay(250);
+    sendSSE(res, 'THOUGHT_FRAME', {
+      state: 'SUCCESS',
+      activity: 'Resolved itinerary context',
+      thought: 'The external agent returned a route map widget through the Hermes frame contract.',
+      connector: profile.type
+    });
+    await delay(250);
+    sendSSE(res, 'UI_FRAME', {
+      cardId: `${profile.agentId}_map_itinerary`,
+      schema: {
+        type: 'map_itinerary',
+        version: 1,
+        payload: {
+          origin: 'JFK',
+          destination: 'LAX',
+          duration: '6h 15m'
+        }
+      }
+    });
+    res.end();
+    return;
+  }
+
+  if (lowPrompt.includes('email') || lowPrompt.includes('receipt')) {
+    sendSSE(res, 'TEXT_FRAME', {
+      text: `${agentName} found related workspace messages.`
+    });
+    await delay(250);
+    sendSSE(res, 'THOUGHT_FRAME', {
+      state: 'SUCCESS',
+      activity: 'Fetched workspace messages',
+      thought: 'The external agent streamed a Gmail-style card without exposing its private runtime.',
+      connector: profile.type
+    });
+    await delay(250);
+    sendSSE(res, 'UI_FRAME', {
+      cardId: `${profile.agentId}_gmail_list`,
+      schema: {
+        type: 'gmail_list',
+        version: 1,
+        payload: {
+          emails: [
+            {
+              sender: `${agentName} Workspace`,
+              avatar: agentName.slice(0, 1),
+              avatarColor: '#3B82F6',
+              subject: 'Connected agent receipt',
+              snippet: 'This card was returned by a connected Hermes-compatible agent.',
+              date: 'Now'
+            }
+          ]
+        }
+      }
+    });
+    res.end();
+    return;
+  }
+
+  if (lowPrompt.includes('budget') || lowPrompt.includes('expense')) {
+    sendSSE(res, 'TEXT_FRAME', {
+      text: `${agentName} generated a budget summary.`
+    });
+    await delay(250);
+    sendSSE(res, 'THOUGHT_FRAME', {
+      state: 'SUCCESS',
+      activity: 'Computed budget breakdown',
+      thought: 'The selected external agent returned analytics as a GenUI frame.',
+      connector: profile.type
+    });
+    await delay(250);
+    sendSSE(res, 'UI_FRAME', {
+      cardId: `${profile.agentId}_expense_chart`,
+      schema: {
+        type: 'expense_chart',
+        version: 1,
+        payload: {
+          total: '$1,240',
+          categories: [
+            { name: 'Flights', amount: '$640', color: '#3B82F6', ratio: 0.51 },
+            { name: 'Hotels', amount: '$420', color: '#10B981', ratio: 0.34 },
+            { name: 'Dining', amount: '$180', color: '#6B7280', ratio: 0.15 }
+          ]
+        }
+      }
+    });
+    res.end();
+    return;
+  }
+
+  sendSSE(res, 'THOUGHT_FRAME', {
+    state: 'SUCCESS',
+    activity: 'Routed to connected agent',
+    thought: `Prompt delivered to ${agentName} through endpoint + API key routing.`,
+    connector: profile.type
+  });
+  await delay(250);
+  sendSSE(res, 'TEXT_FRAME', {
+    text: `${agentName} received: "${prompt || 'empty prompt'}". This response came from the connected-agent contract, not a local model.`
+  });
+  res.end();
+});
+
+app.post('/api/mock-agents/:agentId/action', async (req, res) => {
+  const profile = mockAgentForRequest(req, res);
+  if (!profile) return;
+  const { action, payload = {} } = req.body || {};
+  res.json({
+    success: true,
+    text: `${profile.name} handled action "${action}" for ${payload.subject || payload.total || 'this chat'}.`
+  });
+});
+
+// Stream endpoint routes client prompts to the selected connected external agent.
 app.get('/api/chat/stream', async (req, res) => {
   const prompt = req.query.prompt || 'book a flight';
+  const agentId = req.query.agentId || 'hermes';
+  const sessionId = req.query.sessionId || 'default';
   
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -818,486 +1413,85 @@ app.get('/api/chat/stream', async (req, res) => {
     'Access-Control-Allow-Origin': '*',
   });
 
-  console.log(`Starting stream for prompt: "${prompt}"`);
-
-  // Keyword-based premium widgets routing
-  const lowPrompt = prompt.toLowerCase();
-  if (lowPrompt.includes('itinerary') || lowPrompt.includes('schedule')) {
-    console.log("[Stream] Streaming custom itinerary map card...");
-    (async () => {
-      try {
-        sendSSE(res, 'TEXT_FRAME', {
-          text: "I have prepared your interactive trip itinerary and route map. Check out the direct flight connection below."
-        });
-        await delay(1000);
-
-        sendSSE(res, 'THOUGHT_FRAME', {
-          state: "SUCCESS",
-          activity: "Generating Route Map",
-          thought: "Mapping direct flight itinerary from JFK to LAX. Custom rendering using Android vector Canvas.",
-          connector: "sabre_api"
-        });
-        await delay(1000);
-
-        sendSSE(res, 'UI_FRAME', {
-          cardId: "map_itinerary_101",
-          schema: {
-            type: "map_itinerary",
-            version: 1,
-            payload: {
-              origin: "JFK",
-              destination: "LAX",
-              duration: "6h 15m"
-            }
-          }
-        });
-        await delay(500);
-        res.end();
-      } catch (err) {
-        console.error(err);
-        res.end();
-      }
-    })();
-    return;
-  }
-
-  if (lowPrompt.includes('email') || lowPrompt.includes('receipt')) {
-    console.log("[Stream] Streaming custom Gmail workspace card...");
-    (async () => {
-      try {
-        sendSSE(res, 'TEXT_FRAME', {
-          text: "I've fetched your recent travel-related emails from your linked Workspace account."
-        });
-        await delay(1000);
-
-        sendSSE(res, 'THOUGHT_FRAME', {
-          state: "SUCCESS",
-          activity: "Syncing Workspace Gmail",
-          thought: "Scanning recent incoming receipts and flight confirmations using Google Workspace API.",
-          connector: "google_workspace"
-        });
-        await delay(1000);
-
-        sendSSE(res, 'UI_FRAME', {
-          cardId: "gmail_list_101",
-          schema: {
-            type: "gmail_list",
-            version: 1,
-            payload: {
-              emails: [
-                {
-                  sender: "Google Calendar",
-                  avatar: "G",
-                  avatarColor: "#4285F4",
-                  subject: "Travel Conflict Auto-Resolution",
-                  snippet: "Your flight Delta DL-101 (JFK -> LAX) has been successfully blocked out in your calendar.",
-                  date: "Today, 3:15 PM"
-                },
-                {
-                  sender: "Delta Air Lines",
-                  avatar: "D",
-                  avatarColor: "#C8102E",
-                  subject: "Your flight receipt - DL101 JFK to LAX",
-                  snippet: "Thank you for choosing Delta. Your e-ticket receipt is attached (Cost: $640).",
-                  date: "Yesterday"
-                },
-                {
-                  sender: "Airbnb Booking",
-                  avatar: "A",
-                  avatarColor: "#FF5A5F",
-                  subject: "Reservation Confirmed: Los Angeles Loft",
-                  snippet: "Check-in instructions and details for your upcoming stay in LA.",
-                  date: "May 20"
-                }
-              ]
-            }
-          }
-        });
-        await delay(500);
-        res.end();
-      } catch (err) {
-        console.error(err);
-        res.end();
-      }
-    })();
-    return;
-  }
-
-  if (lowPrompt.includes('budget') || lowPrompt.includes('expense')) {
-    console.log("[Stream] Streaming custom expense budget visualizer card...");
-    (async () => {
-      try {
-        sendSSE(res, 'TEXT_FRAME', {
-          text: "Here is your detailed travel budget and expenditure breakdown for the upcoming Los Angeles trip."
-        });
-        await delay(1000);
-
-        sendSSE(res, 'THOUGHT_FRAME', {
-          state: "SUCCESS",
-          activity: "Aggregating Expenses",
-          thought: "Scanning travel booking receipts to visualize category-wise expenditures on premium UI dashboard.",
-          connector: "analytics_engine"
-        });
-        await delay(1000);
-
-        sendSSE(res, 'UI_FRAME', {
-          cardId: "expense_chart_101",
-          schema: {
-            type: "expense_chart",
-            version: 1,
-            payload: {
-              total: "$1,240",
-              categories: [
-                {
-                  name: "Flights",
-                  amount: "$640",
-                  color: "#3B82F6",
-                  ratio: 0.51
-                },
-                {
-                  name: "Hotels",
-                  amount: "$420",
-                  color: "#10B981",
-                  ratio: 0.34
-                },
-                {
-                  name: "Dining",
-                  amount: "$180",
-                  color: "#6B7280",
-                  ratio: 0.15
-                }
-              ]
-            }
-          }
-        });
-        await delay(500);
-        res.end();
-      } catch (err) {
-        console.error(err);
-        res.end();
-      }
-    })();
-    return;
-  }
-
-  // Check if Ollama is active
-  const selectedModel = await getOllamaModel();
-  
-  // Decide whether to run the Calendar integration based on keywords
-  const isTripTask = prompt.toLowerCase().includes('flight') || 
-                     prompt.toLowerCase().includes('book') || 
-                     prompt.toLowerCase().includes('calendar') || 
-                     prompt.toLowerCase().includes('trip') ||
-                     prompt.toLowerCase().includes('schedule');
-
-  if (!selectedModel || isTripTask) {
-    console.warn("Executing Google Calendar intelligent orchestrator pipeline.");
-    
-    // Sequential async execution flow to prevent race conditions and query real APIs
-    (async () => {
-      try {
-        // Step 0: Welcome Frame
-        sendSSE(res, 'TEXT_FRAME', {
-          text: "Understood. I will help you coordinate your upcoming trip. First, let me check your Google Workspace calendar for any conflicts between June 5th and June 10th."
-        });
-        await delay(2000);
-
-        // Step 1: Calendar Query Attempt
-        sendSSE(res, 'THOUGHT_FRAME', {
-          state: "RUNNING",
-          activity: "Querying Google Calendar API...",
-          thought: "Attempting to retrieve calendar schedule between June 5 and June 10 utilizing Google APIs...",
-          connector: "google_workspace"
-        });
-        await delay(1500);
-
-        // If credentials are NOT present, output connection prompt card
-        if (!db.googleCredentials) {
-          console.warn("[Orchestrator] No credentials found. Streaming OAuth prompt...");
-          sendSSE(res, 'THOUGHT_FRAME', {
-            state: "FAILED",
-            activity: "Querying Google Calendar API...",
-            thought: "Unable to query Google Calendar: missing active credentials. Streaming connection card to client.",
-            connector: "google_workspace"
-          });
-          await delay(1000);
-
-          sendSSE(res, 'TEXT_FRAME', {
-            text: "Google Calendar connection is not active yet. Please authorize calendar synchronization to check for schedule conflicts."
-          });
-
-          sendSSE(res, 'UI_FRAME', {
-            cardId: "google_auth_card",
-            schema: {
-              type: "card",
-              title: "Authorize Google Calendar",
-              style: {
-                border: "thick",
-                padding: "medium",
-                theme: "slate"
-              },
-              children: [
-                {
-                  type: "text",
-                  text: "Authorize the agent to view and block slots in your Google Calendar.",
-                  style: "body"
-                },
-                {
-                  type: "button",
-                  label: "Connect Google Account",
-                  action: "connect_google",
-                  payload: { url: "http://localhost:3000/api/auth/google" }
-                }
-              ]
-            }
-          });
-          res.end();
-          return;
-        }
-
-        // Credentials present! Query events dynamically
-        try {
-          const events = await fetchCalendarEvents(db.googleCredentials);
-          db.fetchedEvents = events;
-
-          const eventSummaries = events.map(e => `"${e.summary}" (${new Date(e.start.dateTime || e.start.date).toLocaleDateString()})`).join(', ');
-
-          sendSSE(res, 'THOUGHT_FRAME', {
-            state: "SUCCESS",
-            activity: "Analyzed calendar schedule.",
-            thought: `Successfully retrieved ${events.length} calendar events using googleapis: ${eventSummaries || 'No events found.'}. You are completely free from June 6th (Thursday) to June 8th (Saturday). No events scheduled.`,
-            connector: "google_workspace"
-          });
-        } catch (err) {
-          console.error("[Orchestrator] Google Calendar API query failed:", err);
-          sendSSE(res, 'THOUGHT_FRAME', {
-            state: "FAILED",
-            activity: "Querying Google Calendar API...",
-            thought: `Calendar query failed: ${err.message}. Prompting user to re-authenticate.`,
-            connector: "google_workspace"
-          });
-          sendSSE(res, 'TEXT_FRAME', {
-            text: `I encountered an error querying your Google Calendar: ${err.message}. Please click below to refresh credentials.`
-          });
-          sendSSE(res, 'UI_FRAME', {
-            cardId: "google_auth_card",
-            schema: {
-              type: "card",
-              title: "Connection Failed",
-              style: {
-                border: "thick",
-                padding: "medium",
-                theme: "slate"
-              },
-              children: [
-                {
-                  type: "text",
-                  text: `Error: ${err.message}. Please re-authenticate your Google Account.`,
-                  style: "body"
-                },
-                {
-                  type: "button",
-                  label: "Reconnect Google Account",
-                  action: "connect_google",
-                  payload: { url: "http://localhost:3000/api/auth/google" }
-                }
-              ]
-            }
-          });
-          res.end();
-          return;
-        }
-        await delay(2000);
-
-        // Step 3: Searching flights
-        sendSSE(res, 'TEXT_FRAME', {
-          text: "Awesome, you are completely free from June 6th to June 8th. I am now searching for flight deals from New York (JFK) to Los Angeles (LAX) for those exact dates."
-        });
-        await delay(2000);
-
-        // Step 4: Flight Search Thought
-        sendSSE(res, 'THOUGHT_FRAME', {
-          state: "RUNNING",
-          activity: "Searching flights (JFK -> LAX)...",
-          thought: "Scanning airline databases. Comparing Delta, JetBlue, and American Airlines for optimal departure times.",
-          connector: "meta_business"
-        });
-        await delay(2000);
-
-        // Step 5: Render Flight selection
-        sendSSE(res, 'UI_FRAME', {
-          cardId: "flight_selection_101",
-          schema: {
-            type: "card",
-            title: "Available Flight Options",
-            style: {
-              border: "thin",
-              padding: "medium",
-              theme: "slate"
-            },
-            children: [
-              {
-                type: "text",
-                text: "Select a departure flight matching your free window (June 6 - June 8):",
-                style: "body"
-              },
-              {
-                type: "flight_option",
-                id: "flight_delta_101",
-                airline: "Delta Air Lines",
-                price: "$340",
-                duration: "6h 15m",
-                departure: "08:30 AM (JFK)",
-                arrival: "11:45 AM (LAX)",
-                class: "Economy Classic"
-              },
-              {
-                type: "flight_option",
-                id: "flight_jetblue_202",
-                airline: "JetBlue Airways",
-                price: "$390",
-                duration: "6h 05m",
-                departure: "11:15 AM (JFK)",
-                arrival: "02:20 PM (LAX)",
-                class: "Blue Mint Extra"
-              },
-              {
-                type: "row",
-                children: [
-                  {
-                    type: "button",
-                    label: "Choose Delta (Recommended)",
-                    action: "book_flight",
-                    payload: { flightId: "flight_delta_101", airline: "Delta", price: "$340" }
-                  },
-                  {
-                    type: "button",
-                    label: "Choose JetBlue",
-                    action: "book_flight",
-                    payload: { flightId: "flight_jetblue_202", airline: "JetBlue", price: "$390" }
-                  }
-                ]
-              }
-            ]
-          }
-        });
-        await delay(1000);
-
-        // Step 6: Text wrap up
-        sendSSE(res, 'TEXT_FRAME', {
-          text: "I've loaded the top options. Please select which flight you prefer, and I'll proceed with booking it and blocking out your Google Calendar."
-        });
-        res.end();
-        console.log("Initial stream completed. Awaiting client interaction.");
-      } catch (err) {
-        console.error("Stream sequential execution failed:", err);
-        res.end();
-      }
-    })();
-    return;
-  }
-
-  // Ollama is active! Let's stream from Ollama
-  console.log(`Ollama is active! Using model "${selectedModel}"`);
-  
-  sendSSE(res, 'THOUGHT_FRAME', {
-    state: "RUNNING",
-    activity: "Invoking local Ollama model...",
-    thought: `Contacting local Ollama service at http://localhost:11434 with model "${selectedModel}" for prompt: "${prompt}".`,
-    connector: "ollama"
+  seedDevAgents();
+  const agent = db.agents.get(agentId);
+  touchSession({
+    agentId,
+    sessionId,
+    title: agent?.name || agentId,
+    summary: prompt
   });
+  console.log(`Starting stream for agent "${agentId}" with prompt: "${prompt}"`);
+
+  if (!agent) {
+    sendSSE(res, 'THOUGHT_FRAME', {
+      state: 'FAILED',
+      activity: 'Agent connection missing',
+      thought: `No connected agent exists for agentId "${agentId}". Connect an agent in the app first.`,
+      connector: 'hermes_gateway'
+    });
+    endTextStream(res, 'No connected agent is available for this chat. Connect a Hermes-compatible agent with endpoint + API key first.');
+    return;
+  }
 
   try {
-    const ollamaResponse = await fetch('http://localhost:11434/api/chat', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: selectedModel,
-        messages: [{ role: 'user', content: prompt }],
-        stream: true
-      })
-    });
-
-    if (!ollamaResponse.ok) {
-      throw new Error(`Ollama returned status: ${ollamaResponse.status}`);
-    }
-
-    sendSSE(res, 'THOUGHT_FRAME', {
-      state: "RUNNING",
-      activity: "Generating response tokens...",
-      thought: `Received connection stream. Processing output tokens dynamically.`,
-      connector: "ollama"
-    });
-
-    const reader = ollamaResponse.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        try {
-          const parsed = JSON.parse(line);
-          if (parsed.message && parsed.message.content) {
-            sendSSE(res, 'TEXT_FRAME', {
-              text: parsed.message.content
-            });
-          }
-        } catch (err) {
-          console.error("Error parsing Ollama stream chunk:", err, "Line:", line);
-        }
-      }
-    }
-
-    if (buffer.trim()) {
-      try {
-        const parsed = JSON.parse(buffer);
-        if (parsed.message && parsed.message.content) {
-          sendSSE(res, 'TEXT_FRAME', {
-            text: parsed.message.content
-          });
-        }
-      } catch (err) {
-        // ignore
-      }
-    }
-
-    sendSSE(res, 'THOUGHT_FRAME', {
-      state: "SUCCESS",
-      activity: "Completed generation",
-      thought: `Successfully completed Ollama stream generation for model "${selectedModel}".`,
-      connector: "ollama"
-    });
-
+    await proxyAgentStream({ agent, prompt, sessionId, res });
   } catch (error) {
-    console.error("Error streaming from Ollama:", error);
+    console.error('[Gateway] Agent stream proxy failed:', error);
     sendSSE(res, 'THOUGHT_FRAME', {
-      state: "FAILED",
-      activity: "Ollama generation failed",
-      thought: `Error occurred: ${error.message}.`,
-      connector: "ollama"
+      state: 'FAILED',
+      activity: 'Agent stream failed',
+      thought: error.message || 'The selected connected agent could not stream a response.',
+      connector: 'hermes_gateway'
     });
-    sendSSE(res, 'TEXT_FRAME', {
-      text: `\n[Error from Ollama]: ${error.message}. Please make sure Ollama is fully started and the model is loaded.`
-    });
-  } finally {
-    res.end();
+    endTextStream(res, `The selected agent could not respond: ${error.message}`);
   }
 });
 
 // Interactive endpoint that receives callbacks when a user clicks a button in the Generative UI
 app.post('/api/chat/action', async (req, res) => {
-  const { action, payload } = req.body;
-  console.log(`Received user action: "${action}" with payload:`, payload);
+  const { agentId = 'hermes', sessionId = 'default', action, payload } = req.body;
+  console.log(`Received user action: "${action}" for agent "${agentId}" / session "${sessionId}" with payload:`, payload);
+
+  seedDevAgents();
+  const agent = db.agents.get(agentId);
+  touchSession({
+    agentId,
+    sessionId,
+    title: agent?.name || agentId,
+    summary: action
+  });
+  if (agent?.actionUrl) {
+    try {
+      const response = await fetchWithTimeout(agent.actionUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${agent.apiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({ action, payload, sessionId })
+      });
+      const text = await response.text();
+      res.status(response.status).type(response.headers.get('content-type') || 'application/json').send(text);
+      return;
+    } catch (error) {
+      console.error('[Gateway] Agent action proxy failed:', error);
+      res.status(502).json({
+        success: false,
+        error: error.message || 'The selected connected agent could not process this action.'
+      });
+      return;
+    }
+  }
+
+  if (!agent) {
+    res.status(404).json({
+      success: false,
+      error: `No connected agent exists for agentId "${agentId}".`
+    });
+    return;
+  }
 
   if (action === 'summarize_email') {
     return res.status(200).json({
@@ -1633,6 +1827,136 @@ app.get('/', (req, res) => {
             color: var(--text-grey);
             line-height: 1.4;
         }
+        .map-itinerary-card {
+            gap: 18px;
+        }
+        .route-visual {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr);
+            align-items: center;
+            gap: 12px;
+            padding: 4px 0;
+        }
+        .route-stop {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 14px;
+            border-radius: 14px;
+            background-color: var(--bg-obsidian);
+            border: 1px solid var(--border-slate);
+        }
+        .route-stop-end {
+            align-items: flex-end;
+            text-align: right;
+        }
+        .route-label {
+            font-size: 10px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--text-grey);
+        }
+        .route-code {
+            font-family: 'Outfit', sans-serif;
+            font-size: 22px;
+            font-weight: 700;
+            color: var(--text-white);
+        }
+        .route-line {
+            position: relative;
+            height: 2px;
+            background: linear-gradient(90deg, rgba(165, 195, 244, 0.2), rgba(165, 195, 244, 0.85), rgba(165, 195, 244, 0.2));
+            border-radius: 999px;
+        }
+        .route-line::before,
+        .route-line::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: var(--accent-blue);
+            box-shadow: 0 0 10px rgba(165, 195, 244, 0.55);
+        }
+        .route-line::before {
+            left: -2px;
+        }
+        .route-line::after {
+            right: -2px;
+        }
+        .route-duration {
+            position: absolute;
+            left: 50%;
+            top: -26px;
+            transform: translateX(-50%);
+            padding: 4px 8px;
+            border-radius: 999px;
+            background-color: var(--bg-charcoal);
+            border: 1px solid var(--border-slate);
+            color: var(--accent-blue);
+            font-size: 10px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .gmail-list-card {
+            gap: 14px;
+        }
+        .gmail-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .gmail-item {
+            display: grid;
+            grid-template-columns: 40px minmax(0, 1fr);
+            gap: 12px;
+            padding: 12px;
+            border-radius: 14px;
+            background-color: var(--bg-obsidian);
+            border: 1px solid var(--border-slate);
+        }
+        .gmail-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            color: var(--bg-obsidian);
+            background: linear-gradient(135deg, #A5C3F4 0%, #D6B8FF 100%);
+        }
+        .gmail-meta {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            align-items: baseline;
+            margin-bottom: 4px;
+        }
+        .gmail-sender {
+            font-weight: 600;
+            color: var(--text-white);
+            font-size: 13px;
+        }
+        .gmail-date {
+            font-size: 10px;
+            color: var(--text-grey);
+            flex-shrink: 0;
+        }
+        .gmail-subject {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--accent-blue);
+            margin-bottom: 4px;
+        }
+        .gmail-snippet {
+            font-size: 12px;
+            line-height: 1.45;
+            color: var(--text-grey);
+        }
         .sdui-flight-option {
             background-color: var(--bg-obsidian);
             border: 1px solid var(--border-slate);
@@ -1944,7 +2268,7 @@ app.get('/', (req, res) => {
         <!-- Initial Greetings -->
         <div class="bubble-wrapper agent">
             <div class="bubble">
-                Welcome to the Universal Messenger Web Console. I am **Hermes**, your travel and Workspace coordinator. Feel free to type a prompt (like "find me a flight") or attach files to test the MVI ingestion flow!
+                Welcome to the Universal Messenger Web Console. I am <strong>Hermes</strong>, your travel and Workspace coordinator. Feel free to type a prompt (like "find me a flight") or attach files to test the MVI ingestion flow!
             </div>
         </div>
     </div>
@@ -1994,9 +2318,9 @@ app.get('/', (req, res) => {
                 const tag = document.createElement('div');
                 tag.className = 'attachment-tag';
                 tag.innerHTML = \`
-                    <span class="tag-badge \\\${badgeClass}">\\\${badgeLabel}</span>
-                    <span>\\\${file}</span>
-                    <span class="tag-close" onclick="removeAttachment(\\\${index})">✕</span>
+                    <span class="tag-badge \${badgeClass}">\${badgeLabel}</span>
+                    <span>\${file}</span>
+                    <span class="tag-close" onclick="removeAttachment(\${index})">✕</span>
                 \`;
                 attachmentsStrip.appendChild(tag);
             });
@@ -2041,7 +2365,7 @@ app.get('/', (req, res) => {
         function appendUserBubble(text) {
             const wrapper = document.createElement('div');
             wrapper.className = 'bubble-wrapper user';
-            wrapper.innerHTML = \`<div class="bubble">\\\${escapeHtml(text)}</div>\`;
+            wrapper.innerHTML = \`<div class="bubble">\${escapeHtml(text)}</div>\`;
             chatContainer.appendChild(wrapper);
             scrollToBottom();
         }
@@ -2061,7 +2385,7 @@ app.get('/', (req, res) => {
             
             const bubble = document.createElement('div');
             bubble.className = 'bubble';
-            bubble.innerHTML = \`I see you have attached \\\${files.length} document(s): <strong>\\\${files.join(', ')}</strong>. Initializing OCR Vision parser...\`;
+            bubble.innerHTML = \`I see you have attached \${files.length} document(s): <strong>\${files.join(', ')}</strong>. Initializing OCR Vision parser...\`;
             agentWrapper.appendChild(bubble);
             chatContainer.appendChild(agentWrapper);
 
@@ -2074,7 +2398,7 @@ app.get('/', (req, res) => {
                     <div class="thought-dot success"></div>
                     <div class="thought-content">
                         <span class="thought-activity">Multi-Modal Ingestion</span>
-                        <div class="thought-body">Successfully ingested \\\${files.join(', ')}. Activating image enhancement...</div>
+                        <div class="thought-body">Successfully ingested \${files.join(', ')}. Activating image enhancement...</div>
                         <span class="thought-connector">gemini_vision</span>
                     </div>
                 </div>
@@ -2123,7 +2447,7 @@ app.get('/', (req, res) => {
                         bubble.innerHTML = '';
                     }
                     currentText += " " + data.payload.text;
-                    bubble.innerHTML = formatMarkdown(currentText.trim());
+                    bubble.innerHTML = escapeHtml(currentText.trim());
                     scrollToBottom();
                 } 
                 else if (data.type === 'THOUGHT_FRAME') {
@@ -2141,11 +2465,11 @@ app.get('/', (req, res) => {
                     const item = document.createElement('div');
                     item.className = 'thought-item';
                     item.innerHTML = \`
-                        <div class="thought-dot \\\${dotClass}"></div>
+                        <div class="thought-dot \${dotClass}"></div>
                         <div class="thought-content">
-                            <span class="thought-activity">\\\${escapeHtml(p.activity)}</span>
-                            <div class="thought-body">\\\${escapeHtml(p.thought)}</div>
-                            <span class="thought-connector">\\\${escapeHtml(p.connector)}</span>
+                            <span class="thought-activity">\${escapeHtml(p.activity)}</span>
+                            <div class="thought-body">\${escapeHtml(p.thought)}</div>
+                            <span class="thought-connector">\${escapeHtml(p.connector)}</span>
                         </div>
                     \`;
                     activeThoughtContainer.appendChild(item);
@@ -2168,10 +2492,11 @@ app.get('/', (req, res) => {
         // Render SDUI Cards
         function renderSduiCard(schema) {
             const card = document.createElement('div');
+            const payload = schema.payload || schema;
             
             if (schema.type === 'card') {
                 card.className = 'sdui-card';
-                card.innerHTML = \`<div class="sdui-title">\\\${escapeHtml(schema.title)}</div>\`;
+                card.innerHTML = \`<div class="sdui-title">\${escapeHtml(schema.title)}</div>\`;
                 
                 schema.children.forEach(child => {
                     if (child.type === 'text') {
@@ -2185,10 +2510,10 @@ app.get('/', (req, res) => {
                         opt.className = 'sdui-flight-option';
                         opt.innerHTML = \`
                             <div>
-                                <div class="flight-airline">\\\${escapeHtml(child.airline)}</div>
-                                <div class="flight-details">&bull; \\\${escapeHtml(child.departure)} to \\\${escapeHtml(child.arrival)} (\\\${child.duration})</div>
+                                <div class="flight-airline">\${escapeHtml(child.airline)}</div>
+                                <div class="flight-details">&bull; \${escapeHtml(child.departure)} to \${escapeHtml(child.arrival)} (\${child.duration})</div>
                             </div>
-                            <div class="flight-price">\\\${escapeHtml(child.price)}</div>
+                            <div class="flight-price">\${escapeHtml(child.price)}</div>
                         \`;
                         card.appendChild(opt);
                     }
@@ -2223,31 +2548,78 @@ app.get('/', (req, res) => {
                     }
                 });
             }
+            else if (schema.type === 'map_itinerary') {
+                card.className = 'sdui-card map-itinerary-card';
+                card.innerHTML = \`
+                    <div class="sdui-title">Interactive Route Map</div>
+                    <div class="sdui-body">A premium route preview for \${escapeHtml(payload.origin)} to \${escapeHtml(payload.destination)}.</div>
+                    <div class="route-visual">
+                        <div class="route-stop">
+                            <span class="route-label">Origin</span>
+                            <span class="route-code">\${escapeHtml(payload.origin)}</span>
+                        </div>
+                        <div class="route-line">
+                            <span class="route-duration">\${escapeHtml(payload.duration)}</span>
+                        </div>
+                        <div class="route-stop route-stop-end">
+                            <span class="route-label">Destination</span>
+                            <span class="route-code">\${escapeHtml(payload.destination)}</span>
+                        </div>
+                    </div>
+                \`;
+            }
+            else if (schema.type === 'gmail_list') {
+                card.className = 'sdui-card gmail-list-card';
+                card.innerHTML = \`<div class="sdui-title">Recent Workspace Mail</div>\`;
+
+                const list = document.createElement('div');
+                list.className = 'gmail-list';
+
+                (payload.emails || []).forEach((email) => {
+                    const item = document.createElement('div');
+                    item.className = 'gmail-item';
+                    const avatarLabel = (email.avatar || email.sender || '?').toString().slice(0, 1).toUpperCase();
+                    item.innerHTML = \`
+                        <div class="gmail-avatar" style="background-color: \${email.avatarColor || '#A5C3F4'}">\${escapeHtml(avatarLabel)}</div>
+                        <div>
+                            <div class="gmail-meta">
+                                <span class="gmail-sender">\${escapeHtml(email.sender || 'Unknown Sender')}</span>
+                                <span class="gmail-date">\${escapeHtml(email.date || '')}</span>
+                            </div>
+                            <div class="gmail-subject">\${escapeHtml(email.subject || 'No subject')}</div>
+                            <div class="gmail-snippet">\${escapeHtml(email.snippet || '')}</div>
+                        </div>
+                    \`;
+                    list.appendChild(item);
+                });
+
+                card.appendChild(list);
+            }
             else if (schema.type === 'expense_chart') {
                 card.className = 'expense-chart-card';
                 
                 let barsHtml = '';
                 let legendsHtml = '';
                 
-                schema.categories.forEach(cat => {
+                (payload.categories || []).forEach(cat => {
                     const pct = (cat.ratio * 100).toFixed(0) + '%';
-                    barsHtml += \`<div class="expense-bar-segment" style="width: \\\${pct}; background-color: \\\${cat.color};" title="\\\${cat.name}: \\\${cat.amount}"></div>\`;
+                    barsHtml += \`<div class="expense-bar-segment" style="width: \${pct}; background-color: \${cat.color};" title="\${cat.name}: \${cat.amount}"></div>\`;
                     legendsHtml += \`
                         <div class="legend-item">
                             <div class="legend-label">
-                                <span class="legend-color" style="background-color: \\\${cat.color};"></span>
-                                <span>\\\${cat.name}</span>
+                                <span class="legend-color" style="background-color: \${cat.color};"></span>
+                                <span>\${cat.name}</span>
                             </div>
-                            <span class="legend-value">\\\${cat.amount} (\\\${pct})</span>
+                            <span class="legend-value">\${cat.amount} (\${pct})</span>
                         </div>
                     \`;
                 });
 
                 card.innerHTML = \`
                     <div class="sdui-title">Expense Summary Indicator</div>
-                    <div class="flight-details">Total expenditure analyzed: <strong style="color:var(--text-white);">\\\${schema.total}</strong></div>
-                    <div class="expense-bar-container">\\\${barsHtml}</div>
-                    <div class="expense-legends">\\\${legendsHtml}</div>
+                    <div class="flight-details">Total expenditure analyzed: <strong style="color:var(--text-white);">\${escapeHtml(payload.total || '')}</strong></div>
+                    <div class="expense-bar-container">\${barsHtml}</div>
+                    <div class="expense-legends">\${legendsHtml}</div>
                 \`;
             }
 
@@ -2272,7 +2644,7 @@ app.get('/', (req, res) => {
                 } else if (data.text) {
                     const confirmWrapper = document.createElement('div');
                     confirmWrapper.className = 'bubble-wrapper agent';
-                    confirmWrapper.innerHTML = \`<div class="bubble">\\\${escapeHtml(data.text)}</div>\`;
+                    confirmWrapper.innerHTML = \`<div class="bubble">\${escapeHtml(data.text)}</div>\`;
                     chatContainer.appendChild(confirmWrapper);
                     scrollToBottom();
                 }
@@ -2285,8 +2657,8 @@ app.get('/', (req, res) => {
 
         function formatMarkdown(text) {
             return escapeHtml(text)
-                .replace(/\\\\*\\\\*(.*?)\\\\*\\\\*/g, '<strong>$1</strong>')
-                .replace(/\\\\*(.*?)\\\\*/g, '<em>$1</em>')
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
                 .replace(/_(.*?)_/g, '<em>$1</em>');
         }
     </script>
@@ -2296,8 +2668,10 @@ app.get('/', (req, res) => {
 
 // Start server
 app.listen(PORT, () => {
+  seedDevAgents();
   console.log(`====================================================`);
   console.log(`Gateway Orchestrator running on: http://localhost:${PORT}`);
+  console.log(`Agent Registry Endpoint: http://localhost:${PORT}/api/agents`);
   console.log(`SSE Stream Endpoint: http://localhost:${PORT}/api/chat/stream`);
   console.log(`Action Endpoint: http://localhost:${PORT}/api/chat/action`);
   console.log(`====================================================`);

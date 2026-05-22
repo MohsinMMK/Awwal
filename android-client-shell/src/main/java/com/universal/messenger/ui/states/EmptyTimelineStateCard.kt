@@ -10,61 +10,89 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.EmptyTimelineState
+import com.universal.messenger.ui.theme.HermesConnectorPill
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesSectionHeader
+import com.universal.messenger.ui.theme.HermesSurfaceCard
 
 @Composable
 fun EmptyTimelineStateCard(
     state: EmptyTimelineState = EmptyTimelineState(),
     modifier: Modifier = Modifier
 ) {
-    val tokens = HermesDarkTokens
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = tokens.surfaces.panel,
-        border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle),
-        shape = tokens.radius.largeShape
+    var suggestionsExpanded by remember { mutableStateOf(false) }
+
+    HermesSurfaceCard(
+        modifier = modifier,
+        borderColor = HermesDarkTokens.borders.subtle,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(HermesDarkTokens.spacing.xl)
     ) {
-        Column(
-            modifier = Modifier.padding(tokens.spacing.xl),
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.md)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)) {
-                Text(
-                    text = state.title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = state.message,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.lg)) {
+            HermesSectionHeader(
+                eyebrow = "Ready when you are",
+                title = state.title,
+                subtitle = state.message
+            )
+            Surface(
+                onClick = { suggestionsExpanded = !suggestionsExpanded },
+                color = HermesDarkTokens.surfaces.panelRaised,
+                border = BorderStroke(HermesDarkTokens.spacing.xxs / 2, HermesDarkTokens.borders.default),
+                shape = HermesDarkTokens.radius.pillShape
+            ) {
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = HermesDarkTokens.spacing.md,
+                        vertical = HermesDarkTokens.spacing.sm
+                    ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (suggestionsExpanded) "Hide suggested prompts" else "Suggested prompts",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${state.suggestions.size} options",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = HermesDarkTokens.spacing.sm)
+                    )
+                }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)) {
-                state.suggestions.forEach { suggestion ->
-                    Surface(
-                        color = tokens.surfaces.panelRaised,
-                        border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
-                        shape = tokens.radius.pillShape
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(
-                                horizontal = tokens.spacing.md,
-                                vertical = tokens.spacing.sm
-                            ),
-                            verticalAlignment = Alignment.CenterVertically
+            if (suggestionsExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)) {
+                    state.suggestions.forEach { suggestion ->
+                        Surface(
+                            color = HermesDarkTokens.surfaces.panelRaised,
+                            border = BorderStroke(HermesDarkTokens.spacing.xxs / 2, HermesDarkTokens.borders.default),
+                            shape = HermesDarkTokens.radius.pillShape
                         ) {
-                            Text(
-                                text = suggestion,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = HermesDarkTokens.spacing.md,
+                                    vertical = HermesDarkTokens.spacing.sm
+                                ),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                HermesConnectorPill(text = suggestion)
+                                Text(
+                                    text = "Tap to start",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(start = HermesDarkTokens.spacing.sm)
+                                )
+                            }
                         }
                     }
                 }

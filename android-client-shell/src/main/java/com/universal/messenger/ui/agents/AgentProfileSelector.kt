@@ -29,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesSectionHeader
+import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.SlateSurfaceRaised
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
@@ -43,21 +45,14 @@ fun AgentProfileSelector(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(HermesDarkTokens.spacing.lg),
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
+        HermesSectionHeader(
+            eyebrow = "Agent hub",
+            title = title,
+            subtitle = "Match work mode to agent strengths. Selection remains caller-owned."
         )
-        Text(
-            text = "Match work mode to agent strengths. Caller owns sheet state and selection.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(HermesDarkTokens.spacing.xs))
         agents.forEach { agent ->
             AgentProfileCard(
                 agent = agent,
@@ -122,10 +117,9 @@ private fun AgentProfileCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(
+                HermesStatusPill(
                     text = if (selected) "Active" else agent.accent.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                    accent = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             AgentTaskTags(tags = agent.taskTags, accentColor = accentColor)

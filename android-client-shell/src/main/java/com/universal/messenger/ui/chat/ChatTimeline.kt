@@ -1,16 +1,19 @@
 package com.universal.messenger.ui.chat
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.NoAgentSelectedState
@@ -64,65 +67,67 @@ fun ChatTimeline(
     } else {
         timelineItems
     }
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.lg),
-        contentPadding = PaddingValues(tokens.spacing.lg)
-    ) {
-        item(key = "offline-mode") {
-            timelineItem { OfflineModeBanner(state = offlineModeState) }
-        }
 
-        if (noAgentSelectedState != null) {
-            item(key = "no-agent-selected") {
-                timelineItem { NoAgentSelectedPlaceholder(state = noAgentSelectedState) }
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = tokens.spacing.xxl * 32),
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.md),
+            contentPadding = PaddingValues(
+                start = tokens.spacing.lg,
+                top = tokens.spacing.lg,
+                end = tokens.spacing.lg,
+                bottom = tokens.spacing.xxl
+            )
+        ) {
+            item(key = "offline-mode") {
+                timelineItem { OfflineModeBanner(state = offlineModeState) }
             }
-        } else if (displayItems.isEmpty()) {
-            item(key = "empty") {
-                timelineItem { EmptyTimelinePlaceholder() }
-            }
-        } else {
-            items(
-                items = displayItems,
-                key = { it.id }
-            ) { item ->
-                timelineItem {
-                    when (item) {
-                        is ChatTimelineItem.Bubble -> ChatBubble(message = item.message)
-                        is ChatTimelineItem.SduiCard -> GenerativeUiRenderer(
-                            schema = item.schema,
-                            onActionClick = onUiAction
-                        )
+
+            if (noAgentSelectedState != null) {
+                item(key = "no-agent-selected") {
+                    timelineItem { NoAgentSelectedPlaceholder(state = noAgentSelectedState) }
+                }
+            } else if (displayItems.isEmpty()) {
+                item(key = "empty") {
+                    timelineItem { EmptyTimelinePlaceholder() }
+                }
+            } else {
+                items(
+                    items = displayItems,
+                    key = { it.id }
+                ) { item ->
+                    timelineItem {
+                        when (item) {
+                            is ChatTimelineItem.Bubble -> ChatBubble(message = item.message)
+                            is ChatTimelineItem.SduiCard -> GenerativeUiRenderer(
+                                schema = item.schema,
+                                onActionClick = onUiAction
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        if (streamingState is StreamingState.Error) {
-            item(key = "streaming-error") {
-                timelineItem { StreamingErrorStateCard(state = streamingState) }
+            if (streamingState is StreamingState.Error) {
+                item(key = "streaming-error") {
+                    timelineItem { StreamingErrorStateCard(state = streamingState) }
+                }
             }
-        }
 
-        val timelineCards = buildList {
-            flightPayload?.let { add(it) }
-            addAll(cardPayloads)
-        }
-        itemsIndexed(
-            items = timelineCards,
-            key = { index, schema -> "sdui-card-$index-${schema.hashCode()}" }
-        ) { _, schema ->
-            timelineItem {
-                GenerativeUiRenderer(
-                    schema = schema,
-                    onActionClick = onUiAction
-                )
+            val timelineCards = buildList {
+                flightPayload?.let { add(it) }
+                addAll(cardPayloads)
             }
-        }
-
-        fileOcrPayload?.let { schema ->
-            item(key = "file-ocr-card") {
+            itemsIndexed(
+                items = timelineCards,
+                key = { index, schema -> "sdui-card-$index-${schema.hashCode()}" }
+            ) { _, schema ->
                 timelineItem {
                     GenerativeUiRenderer(
                         schema = schema,
@@ -130,39 +135,50 @@ fun ChatTimeline(
                     )
                 }
             }
-        }
 
-        if (thoughts.isNotEmpty() || thoughtDisplayMode != ThoughtDisplayMode.Hidden) {
-            item(key = "thought-mode-selector") {
-                timelineItem {
-                    ThoughtModeSelector(
-                        selectedMode = thoughtDisplayMode,
-                        onModeSelected = onThoughtDisplayModeChange
-                    )
+            fileOcrPayload?.let { schema ->
+                item(key = "file-ocr-card") {
+                    timelineItem {
+                        GenerativeUiRenderer(
+                            schema = schema,
+                            onActionClick = onUiAction
+                        )
+                    }
                 }
             }
-        }
 
-        if (thoughts.isNotEmpty() && thoughtDisplayMode != ThoughtDisplayMode.Hidden) {
-            item(key = "cognitive-pipeline") {
-                timelineItem {
-                    Column {
-                        Text(
-                            text = when (thoughtDisplayMode) {
-                                ThoughtDisplayMode.CollapsedLogs -> "ACTIVITY LOGS"
-                                ThoughtDisplayMode.LivePipeline -> "LIVE PIPELINE"
-                                ThoughtDisplayMode.FullTimeline -> "FULL ACTIVITY TIMELINE"
-                                ThoughtDisplayMode.Hidden -> ""
-                            },
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(bottom = tokens.spacing.sm)
+            if (thoughts.isNotEmpty()) {
+                item(key = "thought-mode-selector") {
+                    timelineItem {
+                        ThoughtModeSelector(
+                            selectedMode = thoughtDisplayMode,
+                            onModeSelected = onThoughtDisplayModeChange
                         )
-                        CognitivePipeline(
-                            thoughts = thoughts,
-                            displayMode = thoughtDisplayMode
-                        )
+                    }
+                }
+            }
+
+            if (thoughts.isNotEmpty() && thoughtDisplayMode != ThoughtDisplayMode.Hidden) {
+                item(key = "cognitive-pipeline") {
+                    timelineItem {
+                        Column {
+                            Text(
+                                text = when (thoughtDisplayMode) {
+                                    ThoughtDisplayMode.CollapsedLogs -> "Activity logs"
+                                    ThoughtDisplayMode.LivePipeline -> "Live pipeline"
+                                    ThoughtDisplayMode.FullTimeline -> "Full activity timeline"
+                                    ThoughtDisplayMode.Hidden -> ""
+                                },
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(bottom = tokens.spacing.sm)
+                            )
+                            CognitivePipeline(
+                                thoughts = thoughts,
+                                displayMode = thoughtDisplayMode
+                            )
+                        }
                     }
                 }
             }

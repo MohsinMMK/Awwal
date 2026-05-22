@@ -9,5 +9,9 @@ data class AgentEntity(
     val name: String,
     val avatarUrl: String,
     val description: String,
-    val endpoint: String
+    val endpoint: String,
+    val agentType: String = "hermes",
+    val status: String = "connected",
+    val capabilities: String = "",
+    val validatedAt: Long = 0L
 )

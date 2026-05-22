@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +40,12 @@ fun HermesTimelineMotionItem(
             initialOffsetY = { with(density) { tokens.spacing.lg.roundToPx() } },
             animationSpec = tween(
                 durationMillis = tokens.motion.standard,
+                easing = LinearOutSlowInEasing
+            )
+        ) + scaleIn(
+            initialScale = 0.985f,
+            animationSpec = tween(
+                durationMillis = tokens.motion.quick,
                 easing = LinearOutSlowInEasing
             )
         ),

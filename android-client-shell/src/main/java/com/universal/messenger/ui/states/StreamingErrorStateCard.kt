@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.QuietDanger
 
 @Composable
@@ -44,20 +45,7 @@ fun StreamingErrorStateCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
-                Surface(
-                    color = QuietDanger.copy(alpha = 0.16f),
-                    shape = tokens.radius.pillShape
-                ) {
-                    Text(
-                        text = "Retry safe",
-                        color = QuietDanger,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(
-                            horizontal = tokens.spacing.sm,
-                            vertical = tokens.spacing.xs
-                        )
-                    )
-                }
+                HermesStatusPill(text = "Retry safe", accent = QuietDanger)
             }
             Text(
                 text = state.message.ifBlank { "Connection dropped before agent finished." },
@@ -66,7 +54,7 @@ fun StreamingErrorStateCard(
             )
             if (state.text.isNotBlank()) {
                 Text(
-                    text = "Partial reply saved above input until next send.",
+                    text = "Partial reply is still visible above this card.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium
                 )
@@ -82,6 +70,7 @@ fun StreamingErrorStateCard(
                     text = "Try again",
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(
                         horizontal = tokens.spacing.md,
                         vertical = tokens.spacing.sm

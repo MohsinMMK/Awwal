@@ -43,6 +43,10 @@ import com.universal.messenger.ui.SlateBackground
 import com.universal.messenger.ui.SlateBorder
 import com.universal.messenger.ui.SlateTextPrimary
 import com.universal.messenger.ui.SlateTextSecondary
+import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesSectionHeader
+import com.universal.messenger.ui.theme.HermesStatusPill
+import com.universal.messenger.ui.theme.HermesSurfaceCard
 import kotlinx.serialization.json.JsonObject
 
 @Composable
@@ -270,42 +274,51 @@ private fun ApprovalButton(
 
 @Composable
 private fun GoogleWorkspaceSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = SlateBackground),
-        border = BorderStroke(1.dp, SlateBorder)
+    HermesSurfaceCard(
+        modifier = modifier.padding(vertical = 8.dp),
+        borderColor = HermesDarkTokens.borders.default
     ) {
-        Column(modifier = Modifier.padding(16.dp).fillMaxWidth(), content = content)
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
 }
 
 @Composable
 private fun SectionHeader(title: String, subtitle: String) {
-    Text(text = title, color = SlateTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, letterSpacing = 1.5.sp)
-    Text(text = subtitle, color = SlateTextSecondary, fontSize = 11.sp, fontFamily = FontFamily.SansSerif, modifier = Modifier.padding(top = 3.dp))
-}
-
-@Composable
-private fun MockConfirmation(text: String) {
-    Text(
-        text = text,
-        color = AccentSuccess,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp)
-            .background(Color(0xFF0F1F1A), RoundedCornerShape(8.dp))
-            .padding(10.dp)
+    HermesSectionHeader(
+        eyebrow = "Workspace connector",
+        title = title,
+        subtitle = subtitle
     )
 }
 
 @Composable
+private fun MockConfirmation(text: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        HermesStatusPill(text = "Confirmed", accent = AccentSuccess)
+        Text(
+            text = text,
+            color = AccentSuccess,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
 private fun MockBoundaryLabel(text: String) {
-    Text(text = text, color = SlateTextSecondary, fontSize = 10.sp, fontFamily = FontFamily.SansSerif, modifier = Modifier.padding(top = 10.dp))
+    Text(
+        text = text,
+        color = SlateTextSecondary,
+        fontSize = 10.sp,
+        fontFamily = FontFamily.SansSerif,
+        modifier = Modifier.padding(top = 10.dp)
+    )
 }
 
 private fun Map<String, String>.withSimulation(sender: String, subject: String): Map<String, String> =

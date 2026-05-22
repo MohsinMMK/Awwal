@@ -22,6 +22,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universal.messenger.model.SduiWidgetType
 import com.universal.messenger.model.ExtractedOcrSummary
+import com.universal.messenger.ui.theme.HermesConnectorPill
+import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesSectionHeader
+import com.universal.messenger.ui.theme.HermesStatusPill
+import com.universal.messenger.ui.theme.HermesSurfaceCard
 import com.universal.messenger.ui.files.FileOcrSummaryCard
 import com.universal.messenger.ui.google.CalendarEventCard
 import com.universal.messenger.ui.google.GmailListCard
@@ -85,41 +90,15 @@ private fun RenderUnknownWidget(
     modifier: Modifier = Modifier
 ) {
     val knownKeys = schema.keys.sorted().joinToString(", ")
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = SlateBackground),
-        border = BorderStroke(1.dp, SlateBorder)
+    HermesSurfaceCard(
+        modifier = modifier.padding(vertical = 8.dp),
+        borderColor = HermesDarkTokens.borders.subtle
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "UNSUPPORTED WIDGET",
-                color = SlateTextPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.SansSerif,
-                letterSpacing = 1.5.sp
-            )
-            Text(
-                text = type?.let { "Type: $it" } ?: "Missing widget type",
-                color = SlateTextSecondary,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.SansSerif,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-            if (knownKeys.isNotBlank()) {
-                Text(
-                    text = "Fields: $knownKeys",
-                    color = SlateTextSecondary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.SansSerif,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-        }
+        HermesSectionHeader(
+            eyebrow = "Unsupported widget",
+            title = type?.let { "Type: $it" } ?: "Missing widget type",
+            subtitle = if (knownKeys.isNotBlank()) "Fields: $knownKeys" else "This payload is not recognized by the current client."
+        )
     }
 }
 
@@ -132,41 +111,25 @@ private fun RenderCard(
     val title = schema["title"]?.jsonPrimitive?.content ?: ""
     val children = schema["children"]?.jsonArray ?: JsonArray(emptyList())
 
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = SlateBackground
-        ),
-        border = BorderStroke(1.dp, SlateBorder)
+    HermesSurfaceCard(
+        modifier = modifier.padding(vertical = 8.dp),
+        borderColor = HermesDarkTokens.borders.default
     ) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth()
-        ) {
-            if (title.isNotEmpty()) {
-                Text(
-                    text = title.uppercase(),
-                    color = SlateTextPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.SansSerif,
-                    letterSpacing = 1.5.sp,
-                    modifier = Modifier.padding(bottom = 12.dp)
+        if (title.isNotEmpty()) {
+            HermesSectionHeader(
+                eyebrow = "GenUI card",
+                title = title,
+                subtitle = "Nested widget tree"
+            )
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(12.dp))
+        }
+        children.forEach { child ->
+            if (child is JsonObject) {
+                GenerativeUiRenderer(
+                    schema = child,
+                    onActionClick = onActionClick,
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
-            }
-            
-            children.forEach { child ->
-                if (child is JsonObject) {
-                    GenerativeUiRenderer(
-                        schema = child,
-                        onActionClick = onActionClick,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                }
             }
         }
     }
@@ -275,27 +238,22 @@ private fun RenderFlightOption(schema: JsonObject, modifier: Modifier = Modifier
     val departure = schema["departure"]?.jsonPrimitive?.content ?: ""
     val arrival = schema["arrival"]?.jsonPrimitive?.content ?: ""
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.Black
-        ),
-        border = BorderStroke(1.dp, SlateBorder),
-        shape = RoundedCornerShape(8.dp)
+    HermesSurfaceCard(
+        modifier = modifier,
+        borderColor = HermesDarkTokens.borders.default
     ) {
         Row(
-            modifier = Modifier
-                .padding(12.dp)
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                HermesConnectorPill(text = airline.ifBlank { "Flight option" })
                 Text(airline, color = SlateTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text("$departure → $arrival", color = SlateTextSecondary, fontSize = 12.sp)
                 Text(duration, color = SlateTextSecondary, fontSize = 11.sp)
             }
-            Text(price, color = SlateTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            HermesStatusPill(text = price.ifBlank { "Price" }, accent = AccentSuccess)
         }
     }
 }
@@ -305,19 +263,13 @@ private fun RenderStatusBanner(schema: JsonObject, modifier: Modifier = Modifier
     val title = schema["title"]?.jsonPrimitive?.content ?: ""
     val subtitle = schema["subtitle"]?.jsonPrimitive?.content ?: ""
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.Black
-        ),
-        border = BorderStroke(1.dp, AccentSuccess),
-        shape = RoundedCornerShape(8.dp)
+    HermesSurfaceCard(
+        modifier = modifier,
+        borderColor = AccentSuccess
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(title, color = AccentSuccess, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            if (subtitle.isNotEmpty()) {
-                Text(subtitle, color = SlateTextPrimary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-            }
+        HermesStatusPill(text = title.ifBlank { "Status" }, accent = AccentSuccess)
+        if (subtitle.isNotEmpty()) {
+            Text(subtitle, color = SlateTextPrimary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
     }
 }
@@ -334,15 +286,7 @@ private fun RenderIntegrationBadge(schema: JsonObject, modifier: Modifier = Modi
             if (item is JsonObject) {
                 val name = item["name"]?.jsonPrimitive?.content ?: ""
                 val status = item["status"]?.jsonPrimitive?.content ?: ""
-
-                AssistChip(
-                    onClick = {},
-                    label = { Text(name, fontSize = 10.sp, color = SlateTextPrimary) },
-                    border = BorderStroke(1.dp, SlateBorder),
-                    colors = AssistChipDefaults.assistChipColors(containerColor = SlateBackground),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(28.dp)
-                )
+                HermesConnectorPill(text = if (status.isBlank()) name else "$name • $status")
             }
         }
     }
@@ -354,172 +298,123 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
     val destination = schema["destination"]?.jsonPrimitive?.content ?: "LAX"
     val duration = schema["duration"]?.jsonPrimitive?.content ?: "6h 15m"
 
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = SlateBackground
-        ),
-        border = BorderStroke(1.dp, SlateBorder)
+    HermesSurfaceCard(
+        modifier = modifier.padding(vertical = 8.dp),
+        borderColor = HermesDarkTokens.borders.default
     ) {
-        Column(
+        HermesSectionHeader(
+            eyebrow = "Route map",
+            title = "Flight itinerary",
+            subtitle = "$origin → $destination"
+        )
+
+        Box(
             modifier = Modifier
-                .padding(16.dp)
                 .fillMaxWidth()
+                .height(160.dp)
         ) {
-            Text(
-                text = "FLIGHT ROUTE MAP",
-                color = SlateTextPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.SansSerif,
-                letterSpacing = 1.5.sp,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+
+                val startX = 40.dp.toPx()
+                val startY = h - 40.dp.toPx()
+                val endX = w - 40.dp.toPx()
+                val endY = h - 40.dp.toPx()
+
+                val controlX = w / 2
+                val controlY = 20.dp.toPx()
+
+                val path = Path().apply {
+                    moveTo(startX, startY)
+                    quadraticTo(controlX, controlY, endX, endY)
+                }
+
+                drawPath(
+                    path = path,
+                    color = SlateTextSecondary,
+                    style = Stroke(
+                        width = 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(10f, 10f),
+                            0f
+                        )
+                    )
+                )
+
+                drawCircle(
+                    color = AccentSuccess.copy(alpha = 0.18f),
+                    radius = 10.dp.toPx(),
+                    center = Offset(startX, startY)
+                )
+                drawCircle(
+                    color = AccentSuccess,
+                    radius = 6.dp.toPx(),
+                    center = Offset(startX, startY)
+                )
+
+                drawCircle(
+                    color = SlateTextPrimary.copy(alpha = 0.18f),
+                    radius = 10.dp.toPx(),
+                    center = Offset(endX, endY)
+                )
+                drawCircle(
+                    color = SlateTextPrimary,
+                    radius = 6.dp.toPx(),
+                    center = Offset(endX, endY)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 24.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = origin,
+                    color = SlateTextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.SansSerif
+                )
+                Text(
+                    text = "ORIGIN",
+                    color = SlateTextSecondary,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.SansSerif
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 24.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = destination,
+                    color = SlateTextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.SansSerif
+                )
+                Text(
+                    text = "DEST",
+                    color = SlateTextSecondary,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.SansSerif
+                )
+            }
 
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp)
             ) {
-                // Draw the path using Canvas
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-
-                    val startX = 40.dp.toPx()
-                    val startY = h - 40.dp.toPx()
-                    val endX = w - 40.dp.toPx()
-                    val endY = h - 40.dp.toPx()
-
-                    val controlX = w / 2
-                    val controlY = 20.dp.toPx()
-
-                    val path = Path().apply {
-                        moveTo(startX, startY)
-                        quadraticTo(controlX, controlY, endX, endY)
-                    }
-
-                    // Dotted curve path
-                    drawPath(
-                        path = path,
-                        color = SlateTextSecondary,
-                        style = Stroke(
-                            width = 2.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(
-                                floatArrayOf(10f, 10f),
-                                0f
-                            )
-                        )
-                    )
-
-                    // Draw restrained circular nodes
-                    drawCircle(
-                        color = AccentSuccess.copy(alpha = 0.18f),
-                        radius = 10.dp.toPx(),
-                        center = Offset(startX, startY)
-                    )
-                    // Inner circle
-                    drawCircle(
-                        color = AccentSuccess,
-                        radius = 6.dp.toPx(),
-                        center = Offset(startX, startY)
-                    )
-
-                    // Destination node halo
-                    drawCircle(
-                        color = SlateTextPrimary.copy(alpha = 0.18f),
-                        radius = 10.dp.toPx(),
-                        center = Offset(endX, endY)
-                    )
-                    // Inner circle
-                    drawCircle(
-                        color = SlateTextPrimary,
-                        radius = 6.dp.toPx(),
-                        center = Offset(endX, endY)
-                    )
-                }
-
-                // Overlay Labels
-                // JFK Label
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 24.dp, bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = origin,
-                        color = SlateTextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.SansSerif
-                    )
-                    Text(
-                        text = "ORIGIN",
-                        color = SlateTextSecondary,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.SansSerif
-                    )
-                }
-
-                // LAX Label
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 24.dp, bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = destination,
-                        color = SlateTextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.SansSerif
-                    )
-                    Text(
-                        text = "DEST",
-                        color = SlateTextSecondary,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.SansSerif
-                    )
-                }
-
-                // Flight Duration Badge
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 16.dp)
-                ) {
-                    Surface(
-                        color = Color.Black,
-                        border = BorderStroke(1.dp, SlateBorder),
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .background(AccentSuccess, shape = RoundedCornerShape(3.dp))
-                            )
-                            Text(
-                                text = "DIRECT • $duration",
-                                color = SlateTextPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.SansSerif
-                            )
-                        }
-                    }
-                }
+                HermesStatusPill(text = "DIRECT • $duration", accent = AccentSuccess)
             }
         }
     }
@@ -532,144 +427,123 @@ private fun RenderGmailList(
     modifier: Modifier = Modifier
 ) {
     val emails = schema["emails"]?.jsonArray ?: JsonArray(emptyList())
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = SlateBackground
-        ),
-        border = BorderStroke(1.dp, SlateBorder)
+    HermesSurfaceCard(
+        modifier = modifier.padding(vertical = 8.dp),
+        borderColor = HermesDarkTokens.borders.default
     ) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth()
-        ) {
-            Text(
-                text = "WORKSPACE EMAILS",
-                color = SlateTextPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.SansSerif,
-                letterSpacing = 1.5.sp,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+        HermesSectionHeader(
+            eyebrow = "Workspace inbox",
+            title = "Gmail list",
+            subtitle = "Mock inbox results with action affordances"
+        )
 
-            emails.forEachIndexed { index, emailItem ->
-                if (emailItem is JsonObject) {
-                    val sender = emailItem["sender"]?.jsonPrimitive?.content ?: ""
-                    val avatar = emailItem["avatar"]?.jsonPrimitive?.content ?: ""
-                    val avatarColorHex = emailItem["avatarColor"]?.jsonPrimitive?.content ?: "#FFFFFF"
-                    val subject = emailItem["subject"]?.jsonPrimitive?.content ?: ""
-                    val snippet = emailItem["snippet"]?.jsonPrimitive?.content ?: ""
-                    val date = emailItem["date"]?.jsonPrimitive?.content ?: ""
+        emails.forEachIndexed { index, emailItem ->
+            if (emailItem is JsonObject) {
+                val sender = emailItem["sender"]?.jsonPrimitive?.content ?: ""
+                val avatar = emailItem["avatar"]?.jsonPrimitive?.content ?: ""
+                val avatarColorHex = emailItem["avatarColor"]?.jsonPrimitive?.content ?: "#FFFFFF"
+                val subject = emailItem["subject"]?.jsonPrimitive?.content ?: ""
+                val snippet = emailItem["snippet"]?.jsonPrimitive?.content ?: ""
+                val date = emailItem["date"]?.jsonPrimitive?.content ?: ""
 
-                    val avatarColor = try {
-                        Color(android.graphics.Color.parseColor(avatarColorHex))
-                    } catch (e: Exception) {
-                        Color.Gray
-                    }
+                val avatarColor = try {
+                    Color(android.graphics.Color.parseColor(avatarColorHex))
+                } catch (_: Exception) {
+                    Color.Gray
+                }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.Top
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(avatarColor, shape = RoundedCornerShape(18.dp)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            // Avatar circle
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .background(avatarColor, shape = RoundedCornerShape(18.dp)),
-                                contentAlignment = Alignment.Center
+                            Text(
+                                text = avatar,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.SansSerif
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = avatar,
-                                    color = Color.White,
-                                    fontSize = 16.sp,
+                                    text = sender,
+                                    color = SlateTextPrimary,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.SansSerif
                                 )
-                            }
-
-                            // Email Details
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = sender,
-                                        color = SlateTextPrimary,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.SansSerif
-                                    )
-                                    Text(
-                                        text = date,
-                                        color = SlateTextSecondary,
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.SansSerif
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = subject,
-                                    color = SlateTextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    text = date,
+                                    color = SlateTextSecondary,
+                                    fontSize = 11.sp,
                                     fontFamily = FontFamily.SansSerif
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = snippet,
-                                    color = SlateTextSecondary,
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.SansSerif,
-                                    maxLines = 2
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                
-                                // Action Button
-                                OutlinedButton(
-                                    onClick = {
-                                        onActionClick(
-                                            "summarize_email",
-                                            mapOf("sender" to sender, "subject" to subject)
-                                        )
-                                    },
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = SlateTextPrimary
-                                    ),
-                                    border = BorderStroke(1.dp, SlateBorder),
-                                    shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(28.dp)
-                                ) {
-                                    Text(
-                                        text = "Summarize Email",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = FontFamily.SansSerif
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = subject,
+                                color = SlateTextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = FontFamily.SansSerif
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = snippet,
+                                color = SlateTextSecondary,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                maxLines = 2
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    onActionClick(
+                                        "summarize_email",
+                                        mapOf("sender" to sender, "subject" to subject)
                                     )
-                                }
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = SlateTextPrimary
+                                ),
+                                border = BorderStroke(1.dp, SlateBorder),
+                                shape = RoundedCornerShape(6.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text(
+                                    text = "Summarize Email",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.SansSerif
+                                )
                             }
                         }
-                        if (index < emails.size - 1) {
-                            HorizontalDivider(
-                                color = SlateBorder,
-                                thickness = 1.dp,
-                                modifier = Modifier.padding(top = 12.dp)
-                            )
-                        }
+                    }
+                    if (index < emails.size - 1) {
+                        HorizontalDivider(
+                            color = SlateBorder,
+                            thickness = 1.dp,
+                            modifier = Modifier.padding(top = 12.dp)
+                        )
                     }
                 }
             }
@@ -685,151 +559,132 @@ private fun RenderExpenseChart(
 ) {
     val total = schema["total"]?.jsonPrimitive?.content ?: "$1,240"
     val categories = schema["categories"]?.jsonArray ?: JsonArray(emptyList())
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = SlateBackground
-        ),
-        border = BorderStroke(1.dp, SlateBorder)
+    HermesSurfaceCard(
+        modifier = modifier.padding(vertical = 8.dp),
+        borderColor = HermesDarkTokens.borders.default
     ) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth()
+        HermesSectionHeader(
+            eyebrow = "Budget tracker",
+            title = "Expense visualizer",
+            subtitle = "Category totals and budget fit"
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "BUDGET EXPENSE VISUALIZER",
-                    color = SlateTextPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.SansSerif,
-                    letterSpacing = 1.5.sp
-                )
-                
-                Text(
-                    text = "TOTAL: $total",
-                    color = AccentSuccess,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.SansSerif
-                )
-            }
-            
-            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "TOTAL",
+                color = SlateTextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.SansSerif,
+                letterSpacing = 1.2.sp
+            )
+            HermesStatusPill(text = total, accent = AccentSuccess)
+        }
 
-            // Custom Canvas to draw progress bars
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val barHeight = 8.dp.toPx()
-                    val spacing = 40.dp.toPx()
-                    val startY = 16.dp.toPx()
+        Spacer(modifier = Modifier.height(16.dp))
 
-                    categories.forEachIndexed { index, catItem ->
-                        if (catItem is JsonObject) {
-                            val ratio = catItem["ratio"]?.jsonPrimitive?.float ?: 0f
-                            val colorHex = catItem["color"]?.jsonPrimitive?.content ?: "#FFFFFF"
-                            val color = try {
-                                Color(android.graphics.Color.parseColor(colorHex))
-                            } catch (e: Exception) {
-                                Color.Gray
-                            }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(120.dp)
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val barHeight = 8.dp.toPx()
+                val spacing = 40.dp.toPx()
+                val startY = 16.dp.toPx()
 
-                            val y = startY + index * spacing
-
-                            // Track
-                            drawRoundRect(
-                                color = SlateBorder,
-                                topLeft = Offset(0f, y),
-                                size = Size(w, barHeight),
-                                cornerRadius = CornerRadius(4.dp.toPx())
-                            )
-
-                            // Progress
-                            drawRoundRect(
-                                color = color,
-                                topLeft = Offset(0f, y),
-                                size = Size(w * ratio, barHeight),
-                                cornerRadius = CornerRadius(4.dp.toPx())
-                            )
+                categories.forEachIndexed { index, catItem ->
+                    if (catItem is JsonObject) {
+                        val ratio = catItem["ratio"]?.jsonPrimitive?.float ?: 0f
+                        val colorHex = catItem["color"]?.jsonPrimitive?.content ?: "#FFFFFF"
+                        val color = try {
+                            Color(android.graphics.Color.parseColor(colorHex))
+                        } catch (_: Exception) {
+                            Color.Gray
                         }
-                    }
-                }
 
-                // Overlay Category text labels perfectly matching the Y-offsets of the bars
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    categories.forEach { catItem ->
-                        if (catItem is JsonObject) {
-                            val name = catItem["name"]?.jsonPrimitive?.content ?: ""
-                            val amount = catItem["amount"]?.jsonPrimitive?.content ?: ""
+                        val y = startY + index * spacing
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = name,
-                                    color = SlateTextSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFamily = FontFamily.SansSerif
-                                )
-                                Text(
-                                    text = amount,
-                                    color = SlateTextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.SansSerif
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(20.dp))
-                        }
+                        drawRoundRect(
+                            color = SlateBorder,
+                            topLeft = Offset(0f, y),
+                            size = Size(w, barHeight),
+                            cornerRadius = CornerRadius(4.dp.toPx())
+                        )
+
+                        drawRoundRect(
+                            color = color,
+                            topLeft = Offset(0f, y),
+                            size = Size(w * ratio, barHeight),
+                            cornerRadius = CornerRadius(4.dp.toPx())
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Export PDF Receipt button
-            OutlinedButton(
-                onClick = {
-                    onActionClick(
-                        "export_pdf_receipt",
-                        mapOf("total" to total)
-                    )
-                },
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = SlateTextPrimary
-                ),
-                border = BorderStroke(1.dp, SlateBorder),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Export PDF Receipt",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.SansSerif
-                )
+                categories.forEach { catItem ->
+                    if (catItem is JsonObject) {
+                        val name = catItem["name"]?.jsonPrimitive?.content ?: ""
+                        val amount = catItem["amount"]?.jsonPrimitive?.content ?: ""
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = name,
+                                color = SlateTextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = FontFamily.SansSerif
+                            )
+                            Text(
+                                text = amount,
+                                color = SlateTextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.SansSerif
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(20.dp))
+                    }
+                }
             }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedButton(
+            onClick = {
+                onActionClick(
+                    "export_pdf_receipt",
+                    mapOf("total" to total)
+                )
+            },
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = SlateTextPrimary
+            ),
+            border = BorderStroke(1.dp, SlateBorder),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Export PDF Receipt",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.SansSerif
+            )
         }
     }
 }
@@ -847,55 +702,31 @@ private fun RenderCalendarEvent(
     val actionId = action?.get("id")?.jsonPrimitive?.contentOrNull
     val actionLabel = action?.get("label")?.jsonPrimitive?.contentOrNull ?: "Open Calendar"
 
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = SlateBackground),
-        border = BorderStroke(1.dp, SlateBorder)
+    HermesSurfaceCard(
+        modifier = modifier.padding(vertical = 8.dp),
+        borderColor = HermesDarkTokens.borders.default
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "CALENDAR HOLD",
-                color = SlateTextPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.SansSerif,
-                letterSpacing = 1.5.sp
-            )
-            Text(
-                text = title,
-                color = SlateTextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.SansSerif,
-                modifier = Modifier.padding(top = 10.dp)
-            )
-            Text(
-                text = listOfNotNull(timeRange, location).joinToString(" • "),
-                color = SlateTextSecondary,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.SansSerif,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-            if (actionId != null) {
-                OutlinedButton(
-                    onClick = { onActionClick(actionId, mapOf("title" to title, "timeRange" to timeRange)) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SlateTextPrimary),
-                    border = BorderStroke(1.dp, SlateBorder),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp)
-                ) {
-                    Text(
-                        text = actionLabel,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.SansSerif
-                    )
-                }
+        HermesSectionHeader(
+            eyebrow = "Calendar hold",
+            title = title,
+            subtitle = listOfNotNull(timeRange, location).joinToString(" • ")
+        )
+        if (actionId != null) {
+            OutlinedButton(
+                onClick = { onActionClick(actionId, mapOf("title" to title, "timeRange" to timeRange)) },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = SlateTextPrimary),
+                border = BorderStroke(1.dp, SlateBorder),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+            ) {
+                Text(
+                    text = actionLabel,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.SansSerif
+                )
             }
         }
     }

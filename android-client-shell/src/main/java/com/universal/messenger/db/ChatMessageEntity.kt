@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 data class ChatMessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val agentId: String = "hermes",
+    val sessionId: String = "default",
     val senderType: String, // "USER" or "AGENT" or "UI"
     val textContent: String?,
     val cardId: String?,

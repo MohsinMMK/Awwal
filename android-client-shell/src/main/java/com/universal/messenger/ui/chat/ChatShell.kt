@@ -7,11 +7,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -26,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
@@ -36,6 +42,7 @@ import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.isActive
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesScreenBackdrop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -58,13 +65,15 @@ fun ChatShell(
     noAgentSelectedState: NoAgentSelectedState? = null,
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
+    onBackClick: () -> Unit = {},
     onAgentClick: () -> Unit = {},
+    onOverflowClick: () -> Unit = {},
     onAttachClick: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onSend: (String, List<InputAttachment>, InputCommandChip?) -> Unit = { _, _, _ -> },
     onVoiceMockClick: () -> Unit = {},
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
-    overlay: @Composable (PaddingValues) -> Unit = {},
+    overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
     val tokens = HermesDarkTokens
@@ -94,77 +103,93 @@ fun ChatShell(
         }
     }
 
-    Scaffold(
-        topBar = {
-            ChatHeader(
-                activeAgentName = activeAgentName,
-                isScrolled = isScrolled,
-                onAgentClick = onAgentClick
-            )
-        },
-        bottomBar = {
-            ChatInputAnchor(
-                placeholder = inputPlaceholder,
-                attachments = attachments,
-                isStreaming = inputStreaming,
-                onAttachClick = onAttachClick,
-                onRemoveAttachment = onRemoveAttachment,
-                onSendClick = onSend,
-                onVoiceMockClick = onVoiceMockClick
-            )
-        },
-        containerColor = tokens.surfaces.app,
+    Box(
         modifier = modifier
-    ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding)) {
-            ChatTimeline(
-                messages = messages,
-                listState = listState,
-                timelineItems = timelineItems,
-                flightPayload = flightPayload,
-                cardPayloads = cardPayloads,
-                fileOcrPayload = fileOcrPayload,
-                thoughts = thoughts,
-                streamingState = streamingState,
-                offlineModeState = offlineModeState,
-                noAgentSelectedState = noAgentSelectedState,
-                thoughtDisplayMode = thoughtDisplayMode,
-                onThoughtDisplayModeChange = onThoughtDisplayModeChange,
-                onUiAction = onUiAction,
-                timelineItem = timelineItem
-            )
-            AnimatedVisibility(
-                visible = showReturnToBottom,
-                enter = fadeIn(
-                    animationSpec = tween(tokens.motion.standard, easing = LinearOutSlowInEasing)
-                ) + scaleIn(
-                    initialScale = 0.92f,
-                    animationSpec = tween(tokens.motion.standard, easing = LinearOutSlowInEasing)
-                ),
-                exit = fadeOut(animationSpec = tween(tokens.motion.quick)) +
-                    scaleOut(animationSpec = tween(tokens.motion.quick)),
+            .fillMaxSize()
+            .background(tokens.surfaces.app)
+    ) {
+        HermesScreenBackdrop()
+        Scaffold(
+            topBar = {
+                ChatHeader(
+                    activeAgentName = activeAgentName,
+                    isScrolled = isScrolled,
+                    onBackClick = onBackClick,
+                    onAgentClick = onAgentClick,
+                    onOverflowClick = onOverflowClick
+                )
+            },
+            bottomBar = {
+                ChatInputAnchor(
+                    placeholder = inputPlaceholder,
+                    attachments = attachments,
+                    isStreaming = inputStreaming,
+                    onAttachClick = onAttachClick,
+                    onRemoveAttachment = onRemoveAttachment,
+                    onSendClick = onSend,
+                    onVoiceMockClick = onVoiceMockClick
+                )
+            },
+            containerColor = Color.Transparent,
+            modifier = Modifier.fillMaxSize()
+        ) { innerPadding ->
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(tokens.spacing.lg)
-                    .navigationBarsPadding()
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.TopCenter
             ) {
-                FloatingActionButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            listState.animateScrollToItem(lastItemIndex)
-                        }
-                    },
-                    containerColor = tokens.surfaces.panelRaised,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(tokens.spacing.xxl)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Return to latest message"
+                Box(modifier = Modifier.fillMaxSize().widthIn(max = tokens.spacing.xxl * 32)) {
+                    ChatTimeline(
+                        messages = messages,
+                        listState = listState,
+                        timelineItems = timelineItems,
+                        flightPayload = flightPayload,
+                        cardPayloads = cardPayloads,
+                        fileOcrPayload = fileOcrPayload,
+                        thoughts = thoughts,
+                        streamingState = streamingState,
+                        offlineModeState = offlineModeState,
+                        noAgentSelectedState = noAgentSelectedState,
+                        thoughtDisplayMode = thoughtDisplayMode,
+                        onThoughtDisplayModeChange = onThoughtDisplayModeChange,
+                        onUiAction = onUiAction,
+                        timelineItem = timelineItem
                     )
+                    AnimatedVisibility(
+                        visible = showReturnToBottom,
+                        enter = fadeIn(
+                            animationSpec = tween(tokens.motion.standard, easing = LinearOutSlowInEasing)
+                        ) + scaleIn(
+                            initialScale = 0.92f,
+                            animationSpec = tween(tokens.motion.standard, easing = LinearOutSlowInEasing)
+                        ),
+                        exit = fadeOut(animationSpec = tween(tokens.motion.quick)) +
+                            scaleOut(animationSpec = tween(tokens.motion.quick)),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(tokens.spacing.lg)
+                            .navigationBarsPadding()
+                    ) {
+                        FloatingActionButton(
+                            onClick = {
+                                coroutineScope.launch {
+                                    listState.animateScrollToItem(lastItemIndex)
+                                }
+                            },
+                            containerColor = tokens.surfaces.panelRaised,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(tokens.spacing.xxl)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Return to latest message"
+                            )
+                        }
+                    }
+                    overlay(innerPadding)
                 }
             }
-            overlay(innerPadding)
         }
     }
 }

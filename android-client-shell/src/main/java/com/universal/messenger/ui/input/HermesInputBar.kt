@@ -1,8 +1,7 @@
 package com.universal.messenger.ui.input
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,16 +9,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +34,7 @@ import com.universal.messenger.model.HermesCommandChips
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesStatusPill
 
 @Composable
 fun HermesInputBar(
@@ -51,6 +52,7 @@ fun HermesInputBar(
     val tokens = HermesDarkTokens
     var text by rememberSaveable { mutableStateOf(initialText) }
     var selectedCommandId by rememberSaveable { mutableStateOf<String?>(null) }
+    var toolsOpen by rememberSaveable { mutableStateOf(false) }
     val selectedCommand = commands.firstOrNull { it.id == selectedCommandId }
     val enabled = !isStreaming
 
@@ -63,9 +65,12 @@ fun HermesInputBar(
     }
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = tokens.surfaces.app,
-        border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle)
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding(),
+        color = tokens.surfaces.app.copy(alpha = 0.90f),
+        border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle),
+        shape = tokens.radius.largeShape
     ) {
         Column(
             modifier = Modifier
@@ -73,79 +78,147 @@ fun HermesInputBar(
                 .padding(horizontal = tokens.spacing.lg, vertical = tokens.spacing.md),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
         ) {
-            CommandChipRow(
-                commands = commands,
-                enabled = enabled,
-                onCommandSelected = { command ->
-                    selectedCommandId = command.id
-                    text = command.prompt
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isStreaming) "Hermes is responding" else "Compose",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                if (isStreaming) {
+                    HermesStatusPill(
+                        text = "Streaming",
+                        accent = MaterialTheme.colorScheme.primary
+                    )
                 }
-            )
+            }
+
+            AnimatedVisibility(visible = toolsOpen) {
+                Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)) {
+                    Text(
+                        text = "Tools",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    CommandChipRow(
+                        commands = commands,
+                        enabled = enabled,
+                        onCommandSelected = { command ->
+                            selectedCommandId = command.id
+                            text = command.prompt
+                            toolsOpen = false
+                        }
+                    )
+                    Surface(
+                        onClick = {
+                            onAddAttachment()
+                            toolsOpen = false
+                        },
+                        enabled = enabled,
+                        color = tokens.surfaces.panelRaised,
+                        border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
+                        shape = tokens.radius.pillShape
+                    ) {
+                        Text(
+                            text = "Attach mock file",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(
+                                horizontal = tokens.spacing.md,
+                                vertical = tokens.spacing.sm
+                            )
+                        )
+                    }
+                }
+            }
+
             AttachmentPreviewStrip(
                 attachments = attachments,
                 enabled = enabled,
                 onRemoveAttachment = onRemoveAttachment
             )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.md)
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
             ) {
-                IconButton(
-                    onClick = onAddAttachment,
+                Surface(
+                    onClick = { toolsOpen = !toolsOpen },
                     enabled = enabled,
-                    modifier = Modifier
-                        .size(tokens.spacing.xxl + tokens.spacing.sm)
-                        .border(BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default), tokens.radius.pillShape)
-                        .background(tokens.surfaces.panelRaised, tokens.radius.pillShape)
+                    color = if (toolsOpen) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else tokens.surfaces.panelRaised,
+                    border = BorderStroke(
+                        tokens.spacing.xxs / 2,
+                        if (toolsOpen) MaterialTheme.colorScheme.primary else tokens.borders.default
+                    ),
+                    shape = tokens.radius.pillShape
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Add mock attachment",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(tokens.spacing.xl)
+                        modifier = Modifier.padding(tokens.spacing.md)
                     )
                 }
+
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
                     enabled = enabled,
-                    placeholder = { Text(text = if (isStreaming) "Hermes is responding..." else placeholder) },
+                    placeholder = {
+                        Text(text = if (isStreaming) "Hermes is responding..." else placeholder)
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = tokens.spacing.xxl + tokens.spacing.md),
+                    shape = tokens.radius.pillShape,
                     singleLine = false,
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { submit() })
+                    keyboardActions = KeyboardActions(onSend = { submit() }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = tokens.borders.focus,
+                        unfocusedBorderColor = tokens.borders.subtle,
+                        disabledBorderColor = tokens.borders.subtle,
+                        focusedContainerColor = tokens.surfaces.panel,
+                        unfocusedContainerColor = tokens.surfaces.panel,
+                        disabledContainerColor = tokens.surfaces.panel.copy(alpha = 0.72f),
+                        cursorColor = MaterialTheme.colorScheme.primary,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 )
-                IconButton(
+
+                Surface(
                     onClick = onVoiceMockClick,
                     enabled = enabled,
-                    modifier = Modifier
-                        .size(tokens.spacing.xxl + tokens.spacing.sm)
-                        .border(BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default), tokens.radius.pillShape)
-                        .background(tokens.surfaces.panelRaised, tokens.radius.pillShape)
+                    color = tokens.surfaces.panelRaised,
+                    border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
+                    shape = tokens.radius.pillShape
                 ) {
                     Icon(
                         imageVector = Icons.Default.Mic,
                         contentDescription = "Voice input mock only",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(tokens.spacing.xl)
+                        modifier = Modifier.padding(tokens.spacing.md)
                     )
                 }
-                IconButton(
+
+                Surface(
                     onClick = { submit() },
                     enabled = enabled && (text.trim().isNotEmpty() || attachments.isNotEmpty()),
-                    modifier = Modifier
-                        .size(tokens.spacing.xxl + tokens.spacing.sm)
-                        .background(MaterialTheme.colorScheme.primary, tokens.radius.pillShape)
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = tokens.radius.pillShape
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = "Send message",
                         tint = tokens.surfaces.app,
-                        modifier = Modifier.size(tokens.spacing.xl)
+                        modifier = Modifier.padding(tokens.spacing.md)
                     )
                 }
             }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.universal.messenger.db.*
 import com.universal.messenger.model.*
+import com.universal.messenger.network.ConnectedAgentDto
 import com.universal.messenger.network.StreamProcessor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -25,8 +27,24 @@ data class ChatUiState(
     val isLoading: Boolean = false,
     val error: String? = null,
     val activeAgentId: String = "hermes",
+    val activeSessionId: String = "default",
     val availableAgents: List<AgentEntity> = emptyList(),
+    val inboxSummaries: List<AgentInboxSummary> = emptyList(),
+    val availableSessions: List<AgentSessionEntity> = emptyList(),
+    val vaultUnlocked: Boolean = false,
+    val vaultPairingTokens: List<VaultPairingTokenUi> = emptyList(),
+    val lastGeneratedPairingToken: String? = null,
     val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline
+)
+
+data class VaultPairingTokenUi(
+    val tokenId: String,
+    val label: String,
+    val token: String,
+    val agentType: String,
+    val capabilities: List<String>,
+    val expiresAt: Long,
+    val createdAt: Long
 )
 
 // Represents cached chat messages in the timeline
@@ -41,7 +59,23 @@ sealed interface ChatIntent {
     data class SendMessage(val prompt: String, val attachments: List<InputAttachment> = emptyList()) : ChatIntent
     data class ExecuteUiAction(val action: String, val payload: Map<String, String>) : ChatIntent
     data class SwitchAgent(val agentId: String) : ChatIntent
+    data class OpenChat(val agentId: String, val sessionId: String? = null) : ChatIntent
+    data class StartNewSession(val agentId: String) : ChatIntent
     data class RegisterAgent(val name: String, val endpoint: String, val description: String) : ChatIntent
+    data class ConnectAgent(val name: String, val endpoint: String, val apiKey: String) : ChatIntent
+    data object OpenHome : ChatIntent
+    data object OpenAgents : ChatIntent
+    data object OpenVault : ChatIntent
+    data object UnlockVault : ChatIntent
+    data object LockVault : ChatIntent
+    data class GeneratePairingToken(
+        val label: String,
+        val agentType: String,
+        val capabilities: List<String>,
+        val expiresInHours: Int
+    ) : ChatIntent
+    data class RevokePairingToken(val tokenId: String) : ChatIntent
+    data object ClearGeneratedPairingToken : ChatIntent
     data object CancelStreaming : ChatIntent
     data class SetThoughtDisplayMode(val mode: ThoughtDisplayMode) : ChatIntent
 }
@@ -56,6 +90,8 @@ class ChatViewModel(
 
     private var messageCollectionJob: kotlinx.coroutines.Job? = null
     private var thoughtCollectionJob: kotlinx.coroutines.Job? = null
+    private var sessionCollectionJob: kotlinx.coroutines.Job? = null
+    private var inboxCollectionJob: kotlinx.coroutines.Job? = null
     private var streamingJob: kotlinx.coroutines.Job? = null
     private var streamingRunId: Long = 0L
 
@@ -64,26 +100,67 @@ class ChatViewModel(
             viewModelScope.launch {
                 dao.getAgents().collect { agents ->
                     if (agents.isEmpty()) {
-                        val defaultAgents = listOf(
-                            AgentEntity(agentId = "hermes", name = "Hermes", avatarUrl = "", description = "Calendar & Travel", endpoint = ""),
-                            AgentEntity(agentId = "openclaw", name = "OpenClaw", avatarUrl = "", description = "System Specialist", endpoint = ""),
-                            AgentEntity(agentId = "aether", name = "Aether", avatarUrl = "", description = "Budget Analyst", endpoint = "")
+                        runCatching { streamProcessor.listConnectedAgents() }
+                            .getOrDefault(defaultDevAgents)
+                            .forEach { dao.insertAgent(it.toAgentEntity()) }
+                    }
+                    agents.forEach { agent ->
+                        dao.upsertSession(
+                            AgentSessionEntity(
+                                agentId = agent.agentId,
+                                sessionId = defaultSessionId(agent.agentId),
+                                title = agent.name,
+                                summary = agent.description,
+                                status = "active",
+                                createdAt = agent.validatedAt,
+                                lastActivityAt = agent.validatedAt
+                            )
                         )
-                        defaultAgents.forEach { dao.insertAgent(it) }
                     }
                     _uiState.update { it.copy(availableAgents = agents) }
                 }
             }
-            observeMessagesAndThoughts(_uiState.value.activeAgentId)
+            inboxCollectionJob = viewModelScope.launch {
+                dao.getInboxSummaries().collect { summaries ->
+                    _uiState.update { it.copy(inboxSummaries = summaries) }
+                }
+            }
+            observeSessions(_uiState.value.activeAgentId)
+            observeMessagesAndThoughts(_uiState.value.activeAgentId, _uiState.value.activeSessionId)
         }
     }
 
-    private fun observeMessagesAndThoughts(agentId: String) {
+    private fun observeSessions(agentId: String) {
+        val dao = chatDao ?: return
+
+        sessionCollectionJob?.cancel()
+        sessionCollectionJob = viewModelScope.launch {
+            dao.getSessionsForAgent(agentId).collect { sessions ->
+                var nextSessionId = _uiState.value.activeSessionId
+                var shouldResubscribe = false
+                _uiState.update { state ->
+                    nextSessionId = sessions.firstOrNull { it.sessionId == state.activeSessionId }?.sessionId
+                        ?: sessions.firstOrNull()?.sessionId
+                        ?: state.activeSessionId
+                    shouldResubscribe = nextSessionId != state.activeSessionId
+                    state.copy(
+                        availableSessions = sessions,
+                        activeSessionId = nextSessionId
+                    )
+                }
+                if (shouldResubscribe) {
+                    observeMessagesAndThoughts(agentId, nextSessionId)
+                }
+            }
+        }
+    }
+
+    private fun observeMessagesAndThoughts(agentId: String, sessionId: String) {
         val dao = chatDao ?: return
         
         messageCollectionJob?.cancel()
         messageCollectionJob = viewModelScope.launch {
-            dao.getMessages(agentId).collect { entities ->
+            dao.getMessages(agentId, sessionId).collect { entities ->
                 val mappedMessages = entities.map { entity ->
                     when (entity.senderType) {
                         "USER" -> ChatMessage.User(entity.textContent ?: "")
@@ -110,7 +187,7 @@ class ChatViewModel(
 
         thoughtCollectionJob?.cancel()
         thoughtCollectionJob = viewModelScope.launch {
-            dao.getThoughts(agentId).collect { entities ->
+            dao.getThoughts(agentId, sessionId).collect { entities ->
                 val mappedThoughts = entities.map { entity ->
                     ThoughtFramePayload(
                         state = entity.state,
@@ -124,11 +201,14 @@ class ChatViewModel(
         }
     }
 
-    private fun switchAgent(agentId: String) {
+    private fun switchAgent(agentId: String, sessionId: String? = null) {
         cancelStreaming()
+        val nextSessionId = sessionId ?: _uiState.value.availableSessions.firstOrNull { it.agentId == agentId }?.sessionId
+            ?: defaultSessionId(agentId)
         _uiState.update {
             it.copy(
                 activeAgentId = agentId,
+                activeSessionId = nextSessionId,
                 messages = emptyList(),
                 activeThoughts = emptyList(),
                 activeGenerativeUi = null,
@@ -138,7 +218,8 @@ class ChatViewModel(
                 error = null
             )
         }
-        observeMessagesAndThoughts(agentId)
+        observeSessions(agentId)
+        observeMessagesAndThoughts(agentId, nextSessionId)
     }
 
     private fun registerAgent(name: String, endpoint: String, description: String) {
@@ -156,14 +237,92 @@ class ChatViewModel(
         }
     }
 
+    private fun connectAgent(name: String, endpoint: String, apiKey: String) {
+        val dao = chatDao ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            try {
+                val connected = streamProcessor.connectAgent(name, endpoint, apiKey)
+                dao.insertAgent(connected.toAgentEntity())
+                dao.upsertSession(
+                    AgentSessionEntity(
+                        agentId = connected.agentId,
+                        sessionId = defaultSessionId(connected.agentId),
+                        title = connected.name,
+                        summary = connected.description,
+                        status = "active",
+                        createdAt = System.currentTimeMillis(),
+                        lastActivityAt = System.currentTimeMillis()
+                    )
+                )
+                _uiState.update {
+                    it.copy(
+                        activeAgentId = connected.agentId,
+                        activeSessionId = defaultSessionId(connected.agentId),
+                        isLoading = false,
+                        error = null
+                    )
+                }
+                observeSessions(connected.agentId)
+                observeMessagesAndThoughts(connected.agentId, defaultSessionId(connected.agentId))
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = "Unable to connect agent: ${e.message}"
+                    )
+                }
+            }
+        }
+    }
+
     fun handleIntent(intent: ChatIntent) {
         when (intent) {
             is ChatIntent.SendMessage -> startAgentTask(intent.prompt, intent.attachments)
             is ChatIntent.ExecuteUiAction -> dispatchAction(intent.action, intent.payload)
             is ChatIntent.SwitchAgent -> switchAgent(intent.agentId)
+            is ChatIntent.OpenChat -> switchAgent(intent.agentId, intent.sessionId)
+            is ChatIntent.StartNewSession -> startNewSession(intent.agentId)
             is ChatIntent.RegisterAgent -> registerAgent(intent.name, intent.endpoint, intent.description)
+            is ChatIntent.ConnectAgent -> connectAgent(intent.name, intent.endpoint, intent.apiKey)
+            ChatIntent.OpenHome -> _uiState.update { it.copy() }
+            ChatIntent.OpenAgents -> _uiState.update { it.copy() }
+            ChatIntent.OpenVault -> _uiState.update { it.copy() }
+            ChatIntent.UnlockVault -> {
+                _uiState.update { it.copy(vaultUnlocked = true, error = null) }
+                loadPairingTokens()
+            }
+            ChatIntent.LockVault -> _uiState.update {
+                it.copy(
+                    vaultUnlocked = false,
+                    vaultPairingTokens = emptyList(),
+                    lastGeneratedPairingToken = null
+                )
+            }
+            is ChatIntent.GeneratePairingToken -> generatePairingToken(intent)
+            is ChatIntent.RevokePairingToken -> revokePairingToken(intent.tokenId)
+            ChatIntent.ClearGeneratedPairingToken -> _uiState.update { it.copy(lastGeneratedPairingToken = null) }
             ChatIntent.CancelStreaming -> cancelStreaming()
             is ChatIntent.SetThoughtDisplayMode -> _uiState.update { it.copy(thoughtDisplayMode = intent.mode) }
+        }
+    }
+
+    private fun startNewSession(agentId: String) {
+        val dao = chatDao ?: return
+        viewModelScope.launch {
+            val sessionId = "session_${System.currentTimeMillis()}"
+            dao.upsertSession(
+                AgentSessionEntity(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    title = "New session",
+                    summary = "",
+                    status = "active",
+                    createdAt = System.currentTimeMillis(),
+                    lastActivityAt = System.currentTimeMillis()
+                )
+            )
+            switchAgent(agentId, sessionId)
         }
     }
 
@@ -172,21 +331,25 @@ class ChatViewModel(
         val runId = ++streamingRunId
         streamingJob = viewModelScope.launch {
             val currentAgentId = _uiState.value.activeAgentId
+            val currentSessionId = _uiState.value.activeSessionId
             val streamBuffer = StringBuilder()
             if (chatDao != null) {
+                val userMessageTimestamp = System.currentTimeMillis()
                 // Clear any thoughts before starting new agent run for this agent
-                chatDao.clearThoughtsForAgent(currentAgentId)
+                chatDao.clearThoughtsForSession(currentAgentId, currentSessionId)
                 // Optimistically insert user message into DB
                 chatDao.insertMessage(
                     ChatMessageEntity(
                         agentId = currentAgentId,
+                        sessionId = currentSessionId,
                         senderType = "USER",
                         textContent = prompt,
                         cardId = null,
                         cardSchema = null,
-                        timestamp = System.currentTimeMillis()
+                        timestamp = userMessageTimestamp
                     )
                 )
+                touchSession(currentAgentId, currentSessionId, prompt, userMessageTimestamp)
                 _uiState.update { state ->
                     state.copy(
                         activeThoughts = emptyList(),
@@ -220,6 +383,7 @@ class ChatViewModel(
                         chatDao.insertThought(
                             ThoughtEntity(
                                 agentId = currentAgentId,
+                                sessionId = currentSessionId,
                                 state = thought.state,
                                 activity = thought.activity,
                                 thought = thought.thought,
@@ -231,6 +395,7 @@ class ChatViewModel(
                     chatDao.insertMessage(
                         ChatMessageEntity(
                             agentId = currentAgentId,
+                            sessionId = currentSessionId,
                             senderType = "UI",
                             textContent = null,
                             cardId = "mock_receipt_ocr",
@@ -253,7 +418,7 @@ class ChatViewModel(
             }
 
             try {
-                streamProcessor.streamAgentEvents(prompt).collect { frame ->
+                streamProcessor.streamAgentEvents(prompt, currentAgentId, currentSessionId).collect { frame ->
                     when (frame.type) {
                         FrameType.TEXT_FRAME -> {
                             val textPayload = Json.decodeFromJsonElement<TextFramePayload>(frame.payload)
@@ -276,6 +441,7 @@ class ChatViewModel(
                                 chatDao.insertThought(
                                     ThoughtEntity(
                                         agentId = currentAgentId,
+                                        sessionId = currentSessionId,
                                         state = thoughtPayload.state,
                                         activity = thoughtPayload.activity,
                                         thought = thoughtPayload.thought,
@@ -303,6 +469,7 @@ class ChatViewModel(
                                 chatDao.insertMessage(
                                     ChatMessageEntity(
                                         agentId = currentAgentId,
+                                        sessionId = currentSessionId,
                                         senderType = "UI",
                                         textContent = null,
                                         cardId = uiPayload.cardId,
@@ -354,16 +521,19 @@ class ChatViewModel(
             val finalStreamingText = streamBuffer.toString().trim()
             if (chatDao != null) {
                 if (finalStreamingText.isNotEmpty()) {
+                    val finalMessageTimestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
                             agentId = currentAgentId,
+                            sessionId = currentSessionId,
                             senderType = "AGENT",
                             textContent = finalStreamingText,
                             cardId = null,
                             cardSchema = null,
-                            timestamp = System.currentTimeMillis()
+                            timestamp = finalMessageTimestamp
                         )
                     )
+                    touchSession(currentAgentId, currentSessionId, finalStreamingText, finalMessageTimestamp)
                 }
                 _uiState.update { state ->
                     state.copy(
@@ -406,22 +576,26 @@ class ChatViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val currentAgentId = _uiState.value.activeAgentId
+            val currentSessionId = _uiState.value.activeSessionId
             try {
                 // Call Ktor Client REST endpoint to process interactive widget button clicks
-                val resultText = streamProcessor.sendUiAction(action, payload)
+                val resultText = streamProcessor.sendUiAction(currentAgentId, currentSessionId, action, payload)
                 
                 // Mocks receiving booking confirmation details back and updating state
                 if (chatDao != null) {
+                    val actionTimestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
                             agentId = currentAgentId,
+                            sessionId = currentSessionId,
                             senderType = "AGENT",
                             textContent = resultText,
                             cardId = null,
                             cardSchema = null,
-                            timestamp = System.currentTimeMillis()
+                            timestamp = actionTimestamp
                         )
                     )
+                    touchSession(currentAgentId, currentSessionId, resultText, actionTimestamp)
                     _uiState.update { it.copy(isLoading = false) }
                 } else {
                     _uiState.update { state ->
@@ -437,6 +611,7 @@ class ChatViewModel(
                     chatDao.insertMessage(
                         ChatMessageEntity(
                             agentId = currentAgentId,
+                            sessionId = currentSessionId,
                             senderType = "AGENT",
                             textContent = fallbackText,
                             cardId = null,
@@ -463,11 +638,138 @@ class ChatViewModel(
         }
     }
 
+    private fun loadPairingTokens() {
+        viewModelScope.launch {
+            runCatching { streamProcessor.listPairingTokens() }
+                .onSuccess { tokens ->
+                    _uiState.update { state ->
+                        state.copy(
+                            vaultPairingTokens = tokens.map { token ->
+                                VaultPairingTokenUi(
+                                    tokenId = token.tokenId,
+                                    label = token.label,
+                                    token = token.secret,
+                                    agentType = token.agentType,
+                                    capabilities = token.capabilities,
+                                    expiresAt = token.expiresAt,
+                                    createdAt = token.createdAt
+                                )
+                            }
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update { state ->
+                        state.copy(error = "Unable to load pairing keys: ${error.message}")
+                    }
+                }
+        }
+    }
+
+    private suspend fun touchSession(
+        agentId: String,
+        sessionId: String,
+        summary: String,
+        timestamp: Long
+    ) {
+        chatDao?.updateSessionSummary(
+            agentId = agentId,
+            sessionId = sessionId,
+            summary = summary,
+            lastActivityAt = timestamp
+        )
+    }
+
+    private fun generatePairingToken(intent: ChatIntent.GeneratePairingToken) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            try {
+                val token = streamProcessor.createPairingToken(
+                    intent.label,
+                    intent.agentType,
+                    intent.capabilities,
+                    intent.expiresInHours
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        lastGeneratedPairingToken = token.secret,
+                        vaultPairingTokens = state.vaultPairingTokens + VaultPairingTokenUi(
+                            tokenId = token.tokenId,
+                            label = token.label,
+                            token = token.secret,
+                            agentType = token.agentType,
+                            capabilities = token.capabilities,
+                            expiresAt = token.expiresAt,
+                            createdAt = token.createdAt
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        error = "Unable to generate pairing key: ${e.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun revokePairingToken(tokenId: String) {
+        viewModelScope.launch {
+            runCatching { streamProcessor.revokePairingToken(tokenId) }
+            _uiState.update { state ->
+                state.copy(vaultPairingTokens = state.vaultPairingTokens.filterNot { it.tokenId == tokenId })
+            }
+        }
+    }
+
     companion object {
         private val Json = kotlinx.serialization.json.Json {
             ignoreUnknownKeys = true
             coerceInputValues = true
         }
+
+        private val defaultDevAgents = listOf(
+            ConnectedAgentDto(
+                agentId = "hermes",
+                name = "Hermes",
+                description = "Connected travel and workspace agent",
+                endpoint = "http://10.0.2.2:3000/api/mock-agents/hermes",
+                type = "hermes",
+                capabilities = listOf("chat", "thoughts", "genui", "workspace", "travel")
+            ),
+            ConnectedAgentDto(
+                agentId = "openclaw",
+                name = "OpenClaw",
+                description = "Connected systems and operations agent",
+                endpoint = "http://10.0.2.2:3000/api/mock-agents/openclaw",
+                type = "openclaw",
+                capabilities = listOf("chat", "thoughts", "systems")
+            ),
+            ConnectedAgentDto(
+                agentId = "aether",
+                name = "Aether",
+                description = "Connected budget and analytics agent",
+                endpoint = "http://10.0.2.2:3000/api/mock-agents/aether",
+                type = "aether",
+                capabilities = listOf("chat", "thoughts", "analytics", "genui")
+            )
+        )
     }
 }
 
+private fun ConnectedAgentDto.toAgentEntity(): AgentEntity = AgentEntity(
+    agentId = agentId,
+    name = name,
+    avatarUrl = avatarUrl,
+    description = description,
+    endpoint = endpoint,
+    agentType = type,
+    status = status,
+    capabilities = capabilities.joinToString(","),
+    validatedAt = System.currentTimeMillis()
+)
+
+private fun defaultSessionId(agentId: String): String = "default"

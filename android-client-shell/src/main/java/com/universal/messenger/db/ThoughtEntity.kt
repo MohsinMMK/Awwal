@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 data class ThoughtEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val agentId: String = "hermes",
+    val sessionId: String = "default",
     val state: String, // "SUCCESS", "RUNNING", "FAILED"
     val activity: String,
     val thought: String?,

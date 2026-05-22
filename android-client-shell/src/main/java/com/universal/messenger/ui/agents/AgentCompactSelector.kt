@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.universal.messenger.ui.theme.AccentHighlight
 import com.universal.messenger.ui.theme.AccentSuccess
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.QuietWarning
 import com.universal.messenger.ui.theme.SlateSurfaceRaised
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
@@ -34,17 +35,34 @@ fun AgentCompactSelector(
     onAgentSelected: (agentId: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LazyRow(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = HermesDarkTokens.spacing.lg, vertical = HermesDarkTokens.spacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
+        color = HermesDarkTokens.surfaces.panel,
+        border = BorderStroke(1.dp, HermesDarkTokens.borders.subtle),
+        shape = HermesDarkTokens.radius.largeShape
     ) {
-        items(agents, key = { it.agentId }) { agent ->
-            AgentChip(
-                agent = agent,
-                selected = agent.agentId == selectedAgentId,
-                onClick = { onAgentSelected(agent.agentId) }
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier.padding(HermesDarkTokens.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
+        ) {
+            HermesSectionHeader(
+                eyebrow = "Agent shortcuts",
+                title = "Quick switch",
+                subtitle = "Compact lane for fast context changes."
             )
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = HermesDarkTokens.spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
+            ) {
+                items(agents, key = { it.agentId }) { agent ->
+                    AgentChip(
+                        agent = agent,
+                        selected = agent.agentId == selectedAgentId,
+                        onClick = { onAgentSelected(agent.agentId) }
+                    )
+                }
+            }
         }
     }
 }

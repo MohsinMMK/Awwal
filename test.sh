@@ -241,6 +241,53 @@ check_sse() {
     return 1
 }
 
+check_small_talk() {
+    echo -e "\n${CYAN}[2b] Small talk sanity${NC}"
+
+    if ! command -v node >/dev/null 2>&1; then
+        record WARN "Greeting" "node unavailable; skipped hi-response sanity check"
+        return 0
+    fi
+
+    local stream_url="$GATEWAY_URL/api/chat/stream?prompt=hi"
+    local parsed
+    parsed=$(curl -sS -N --connect-timeout 2 --max-time "$SSE_TIMEOUT" "$stream_url" 2>/dev/null | node --input-type=module -e '
+import readline from "node:readline";
+
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+let frames = 0;
+let text = "";
+
+for await (const line of rl) {
+  if (!line.startsWith("data: ")) continue;
+  frames += 1;
+
+  try {
+    const json = JSON.parse(line.slice(6));
+    if (!text && json.type === "TEXT_FRAME") {
+      text = json.payload?.text || "";
+    }
+  } catch {
+    // ignore malformed frames in the smoke parser
+  }
+}
+
+console.log(JSON.stringify({ frames, text }));
+')
+
+    local frames text
+    frames=$(printf "%s" "$parsed" | node -e 'const fs = require("node:fs"); const data = JSON.parse(fs.readFileSync(0, "utf8") || "{}"); process.stdout.write(String(data.frames ?? 0));' 2>/dev/null || echo 0)
+    text=$(printf "%s" "$parsed" | node -e 'const fs = require("node:fs"); const data = JSON.parse(fs.readFileSync(0, "utf8") || "{}"); process.stdout.write(String(data.text ?? ""));' 2>/dev/null || echo "")
+
+    if [ "$frames" -gt 0 ] && printf "%s" "$text" | grep -Eqi '^(Hi there\.|Hi, I.m .*connected through the Hermes agent gateway)'; then
+        record PASS "Greeting" "prompt 'hi' returns a connected-agent greeting (${frames} frame(s))"
+        return 0
+    fi
+
+    record FAIL "Greeting" "prompt 'hi' did not return the expected connected-agent greeting"
+    return 1
+}
+
 check_android() {
     echo -e "\n${CYAN}[3/3] Android build availability${NC}"
 
@@ -331,9 +378,44 @@ print_summary() {
     fi
 }
 
+check_agents_api() {
+    echo -e "\n${CYAN}[2c] Connected agents sanity${NC}"
+
+    local response
+    response=$(curl -sS --connect-timeout 2 --max-time 4 "$GATEWAY_URL/api/agents" 2>/dev/null || echo "")
+    if printf "%s" "$response" | grep -q '"agents"'; then
+        record PASS "Agents API" "connected agents endpoint returned a payload"
+        return 0
+    fi
+
+    record FAIL "Agents API" "connected agents endpoint did not return the expected payload"
+    return 1
+}
+
+check_action_route() {
+    echo -e "\n${CYAN}[2d] Action routing sanity${NC}"
+
+    local response
+    response=$(curl -sS --connect-timeout 2 --max-time 4 \
+        -H 'Content-Type: application/json' \
+        -d '{"agentId":"hermes","sessionId":"default","action":"summarize_email","payload":{"sender":"Alex","subject":"Trip"}}' \
+        "$GATEWAY_URL/api/chat/action" 2>/dev/null || echo "")
+
+    if printf "%s" "$response" | grep -q '"success":true' && printf "%s" "$response" | grep -q '"text"'; then
+        record PASS "Action route" "gateway action proxy returned a success payload"
+        return 0
+    fi
+
+    record FAIL "Action route" "gateway action proxy did not return the expected success payload"
+    return 1
+}
+
 print_header
 if check_gateway; then
     check_sse
+    check_small_talk
+    check_agents_api
+    check_action_route
 else
     record FAIL "SSE" "skipped because gateway health failed"
 fi
