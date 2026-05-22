@@ -128,19 +128,26 @@ Use the script for fast, honest local verification. It does **not** auto-start l
 ---
 
 ### C. Android Emulator Visual Smoke (when tooling exists)
-Use this path only after Android build tooling is restored. Do not claim visual smoke pass unless commands run on a real emulator/device.
+Use this path after Android SDK platform-tools/emulator are installed and an emulator/device is available. Do not claim visual smoke pass unless commands run on a real emulator/device.
 
-1. Verify local tools:
+1. Verify local tools and APK:
    ```bash
    java -version
    adb version
    emulator -list-avds
    cd android-client-shell && ./gradlew assembleDebug
+   ls -la build/outputs/apk/debug/HermesAndroidClient-debug.apk
    ```
-2. Start an emulator or attach a device, then install app:
+2. Start an emulator or attach a device, then install/launch app:
    ```bash
    adb devices
-   cd android-client-shell && ./gradlew installDebug
+   cd android-client-shell
+   ./gradlew installDebug
+   adb shell monkey -p com.universal.messenger 1
+   ```
+   Direct APK install fallback:
+   ```bash
+   adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk
    adb shell monkey -p com.universal.messenger 1
    ```
 3. Visual checklist:
@@ -153,4 +160,4 @@ Use this path only after Android build tooling is restored. Do not claim visual 
    - **Google cards/SDUI:** prompts `itinerary`, `email`, `budget`, and `help me find a flight` render map, Gmail list, expense chart, and booking card actions.
    - **State surfaces:** offline/error/no-agent placeholders remain legible if triggered by local toggles or network loss.
 
-Current lane blocker (updated TP-021): Android SDK/emulator/adb are not on PATH and `$HOME/Library/Android/sdk` is absent. Gradle wrapper files are restored, but local Gradle execution/emulator install remains blocked until JDK 17+ and Android SDK tools are installed.
+Current lane blocker (updated TP-024): debug APK exists at `android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk` and Java is available, but `adb` and `emulator` are not on PATH, so install/launch smoke cannot run locally. Install Android SDK platform-tools/emulator, create or start an AVD, then rerun commands above.

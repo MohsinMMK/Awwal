@@ -30,10 +30,15 @@ Prerequisites:
   adb version
   emulator -list-avds
   cd android-client-shell && ./gradlew assembleDebug
+  ls -la build/outputs/apk/debug/HermesAndroidClient-debug.apk
 
 Run/install:
   adb devices
   cd android-client-shell && ./gradlew installDebug
+  adb shell monkey -p com.universal.messenger 1
+
+Direct APK install fallback:
+  adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk
   adb shell monkey -p com.universal.messenger 1
 
 Checklist:
