@@ -1,6 +1,6 @@
 # TP-022: Compose Deprecation Cleanup — Status
 
-**Current Step:** Step 1: Replace deprecated Compose APIs
+**Current Step:** Step 2: Testing & Verification
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 1
@@ -29,11 +29,11 @@
 ---
 
 ### Step 2: Testing & Verification
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 
-- [ ] `./test.sh` passes
-- [ ] `assembleDebug` passes
-- [ ] Target warnings gone or remaining warnings documented
+- [x] `./test.sh` passes
+- [x] `assembleDebug` passes
+- [x] Target warnings gone or remaining warnings documented
 
 ---
 
@@ -67,6 +67,7 @@
 | 2026-05-22 | Task staged | PROMPT.md and STATUS.md created |
 | 2026-05-22 07:52 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-22 07:52 | Step 0 started | Preflight |
+| 2026-05-22 | Verification | `./test.sh` PASS; `cd android-client-shell && ./gradlew assembleDebug` BUILD SUCCESSFUL; warning grep found no deprecated/target warnings |
 
 ---
 
