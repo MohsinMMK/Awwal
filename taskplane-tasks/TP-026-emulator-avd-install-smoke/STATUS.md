@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** M
 
@@ -20,6 +20,7 @@
 
 ### Step 1: Emulator/device install smoke
 **Status:** 🟨 In Progress
+- [ ] Step 1 command plan documented with safety guards, package choices, timeouts, and evidence criteria
 - [ ] Install/launch attempted on existing target if available
 - [ ] Emulator package/system image installed if feasible
 - [ ] AVD created/reused if feasible
@@ -47,6 +48,7 @@
 ## Reviews
 | # | Type | Step | Verdict | File |
 |---|------|------|---------|------|
+| R001 | Plan | 1 | REVISE | `.reviews/R001-plan-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -62,6 +64,8 @@
 | 2026-05-22 09:04 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-22 09:04 | Step 0 started | Preflight |
 | 2026-05-22 14:35 | Step 0 completed | adb/sdkmanager/avdmanager found; emulator missing; no devices attached |
+| 2026-05-22 14:36 | Step 1 plan review | R001 REVISE: add concrete command path, bounded installs, AVD safety guard, launch evidence |
 
 ## Blockers
 *None*
+| 2026-05-22 09:06 | Review R001 | plan Step 1: UNKNOWN |
