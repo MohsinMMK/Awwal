@@ -1,10 +1,10 @@
 # TP-024: Emulator Install Smoke — Status
 
-**Current Step:** Step 0: Preflight
+**Current Step:** Step 1: Install/launch smoke path
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 1
-**Review Counter:** 0
+**Review Counter:** 1
 **Iteration:** 1
 **Size:** S
 
@@ -18,11 +18,11 @@
 ---
 
 ### Step 1: Install/launch smoke path
-**Status:** ⬜ Not Started
-- [ ] Install/launch run if target available
-- [ ] Missing setup documented if no target
-- [ ] Optional safe helper added if useful
-- [ ] Smoke checklist documented
+**Status:** ✅ Complete
+- [x] Install/launch run if target available
+- [x] Missing setup documented if no target
+- [x] Optional safe helper added if useful
+- [x] Smoke checklist documented
 
 ---
 
@@ -56,6 +56,8 @@
 | 2026-05-22 08:18 | Task started | Runtime V2 lane-runner execution |
 | 2026-05-22 08:18 | Step 0 started | Preflight |
 | 2026-05-22 13:50 | Step 0 preflight | `adb`/`emulator` missing on PATH; Java present at `/opt/homebrew/bin/java`; debug APK exists at `android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk`. |
+| 2026-05-22 13:55 | Step 1 documented | Install/launch blocked by missing `adb`/`emulator`; `agents.md`, `test.sh --emulator-smoke`, and CONTEXT updated with APK path, fallback install commands, and visual checklist. |
 
 ## Blockers
 *None*
+| 2026-05-22 08:19 | Review R001 | plan Step 1: APPROVE |
