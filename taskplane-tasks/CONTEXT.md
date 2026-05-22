@@ -1,4 +1,11 @@
-# Taskplane Context
+# Hermes Android MVP — Context
+
+**Last Updated:** 2026-05-22  
+**Status:** Active  
+**Next Task ID:** TP-028
+
+---
+
 
 ## Taskplane Artifact Hygiene
 
