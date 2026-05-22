@@ -9,14 +9,19 @@ android-client-shell/local.properties
 android-client-shell/*.iml
 android-client-shell/.idea/
 
-# Taskplane runtime
+# Taskplane runtime/local state
+.pi/
 .taskplane/
+taskplane-tasks/dependencies.json
 taskplane-tasks/**/.task-wrap-up
 taskplane-tasks/**/.pid
 taskplane-tasks/**/.lock
 taskplane-tasks/**/tmp/
 taskplane-tasks/**/runtime/
 taskplane-tasks/**/.runtime/
+
+# Local agent/tool state
+.antigravitycli/
 
 # General
 .DS_Store
