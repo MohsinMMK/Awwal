@@ -21,13 +21,53 @@ WARNINGS=0
 PASS_COUNT=0
 RESULTS=()
 
+prepend_path_if_dir() {
+    local dir="$1"
+    if [ -d "$dir" ] && [[ ":$PATH:" != *":$dir:"* ]]; then
+        PATH="$dir:$PATH"
+    fi
+}
+
+bootstrap_android_sdk_path() {
+    local sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+    local homebrew_sdk="/opt/homebrew/share/android-commandlinetools"
+
+    if [ -z "$sdk_root" ] && [ -d "$homebrew_sdk" ]; then
+        sdk_root="$homebrew_sdk"
+        export ANDROID_HOME="$sdk_root"
+        export ANDROID_SDK_ROOT="$sdk_root"
+    fi
+
+    if [ -n "$sdk_root" ]; then
+        prepend_path_if_dir "$sdk_root/platform-tools"
+        prepend_path_if_dir "$sdk_root/emulator"
+        prepend_path_if_dir "$sdk_root/cmdline-tools/latest/bin"
+        prepend_path_if_dir "$sdk_root/tools/bin"
+    fi
+
+    prepend_path_if_dir "/opt/homebrew/share/android-commandlinetools/platform-tools"
+    prepend_path_if_dir "/opt/homebrew/share/android-commandlinetools/emulator"
+    prepend_path_if_dir "/opt/homebrew/share/android-commandlinetools/cmdline-tools/latest/bin"
+    prepend_path_if_dir "/opt/homebrew/bin"
+    export PATH
+}
+
+bootstrap_android_sdk_path
+
 print_emulator_smoke() {
     cat <<'SMOKE'
 Android Emulator Visual Smoke
 
+PATH bootstrap:
+  ./test.sh adds Homebrew Android SDK tools when present:
+    /opt/homebrew/share/android-commandlinetools/platform-tools
+    /opt/homebrew/share/android-commandlinetools/emulator
+    /opt/homebrew/share/android-commandlinetools/cmdline-tools/latest/bin
+
 Prerequisites:
   java -version
   adb version
+  avdmanager list avd
   emulator -list-avds
   cd android-client-shell && ./gradlew assembleDebug
   ls -la build/outputs/apk/debug/HermesAndroidClient-debug.apk
@@ -203,6 +243,18 @@ check_sse() {
 
 check_android() {
     echo -e "\n${CYAN}[3/3] Android build availability${NC}"
+
+    if command -v adb >/dev/null 2>&1; then
+        local adb_devices
+        adb_devices=$(adb devices 2>/dev/null | awk 'NR > 1 && NF { count++ } END { print count + 0 }')
+        if [ "$adb_devices" -gt 0 ]; then
+            record PASS "Android SDK" "adb found at $(command -v adb); $adb_devices device(s) visible"
+        else
+            record WARN "Android SDK" "adb found at $(command -v adb); no emulator/device attached"
+        fi
+    else
+        record WARN "Android SDK" "adb unavailable; install Android SDK platform-tools or set ANDROID_HOME/ANDROID_SDK_ROOT"
+    fi
 
     local root_gradlew="./gradlew"
     local app_gradlew="android-client-shell/gradlew"

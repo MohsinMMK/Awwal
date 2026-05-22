@@ -130,10 +130,13 @@ Use the script for fast, honest local verification. It does **not** auto-start l
 ### C. Android Emulator Visual Smoke (when tooling exists)
 Use this path after Android SDK platform-tools/emulator are installed and an emulator/device is available. Do not claim visual smoke pass unless commands run on a real emulator/device.
 
+For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools; export ANDROID_SDK_ROOT="$ANDROID_HOME"; export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"`. `./test.sh` applies same repo-local bootstrap automatically.
+
 1. Verify local tools and APK:
    ```bash
    java -version
    adb version
+   avdmanager list avd
    emulator -list-avds
    cd android-client-shell && ./gradlew assembleDebug
    ls -la build/outputs/apk/debug/HermesAndroidClient-debug.apk
@@ -160,4 +163,4 @@ Use this path after Android SDK platform-tools/emulator are installed and an emu
    - **Google cards/SDUI:** prompts `itinerary`, `email`, `budget`, and `help me find a flight` render map, Gmail list, expense chart, and booking card actions.
    - **State surfaces:** offline/error/no-agent placeholders remain legible if triggered by local toggles or network loss.
 
-Current lane blocker (updated TP-024): debug APK exists at `android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk` and Java is available, but `adb` and `emulator` are not on PATH, so install/launch smoke cannot run locally. Install Android SDK platform-tools/emulator, create or start an AVD, then rerun commands above.
+Current SDK status (updated TP-025): debug APK exists at `android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk`; Java is available; `adb`, `sdkmanager`, and `avdmanager` are discoverable from Homebrew Android command-line tools via `./test.sh` PATH bootstrap. Install/start an emulator or attach a device before claiming visual smoke pass.
