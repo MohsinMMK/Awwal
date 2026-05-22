@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
-**Review Counter:** 6
+**Review Counter:** 7
 **Iteration:** 1
 **Size:** M
 
@@ -29,6 +29,8 @@
 - [x] R005: Guard `avdmanager create avd` in `agents.md` so existing `Hermes_TP026_API_35` is reused
 - [x] R005: Update Step 1 command plan to use `adb shell am start -n com.universal.messenger/.MainActivity` instead of monkey success evidence
 - [x] R006: Make `agents.md` boot-complete check fail closed before install/launch
+- [ ] R007: Make `agents.md` TP-026 emulator command select only `emulator-*` serials, keeping attached-device fallback separate
+- [ ] R007: Remove stray review rows from `## Blockers` and keep blocker section clean
 
 ---
 
@@ -69,6 +71,7 @@
 | R004 | Code | 1 | REVISE | `.reviews/R004-code-step1.md` |
 | R005 | Code | 1 | REVISE | `.reviews/R005-code-step1.md` |
 | R006 | Code | 1 | REVISE | `.reviews/R006-code-step1.md` |
+| R007 | Code | 1 | REVISE | `.reviews/R007-code-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -95,6 +98,7 @@
 | 2026-05-22 14:58 | Step 1 code review | R004 REVISE: agents.md command sequence needs bounded boot-complete wait before install |
 | 2026-05-22 15:01 | Step 1 code review | R005 REVISE: guard AVD create and remove monkey success evidence from plan |
 | 2026-05-22 15:04 | Step 1 code review | R006 REVISE: boot-complete check must stop install/launch on timeout |
+| 2026-05-22 15:06 | Step 1 code review | R007 REVISE: TP-026 emulator serial selection must avoid attached devices; Blockers section had stray review rows |
 
 ## Blockers
 *None*
@@ -104,3 +108,4 @@
 | 2026-05-22 09:25 | Review R004 | code Step 1: REVISE |
 | 2026-05-22 09:26 | Review R005 | code Step 1: REVISE |
 | 2026-05-22 09:27 | Review R006 | code Step 1: REVISE |
+| 2026-05-22 09:29 | Review R007 | code Step 1: REVISE |
