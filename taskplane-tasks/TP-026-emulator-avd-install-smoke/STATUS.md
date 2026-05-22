@@ -4,7 +4,7 @@
 **Status:** 🟡 In Progress
 **Last Updated:** 2026-05-22
 **Review Level:** 2
-**Review Counter:** 4
+**Review Counter:** 5
 **Iteration:** 1
 **Size:** M
 
@@ -26,6 +26,8 @@
 - [x] AVD created/reused if feasible
 - [x] Result/blocker captured
 - [x] R004: Add bounded `sys.boot_completed=1` wait loop to `agents.md` smoke commands before install/launch
+- [ ] R005: Guard `avdmanager create avd` in `agents.md` so existing `Hermes_TP026_API_35` is reused
+- [ ] R005: Update Step 1 command plan to use `adb shell am start -n com.universal.messenger/.MainActivity` instead of monkey success evidence
 
 ---
 
@@ -64,6 +66,7 @@
 | R002 | Plan | 1 | REVISE | `.reviews/R002-plan-step1.md` |
 | R003 | Plan | 1 | APPROVE | `.reviews/R003-plan-step1.md` |
 | R004 | Code | 1 | REVISE | `.reviews/R004-code-step1.md` |
+| R005 | Code | 1 | REVISE | `.reviews/R005-code-step1.md` |
 
 ## Discoveries
 | Discovery | Disposition | Location |
@@ -88,6 +91,7 @@
 | 2026-05-22 14:39 | Step 1 plan review | R002 REVISE: bound wait-for-device, add emulator cleanup, name evidence targets |
 | 2026-05-22 14:40 | Step 1 plan review | R003 APPROVE; execute with serial selection if multiple devices |
 | 2026-05-22 14:58 | Step 1 code review | R004 REVISE: agents.md command sequence needs bounded boot-complete wait before install |
+| 2026-05-22 15:01 | Step 1 code review | R005 REVISE: guard AVD create and remove monkey success evidence from plan |
 
 ## Blockers
 *None*
@@ -95,3 +99,4 @@
 | 2026-05-22 09:08 | Review R002 | plan Step 1: UNKNOWN |
 | 2026-05-22 09:09 | Review R003 | plan Step 1: APPROVE |
 | 2026-05-22 09:25 | Review R004 | code Step 1: REVISE |
+| 2026-05-22 09:26 | Review R005 | code Step 1: REVISE |
