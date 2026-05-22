@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.plugin.serialization)
-    alias(libs.plugins.kotlin.kapt)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -82,7 +82,7 @@ dependencies {
     // Room Database (SQLite Cache)
     implementation("androidx.room:room-runtime:2.7.0-alpha04")
     implementation("androidx.room:room-ktx:2.7.0-alpha04")
-    kapt("androidx.room:room-compiler:2.7.0-alpha04")
+    ksp("androidx.room:room-compiler:2.7.0-alpha04")
 
 
     // Coil (Image Loading)
