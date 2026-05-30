@@ -11,11 +11,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.model.StreamingState
@@ -105,6 +111,7 @@ fun ChatTimeline(
                     timelineItem {
                         when (item) {
                             is ChatTimelineItem.Bubble -> ChatBubble(message = item.message)
+                            is ChatTimelineItem.CommandEvent -> CommandEventRow(text = item.text)
                             is ChatTimelineItem.SduiCard -> GenerativeUiRenderer(
                                 schema = item.schema,
                                 onActionClick = onUiAction
@@ -182,6 +189,40 @@ fun ChatTimeline(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CommandEventRow(text: String) {
+    val tokens = HermesDarkTokens
+    Surface(
+        color = tokens.surfaces.panelRaised,
+        shape = tokens.radius.pillShape,
+        tonalElevation = 0.dp
+    ) {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = androidx.compose.material3.MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f),
+                shape = CircleShape
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Terminal,
+                    contentDescription = null,
+                    tint = androidx.compose.material3.MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.padding(tokens.spacing.xxs)
+                )
+            }
+            Text(
+                text = "Command $text",
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }

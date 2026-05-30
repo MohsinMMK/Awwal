@@ -59,6 +59,7 @@ fun ChatShell(
     fileOcrPayload: JsonObject? = null,
     thoughts: List<ThoughtFramePayload> = emptyList(),
     attachments: List<InputAttachment> = emptyList(),
+    commands: List<InputCommandChip> = emptyList(),
     isStreaming: Boolean = false,
     streamingState: StreamingState = StreamingState.Idle,
     offlineModeState: OfflineModeState = OfflineModeState(),
@@ -127,7 +128,8 @@ fun ChatShell(
                     onAttachClick = onAttachClick,
                     onRemoveAttachment = onRemoveAttachment,
                     onSendClick = onSend,
-                    onVoiceMockClick = onVoiceMockClick
+                    onVoiceMockClick = onVoiceMockClick,
+                    commands = commands
                 )
             },
             containerColor = Color.Transparent,

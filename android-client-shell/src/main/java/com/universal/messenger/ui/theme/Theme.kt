@@ -50,7 +50,7 @@ val HermesShapes = Shapes(
     small = HermesRadius.smallShape,
     medium = HermesRadius.mediumShape,
     large = HermesRadius.largeShape,
-    extraLarge = HermesRadius.pillShape
+    extraLarge = HermesRadius.extraLargeShape
 )
 
 @Composable

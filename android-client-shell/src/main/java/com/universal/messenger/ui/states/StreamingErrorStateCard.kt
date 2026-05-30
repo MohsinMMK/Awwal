@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,22 +60,15 @@ fun StreamingErrorStateCard(
                     style = MaterialTheme.typography.labelMedium
                 )
             }
-            Surface(
+            FilledTonalButton(
                 onClick = { onRetry?.invoke() },
                 enabled = onRetry != null,
-                color = tokens.surfaces.panelRaised,
-                border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
-                shape = tokens.radius.pillShape
             ) {
                 Text(
                     text = "Try again",
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(
-                        horizontal = tokens.spacing.md,
-                        vertical = tokens.spacing.sm
-                    )
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }

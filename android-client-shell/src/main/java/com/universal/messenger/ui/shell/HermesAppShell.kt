@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.shell
 
+import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -28,8 +30,13 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
@@ -38,10 +45,12 @@ import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaf
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,10 +63,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.universal.messenger.BuildConfig
 import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.MockAgentCatalog
@@ -67,9 +79,11 @@ import com.universal.messenger.ui.theme.HermesDarkTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesSurfaceCard
+import com.universal.messenger.ui.theme.agentVisualIdentityFor
 import com.universal.messenger.ui.theme.QuietWarning
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
+import com.universal.messenger.viewmodel.VaultPairingTokenUi
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
@@ -80,6 +94,27 @@ enum class HermesAppSection {
     Vault,
     Chat
 }
+
+internal fun buildAwwalConnectionJson(
+    token: VaultPairingTokenUi,
+    gatewayUrl: String = BuildConfig.AWWAL_GATEWAY_URL
+): String {
+    val normalizedGatewayUrl = gatewayUrl.trim().trimEnd('/')
+    val capabilitiesJson = token.capabilities.joinToString(",") { "\"${escapeJsonValue(it)}\"" }
+    return """
+        {
+          "tokenId": "${escapeJsonValue(token.tokenId)}",
+          "secret": "${escapeJsonValue(token.token)}",
+          "gatewayUrl": "${escapeJsonValue(normalizedGatewayUrl)}",
+          "agentType": "${escapeJsonValue(token.agentType)}",
+          "capabilities": [$capabilitiesJson]
+        }
+    """.trimIndent()
+}
+
+private fun escapeJsonValue(value: String): String = value
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 
 @Composable
 fun HermesAppShell(
@@ -96,32 +131,7 @@ fun HermesAppShell(
         currentSection
     }
 
-    NavigationSuiteScaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .background(HermesDarkTokens.surfaces.app),
-        containerColor = HermesDarkTokens.surfaces.app,
-        navigationSuiteItems = {
-            item(
-                selected = topLevelSection == HermesAppSection.Home,
-                onClick = { onSectionChange(HermesAppSection.Home) },
-                icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
-                label = { Text("Home") }
-            )
-            item(
-                selected = topLevelSection == HermesAppSection.Agents,
-                onClick = { onSectionChange(HermesAppSection.Agents) },
-                icon = { Icon(Icons.Filled.People, contentDescription = "Agents") },
-                label = { Text("Agents") }
-            )
-            item(
-                selected = topLevelSection == HermesAppSection.Vault,
-                onClick = { onSectionChange(HermesAppSection.Vault) },
-                icon = { Icon(Icons.Filled.VpnKey, contentDescription = "Vault") },
-                label = { Text("Vault") }
-            )
-        }
-    ) {
+    val content: @Composable () -> Unit = {
         when (topLevelSection) {
             HermesAppSection.Home,
             HermesAppSection.Chat -> HomeAdaptiveScaffold(
@@ -154,17 +164,20 @@ fun HermesAppShell(
                 VaultScreen(
                     uiState = uiState,
                     onUnlockVault = onUnlockVault,
-                    onGeneratePairingToken = { label, agentType, capabilities, expiresInHours ->
+                    onGeneratePairingToken = { label, agentType, capabilities ->
                         onIntent(
                             ChatIntent.GeneratePairingToken(
                                 label = label,
                                 agentType = agentType,
-                                capabilities = capabilities,
-                                expiresInHours = expiresInHours
+                                capabilities = capabilities
                             )
                         )
                     },
                     onRevoke = { onIntent(ChatIntent.RevokePairingToken(it)) },
+                    onUpdate = { tokenId, label, agentType, capabilities ->
+                        onIntent(ChatIntent.UpdatePairingToken(tokenId, label, agentType, capabilities))
+                    },
+                    onRegenerate = { onIntent(ChatIntent.RegeneratePairingToken(it)) },
                     onLockVault = { onIntent(ChatIntent.LockVault) },
                     onDismissGeneratedToken = { onIntent(ChatIntent.ClearGeneratedPairingToken) },
                     bottomPadding = HermesDarkTokens.spacing.lg,
@@ -173,7 +186,50 @@ fun HermesAppShell(
             }
         }
     }
+
+    if (!shouldShowNavigationSuite(currentSection)) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(HermesDarkTokens.surfaces.app)
+        ) {
+            content()
+        }
+        return
+    }
+
+    NavigationSuiteScaffold(
+        modifier = modifier
+            .fillMaxSize()
+            .background(HermesDarkTokens.surfaces.app),
+        containerColor = HermesDarkTokens.surfaces.app,
+        navigationSuiteItems = {
+            item(
+                selected = topLevelSection == HermesAppSection.Home,
+                onClick = { onSectionChange(HermesAppSection.Home) },
+                icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                label = { Text("Home") }
+            )
+            item(
+                selected = topLevelSection == HermesAppSection.Agents,
+                onClick = { onSectionChange(HermesAppSection.Agents) },
+                icon = { Icon(Icons.Filled.People, contentDescription = "Agents") },
+                label = { Text("Agents") }
+            )
+            item(
+                selected = topLevelSection == HermesAppSection.Vault,
+                onClick = { onSectionChange(HermesAppSection.Vault) },
+                icon = { Icon(Icons.Filled.VpnKey, contentDescription = "Vault") },
+                label = { Text("Vault") }
+            )
+        }
+    ) {
+        content()
+    }
 }
+
+internal fun shouldShowNavigationSuite(section: HermesAppSection): Boolean =
+    section != HermesAppSection.Chat
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
@@ -259,7 +315,6 @@ private fun HomeInboxScreen(
     bottomPadding: Dp,
     includeStatusBarsPadding: Boolean
 ) {
-    val connectedCount = summaries.size
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -269,26 +324,25 @@ private fun HomeInboxScreen(
                 end = HermesDarkTokens.spacing.md,
                 top = HermesDarkTokens.spacing.sm,
                 bottom = bottomPadding
-            ),
+        ),
         verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
     ) {
-        HermesSectionHeader(
-            eyebrow = "Home",
-            title = "Messages",
-            subtitle = "Resume the right agent without digging through setup."
-        )
-
         Row(
-            horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            HermesStatusPill(
-                text = "$connectedCount active",
-                accent = MaterialTheme.colorScheme.primary
+            Text(
+                text = "Chats",
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
             )
-            HermesStatusPill(
-                text = "Ready now",
-                accent = HermesDarkTokens.borders.default
+            Text(
+                text = "...",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
             )
         }
 
@@ -305,7 +359,7 @@ private fun HomeInboxScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs),
             contentPadding = PaddingValues(bottom = HermesDarkTokens.spacing.xxl)
         ) {
             items(summaries, key = { "${it.agentId}:${it.sessionId}" }) { summary ->
@@ -320,18 +374,10 @@ private fun SummaryCard(
     summary: AgentInboxSummary,
     onOpenChat: (agentId: String, sessionId: String) -> Unit
 ) {
-    val accent = when (summary.agentId) {
-        "openclaw" -> HermesDarkTokens.borders.focus
-        "aether" -> QuietWarning
-        else -> MaterialTheme.colorScheme.primary
-    }
-    val secondaryLabel = summary.sessionTitle
-        .takeIf { it.isNotBlank() && !it.equals(summary.agentName, ignoreCase = true) }
-        ?: summary.agentDescription
+    val identity = agentVisualIdentityFor(summary.agentId, summary.agentName)
+    val statusAccent = MaterialTheme.colorScheme.tertiary
     val previewText = summary.previewText.ifBlank { "Ready to chat" }
     val displayPreview = when {
-        previewText.equals(secondaryLabel, ignoreCase = true) ->
-            "Ready to resume this conversation."
         previewText.equals(summary.agentDescription, ignoreCase = true) ->
             "Ready to resume this conversation."
         else -> previewText
@@ -343,26 +389,48 @@ private fun SummaryCard(
         shape = HermesDarkTokens.radius.largeShape
     ) {
         Column(
-            modifier = Modifier.padding(HermesDarkTokens.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
+            modifier = Modifier.padding(
+                horizontal = HermesDarkTokens.spacing.md,
+                vertical = HermesDarkTokens.spacing.sm
+            ),
+            verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)
         ) {
             Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
+                    modifier = Modifier.size(44.dp)
                 ) {
-                    Text(
-                        text = summary.agentName.take(1).uppercase(),
-                        color = accent,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .align(Alignment.Center)
+                            .clip(CircleShape)
+                            .background(identity.container),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = identity.initials,
+                            color = identity.accent,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .align(Alignment.TopEnd)
+                            .background(MaterialTheme.colorScheme.surface, CircleShape)
+                            .padding(2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(statusAccent)
+                        )
+                    }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
@@ -383,29 +451,15 @@ private fun SummaryCard(
                         )
                     }
 
-                    if (!secondaryLabel.isNullOrBlank()) {
-                        Text(
-                            text = secondaryLabel,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    HermesStatusPill(
-                        text = summary.agentStatus.replaceFirstChar { it.uppercase() },
-                        accent = accent
+                    Text(
+                        text = displayPreview,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-
-            Text(
-                text = displayPreview,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -525,12 +579,15 @@ private fun AgentsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VaultScreen(
     uiState: ChatUiState,
     onUnlockVault: () -> Unit,
-    onGeneratePairingToken: (label: String, agentType: String, capabilities: List<String>, expiresInHours: Int) -> Unit,
+    onGeneratePairingToken: (label: String, agentType: String, capabilities: List<String>) -> Unit,
     onRevoke: (String) -> Unit,
+    onUpdate: (tokenId: String, label: String, agentType: String, capabilities: List<String>) -> Unit,
+    onRegenerate: (String) -> Unit,
     onLockVault: () -> Unit,
     onDismissGeneratedToken: () -> Unit,
     bottomPadding: Dp,
@@ -538,23 +595,29 @@ private fun VaultScreen(
 ) {
     var label by rememberSaveable { mutableStateOf("Hermes Production Pairing") }
     var agentType by rememberSaveable { mutableStateOf("hermes") }
-    var capabilities by rememberSaveable { mutableStateOf("chat,thoughts,genui") }
-    var expiresInHours by rememberSaveable { mutableStateOf("24") }
+    var capabilities by rememberSaveable { mutableStateOf("") }
     var showMintForm by rememberSaveable { mutableStateOf(false) }
+    var selectedTokenId by rememberSaveable { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val capabilityOptions = listOf("chat", "tools", "files", "voice", "calendar", "browser")
+    val selectedToken = uiState.vaultPairingTokens.firstOrNull { it.tokenId == selectedTokenId }
+    val tokenSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(if (includeStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
-            .padding(
-                start = HermesDarkTokens.spacing.md,
-                end = HermesDarkTokens.spacing.md,
-                top = HermesDarkTokens.spacing.sm,
-                bottom = bottomPadding
-            ),
-        verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md),
-        contentPadding = PaddingValues(bottom = HermesDarkTokens.spacing.xxl)
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (includeStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
+                .padding(
+                    start = HermesDarkTokens.spacing.md,
+                    end = HermesDarkTokens.spacing.md,
+                    top = HermesDarkTokens.spacing.sm,
+                    bottom = bottomPadding
+                ),
+            verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm),
+            contentPadding = PaddingValues(bottom = HermesDarkTokens.spacing.xxl)
+        ) {
         item {
             HermesSectionHeader(
                 eyebrow = "Vault",
@@ -586,15 +649,15 @@ private fun VaultScreen(
         } else {
             item {
                 HermesSurfaceCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)) {
                         HermesSectionHeader(
                             eyebrow = "Mint",
-                            title = "Generate pairing key",
-                            subtitle = "Share the one-time key with the external agent to connect it."
+                            title = "Generate agent key",
+                            subtitle = "Share this permanent key with the external agent. Revoke it here to disable access."
                         )
                         AssistChip(
                             onClick = { showMintForm = !showMintForm },
-                            label = { Text(if (showMintForm) "Hide key form" else "Generate pairing key") },
+                            label = { Text(if (showMintForm) "Hide key form" else "Generate agent key") },
                             colors = AssistChipDefaults.assistChipColors(
                                 containerColor = HermesDarkTokens.surfaces.panelRaised,
                                 labelColor = MaterialTheme.colorScheme.onSurface
@@ -618,26 +681,30 @@ private fun VaultScreen(
                             OutlinedTextField(
                                 value = capabilities,
                                 onValueChange = { capabilities = it },
-                                label = { Text("Capabilities, comma-separated") },
+                                label = { Text("Capabilities") },
+                                placeholder = { Text("Optional, comma-separated") },
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            OutlinedTextField(
-                                value = expiresInHours,
-                                onValueChange = { expiresInHours = it.filter { ch -> ch.isDigit() } },
-                                label = { Text("Expires in hours") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)) {
+                                items(capabilityOptions) { option ->
+                                    FilterChip(
+                                        selected = option in parseCapabilities(capabilities),
+                                        onClick = {
+                                            capabilities = toggleCapability(capabilities, option)
+                                        },
+                                        label = { Text(option) }
+                                    )
+                                }
+                            }
                             AssistChip(
                                 onClick = {
                                     onGeneratePairingToken(
                                         label,
                                         agentType,
-                                        capabilities.split(',').map { it.trim() }.filter { it.isNotBlank() },
-                                        expiresInHours.toIntOrNull() ?: 24
+                                        parseCapabilities(capabilities)
                                     )
                                 },
-                                label = { Text("Generate key") },
+                                label = { Text("Generate agent key") },
                                 colors = AssistChipDefaults.assistChipColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     labelColor = MaterialTheme.colorScheme.onPrimary
@@ -651,7 +718,7 @@ private fun VaultScreen(
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)) {
                                     Text(
-                                        text = "One-time key",
+                                        text = "Agent key",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.labelSmall
                                     )
@@ -674,11 +741,11 @@ private fun VaultScreen(
 
             item {
                 HermesSurfaceCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)) {
                         HermesSectionHeader(
                             eyebrow = "Issued",
                             title = "Recent pairing tokens",
-                            subtitle = "Tokens are displayed once and can be revoked from here."
+                            subtitle = "Keys remain active until revoked or deleted from here."
                         )
                         if (uiState.vaultPairingTokens.isEmpty()) {
                             Text(
@@ -688,24 +755,40 @@ private fun VaultScreen(
                             )
                         } else {
                             uiState.vaultPairingTokens.forEach { token ->
-                                HermesSurfaceCard(
-                                    containerColor = HermesDarkTokens.surfaces.panelRaised,
-                                    borderColor = HermesDarkTokens.borders.subtle
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(HermesDarkTokens.radius.mediumShape)
+                                        .clickable { selectedTokenId = token.tokenId },
+                                    color = HermesDarkTokens.surfaces.panelRaised,
+                                    shape = HermesDarkTokens.radius.mediumShape,
+                                    border = BorderStroke(HermesDarkTokens.spacing.xxs / 2, HermesDarkTokens.borders.subtle)
                                 ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)) {
-                                        Text(
-                                            text = token.label,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            style = MaterialTheme.typography.titleSmall
-                                        )
+                                    Row(
+                                        modifier = Modifier.padding(HermesDarkTokens.spacing.sm),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = token.label,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = token.capabilities.ifEmpty { listOf("no capabilities set") }.joinToString(" · "),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         Text(
                                             text = token.agentType.uppercase(),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.labelSmall
-                                        )
-                                        AssistChip(
-                                            onClick = { onRevoke(token.tokenId) },
-                                            label = { Text("Revoke") }
                                         )
                                     }
                                 }
@@ -721,6 +804,194 @@ private fun VaultScreen(
                     label = { Text("Lock vault") }
                 )
             }
+        }
+        }
+
+        selectedToken?.let { token ->
+            ModalBottomSheet(
+                onDismissRequest = { selectedTokenId = null },
+                sheetState = tokenSheetState
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(
+                            start = HermesDarkTokens.spacing.md,
+                            end = HermesDarkTokens.spacing.md,
+                            bottom = HermesDarkTokens.spacing.md
+                        )
+                ) {
+                    TokenDetailCard(
+                        token = token,
+                        onCopyTokenId = {
+                            scope.launch {
+                                clipboard.setPlainText("Awwal token id", token.tokenId)
+                            }
+                        },
+                        onCopyKey = {
+                            scope.launch {
+                                clipboard.setPlainText("Awwal agent key", token.token)
+                            }
+                        },
+                        onCopyConnectionJson = {
+                            scope.launch {
+                                clipboard.setPlainText(
+                                    "Awwal connection JSON",
+                                    buildAwwalConnectionJson(token)
+                                )
+                            }
+                        },
+                        onSave = { newLabel, newAgentType, newCapabilities ->
+                            onUpdate(token.tokenId, newLabel, newAgentType, newCapabilities)
+                        },
+                        onRegenerate = { onRegenerate(token.tokenId) },
+                        onRevoke = {
+                            selectedTokenId = null
+                            onRevoke(token.tokenId)
+                        },
+                        onClose = { selectedTokenId = null }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TokenDetailCard(
+    token: VaultPairingTokenUi,
+    onCopyTokenId: () -> Unit,
+    onCopyKey: () -> Unit,
+    onCopyConnectionJson: () -> Unit,
+    onSave: (String, String, List<String>) -> Unit,
+    onRegenerate: () -> Unit,
+    onRevoke: () -> Unit,
+    onClose: () -> Unit
+) {
+    var editLabel by rememberSaveable(token.tokenId) { mutableStateOf(token.label) }
+    var editAgentType by rememberSaveable(token.tokenId) { mutableStateOf(token.agentType) }
+    var editCapabilities by rememberSaveable(token.tokenId) { mutableStateOf(formatCapabilities(token.capabilities)) }
+    val capabilityOptions = listOf("chat", "tools", "files", "voice", "calendar", "browser")
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = token.label,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Created ${formatInboxTime(token.createdAt)} · ${if (token.claimedAt == null) "not claimed" else "claimed"}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            HermesStatusPill(
+                text = if (token.claimedAt == null) "Active" else "Claimed",
+                accent = if (token.claimedAt == null) MaterialTheme.colorScheme.primary else QuietWarning
+            )
+        }
+
+        Button(
+            onClick = onCopyConnectionJson,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Copy connection JSON")
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)) {
+            OutlinedButton(onClick = onCopyKey, modifier = Modifier.weight(1f)) {
+                Text("Copy key")
+            }
+            OutlinedButton(onClick = onCopyTokenId, modifier = Modifier.weight(1f)) {
+                Text("Copy token id")
+            }
+        }
+
+        HorizontalDivider(color = HermesDarkTokens.borders.subtle)
+
+        Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)) {
+            Text(
+                text = "Details",
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            OutlinedTextField(
+                value = editLabel,
+                onValueChange = { editLabel = it },
+                label = { Text("Label") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = editAgentType,
+                onValueChange = { editAgentType = it },
+                label = { Text("Agent type") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = editCapabilities,
+                onValueChange = { editCapabilities = it },
+                label = { Text("Capabilities") },
+                placeholder = { Text("Optional custom scopes") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)) {
+                items(capabilityOptions) { option ->
+                    FilterChip(
+                        selected = option in parseCapabilities(editCapabilities),
+                        onClick = {
+                            editCapabilities = toggleCapability(editCapabilities, option)
+                        },
+                        label = { Text(option) }
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    onSave(
+                        editLabel,
+                        editAgentType,
+                        parseCapabilities(editCapabilities)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Save changes")
+            }
+        }
+
+        HorizontalDivider(color = HermesDarkTokens.borders.subtle)
+
+        Text(
+            text = "Access",
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)) {
+            OutlinedButton(onClick = onRegenerate, modifier = Modifier.weight(1f)) {
+                Text("Regenerate")
+            }
+            OutlinedButton(onClick = onRevoke, modifier = Modifier.weight(1f)) {
+                Text("Revoke")
+            }
+        }
+        OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
+            Text("Close")
         }
     }
 }

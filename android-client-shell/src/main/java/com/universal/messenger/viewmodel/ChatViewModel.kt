@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.universal.messenger.db.*
 import com.universal.messenger.model.*
+import com.universal.messenger.network.AgentCommandDto
 import com.universal.messenger.network.ConnectedAgentDto
 import com.universal.messenger.network.StreamProcessor
 import kotlinx.coroutines.CancellationException
@@ -35,6 +36,7 @@ data class ChatUiState(
     val vaultUnlocked: Boolean = false,
     val vaultPairingTokens: List<VaultPairingTokenUi> = emptyList(),
     val lastGeneratedPairingToken: String? = null,
+    val activeAgentCommands: List<InputCommandChip> = HermesCommandChips,
     val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline
 )
 
@@ -44,13 +46,15 @@ data class VaultPairingTokenUi(
     val token: String,
     val agentType: String,
     val capabilities: List<String>,
-    val expiresAt: Long,
-    val createdAt: Long
+    val createdAt: Long,
+    val claimedAt: Long? = null,
+    val revokedAt: Long? = null
 )
 
 // Represents cached chat messages in the timeline
 sealed interface ChatMessage {
     data class User(val text: String) : ChatMessage
+    data class Command(val text: String) : ChatMessage
     data class AgentText(val text: String) : ChatMessage
     data class GenerativeUiCard(val cardId: String, val schema: JsonObject) : ChatMessage
 }
@@ -58,6 +62,7 @@ sealed interface ChatMessage {
 // MVI Intents representing user actions
 sealed interface ChatIntent {
     data class SendMessage(val prompt: String, val attachments: List<InputAttachment> = emptyList()) : ChatIntent
+    data class ExecuteSlashCommand(val rawText: String, val command: InputCommandChip) : ChatIntent
     data class ExecuteUiAction(val action: String, val payload: Map<String, String>) : ChatIntent
     data class SwitchAgent(val agentId: String) : ChatIntent
     data class OpenChat(val agentId: String, val sessionId: String? = null) : ChatIntent
@@ -72,10 +77,16 @@ sealed interface ChatIntent {
     data class GeneratePairingToken(
         val label: String,
         val agentType: String,
-        val capabilities: List<String>,
-        val expiresInHours: Int
+        val capabilities: List<String>
     ) : ChatIntent
     data class RevokePairingToken(val tokenId: String) : ChatIntent
+    data class UpdatePairingToken(
+        val tokenId: String,
+        val label: String,
+        val agentType: String,
+        val capabilities: List<String>
+    ) : ChatIntent
+    data class RegeneratePairingToken(val tokenId: String) : ChatIntent
     data object ClearGeneratedPairingToken : ChatIntent
     data object CancelStreaming : ChatIntent
     data class SetThoughtDisplayMode(val mode: ThoughtDisplayMode) : ChatIntent
@@ -124,6 +135,7 @@ class ChatViewModel(
                         )
                     }
                     _uiState.update { it.copy(availableAgents = resolvedAgents) }
+                    refreshAgentCommands(_uiState.value.activeAgentId)
                 }
             }
             inboxCollectionJob = viewModelScope.launch {
@@ -171,6 +183,7 @@ class ChatViewModel(
                 val mappedMessages = entities.map { entity ->
                     when (entity.senderType) {
                         "USER" -> ChatMessage.User(entity.textContent ?: "")
+                        "COMMAND" -> ChatMessage.Command(entity.textContent ?: "")
                         "AGENT" -> ChatMessage.AgentText(entity.textContent ?: "")
                         "UI" -> {
                             val schemaObj = try {
@@ -227,6 +240,19 @@ class ChatViewModel(
         }
         observeSessions(agentId)
         observeMessagesAndThoughts(agentId, nextSessionId)
+        refreshAgentCommands(agentId)
+    }
+
+    private fun refreshAgentCommands(agentId: String) {
+        viewModelScope.launch {
+            val commands = runCatching { streamProcessor.listAgentCommands(agentId) }
+                .getOrDefault(emptyList())
+                .toInputCommandChips()
+                .ifEmpty { HermesCommandChips }
+            if (_uiState.value.activeAgentId == agentId) {
+                _uiState.update { it.copy(activeAgentCommands = commands) }
+            }
+        }
     }
 
     private fun registerAgent(name: String, endpoint: String, description: String) {
@@ -287,6 +313,7 @@ class ChatViewModel(
     fun handleIntent(intent: ChatIntent) {
         when (intent) {
             is ChatIntent.SendMessage -> startAgentTask(intent.prompt, intent.attachments)
+            is ChatIntent.ExecuteSlashCommand -> executeSlashCommand(intent.rawText, intent.command)
             is ChatIntent.ExecuteUiAction -> dispatchAction(intent.action, intent.payload)
             is ChatIntent.SwitchAgent -> switchAgent(intent.agentId)
             is ChatIntent.OpenChat -> switchAgent(intent.agentId, intent.sessionId)
@@ -309,6 +336,8 @@ class ChatViewModel(
             }
             is ChatIntent.GeneratePairingToken -> generatePairingToken(intent)
             is ChatIntent.RevokePairingToken -> revokePairingToken(intent.tokenId)
+            is ChatIntent.UpdatePairingToken -> updatePairingToken(intent)
+            is ChatIntent.RegeneratePairingToken -> regeneratePairingToken(intent.tokenId)
             ChatIntent.ClearGeneratedPairingToken -> _uiState.update { it.copy(lastGeneratedPairingToken = null) }
             ChatIntent.CancelStreaming -> cancelStreaming()
             is ChatIntent.SetThoughtDisplayMode -> _uiState.update { it.copy(thoughtDisplayMode = intent.mode) }
@@ -649,6 +678,143 @@ class ChatViewModel(
         }
     }
 
+    private fun executeSlashCommand(rawText: String, command: InputCommandChip) {
+        streamingJob?.cancel()
+        val runId = ++streamingRunId
+        streamingJob = viewModelScope.launch {
+            val currentAgentId = _uiState.value.activeAgentId
+            val currentSessionId = _uiState.value.activeSessionId
+            val commandName = command.slashName ?: command.id.removePrefix("slash_")
+            val canonicalCommand = "/$commandName"
+            val displayText = if (rawText.trim().substringBefore(" ") == canonicalCommand) {
+                rawText.ifBlank { canonicalCommand }
+            } else {
+                canonicalCommand
+            }
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    error = null,
+                    streamingState = StreamingState.Loading,
+                    streamingText = ""
+                )
+            }
+
+            if (chatDao != null) {
+                val timestamp = System.currentTimeMillis()
+                chatDao.insertMessage(
+                    ChatMessageEntity(
+                        agentId = currentAgentId,
+                        sessionId = currentSessionId,
+                        senderType = "COMMAND",
+                        textContent = displayText,
+                        cardId = null,
+                        cardSchema = null,
+                        timestamp = timestamp
+                    )
+                )
+                touchSession(currentAgentId, currentSessionId, displayText, timestamp)
+            } else {
+                _uiState.update { state ->
+                    state.copy(messages = state.messages + ChatMessage.Command(displayText))
+                }
+            }
+
+            try {
+                val resultText = streamProcessor.executeSlashCommand(
+                    agentId = currentAgentId,
+                    sessionId = currentSessionId,
+                    command = commandName,
+                    rawText = displayText
+                )
+                if (streamingRunId != runId) return@launch
+                if (chatDao != null) {
+                    val timestamp = System.currentTimeMillis()
+                    chatDao.insertMessage(
+                        ChatMessageEntity(
+                            agentId = currentAgentId,
+                            sessionId = currentSessionId,
+                            senderType = "AGENT",
+                            textContent = resultText,
+                            cardId = null,
+                            cardSchema = null,
+                            timestamp = timestamp
+                        )
+                    )
+                    touchSession(currentAgentId, currentSessionId, resultText, timestamp)
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            streamingText = "",
+                            streamingState = StreamingState.Done(resultText)
+                        )
+                    }
+                } else {
+                    _uiState.update { state ->
+                        state.copy(
+                            messages = state.messages + ChatMessage.AgentText(resultText),
+                            isLoading = false,
+                            streamingText = "",
+                            streamingState = StreamingState.Done(resultText)
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (streamingRunId != runId) return@launch
+                val fallbackText = localSlashCommandFallback(command, currentAgentId)
+                if (chatDao != null) {
+                    val timestamp = System.currentTimeMillis()
+                    chatDao.insertMessage(
+                        ChatMessageEntity(
+                            agentId = currentAgentId,
+                            sessionId = currentSessionId,
+                            senderType = "AGENT",
+                            textContent = fallbackText,
+                            cardId = null,
+                            cardSchema = null,
+                            timestamp = timestamp
+                        )
+                    )
+                    touchSession(currentAgentId, currentSessionId, fallbackText, timestamp)
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            streamingText = "",
+                            streamingState = StreamingState.Done(fallbackText),
+                            error = null
+                        )
+                    }
+                } else {
+                    _uiState.update { state ->
+                        state.copy(
+                            messages = state.messages + ChatMessage.AgentText(fallbackText),
+                            isLoading = false,
+                            streamingText = "",
+                            streamingState = StreamingState.Done(fallbackText),
+                            error = null
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun localSlashCommandFallback(command: InputCommandChip, agentId: String): String {
+        val agentName = _uiState.value.availableAgents.firstOrNull { it.agentId == agentId }?.name
+            ?: agentId.replaceFirstChar { it.uppercase() }
+        val slashName = command.slashName ?: command.id.removePrefix("slash_")
+        if (slashName == "help") {
+            return "$agentName commands:\n" + _uiState.value.activeAgentCommands
+                .filter { it.slashName != null }
+                .joinToString("\n") { item ->
+                    "${item.label} - ${item.description.ifBlank { "Run ${item.label}" }}"
+                }
+        }
+        return "$agentName queued ${command.label}. Gateway execution is unavailable, so this command was handled locally."
+    }
+
     private fun loadPairingTokens() {
         viewModelScope.launch {
             runCatching { streamProcessor.listPairingTokens() }
@@ -662,8 +828,9 @@ class ChatViewModel(
                                     token = token.secret,
                                     agentType = token.agentType,
                                     capabilities = token.capabilities,
-                                    expiresAt = token.expiresAt,
-                                    createdAt = token.createdAt
+                                    createdAt = token.createdAt,
+                                    claimedAt = token.claimedAt,
+                                    revokedAt = token.revokedAt
                                 )
                             }
                         )
@@ -717,8 +884,7 @@ class ChatViewModel(
                 val token = streamProcessor.createPairingToken(
                     intent.label,
                     intent.agentType,
-                    intent.capabilities,
-                    intent.expiresInHours
+                    intent.capabilities
                 )
                 _uiState.update { state ->
                     state.copy(
@@ -730,8 +896,9 @@ class ChatViewModel(
                             token = token.secret,
                             agentType = token.agentType,
                             capabilities = token.capabilities,
-                            expiresAt = token.expiresAt,
-                            createdAt = token.createdAt
+                            createdAt = token.createdAt,
+                            claimedAt = token.claimedAt,
+                            revokedAt = token.revokedAt
                         )
                     )
                 }
@@ -752,6 +919,76 @@ class ChatViewModel(
             _uiState.update { state ->
                 state.copy(vaultPairingTokens = state.vaultPairingTokens.filterNot { it.tokenId == tokenId })
             }
+        }
+    }
+
+    private fun updatePairingToken(intent: ChatIntent.UpdatePairingToken) {
+        viewModelScope.launch {
+            runCatching {
+                streamProcessor.updatePairingToken(
+                    tokenId = intent.tokenId,
+                    label = intent.label,
+                    agentType = intent.agentType,
+                    capabilities = intent.capabilities
+                )
+            }.onSuccess { token ->
+                _uiState.update { state ->
+                    state.copy(
+                        vaultPairingTokens = state.vaultPairingTokens.map {
+                            if (it.tokenId == token.tokenId) {
+                                VaultPairingTokenUi(
+                                    tokenId = token.tokenId,
+                                    label = token.label,
+                                    token = token.secret,
+                                    agentType = token.agentType,
+                                    capabilities = token.capabilities,
+                                    createdAt = token.createdAt,
+                                    claimedAt = token.claimedAt,
+                                    revokedAt = token.revokedAt
+                                )
+                            } else {
+                                it
+                            }
+                        },
+                        error = null
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update { it.copy(error = "Unable to update pairing key: ${error.message}") }
+            }
+        }
+    }
+
+    private fun regeneratePairingToken(tokenId: String) {
+        viewModelScope.launch {
+            runCatching { streamProcessor.regeneratePairingToken(tokenId) }
+                .onSuccess { token ->
+                    _uiState.update { state ->
+                        state.copy(
+                            lastGeneratedPairingToken = token.secret,
+                            vaultPairingTokens = state.vaultPairingTokens.map {
+                                if (it.tokenId == token.tokenId) {
+                                    VaultPairingTokenUi(
+                                        tokenId = token.tokenId,
+                                        label = token.label,
+                                        token = token.secret,
+                                        agentType = token.agentType,
+                                        capabilities = token.capabilities,
+                                        createdAt = token.createdAt,
+                                        claimedAt = token.claimedAt,
+                                        revokedAt = token.revokedAt
+                                    )
+                                } else {
+                                    it
+                                }
+                            },
+                            error = null
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update { it.copy(error = "Unable to regenerate pairing key: ${error.message}") }
+                }
         }
     }
 
@@ -801,5 +1038,16 @@ private fun ConnectedAgentDto.toAgentEntity(): AgentEntity = AgentEntity(
     capabilities = capabilities.joinToString(","),
     validatedAt = System.currentTimeMillis()
 )
+
+private fun List<AgentCommandDto>.toInputCommandChips(): List<InputCommandChip> =
+    map { command ->
+        InputCommandChip(
+            id = "slash_${command.name}",
+            label = "/${command.name}",
+            prompt = "/${command.name}",
+            description = command.description,
+            slashName = command.name
+        )
+    }
 
 private fun defaultSessionId(agentId: String): String = "default"

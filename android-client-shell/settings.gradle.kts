@@ -14,4 +14,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HermesAndroidClient"
+rootProject.name = "AwwalAndroidClient"

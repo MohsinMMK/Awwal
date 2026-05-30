@@ -13,8 +13,10 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -40,6 +42,44 @@ data class AgentListResponse(
 )
 
 @Serializable
+data class AgentCommandArgDto(
+    val name: String,
+    val description: String = "",
+    val type: String = "string",
+    val required: Boolean = false
+)
+
+@Serializable
+data class AgentCommandDto(
+    val name: String,
+    val description: String,
+    val args: List<AgentCommandArgDto> = emptyList(),
+    val scope: List<String> = emptyList()
+)
+
+@Serializable
+data class AgentCommandListResponse(
+    val agentId: String,
+    val commands: List<AgentCommandDto> = emptyList()
+)
+
+@Serializable
+data class SlashCommandRequest(
+    val sessionId: String,
+    val command: String,
+    val args: Map<String, String> = emptyMap(),
+    val rawText: String
+)
+
+@Serializable
+data class SlashCommandResponse(
+    val success: Boolean,
+    val text: String? = null,
+    val error: String? = null,
+    val prompt: String? = null
+)
+
+@Serializable
 data class ConnectAgentResponse(
     val success: Boolean,
     val agent: ConnectedAgentDto? = null,
@@ -50,8 +90,14 @@ data class ConnectAgentResponse(
 data class VaultPairingRequest(
     val label: String,
     val agentType: String,
-    val capabilities: List<String> = emptyList(),
-    val expiresInHours: Int = 24
+    val capabilities: List<String> = emptyList()
+)
+
+@Serializable
+data class VaultPairingUpdateRequest(
+    val label: String,
+    val agentType: String,
+    val capabilities: List<String> = emptyList()
 )
 
 @Serializable
@@ -62,7 +108,8 @@ data class VaultPairingTokenDto(
     val agentType: String,
     val capabilities: List<String> = emptyList(),
     val createdAt: Long,
-    val expiresAt: Long
+    val claimedAt: Long? = null,
+    val revokedAt: Long? = null
 )
 
 @Serializable
@@ -122,6 +169,59 @@ class StreamProcessor(
     suspend fun listConnectedAgents(): List<ConnectedAgentDto> =
         client.get(agentsUrl).body<AgentListResponse>().agents
 
+    suspend fun listAgentCommands(agentId: String): List<AgentCommandDto> {
+        var lastError: Throwable? = null
+        for (baseUrl in candidateAgentsUrls()) {
+            try {
+                return client.get("$baseUrl/$agentId/commands").body<AgentCommandListResponse>().commands
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to load slash commands.")
+    }
+
+    suspend fun executeSlashCommand(
+        agentId: String,
+        sessionId: String,
+        command: String,
+        rawText: String,
+        args: Map<String, String> = emptyMap()
+    ): String {
+        var response: SlashCommandResponse? = null
+        var lastError: Throwable? = null
+        for (baseUrl in candidateAgentsUrls()) {
+            try {
+                response = client.post("$baseUrl/$agentId/commands/execute") {
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        SlashCommandRequest(
+                            sessionId = sessionId,
+                            command = command,
+                            args = args,
+                            rawText = rawText
+                        )
+                    )
+                }.body()
+                break
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        response ?: throw lastError ?: IllegalStateException("Slash command failed.")
+        if (!response.success) {
+            throw IllegalStateException(response.error ?: "Slash command failed.")
+        }
+        return response.text ?: response.prompt ?: "Command /$command completed."
+    }
+
+    private fun candidateAgentsUrls(): List<String> =
+        if (agentsUrl.contains("10.0.2.2")) {
+            listOf(agentsUrl, agentsUrl.replace("10.0.2.2", "127.0.0.1"))
+        } else {
+            listOf(agentsUrl)
+        }
+
     suspend fun connectAgent(name: String, endpoint: String, apiKey: String): ConnectedAgentDto {
         val response: ConnectAgentResponse = client.post("$agentsUrl/connect") {
             contentType(ContentType.Application.Json)
@@ -167,8 +267,7 @@ class StreamProcessor(
     suspend fun createPairingToken(
         label: String,
         agentType: String,
-        capabilities: List<String>,
-        expiresInHours: Int
+        capabilities: List<String>
     ): VaultPairingTokenDto {
         val response = client.post("http://10.0.2.2:3000/api/vault/pairing-tokens") {
             contentType(ContentType.Application.Json)
@@ -176,8 +275,7 @@ class StreamProcessor(
                 VaultPairingRequest(
                     label = label,
                     agentType = agentType,
-                    capabilities = capabilities,
-                    expiresInHours = expiresInHours
+                    capabilities = capabilities
                 )
             )
         }
@@ -194,6 +292,34 @@ class StreamProcessor(
                 put("tokenId", tokenId)
             })
         }
+    }
+
+    suspend fun updatePairingToken(
+        tokenId: String,
+        label: String,
+        agentType: String,
+        capabilities: List<String>
+    ): VaultPairingTokenDto {
+        val response = client.patch("http://10.0.2.2:3000/api/vault/pairing-tokens/$tokenId") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                VaultPairingUpdateRequest(
+                    label = label,
+                    agentType = agentType,
+                    capabilities = capabilities
+                )
+            )
+        }
+        return response.body<JsonObject>().jsonObject["token"]?.let {
+            json.decodeFromJsonElement(VaultPairingTokenDto.serializer(), it)
+        } ?: error("Pairing token update response did not include token.")
+    }
+
+    suspend fun regeneratePairingToken(tokenId: String): VaultPairingTokenDto {
+        val response = client.post("http://10.0.2.2:3000/api/vault/pairing-tokens/$tokenId/regenerate")
+        return response.body<JsonObject>().jsonObject["token"]?.let {
+            json.decodeFromJsonElement(VaultPairingTokenDto.serializer(), it)
+        } ?: error("Pairing token regenerate response did not include token.")
     }
 
     companion object {

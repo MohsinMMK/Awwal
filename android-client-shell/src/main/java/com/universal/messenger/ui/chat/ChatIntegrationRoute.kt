@@ -73,6 +73,10 @@ fun ChatUiState.toChatShellState(
                     timestamp = "now"
                 )
             )
+            is ChatMessage.Command -> ChatTimelineItem.CommandEvent(
+                id = "command-$index-${message.text.stableUiSuffix()}",
+                text = message.text
+            )
             is ChatMessage.AgentText -> ChatTimelineItem.Bubble(
                 ChatMessageUi(
                     id = "agent-$index-${message.text.stableUiSuffix()}",
@@ -155,6 +159,7 @@ fun ChatIntegrationRoute(
         fileOcrPayload = shellState.fileOcrPayload,
         thoughts = uiState.activeThoughts,
         attachments = localAttachments,
+        commands = uiState.activeAgentCommands,
         isStreaming = uiState.isLoading,
         streamingState = uiState.streamingState,
         offlineModeState = shellState.offlineModeState,
@@ -174,8 +179,12 @@ fun ChatIntegrationRoute(
             localAttachments.removeAll { it.id == attachment.id }
             onRemoveAttachment(attachment)
         },
-        onSend = { prompt: String, sentAttachments: List<InputAttachment>, _: InputCommandChip? ->
-            onIntent(ChatIntent.SendMessage(prompt, sentAttachments))
+        onSend = { prompt: String, sentAttachments: List<InputAttachment>, command: InputCommandChip? ->
+            if (prompt.trim().startsWith("/") && command?.slashName != null) {
+                onIntent(ChatIntent.ExecuteSlashCommand(prompt.trim(), command))
+            } else {
+                onIntent(ChatIntent.SendMessage(prompt, sentAttachments))
+            }
             if (sentAttachments.isNotEmpty()) {
                 localAttachments.removeAll { sent -> sentAttachments.any { it.id == sent.id } }
                 onClearAttachments()

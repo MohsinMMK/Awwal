@@ -26,6 +26,11 @@ sealed interface ChatTimelineItem {
         override val id: String,
         val schema: JsonObject
     ) : ChatTimelineItem
+
+    data class CommandEvent(
+        override val id: String,
+        val text: String
+    ) : ChatTimelineItem
 }
 
 fun List<ChatMessageUi>.toBubbleTimelineItems(): List<ChatTimelineItem> =

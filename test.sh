@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Universal Messenger - Quick Test Utility
+# Awwal - Quick Test Utility
 # Fast, honest local verification for gateway SSE and Android build availability.
 
 set -u
@@ -70,7 +70,7 @@ Prerequisites:
   avdmanager list avd
   emulator -list-avds
   cd android-client-shell && ./gradlew assembleDebug
-  ls -la build/outputs/apk/debug/HermesAndroidClient-debug.apk
+  ls -la build/outputs/apk/debug/AwwalAndroidClient-debug.apk
 
 Run/install:
   adb devices
@@ -78,7 +78,7 @@ Run/install:
   adb shell monkey -p com.universal.messenger 1
 
 Direct APK install fallback:
-  adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk
+  adb install -r android-client-shell/build/outputs/apk/debug/AwwalAndroidClient-debug.apk
   adb shell monkey -p com.universal.messenger 1
 
 Checklist:
@@ -106,7 +106,7 @@ for arg in "$@"; do
             ;;
         --help|-h)
             cat <<'USAGE'
-Universal Messenger test utility
+Awwal test utility
 
 Usage: ./test.sh [--open] [--emulator-smoke]
 
@@ -163,7 +163,7 @@ record() {
 
 print_header() {
     echo -e "${CYAN}====================================================${NC}"
-    echo -e "${CYAN}   Universal Messenger - Verification Tool         ${NC}"
+    echo -e "${CYAN}   Awwal - Verification Tool                       ${NC}"
     echo -e "${CYAN}====================================================${NC}"
 }
 
@@ -279,7 +279,7 @@ console.log(JSON.stringify({ frames, text }));
     frames=$(printf "%s" "$parsed" | node -e 'const fs = require("node:fs"); const data = JSON.parse(fs.readFileSync(0, "utf8") || "{}"); process.stdout.write(String(data.frames ?? 0));' 2>/dev/null || echo 0)
     text=$(printf "%s" "$parsed" | node -e 'const fs = require("node:fs"); const data = JSON.parse(fs.readFileSync(0, "utf8") || "{}"); process.stdout.write(String(data.text ?? ""));' 2>/dev/null || echo "")
 
-    if [ "$frames" -gt 0 ] && printf "%s" "$text" | grep -Eqi '^(Hi there\.|Hi, I.m .*connected through the Hermes agent gateway)'; then
+    if [ "$frames" -gt 0 ] && printf "%s" "$text" | grep -Eqi '^(Hi there\.|Hi, I.m .*connected through the Awwal agent gateway)'; then
         record PASS "Greeting" "prompt 'hi' returns a connected-agent greeting (${frames} frame(s))"
         return 0
     fi

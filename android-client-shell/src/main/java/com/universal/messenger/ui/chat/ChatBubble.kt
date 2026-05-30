@@ -19,11 +19,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.ui.streaming.StreamingCursor
 import com.universal.messenger.ui.streaming.StreamingProgressDots
 import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesInk
+
+internal data class ChatBubbleTextLayoutPolicy(
+    val fillWeightedText: Boolean
+)
+
+internal fun chatBubbleTextLayoutPolicy(): ChatBubbleTextLayoutPolicy {
+    return ChatBubbleTextLayoutPolicy(fillWeightedText = true)
+}
 
 @Composable
 fun ChatBubble(
@@ -32,7 +42,8 @@ fun ChatBubble(
 ) {
     val tokens = HermesDarkTokens
     val isUser = message.author == ChatMessageAuthor.User
-    val bubbleWidth = if (isUser) 0.88f else 0.92f
+    val bubbleWidth = if (isUser) 0.82f else 0.90f
+    val textLayoutPolicy = chatBubbleTextLayoutPolicy()
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -54,8 +65,11 @@ fun ChatBubble(
             )
 
             Surface(
-                color = if (isUser) tokens.surfaces.panelRaised else tokens.surfaces.panel,
-                border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
+                color = if (isUser) HermesInk else tokens.surfaces.panel,
+                border = BorderStroke(
+                    tokens.spacing.xxs / 2,
+                    if (isUser) HermesInk else tokens.borders.subtle
+                ),
                 shape = bubbleShape(isUser)
             ) {
                 if (message.isStreaming && message.text.isBlank()) {
@@ -74,9 +88,9 @@ fun ChatBubble(
                     ) {
                         Text(
                             text = message.text,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = if (isUser) Color.White else MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.weight(1f, fill = textLayoutPolicy.fillWeightedText)
                         )
                         if (message.isStreaming) {
                             Spacer(modifier = Modifier.width(tokens.spacing.xs))

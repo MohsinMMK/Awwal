@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,22 +40,15 @@ fun NoAgentSelectedPlaceholder(
                 title = state.title,
                 subtitle = state.message
             )
-            Surface(
+            FilledTonalButton(
                 onClick = { onChooseAgent?.invoke() },
                 enabled = onChooseAgent != null,
-                color = tokens.surfaces.panelRaised,
-                border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.focus.copy(alpha = 0.55f)),
-                shape = tokens.radius.pillShape
             ) {
                 Text(
                     text = state.actionLabel,
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(
-                        horizontal = tokens.spacing.md,
-                        vertical = tokens.spacing.sm
-                    )
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }

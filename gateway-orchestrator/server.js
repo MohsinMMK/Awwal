@@ -1,11 +1,14 @@
 import express from 'express';
 import cors from 'cors';
 import crypto from 'node:crypto';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { google } from 'googleapis';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const REQUEST_TIMEOUT_MS = Number(process.env.HERMES_REQUEST_TIMEOUT_MS || 15000);
+const GATEWAY_DATA_FILE = process.env.AWWAL_GATEWAY_DATA_FILE || join(process.cwd(), '.awwal-gateway-store.json');
 const DEFAULT_ALLOWED_ORIGINS = [
   `http://localhost:${PORT}`,
   `http://127.0.0.1:${PORT}`
@@ -45,6 +48,56 @@ const db = {
   pairingTokens: new Map()
 };
 
+const serializePairingToken = (token) => ({
+  tokenId: token.tokenId,
+  label: token.label,
+  secret: token.secret,
+  secretHash: token.secretHash,
+  agentType: token.agentType,
+  capabilities: token.capabilities || [],
+  createdAt: token.createdAt,
+  claimedAt: token.claimedAt || null,
+  revokedAt: token.revokedAt || null
+});
+
+const savePersistentStore = () => {
+  const store = {
+    version: 1,
+    pairingTokens: Array.from(db.pairingTokens.values()).map(serializePairingToken)
+  };
+  mkdirSync(dirname(GATEWAY_DATA_FILE), { recursive: true });
+  writeFileSync(GATEWAY_DATA_FILE, `${JSON.stringify(store, null, 2)}\n`, {
+    encoding: 'utf8',
+    mode: 0o600
+  });
+  chmodSync(GATEWAY_DATA_FILE, 0o600);
+};
+
+const loadPersistentStore = () => {
+  try {
+    const store = JSON.parse(readFileSync(GATEWAY_DATA_FILE, 'utf8'));
+    if (!Array.isArray(store.pairingTokens)) return;
+    store.pairingTokens.forEach((token) => {
+      if (!token?.tokenId || !token?.secretHash || token.revokedAt) return;
+      db.pairingTokens.set(token.tokenId, {
+        tokenId: token.tokenId,
+        label: String(token.label || token.tokenId),
+        secret: token.secret || '',
+        secretHash: token.secretHash,
+        agentType: String(token.agentType || 'hermes'),
+        capabilities: sanitizeCapabilities(token.capabilities),
+        createdAt: Number(token.createdAt) || Date.now(),
+        claimedAt: token.claimedAt || null,
+        revokedAt: null
+      });
+    });
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      console.warn(`[store] Unable to load ${GATEWAY_DATA_FILE}: ${error.message}`);
+    }
+  }
+};
+
 // Standard helper to write SSE events
 const sendSSE = (res, type, data) => {
   const frame = {
@@ -69,12 +122,109 @@ const requireTrustedOrigin = (req, res, next) => {
   next();
 };
 
+const normalizeRemoteAddress = (value) => String(value || '')
+  .replace(/^::ffff:/, '')
+  .replace(/^::1$/, '127.0.0.1');
+
+const isLocalRequest = (req) => {
+  const forwardedFor = String(req.get('x-forwarded-for') || '')
+    .split(',')
+    .map((entry) => normalizeRemoteAddress(entry.trim()))
+    .filter(Boolean);
+  const candidates = [
+    ...forwardedFor,
+    normalizeRemoteAddress(req.ip),
+    normalizeRemoteAddress(req.socket?.remoteAddress)
+  ].filter(Boolean);
+  return candidates.length > 0 && candidates.every((address) => (
+    address === '127.0.0.1' ||
+    address === 'localhost' ||
+    address.startsWith('10.0.2.')
+  ));
+};
+
+const requireLocalVaultAccess = (req, res, next) => {
+  const origin = req.get('origin');
+  if (!isTrustedOrigin(origin) || !isLocalRequest(req)) {
+    return res.status(403).json({ error: 'Vault access is only available from the local Awwal app.' });
+  }
+  next();
+};
+
 const sanitizeCapabilities = (capabilities) => {
   if (!Array.isArray(capabilities)) return [];
   return capabilities
     .map((value) => String(value || '').trim())
     .filter(Boolean)
     .slice(0, 32);
+};
+
+const sanitizeCommandName = (value) => String(value || '')
+  .trim()
+  .replace(/^\/+/, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9_]/g, '')
+  .slice(0, 32);
+
+const sanitizeCommandArgs = (args) => {
+  if (!Array.isArray(args)) return [];
+  return args.slice(0, 12).map((arg) => ({
+    name: sanitizeCommandName(arg?.name),
+    description: String(arg?.description || '').trim().slice(0, 100),
+    type: String(arg?.type || 'string').trim().toLowerCase(),
+    required: Boolean(arg?.required)
+  })).filter((arg) => arg.name);
+};
+
+const sanitizeAgentCommands = (commands) => {
+  if (!Array.isArray(commands)) return [];
+  const seen = new Set();
+  return commands.map((command) => {
+    const name = sanitizeCommandName(command?.name || command?.command);
+    if (!name || seen.has(name)) return null;
+    seen.add(name);
+    return {
+      name,
+      description: String(command?.description || '').trim().slice(0, 100) || `Run /${name}`,
+      args: sanitizeCommandArgs(command?.args || command?.options),
+      scope: sanitizeCapabilities(command?.scope || ['chat'])
+    };
+  }).filter(Boolean).slice(0, 100);
+};
+
+const defaultCommandsForAgent = (agent) => {
+  const base = [
+    { name: 'start', description: `Start or reset ${agent.name}`, args: [], scope: ['chat'] },
+    { name: 'help', description: `Show ${agent.name} commands`, args: [], scope: ['chat'] },
+    { name: 'settings', description: `Open ${agent.name} settings`, args: [], scope: ['chat'] }
+  ];
+  const byType = {
+    hermes: [
+      { name: 'calendar', description: 'Check calendar availability', args: [], scope: ['chat', 'calendar'] },
+      { name: 'email', description: 'Find and summarize workspace email', args: [], scope: ['chat', 'workspace'] },
+      { name: 'itinerary', description: 'Build an itinerary or route map', args: [{ name: 'trip', type: 'string', required: false }], scope: ['chat', 'travel'] },
+      { name: 'expense', description: 'Analyze travel expenses', args: [], scope: ['chat', 'analytics'] },
+      { name: 'summarize', description: 'Summarize the current chat or file', args: [{ name: 'target', type: 'string', required: false }], scope: ['chat'] }
+    ],
+    openclaw: [
+      { name: 'repo', description: 'Inspect a repository', args: [{ name: 'name', type: 'string', required: false }], scope: ['chat', 'systems'] },
+      { name: 'issue', description: 'Find or create an issue', args: [{ name: 'query', type: 'string', required: false }], scope: ['chat', 'systems'] },
+      { name: 'pr', description: 'Review pull request status', args: [{ name: 'id', type: 'string', required: false }], scope: ['chat', 'systems'] },
+      { name: 'review', description: 'Review code or an operational change', args: [], scope: ['chat', 'systems'] },
+      { name: 'test', description: 'Run or explain test checks', args: [], scope: ['chat', 'systems'] }
+    ],
+    aether: [
+      { name: 'budget', description: 'Analyze budget and spend', args: [], scope: ['chat', 'analytics'] },
+      { name: 'forecast', description: 'Forecast upcoming costs', args: [], scope: ['chat', 'analytics'] },
+      { name: 'summarize', description: 'Summarize analytics context', args: [], scope: ['chat'] }
+    ]
+  };
+  return sanitizeAgentCommands(base.concat(byType[agent.type] || byType.hermes));
+};
+
+const commandsForAgent = (agent) => {
+  const explicit = sanitizeAgentCommands(agent?.commands);
+  return explicit.length > 0 ? explicit : defaultCommandsForAgent(agent);
 };
 
 const normalizeAgentUrl = (value) => {
@@ -114,8 +264,10 @@ const sanitizeAgent = (agent) => ({
   type: agent.type || 'hermes',
   status: agent.status || 'connected',
   capabilities: agent.capabilities || [],
+  commands: commandsForAgent(agent),
   streamUrl: agent.streamUrl,
   actionUrl: agent.actionUrl,
+  commandUrl: agent.commandUrl,
   validatedAt: agent.validatedAt
 });
 
@@ -181,7 +333,11 @@ const seedDevAgents = () => {
       endpoint: `${base}/hermes`,
       apiKey: 'dev-hermes-key',
       type: 'hermes',
-      capabilities: ['chat', 'thoughts', 'genui', 'workspace', 'travel']
+      capabilities: ['chat', 'thoughts', 'genui', 'workspace', 'travel'],
+      commands: defaultCommandsForAgent({
+        name: 'Hermes',
+        type: 'hermes'
+      })
     },
     {
       agentId: 'openclaw',
@@ -190,7 +346,11 @@ const seedDevAgents = () => {
       endpoint: `${base}/openclaw`,
       apiKey: 'dev-openclaw-key',
       type: 'openclaw',
-      capabilities: ['chat', 'thoughts', 'systems']
+      capabilities: ['chat', 'thoughts', 'systems'],
+      commands: defaultCommandsForAgent({
+        name: 'OpenClaw',
+        type: 'openclaw'
+      })
     },
     {
       agentId: 'aether',
@@ -199,7 +359,11 @@ const seedDevAgents = () => {
       endpoint: `${base}/aether`,
       apiKey: 'dev-aether-key',
       type: 'aether',
-      capabilities: ['chat', 'thoughts', 'analytics', 'genui']
+      capabilities: ['chat', 'thoughts', 'analytics', 'genui'],
+      commands: defaultCommandsForAgent({
+        name: 'Aether',
+        type: 'aether'
+      })
     }
   ].forEach((agent) => {
     const stored = upsertAgent({
@@ -207,6 +371,7 @@ const seedDevAgents = () => {
       avatarUrl: '',
       streamUrl: `${agent.endpoint}/stream`,
       actionUrl: `${agent.endpoint}/action`,
+      commandUrl: `${agent.endpoint}/commands/execute`,
       status: 'connected',
       validatedAt: new Date().toISOString()
     });
@@ -249,8 +414,10 @@ const validateAgentManifest = async ({ endpoint, apiKey, displayName }) => {
     type: manifest.type || 'hermes',
     status: 'connected',
     capabilities: sanitizeCapabilities(manifest.capabilities),
+    commands: sanitizeAgentCommands(manifest.commands),
     streamUrl: buildAbsoluteAgentUrl(baseUrl, manifest.streamUrl || '/stream'),
     actionUrl: buildAbsoluteAgentUrl(baseUrl, manifest.actionUrl || '/action'),
+    commandUrl: buildAbsoluteAgentUrl(baseUrl, manifest.commandUrl || '/commands/execute'),
     validatedAt: new Date().toISOString()
   };
 };
@@ -281,7 +448,7 @@ const proxyAgentStream = async ({ agent, prompt, sessionId, res }) => {
   res.end();
 };
 
-const createPairingToken = ({ label, agentType, capabilities = [], expiresInHours = 24 }) => {
+const createPairingToken = ({ label, agentType, capabilities = [] }) => {
   const tokenId = crypto.randomUUID();
   const secret = `um_${crypto.randomBytes(18).toString('base64url')}`;
   const now = Date.now();
@@ -293,11 +460,11 @@ const createPairingToken = ({ label, agentType, capabilities = [], expiresInHour
     agentType,
     capabilities: sanitizeCapabilities(capabilities),
     createdAt: now,
-    expiresAt: now + Math.max(1, expiresInHours) * 60 * 60 * 1000,
     claimedAt: null,
     revokedAt: null
   };
   db.pairingTokens.set(tokenId, token);
+  savePersistentStore();
   return token;
 };
 
@@ -308,7 +475,8 @@ const publicPairingToken = (token) => ({
   agentType: token.agentType,
   capabilities: token.capabilities,
   createdAt: token.createdAt,
-  expiresAt: token.expiresAt
+  claimedAt: token.claimedAt,
+  revokedAt: token.revokedAt
 });
 
 function isGreetingPrompt(prompt) {
@@ -372,7 +540,7 @@ async function fetchCalendarEvents(credentials) {
       },
       {
         id: 'mock_event_3',
-        summary: 'Universal Messenger Design Alignment',
+        summary: 'Awwal Design Alignment',
         start: { dateTime: new Date(Date.now() + 4 * 24 * 3600000).toISOString() },
         end: { dateTime: new Date(Date.now() + 4 * 24 * 3600000 + 3600000).toISOString() },
       }
@@ -388,7 +556,7 @@ const renderOAuthConsentPage = () => {
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connect Google Workspace | Universal Messenger</title>
+    <title>Connect Google Workspace | Awwal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -725,7 +893,7 @@ const renderOAuthConsentPage = () => {
         <div class="header">
           <div class="logo-container">
             <div class="logo-circle">U</div>
-            <span class="brand-title">Universal Messenger</span>
+            <span class="brand-title">Awwal</span>
           </div>
           <h2 class="title">Google Integration</h2>
           <p class="subtitle">Grant permission to let the agent search and manage your schedule seamlessly.</p>
@@ -810,7 +978,7 @@ const renderOAuthSuccessPage = () => {
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connection Successful | Universal Messenger</title>
+    <title>Connection Successful | Awwal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -983,7 +1151,7 @@ const renderOAuthSuccessPage = () => {
         </div>
         
         <p class="subtitle">
-          Universal Messenger has been successfully authorized. The agent can now securely fetch calendar events, schedule appointments, and coordinate your upcoming travel conflicts.
+          Awwal has been successfully authorized. The agent can now securely fetch calendar events, schedule appointments, and coordinate your upcoming travel conflicts.
         </p>
         
         <a href="#" onclick="window.close(); return false;" class="btn">Return to Application</a>
@@ -1122,36 +1290,170 @@ app.get('/api/agents/:agentId/capabilities', (req, res) => {
   });
 });
 
-app.post('/api/vault/pairing-tokens', requireTrustedOrigin, (req, res) => {
-  const { label, agentType, capabilities = [], expiresInHours = 24 } = req.body || {};
+app.get('/api/agents/:agentId/commands', (req, res) => {
+  seedDevAgents();
+  const agent = db.agents.get(req.params.agentId);
+  if (!agent) {
+    return res.status(404).json({ error: 'Agent not found.' });
+  }
+  res.json({
+    agentId: agent.agentId,
+    commands: commandsForAgent(agent)
+  });
+});
+
+const commandPromptForAgent = ({ agent, command, rawText }) => {
+  const normalized = sanitizeCommandName(command);
+  const tail = String(rawText || '').replace(/^\/[a-z0-9_]+/i, '').trim();
+  if (normalized === 'help') {
+    return `Show help for ${agent.name}. Available commands: ${commandsForAgent(agent)
+      .map((item) => `/${item.name} - ${item.description}`)
+      .join('; ')}`;
+  }
+  if (normalized === 'start') return `Start a fresh ${agent.name} chat and introduce available capabilities.`;
+  if (normalized === 'settings') return `Show settings and connection options for ${agent.name}.`;
+  return `${normalized} ${tail}`.trim();
+};
+
+const executeLocalCommand = ({ agent, command, rawText }) => {
+  const normalized = sanitizeCommandName(command);
+  const available = commandsForAgent(agent);
+  const commandDef = available.find((item) => item.name === normalized);
+  if (!commandDef) {
+    return {
+      status: 404,
+      body: {
+        success: false,
+        error: `Unknown command "/${normalized}".`
+      }
+    };
+  }
+  if (normalized === 'help') {
+    return {
+      status: 200,
+      body: {
+        success: true,
+        text: `${agent.name} commands:\n${available.map((item) => `/${item.name} - ${item.description}`).join('\n')}`
+      }
+    };
+  }
+  return {
+    status: 200,
+    body: {
+      success: true,
+      text: `${agent.name} accepted /${normalized}.`,
+      prompt: commandPromptForAgent({ agent, command: normalized, rawText })
+    }
+  };
+};
+
+app.post('/api/agents/:agentId/commands/execute', requireTrustedOrigin, async (req, res) => {
+  seedDevAgents();
+  const agent = db.agents.get(req.params.agentId);
+  if (!agent) {
+    return res.status(404).json({
+      success: false,
+      error: `No connected agent exists for agentId "${req.params.agentId}".`
+    });
+  }
+
+  const command = sanitizeCommandName(req.body?.command);
+  if (!command) {
+    return res.status(400).json({
+      success: false,
+      error: 'Command is required.'
+    });
+  }
+
+  const sessionId = String(req.body?.sessionId || 'default');
+  const rawText = String(req.body?.rawText || `/${command}`);
+  touchSession({
+    agentId: agent.agentId,
+    sessionId,
+    title: agent.name,
+    summary: rawText
+  });
+
+  if (agent.commandUrl) {
+    try {
+      const response = await fetchWithTimeout(agent.commandUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${agent.apiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          sessionId,
+          command,
+          args: req.body?.args || {},
+          rawText
+        })
+      });
+      const text = await response.text();
+      res.status(response.status).type(response.headers.get('content-type') || 'application/json').send(text);
+      return;
+    } catch (error) {
+      console.warn(`[Gateway] Agent command proxy failed; using local command handler: ${error.message}`);
+    }
+  }
+
+  const local = executeLocalCommand({ agent, command, rawText });
+  res.status(local.status).json(local.body);
+});
+
+app.post('/api/vault/pairing-tokens', requireLocalVaultAccess, (req, res) => {
+  const { label, agentType, capabilities = [] } = req.body || {};
   if (!label || !agentType) {
     return res.status(400).json({ error: 'label and agentType are required.' });
   }
   const token = createPairingToken({
     label,
     agentType,
-    capabilities: sanitizeCapabilities(capabilities),
-    expiresInHours
+    capabilities: sanitizeCapabilities(capabilities)
   });
   res.status(201).json(publicPairingToken(token));
 });
 
-app.get('/api/vault/pairing-tokens', (_req, res) => {
+app.get('/api/vault/pairing-tokens', requireLocalVaultAccess, (_req, res) => {
   res.json({
-    tokens: Array.from(db.pairingTokens.values()).map((token) => ({
-      tokenId: token.tokenId,
-      label: token.label,
-      agentType: token.agentType,
-      capabilities: token.capabilities,
-      createdAt: token.createdAt,
-      expiresAt: token.expiresAt,
-      claimedAt: token.claimedAt,
-      revokedAt: token.revokedAt
-    }))
+    tokens: Array.from(db.pairingTokens.values()).map(publicPairingToken)
   });
 });
 
-app.post('/api/vault/revoke', requireTrustedOrigin, (req, res) => {
+app.patch('/api/vault/pairing-tokens/:tokenId', requireLocalVaultAccess, (req, res) => {
+  const token = db.pairingTokens.get(req.params.tokenId);
+  if (!token) {
+    return res.status(404).json({ success: false, error: 'Pairing token not found.' });
+  }
+  const { label, agentType, capabilities } = req.body || {};
+  if (typeof label === 'string' && label.trim()) {
+    token.label = label.trim();
+  }
+  if (typeof agentType === 'string' && agentType.trim()) {
+    token.agentType = agentType.trim();
+  }
+  if (Array.isArray(capabilities)) {
+    token.capabilities = sanitizeCapabilities(capabilities);
+  }
+  savePersistentStore();
+  res.json({ success: true, token: publicPairingToken(token) });
+});
+
+app.post('/api/vault/pairing-tokens/:tokenId/regenerate', requireLocalVaultAccess, (req, res) => {
+  const token = db.pairingTokens.get(req.params.tokenId);
+  if (!token) {
+    return res.status(404).json({ success: false, error: 'Pairing token not found.' });
+  }
+  const secret = `um_${crypto.randomBytes(18).toString('base64url')}`;
+  token.secret = secret;
+  token.secretHash = crypto.createHash('sha256').update(secret).digest('hex');
+  token.claimedAt = null;
+  savePersistentStore();
+  res.json({ success: true, token: publicPairingToken(token) });
+});
+
+app.post('/api/vault/revoke', requireLocalVaultAccess, (req, res) => {
   const { tokenId } = req.body || {};
   const token = db.pairingTokens.get(tokenId);
   if (!token) {
@@ -1159,6 +1461,7 @@ app.post('/api/vault/revoke', requireTrustedOrigin, (req, res) => {
   }
   token.revokedAt = Date.now();
   db.pairingTokens.delete(tokenId);
+  savePersistentStore();
   res.json({ success: true });
 });
 
@@ -1177,9 +1480,6 @@ app.post('/api/agents/claim', async (req, res) => {
   }
   if (token.claimedAt) {
     return res.status(409).json({ success: false, error: 'Pairing token has already been claimed.' });
-  }
-  if (Date.now() > token.expiresAt) {
-    return res.status(410).json({ success: false, error: 'Pairing token has expired.' });
   }
   let agent;
   try {
@@ -1207,6 +1507,7 @@ app.post('/api/agents/claim', async (req, res) => {
   });
   upsertDefaultSession(stored);
   token.claimedAt = Date.now();
+  savePersistentStore();
   res.status(201).json({ success: true, agent: stored });
 });
 
@@ -1224,7 +1525,7 @@ function mockAgentForRequest(req, res) {
       name: 'Hermes',
       type: 'hermes',
       description: 'Connected travel and workspace agent',
-      capabilities: ['chat', 'thoughts', 'genui', 'workspace', 'travel']
+    capabilities: ['chat', 'thoughts', 'genui', 'workspace', 'travel']
     },
     openclaw: {
       agentId: 'openclaw',
@@ -1258,7 +1559,20 @@ app.get('/api/mock-agents/:agentId/manifest', (req, res) => {
     streamUrl: './stream',
     actionUrl: './action',
     frameSchema: ['TEXT_FRAME', 'THOUGHT_FRAME', 'UI_FRAME', 'ACTION_FRAME']
+    ,
+    commands: defaultCommandsForAgent(profile)
   });
+});
+
+app.post('/api/mock-agents/:agentId/commands/execute', async (req, res) => {
+  const profile = mockAgentForRequest(req, res);
+  if (!profile) return;
+  const local = executeLocalCommand({
+    agent: profile,
+    command: req.body?.command,
+    rawText: req.body?.rawText
+  });
+  res.status(local.status).json(local.body);
 });
 
 app.get('/api/mock-agents/:agentId/stream', async (req, res) => {
@@ -1277,7 +1591,7 @@ app.get('/api/mock-agents/:agentId/stream', async (req, res) => {
   const agentName = profile.name;
   if (isGreetingPrompt(prompt)) {
     sendSSE(res, 'TEXT_FRAME', {
-      text: `Hi, I’m ${agentName}. I’m connected through the Hermes agent gateway and ready for this chat.`
+      text: `Hi, I’m ${agentName}. I’m connected through the Awwal agent gateway and ready for this chat.`
     });
     res.end();
     return;
@@ -1335,7 +1649,7 @@ app.get('/api/mock-agents/:agentId/stream', async (req, res) => {
               avatar: agentName.slice(0, 1),
               avatarColor: '#3B82F6',
               subject: 'Connected agent receipt',
-              snippet: 'This card was returned by a connected Hermes-compatible agent.',
+              snippet: 'This card was returned by a connected Awwal-compatible agent.',
               date: 'Now'
             }
           ]
@@ -1430,7 +1744,7 @@ app.get('/api/chat/stream', async (req, res) => {
       thought: `No connected agent exists for agentId "${agentId}". Connect an agent in the app first.`,
       connector: 'hermes_gateway'
     });
-    endTextStream(res, 'No connected agent is available for this chat. Connect a Hermes-compatible agent with endpoint + API key first.');
+    endTextStream(res, 'No connected agent is available for this chat. Connect an Awwal-compatible agent with endpoint + API key first.');
     return;
   }
 
@@ -1615,7 +1929,7 @@ app.post('/api/chat/action', async (req, res) => {
         const event = {
           summary: `Flight to Los Angeles: ${payload.airline} (${payload.flightId})`,
           location: 'JFK -> LAX',
-          description: `Flight Class: Economy Classic. Cost: ${payload.price}. Flight automatically coordinated by Universal Messenger AI.`,
+          description: `Flight Class: Economy Classic. Cost: ${payload.price}. Flight automatically coordinated by Awwal AI.`,
           start: {
             dateTime: '2026-06-06T08:30:00Z',
             timeZone: 'UTC',
@@ -2268,7 +2582,7 @@ app.get('/', (req, res) => {
         <!-- Initial Greetings -->
         <div class="bubble-wrapper agent">
             <div class="bubble">
-                Welcome to the Universal Messenger Web Console. I am <strong>Hermes</strong>, your travel and Workspace coordinator. Feel free to type a prompt (like "find me a flight") or attach files to test the MVI ingestion flow!
+                Welcome to the Awwal Web Console. I am <strong>Hermes</strong>, your travel and Workspace coordinator. Feel free to type a prompt (like "find me a flight") or attach files to test the MVI ingestion flow!
             </div>
         </div>
     </div>
@@ -2666,8 +2980,9 @@ app.get('/', (req, res) => {
 </html>`);
 });
 
-// Start server
-app.listen(PORT, () => {
+// Start server. Bind all interfaces so Android emulators can reach the host via 10.0.2.2.
+app.listen(PORT, '0.0.0.0', () => {
+  loadPersistentStore();
   seedDevAgents();
   console.log(`====================================================`);
   console.log(`Gateway Orchestrator running on: http://localhost:${PORT}`);

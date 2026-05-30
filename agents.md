@@ -1,12 +1,12 @@
-# Universal Messenger (Hermes) - Project & Agents Manual
+# Awwal - Project & Agents Manual
 
-Welcome to the **Universal Messenger (Hermes)** system manual! This document outlines the project architecture, directory structure, features, and the easiest ways to test and run the entire system.
+Welcome to the **Awwal** system manual! This document outlines the project architecture, directory structure, features, and the easiest ways to test and run the entire system.
 
 ---
 
 ## 🚀 Overview
 
-The Universal Messenger is a premium AI agent messaging platform featuring a high-performance native Android Jetpack Compose client (styled with an elegant midnight-dark Slate theme) and an Express-based Node.js SSE Gateway Orchestrator. 
+Awwal is a premium AI agent messaging platform featuring a high-performance native Android Jetpack Compose client and an Express-based Node.js SSE Gateway Orchestrator.
 
 It implements an offline-first **MVI (Model-View-Intent)** architecture with native Room database caching, interactive Server-Driven UI (SDUI) widgets, custom timeline scroll transitions, and multi-modal attachment previews.
 
@@ -139,7 +139,7 @@ For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt
    avdmanager list avd
    emulator -list-avds
    cd android-client-shell && ./gradlew assembleDebug
-   ls -la build/outputs/apk/debug/HermesAndroidClient-debug.apk
+   ls -la build/outputs/apk/debug/AwwalAndroidClient-debug.apk
    ```
 2. Start TP-026 emulator or attach a device, then install/launch app:
    ```bash
@@ -170,13 +170,13 @@ For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt
      adb -s "$SERIAL" emu kill 2>/dev/null || kill "$EMU_PID" 2>/dev/null || true
      exit 1
    }
-   adb -s "$SERIAL" install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk
+   adb -s "$SERIAL" install -r android-client-shell/build/outputs/apk/debug/AwwalAndroidClient-debug.apk
    adb -s "$SERIAL" shell am start -n com.universal.messenger/.MainActivity
    adb -s "$SERIAL" emu kill || kill "$EMU_PID"
    ```
    Direct APK install fallback on already-connected target:
    ```bash
-   adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk
+   adb install -r android-client-shell/build/outputs/apk/debug/AwwalAndroidClient-debug.apk
    adb shell am start -n com.universal.messenger/.MainActivity
    ```
 3. Visual checklist:
@@ -189,4 +189,4 @@ For persistent shell access on Homebrew installs, add: `export ANDROID_HOME=/opt
    - **Google cards/SDUI:** prompts `itinerary`, `email`, `budget`, and `help me find a flight` render map, Gmail list, expense chart, and booking card actions.
    - **State surfaces:** offline/error/no-agent placeholders remain legible if triggered by local toggles or network loss.
 
-Current Android runtime QA status (updated TP-027): `./test.sh` passes with zero failures (Gateway HTTP 200, SSE budget sample received 3 frames, Android wrapper found) and one honest warning when no emulator/device is already attached. `cd android-client-shell && ./gradlew assembleDebug` passes with `BUILD SUCCESSFUL in 738ms` and emits `HermesAndroidClient-debug.apk`. Prior TP-026 headless smoke evidence remains valid: Android Emulator `36.5.11`, Android 35 Google APIs ARM64 image, AVD `Hermes_TP026_API_35`, `adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk` returned `Success`, and `adb shell am start -n com.universal.messenger/.MainActivity` returned `Starting: Intent { cmp=com.universal.messenger/.MainActivity }` with exit 0. `adb shell monkey -p com.universal.messenger 1` returned 251 despite OK log output, so prefer explicit `am start` for smoke automation. Remaining blocker: human-visible emulator/device QA has not been performed, so do not claim visual checklist pass yet. Recommended next task: run visible emulator/device smoke against checklist above and capture screenshots/logcat if visual sign-off is required.
+Current Android runtime QA status (updated TP-027): `./test.sh` passes with zero failures (Gateway HTTP 200, SSE budget sample received 3 frames, Android wrapper found) and one honest warning when no emulator/device is already attached. `cd android-client-shell && ./gradlew assembleDebug` passes and emits `AwwalAndroidClient-debug.apk`. Prior TP-026 headless smoke evidence remains valid for the same package/activity path: Android Emulator `36.5.11`, Android 35 Google APIs ARM64 image, AVD `Hermes_TP026_API_35`, install returned `Success`, and `adb shell am start -n com.universal.messenger/.MainActivity` returned `Starting: Intent { cmp=com.universal.messenger/.MainActivity }` with exit 0. `adb shell monkey -p com.universal.messenger 1` returned 251 despite OK log output, so prefer explicit `am start` for smoke automation. Remaining blocker: human-visible emulator/device QA has not been performed, so do not claim visual checklist pass yet. Recommended next task: run visible emulator/device smoke against checklist above and capture screenshots/logcat if visual sign-off is required.

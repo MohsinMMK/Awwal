@@ -1,6 +1,7 @@
 # Gateway Orchestrator
 gateway-orchestrator/node_modules/
 gateway-orchestrator/npm-debug.log*
+gateway-orchestrator/.awwal-gateway-store.json
 
 # Android Client Shell
 android-client-shell/.gradle/
@@ -22,6 +23,7 @@ taskplane-tasks/**/.runtime/
 
 # Local agent/tool state
 .antigravitycli/
+.superpowers/
 
 # General
 .DS_Store

@@ -13,10 +13,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.room.Room
+import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.universal.messenger.db.UniversalMessengerDatabase
 import com.universal.messenger.network.StreamProcessor
@@ -38,13 +40,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
         val viewModel = ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java]
 
         setContent {
             val uiState by viewModel.uiState.collectAsState()
             var currentSection by rememberSaveable { mutableStateOf(HermesAppSection.Home) }
 
-            UniversalMessengerTheme(darkTheme = true) {
+            UniversalMessengerTheme(darkTheme = false) {
                 HermesAppShell(
                     uiState = uiState,
                     currentSection = currentSection,
@@ -72,6 +76,12 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun promptVaultUnlock(onResult: (Boolean) -> Unit) {
+        val allowedAuthenticators = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+        val canAuthenticate = BiometricManager.from(this).canAuthenticate(allowedAuthenticators)
+        if (shouldBypassVaultPrompt(canAuthenticate)) {
+            onResult(true)
+            return
+        }
         val executor = ContextCompat.getMainExecutor(this)
         val prompt = BiometricPrompt(
             this,
@@ -93,11 +103,14 @@ class MainActivity : FragmentActivity() {
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Unlock Vault")
             .setSubtitle("Use biometrics or device credential to mint pairing keys.")
-            .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+            .setAllowedAuthenticators(allowedAuthenticators)
             .build()
         prompt.authenticate(promptInfo)
     }
 }
+
+internal fun shouldBypassVaultPrompt(canAuthenticate: Int): Boolean =
+    canAuthenticate == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
 
 private class ChatViewModelFactory(
     private val activity: FragmentActivity

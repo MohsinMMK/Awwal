@@ -19,6 +19,11 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField(
+            "String",
+            "AWWAL_GATEWAY_URL",
+            "\"${providers.gradleProperty("awwal.gateway.url").getOrElse("http://10.0.2.2:3000")}\""
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -42,6 +47,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     sourceSets {
         getByName("androidTest") {
@@ -68,6 +74,21 @@ kotlin {
 }
 
 dependencies {
+    val material3ExpressivePreview = providers
+        .gradleProperty("awwal.material3.expressivePreview")
+        .map(String::toBoolean)
+        .getOrElse(false)
+    val composeBomArtifact = if (material3ExpressivePreview) {
+        "androidx.compose:compose-bom-alpha:2026.05.00"
+    } else {
+        "androidx.compose:compose-bom:2026.05.00"
+    }
+    val material3Version = if (material3ExpressivePreview) {
+        "1.5.0-alpha19"
+    } else {
+        "1.4.0"
+    }
+
     // Platform Core
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")
@@ -76,11 +97,13 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
 
     // Jetpack Compose 1.8+ (Slate & Monochrome styling engine)
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation(platform(composeBomArtifact))
+    testImplementation(platform(composeBomArtifact))
+    androidTestImplementation(platform(composeBomArtifact))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3:1.3.0-beta03")
+    implementation("androidx.compose.material3:material3:$material3Version")
     implementation("androidx.compose.material3.adaptive:adaptive:1.0.0")
     implementation("androidx.compose.material3.adaptive:adaptive-layout:1.0.0")
     implementation("androidx.compose.material3.adaptive:adaptive-navigation:1.0.0")
@@ -117,7 +140,6 @@ dependencies {
     androidTestImplementation("androidx.test:core-ktx:1.5.0")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2024.06.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

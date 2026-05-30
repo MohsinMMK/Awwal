@@ -15,7 +15,8 @@ fun ChatInputAnchor(
     onAttachClick: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onSendClick: (String, List<InputAttachment>, InputCommandChip?) -> Unit = { _, _, _ -> },
-    onVoiceMockClick: () -> Unit = {}
+    onVoiceMockClick: () -> Unit = {},
+    commands: List<InputCommandChip> = emptyList()
 ) {
     HermesInputBar(
         placeholder = placeholder,
@@ -24,6 +25,7 @@ fun ChatInputAnchor(
         onAddAttachment = onAttachClick,
         onRemoveAttachment = onRemoveAttachment,
         onSend = onSendClick,
+        commands = commands,
         onVoiceMockClick = onVoiceMockClick,
         modifier = modifier
     )

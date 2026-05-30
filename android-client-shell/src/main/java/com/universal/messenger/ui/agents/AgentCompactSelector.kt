@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,7 +27,6 @@ import com.universal.messenger.ui.theme.AccentSuccess
 import com.universal.messenger.ui.theme.HermesDarkTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.QuietWarning
-import com.universal.messenger.ui.theme.SlateSurfaceRaised
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
 @Composable
@@ -35,9 +36,10 @@ fun AgentCompactSelector(
     onAgentSelected: (agentId: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    Card(
         modifier = modifier.fillMaxWidth(),
-        color = HermesDarkTokens.surfaces.panel,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(1.dp, HermesDarkTokens.borders.subtle),
         shape = HermesDarkTokens.radius.largeShape
     ) {
@@ -74,7 +76,8 @@ private fun AgentChip(
     onClick: () -> Unit
 ) {
     val accentColor = agent.accent.tone.color()
-    AssistChip(
+    FilterChip(
+        selected = selected,
         onClick = onClick,
         label = {
             Row(
@@ -93,13 +96,19 @@ private fun AgentChip(
                 )
             }
         },
-        colors = AssistChipDefaults.assistChipColors(
-            containerColor = if (selected) accentColor else SlateSurfaceRaised,
-            labelColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = accentColor,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            labelColor = MaterialTheme.colorScheme.onSurface
         ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) accentColor else HermesDarkTokens.borders.default
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = HermesDarkTokens.borders.default,
+            selectedBorderColor = accentColor,
+            borderWidth = 1.dp,
+            selectedBorderWidth = 1.dp
         ),
         shape = HermesDarkTokens.radius.pillShape
     )

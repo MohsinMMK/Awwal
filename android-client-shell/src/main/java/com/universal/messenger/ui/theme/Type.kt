@@ -17,7 +17,7 @@ val Typography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 48.sp,
         lineHeight = 56.sp,
-        letterSpacing = (-0.25).sp
+        letterSpacing = 0.sp
     ),
     displayMedium = TextStyle(
         fontFamily = OutfitFontFamily,

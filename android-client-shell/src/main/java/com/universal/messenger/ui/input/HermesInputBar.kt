@@ -3,14 +3,17 @@ package com.universal.messenger.ui.input
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -18,8 +21,12 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -32,12 +39,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.HermesCommandChips
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.ui.theme.HermesDarkTokens
 import com.universal.messenger.ui.theme.HermesStatusPill
+
+internal data class MessageComposerChrome(
+    val outerContainerAlpha: Float,
+    val pillContainerAlpha: Float,
+    val textFieldBorderAlpha: Float,
+    val addButtonContainerAlpha: Float,
+    val actionButtonSizeDp: Int,
+    val textFieldMinHeightDp: Int,
+    val usesImePadding: Boolean,
+    val usesNavigationBarPadding: Boolean
+)
+
+internal fun messageComposerChrome(): MessageComposerChrome {
+    return MessageComposerChrome(
+        outerContainerAlpha = 0f,
+        pillContainerAlpha = 0.96f,
+        textFieldBorderAlpha = 0f,
+        addButtonContainerAlpha = 0f,
+        actionButtonSizeDp = 38,
+        textFieldMinHeightDp = 38,
+        usesImePadding = true,
+        usesNavigationBarPadding = true
+    )
+}
 
 @Composable
 fun HermesInputBar(
@@ -56,13 +89,28 @@ fun HermesInputBar(
     var text by rememberSaveable { mutableStateOf(initialText) }
     var selectedCommandId by rememberSaveable { mutableStateOf<String?>(null) }
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
-    val selectedCommand = commands.firstOrNull { it.id == selectedCommandId }
+    val effectiveCommands = commands.ifEmpty { HermesCommandChips }
+    val selectedCommand = effectiveCommands.firstOrNull { it.id == selectedCommandId }
+    val slashQuery = text.trimStart().takeIf { it.startsWith("/") }
+        ?.removePrefix("/")
+        ?.substringBefore(" ")
+        ?.lowercase()
+    val slashCommands = if (slashQuery == null) {
+        emptyList()
+    } else {
+        effectiveCommands.filter { command ->
+            val slashName = command.slashName ?: return@filter false
+            slashName.startsWith(slashQuery) || command.label.removePrefix("/").startsWith(slashQuery)
+        }
+    }
     val enabled = !isStreaming
+    val chrome = messageComposerChrome()
 
     fun submit() {
         val trimmed = text.trim()
         if (!enabled || (trimmed.isEmpty() && attachments.isEmpty())) return
-        onSend(trimmed, attachments, selectedCommand)
+        val resolvedSlashCommand = resolveSlashCommand(trimmed, effectiveCommands)
+        onSend(trimmed, attachments, selectedCommand ?: resolvedSlashCommand)
         text = ""
         selectedCommandId = null
     }
@@ -70,20 +118,22 @@ fun HermesInputBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .imePadding()
             .navigationBarsPadding(),
-        color = tokens.surfaces.app.copy(alpha = 0.90f),
-        border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle),
-        shape = tokens.radius.largeShape
+        color = tokens.surfaces.app.copy(alpha = chrome.outerContainerAlpha)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = tokens.spacing.lg, vertical = tokens.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+                .padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (isStreaming || selectedCommand != null) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = tokens.spacing.xxl * 32),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -101,20 +151,17 @@ fun HermesInputBar(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 style = MaterialTheme.typography.labelMedium
                             )
-                            Surface(
+                            IconButton(
                                 onClick = {
                                     selectedCommandId = null
                                     text = ""
                                 },
-                                enabled = enabled,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                shape = tokens.radius.pillShape
+                                enabled = enabled
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Clear selected action",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(tokens.spacing.xs)
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -135,14 +182,25 @@ fun HermesInputBar(
             }
 
             AnimatedVisibility(visible = toolsOpen) {
-                Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = tokens.spacing.xxl * 32),
+                    color = tokens.surfaces.panel.copy(alpha = 0.98f),
+                    border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle),
+                    shape = tokens.radius.largeShape
+                ) {
+                    Column(
+                        modifier = Modifier.padding(tokens.spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+                    ) {
                     Text(
                         text = "Quick actions",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium
                     )
                     CommandChipRow(
-                        commands = commands,
+                        commands = effectiveCommands,
                         enabled = enabled,
                         onCommandSelected = { command ->
                             selectedCommandId = command.id
@@ -158,24 +216,17 @@ fun HermesInputBar(
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
                     ) {
-                        Surface(
+                        OutlinedButton(
                             onClick = {
                                 onAddAttachment()
                                 toolsOpen = false
                             },
-                            enabled = enabled,
-                            color = tokens.surfaces.panelRaised,
-                            border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
-                            shape = tokens.radius.pillShape
+                            enabled = enabled
                         ) {
                             Text(
                                 text = "Add document",
                                 color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(
-                                    horizontal = tokens.spacing.md,
-                                    vertical = tokens.spacing.sm
-                                )
+                                style = MaterialTheme.typography.labelLarge
                             )
                         }
                         Text(
@@ -189,92 +240,194 @@ fun HermesInputBar(
                     }
                 }
             }
+            }
+
+            AnimatedVisibility(visible = slashCommands.isNotEmpty() && !toolsOpen) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = tokens.spacing.xxl * 32),
+                    verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
+                ) {
+                    Text(
+                        text = "Commands",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    SlashCommandList(
+                        commands = slashCommands,
+                        enabled = enabled,
+                        onCommandSelected = { command ->
+                            selectedCommandId = command.id
+                            text = command.prompt
+                        }
+                    )
+                }
+            }
 
             AttachmentPreviewStrip(
                 attachments = attachments,
                 enabled = enabled,
-                onRemoveAttachment = onRemoveAttachment
+                onRemoveAttachment = onRemoveAttachment,
+                modifier = Modifier.widthIn(max = tokens.spacing.xxl * 32)
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = tokens.spacing.xxl * 32),
+                color = tokens.surfaces.panel.copy(alpha = chrome.pillContainerAlpha),
+                border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle),
+                shape = tokens.radius.pillShape,
+                tonalElevation = 0.dp
             ) {
-                Surface(
-                    onClick = { toolsOpen = !toolsOpen },
-                    enabled = enabled,
-                    color = if (toolsOpen) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else tokens.surfaces.panelRaised,
-                    border = BorderStroke(
-                        tokens.spacing.xxs / 2,
-                        if (toolsOpen) MaterialTheme.colorScheme.primary else tokens.borders.default
-                    ),
-                    shape = tokens.radius.pillShape
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Add mock attachment",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(tokens.spacing.md)
-                    )
-                }
-
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    enabled = enabled,
-                    placeholder = {
-                        Text(text = if (isStreaming) "Hermes is responding..." else placeholder)
-                    },
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = tokens.spacing.xxl + tokens.spacing.md),
-                    shape = tokens.radius.pillShape,
-                    singleLine = false,
-                    maxLines = 4,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { submit() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = tokens.borders.focus,
-                        unfocusedBorderColor = tokens.borders.subtle,
-                        disabledBorderColor = tokens.borders.subtle,
-                        focusedContainerColor = tokens.surfaces.panel,
-                        unfocusedContainerColor = tokens.surfaces.panel,
-                        disabledContainerColor = tokens.surfaces.panel.copy(alpha = 0.72f),
-                        cursorColor = MaterialTheme.colorScheme.primary,
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                )
-
-                Surface(
-                    onClick = onVoiceMockClick,
-                    enabled = enabled,
-                    color = tokens.surfaces.panelRaised,
-                    border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
-                    shape = tokens.radius.pillShape
+                        .fillMaxWidth()
+                        .padding(horizontal = tokens.spacing.xs, vertical = tokens.spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Mic,
-                        contentDescription = "Voice input mock only",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(tokens.spacing.md)
+                    IconButton(
+                        onClick = { toolsOpen = !toolsOpen },
+                        enabled = enabled,
+                        modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
+                        colors = IconButtonDefaults.iconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
+                                alpha = chrome.addButtonContainerAlpha
+                            ),
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            disabledContainerColor = Color.Transparent,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Add mock attachment",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { next ->
+                            text = next
+                            selectedCommandId = effectiveCommands.firstOrNull { command ->
+                                command.slashName != null && next.trim().substringBefore(" ") == "/${command.slashName}"
+                            }?.id
+                        },
+                        enabled = enabled,
+                        placeholder = {
+                            Text(text = if (isStreaming) "Hermes is responding..." else placeholder)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = chrome.textFieldMinHeightDp.dp),
+                        shape = tokens.radius.pillShape,
+                        singleLine = false,
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submit() }),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent.copy(alpha = chrome.textFieldBorderAlpha),
+                            unfocusedBorderColor = Color.Transparent.copy(alpha = chrome.textFieldBorderAlpha),
+                            disabledBorderColor = Color.Transparent.copy(alpha = chrome.textFieldBorderAlpha),
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent,
+                            cursorColor = MaterialTheme.colorScheme.primary,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     )
+
+                    IconButton(
+                        onClick = onVoiceMockClick,
+                        enabled = enabled,
+                        modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = "Voice input mock only",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    FilledIconButton(
+                        onClick = { submit() },
+                        enabled = enabled && (text.trim().isNotEmpty() || attachments.isNotEmpty()),
+                        modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Send message",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                 }
+            }
+        }
+    }
+}
 
-                Surface(
-                    onClick = { submit() },
-                    enabled = enabled && (text.trim().isNotEmpty() || attachments.isNotEmpty()),
-                    color = MaterialTheme.colorScheme.primary,
-                    shape = tokens.radius.pillShape
+internal fun resolveSlashCommand(
+    text: String,
+    commands: List<InputCommandChip>
+): InputCommandChip? {
+    val token = text.trim().takeIf { it.startsWith("/") }
+        ?.removePrefix("/")
+        ?.substringBefore(" ")
+        ?.lowercase()
+        ?: return null
+    if (token.isBlank()) return null
+    return commands.firstOrNull { command ->
+        command.slashName != null && command.slashName == token
+    } ?: commands.firstOrNull { command ->
+        command.slashName != null && command.slashName.startsWith(token)
+    }
+}
+
+@Composable
+private fun SlashCommandList(
+    commands: List<InputCommandChip>,
+    onCommandSelected: (InputCommandChip) -> Unit,
+    enabled: Boolean
+) {
+    val tokens = HermesDarkTokens
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
+    ) {
+        commands.forEach { command ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(tokens.radius.mediumShape)
+                    .clickable(enabled = enabled) { onCommandSelected(command) },
+                color = tokens.surfaces.panelRaised,
+                border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle),
+                shape = tokens.radius.mediumShape
+            ) {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = tokens.spacing.md,
+                        vertical = tokens.spacing.sm
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(tokens.spacing.xxs)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send message",
-                        tint = tokens.surfaces.app,
-                        modifier = Modifier.padding(tokens.spacing.md)
+                    Text(
+                        text = command.label,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleSmall
                     )
+                    if (command.description.isNotBlank()) {
+                        Text(
+                            text = command.description,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         }

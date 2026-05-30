@@ -2,19 +2,20 @@ package com.universal.messenger.ui.agents
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.universal.messenger.ui.theme.HermesDarkTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesStatusPill
-import com.universal.messenger.ui.theme.SlateSurfaceRaised
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
 @Composable
@@ -67,18 +67,19 @@ private fun AgentProfileCard(
     onClick: () -> Unit
 ) {
     val accentColor = agent.accent.tone.color()
-    Surface(
+    Card(
+        onClick = onClick,
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(HermesDarkTokens.radius.largeShape)
-            .clickable(onClick = onClick),
-        color = if (selected) SlateSurfaceRaised else MaterialTheme.colorScheme.surface,
+            .fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
+        ),
         shape = HermesDarkTokens.radius.largeShape,
         border = BorderStroke(
             width = 1.dp,
             color = if (selected) accentColor else HermesDarkTokens.borders.subtle
         ),
-        tonalElevation = if (selected) 2.dp else 0.dp
+        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
     ) {
         Column(
             modifier = Modifier.padding(HermesDarkTokens.spacing.lg),
@@ -135,18 +136,23 @@ private fun AgentTaskTags(
         verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
     ) {
         tags.forEach { tag ->
-            Surface(
-                color = accentColor.copy(alpha = 0.10f),
-                contentColor = accentColor,
-                shape = HermesDarkTokens.radius.pillShape,
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.24f))
-            ) {
-                Text(
-                    text = tag,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = HermesDarkTokens.spacing.md, vertical = HermesDarkTokens.spacing.xs)
+            AssistChip(
+                onClick = {},
+                label = {
+                    Text(
+                        text = tag,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                },
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = accentColor.copy(alpha = 0.10f),
+                    labelColor = accentColor
+                ),
+                border = AssistChipDefaults.assistChipBorder(
+                    enabled = true,
+                    borderColor = accentColor.copy(alpha = 0.24f)
                 )
-            }
+            )
         }
     }
 }

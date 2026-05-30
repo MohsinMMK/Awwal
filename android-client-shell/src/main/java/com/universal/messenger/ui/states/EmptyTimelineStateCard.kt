@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,17 +43,10 @@ fun EmptyTimelineStateCard(
                 title = state.title,
                 subtitle = state.message
             )
-            Surface(
+            FilledTonalButton(
                 onClick = { suggestionsExpanded = !suggestionsExpanded },
-                color = HermesDarkTokens.surfaces.panelRaised,
-                border = BorderStroke(HermesDarkTokens.spacing.xxs / 2, HermesDarkTokens.borders.default),
-                shape = HermesDarkTokens.radius.pillShape
             ) {
                 Row(
-                    modifier = Modifier.padding(
-                        horizontal = HermesDarkTokens.spacing.md,
-                        vertical = HermesDarkTokens.spacing.sm
-                    ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -72,28 +67,26 @@ fun EmptyTimelineStateCard(
             if (suggestionsExpanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)) {
                     state.suggestions.forEach { suggestion ->
-                        Surface(
-                            color = HermesDarkTokens.surfaces.panelRaised,
-                            border = BorderStroke(HermesDarkTokens.spacing.xxs / 2, HermesDarkTokens.borders.default),
-                            shape = HermesDarkTokens.radius.pillShape
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    horizontal = HermesDarkTokens.spacing.md,
-                                    vertical = HermesDarkTokens.spacing.sm
-                                ),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                HermesConnectorPill(text = suggestion)
+                        AssistChip(
+                            onClick = {},
+                            label = { Text(suggestion) },
+                            trailingIcon = {
                                 Text(
                                     text = "Tap to start",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(start = HermesDarkTokens.spacing.sm)
+                                    fontWeight = FontWeight.Medium
                                 )
-                            }
-                        }
+                            },
+                            colors = AssistChipDefaults.assistChipColors(
+                                containerColor = HermesDarkTokens.surfaces.panelRaised,
+                                labelColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            border = AssistChipDefaults.assistChipBorder(
+                                enabled = true,
+                                borderColor = HermesDarkTokens.borders.default
+                            )
+                        )
                     }
                 }
             }

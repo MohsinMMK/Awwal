@@ -45,6 +45,7 @@ data class HermesRadiusTokens(
     val smallShape: RoundedCornerShape get() = RoundedCornerShape(sm)
     val mediumShape: RoundedCornerShape get() = RoundedCornerShape(md)
     val largeShape: RoundedCornerShape get() = RoundedCornerShape(lg)
+    val extraLargeShape: RoundedCornerShape get() = RoundedCornerShape(xl)
     val pillShape: RoundedCornerShape get() = RoundedCornerShape(full)
 }
 
@@ -91,16 +92,16 @@ val HermesMotion = HermesMotionTokens(
 
 val HermesDarkTokens = HermesDesignTokens(
     surfaces = HermesSurfaceTokens(
-        app = SlateBackground,
-        panel = SlateSurface,
-        panelRaised = SlateSurfaceRaised,
-        input = SlateInputSurface,
-        overlay = SlateOverlay
+        app = LightBackground,
+        panel = LightSurface,
+        panelRaised = LightSurfaceRaised,
+        input = LightInputSurface,
+        overlay = LightOverlay
     ),
     borders = HermesBorderTokens(
-        subtle = SlateBorderSubtle,
-        default = SlateBorder,
-        focus = AccentHighlight
+        subtle = LightBorderSubtle,
+        default = LightBorder,
+        focus = LightAccentHighlight
     ),
     spacing = HermesSpacing,
     radius = HermesRadius,

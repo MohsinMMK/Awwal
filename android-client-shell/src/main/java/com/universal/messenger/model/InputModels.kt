@@ -25,29 +25,60 @@ data class InputAttachment(
 data class InputCommandChip(
     val id: String,
     val label: String,
-    val prompt: String
+    val prompt: String,
+    val description: String = "",
+    val slashName: String? = null
 )
 
 val HermesCommandChips = listOf(
     InputCommandChip(
+        id = "slash_help",
+        label = "/help",
+        prompt = "/help",
+        description = "Show this agent's commands",
+        slashName = "help"
+    ),
+    InputCommandChip(
+        id = "slash_settings",
+        label = "/settings",
+        prompt = "/settings",
+        description = "Open agent settings",
+        slashName = "settings"
+    ),
+    InputCommandChip(
+        id = "slash_summarize",
+        label = "/summarize",
+        prompt = "/summarize",
+        description = "Summarize the current chat or file",
+        slashName = "summarize"
+    ),
+    InputCommandChip(
         id = "email",
         label = "Email",
-        prompt = "Summarize latest email receipts and draft a reply."
+        prompt = "Summarize latest email receipts and draft a reply.",
+        description = "Summarize workspace email",
+        slashName = "email"
     ),
     InputCommandChip(
         id = "calendar",
         label = "Calendar",
-        prompt = "Check my calendar and find the best travel window."
+        prompt = "Check my calendar and find the best travel window.",
+        description = "Check calendar availability",
+        slashName = "calendar"
     ),
     InputCommandChip(
         id = "ocr",
         label = "OCR",
-        prompt = "Extract key details from this attachment with OCR."
+        prompt = "Extract key details from this attachment with OCR.",
+        description = "Extract attachment details",
+        slashName = "ocr"
     ),
     InputCommandChip(
         id = "expense_files",
         label = "Expense/Files",
-        prompt = "Review attached files and categorize expenses."
+        prompt = "Review attached files and categorize expenses.",
+        description = "Review files and expenses",
+        slashName = "expense"
     )
 )
 
