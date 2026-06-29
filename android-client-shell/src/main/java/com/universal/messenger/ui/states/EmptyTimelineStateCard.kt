@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.EmptyTimelineState
 import com.universal.messenger.ui.theme.HermesConnectorPill
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesSurfaceCard
 
@@ -34,10 +34,10 @@ fun EmptyTimelineStateCard(
 
     HermesSurfaceCard(
         modifier = modifier,
-        borderColor = HermesDarkTokens.borders.subtle,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(HermesDarkTokens.spacing.xl)
+        borderColor = HermesAppTokens.borders.subtle,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(HermesAppTokens.spacing.xl)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.lg)) {
+        Column(verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.lg)) {
             HermesSectionHeader(
                 eyebrow = "Ready when you are",
                 title = state.title,
@@ -60,12 +60,12 @@ fun EmptyTimelineStateCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = HermesDarkTokens.spacing.sm)
+                        modifier = Modifier.padding(start = HermesAppTokens.spacing.sm)
                     )
                 }
             }
             if (suggestionsExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)) {
+                Column(verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)) {
                     state.suggestions.forEach { suggestion ->
                         AssistChip(
                             onClick = {},
@@ -79,12 +79,12 @@ fun EmptyTimelineStateCard(
                                 )
                             },
                             colors = AssistChipDefaults.assistChipColors(
-                                containerColor = HermesDarkTokens.surfaces.panelRaised,
+                                containerColor = HermesAppTokens.surfaces.panelRaised,
                                 labelColor = MaterialTheme.colorScheme.onSurface
                             ),
                             border = AssistChipDefaults.assistChipBorder(
                                 enabled = true,
-                                borderColor = HermesDarkTokens.borders.default
+                                borderColor = HermesAppTokens.borders.default
                             )
                         )
                     }

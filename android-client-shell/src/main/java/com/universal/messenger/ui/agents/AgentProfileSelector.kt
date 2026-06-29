@@ -27,7 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
@@ -43,7 +43,7 @@ fun AgentProfileSelector(
     Column(
         modifier = modifier
             .fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
+        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
     ) {
         HermesSectionHeader(
             eyebrow = "Agent hub",
@@ -74,20 +74,20 @@ private fun AgentProfileCard(
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
         ),
-        shape = HermesDarkTokens.radius.largeShape,
+        shape = HermesAppTokens.radius.largeShape,
         border = BorderStroke(
             width = 1.dp,
-            color = if (selected) accentColor else HermesDarkTokens.borders.subtle
+            color = if (selected) accentColor else HermesAppTokens.borders.subtle
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(HermesDarkTokens.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
+            modifier = Modifier.padding(HermesAppTokens.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
+                horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
             ) {
                 Box(
                     modifier = Modifier
@@ -132,8 +132,8 @@ private fun AgentTaskTags(
     accentColor: Color
 ) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm)
+        horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
     ) {
         tags.forEach { tag ->
             AssistChip(
@@ -160,7 +160,7 @@ private fun AgentTaskTags(
 @Preview(showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 private fun AgentProfileSelectorPreview() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
             AgentProfileSelector(
                 agents = MockAgentCatalog.defaultAgents,

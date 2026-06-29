@@ -18,7 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.universal.messenger.model.InputAttachment
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 
 @Composable
 fun AttachmentPreviewStrip(
@@ -29,7 +29,7 @@ fun AttachmentPreviewStrip(
 ) {
     if (attachments.isEmpty()) return
 
-    val tokens = HermesDarkTokens
+    val tokens = HermesAppTokens
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
@@ -52,7 +52,7 @@ private fun AttachmentChip(
     enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val tokens = HermesDarkTokens
+    val tokens = HermesAppTokens
     InputChip(
         modifier = modifier,
         selected = false,

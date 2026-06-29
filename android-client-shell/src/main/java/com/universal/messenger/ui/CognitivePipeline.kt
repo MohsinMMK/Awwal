@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.ui.theme.HermesConnectorPill
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 
 @Composable
 fun CognitivePipeline(
@@ -204,8 +204,8 @@ private fun PipelineSurface(
                     )
             }
         },
-        color = HermesDarkTokens.surfaces.panel,
-        shape = HermesDarkTokens.radius.largeShape,
+        color = HermesAppTokens.surfaces.panel,
+        shape = HermesAppTokens.radius.largeShape,
         border = if (latestThought.state != "RUNNING") BorderStroke(1.dp, SlateBorder) else null
     ) {
         Column(modifier = Modifier.padding(16.dp)) {

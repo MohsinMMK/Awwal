@@ -12,7 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.universal.messenger.model.InputCommandChip
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 
 @Composable
 fun CommandChipRow(
@@ -22,7 +22,7 @@ fun CommandChipRow(
     enabled: Boolean = true,
     showDescription: Boolean = false
 ) {
-    val tokens = HermesDarkTokens
+    val tokens = HermesAppTokens
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)

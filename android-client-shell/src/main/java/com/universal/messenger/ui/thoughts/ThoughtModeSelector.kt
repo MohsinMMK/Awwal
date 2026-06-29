@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.ThoughtDisplayMode
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 
 @Composable
@@ -28,7 +28,7 @@ fun ThoughtModeSelector(
     onModeSelected: (ThoughtDisplayMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = HermesDarkTokens
+    val tokens = HermesAppTokens
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = tokens.surfaces.panel,

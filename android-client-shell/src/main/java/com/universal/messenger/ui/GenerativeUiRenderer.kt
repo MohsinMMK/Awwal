@@ -17,9 +17,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.SduiWidgetType
 import com.universal.messenger.model.ExtractedOcrSummary
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesStatusPill
+import com.universal.messenger.ui.theme.HermesDocumentCard
 import com.universal.messenger.ui.theme.HermesSurfaceCard
 import com.universal.messenger.ui.files.FileOcrSummaryCard
 import com.universal.messenger.ui.google.CalendarEventCard
@@ -87,9 +88,9 @@ private fun RenderUnknownWidget(
     modifier: Modifier = Modifier
 ) {
     val knownKeys = schema.keys.sorted().joinToString(", ")
-    HermesSurfaceCard(
+    HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesDarkTokens.borders.subtle
+        borderColor = HermesAppTokens.borders.subtle
     ) {
         HermesSectionHeader(
             eyebrow = "Unsupported widget",
@@ -108,9 +109,9 @@ private fun RenderCard(
     val title = schema["title"]?.jsonPrimitive?.content ?: ""
     val children = schema["children"]?.jsonArray ?: JsonArray(emptyList())
 
-    HermesSurfaceCard(
+    HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesDarkTokens.borders.default
+        borderColor = HermesAppTokens.borders.default
     ) {
         if (title.isNotEmpty()) {
             HermesSectionHeader(
@@ -228,9 +229,9 @@ private fun RenderFlightOption(schema: JsonObject, modifier: Modifier = Modifier
     val departure = schema["departure"]?.jsonPrimitive?.content ?: ""
     val arrival = schema["arrival"]?.jsonPrimitive?.content ?: ""
 
-    HermesSurfaceCard(
+    HermesDocumentCard(
         modifier = modifier,
-        borderColor = HermesDarkTokens.borders.default
+        borderColor = HermesAppTokens.borders.default
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -258,7 +259,7 @@ private fun RenderStatusBanner(schema: JsonObject, modifier: Modifier = Modifier
     val title = schema["title"]?.jsonPrimitive?.content ?: ""
     val subtitle = schema["subtitle"]?.jsonPrimitive?.content ?: ""
 
-    HermesSurfaceCard(
+    HermesDocumentCard(
         modifier = modifier,
         borderColor = AccentSuccess
     ) {
@@ -300,9 +301,9 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
     val routeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val destinationColor = MaterialTheme.colorScheme.onSurface
 
-    HermesSurfaceCard(
+    HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesDarkTokens.borders.default
+        borderColor = HermesAppTokens.borders.default
     ) {
         HermesSectionHeader(
             eyebrow = "Route map",
@@ -425,9 +426,9 @@ private fun RenderGmailList(
     modifier: Modifier = Modifier
 ) {
     val emails = schema["emails"]?.jsonArray ?: JsonArray(emptyList())
-    HermesSurfaceCard(
+    HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesDarkTokens.borders.default
+        borderColor = HermesAppTokens.borders.default
     ) {
         HermesSectionHeader(
             eyebrow = "Workspace inbox",
@@ -546,9 +547,9 @@ private fun RenderExpenseChart(
 ) {
     val total = schema["total"]?.jsonPrimitive?.content ?: "$1,240"
     val categories = schema["categories"]?.jsonArray ?: JsonArray(emptyList())
-    HermesSurfaceCard(
+    HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesDarkTokens.borders.default
+        borderColor = HermesAppTokens.borders.default
     ) {
         HermesSectionHeader(
             eyebrow = "Budget tracker",
@@ -574,7 +575,7 @@ private fun RenderExpenseChart(
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
+            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
         ) {
             categories.forEach { catItem ->
                 if (catItem is JsonObject) {
@@ -588,7 +589,7 @@ private fun RenderExpenseChart(
                         MaterialTheme.colorScheme.primary
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -650,9 +651,9 @@ private fun RenderCalendarEvent(
     val actionId = action?.get("id")?.jsonPrimitive?.contentOrNull
     val actionLabel = action?.get("label")?.jsonPrimitive?.contentOrNull ?: "Open Calendar"
 
-    HermesSurfaceCard(
+    HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesDarkTokens.borders.default
+        borderColor = HermesAppTokens.borders.default
     ) {
         HermesSectionHeader(
             eyebrow = "Calendar hold",

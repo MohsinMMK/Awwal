@@ -16,19 +16,19 @@ import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.MockAgentCatalog
 import com.universal.messenger.ui.states.OfflineModeBanner
 import com.universal.messenger.ui.states.StreamingErrorStateCard
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
 @Preview(name = "Agents / compact selector", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewAgentCompactGallery() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
             AgentCompactSelector(
                 agents = MockAgentCatalog.defaultAgents,
                 selectedAgentId = "hermes",
                 onAgentSelected = {},
-                modifier = Modifier.padding(vertical = HermesDarkTokens.spacing.md)
+                modifier = Modifier.padding(vertical = HermesAppTokens.spacing.md)
             )
         }
     }
@@ -37,7 +37,7 @@ fun PreviewAgentCompactGallery() {
 @Preview(name = "Agents / profile selector", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewAgentProfileGallery() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
             AgentProfileSelector(
                 agents = MockAgentCatalog.defaultAgents,
@@ -52,13 +52,13 @@ fun PreviewAgentProfileGallery() {
 @Preview(name = "States / offline and error cards", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewOfflineAndErrorStates() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(HermesDarkTokens.spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
+                    .padding(HermesAppTokens.spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
             ) {
                 OfflineModeBanner(state = HermesPreviewFixtures.mockOfflineState)
                 StreamingErrorStateCard(
@@ -73,7 +73,7 @@ fun PreviewOfflineAndErrorStates() {
 @Preview(name = "States / offline chat", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewOfflineChatState() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         HermesPreviewChatShell(
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.normalMessages,

@@ -38,7 +38,7 @@ import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.MockAgentCatalog
 import com.universal.messenger.ui.agents.toAgentPickerModel
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatMessage
 import com.universal.messenger.viewmodel.ChatUiState
@@ -195,7 +195,7 @@ fun ChatIntegrationRoute(
         onUiAction = { action, payload -> onIntent(ChatIntent.ExecuteUiAction(action, payload)) },
         overlay = { _: PaddingValues ->
             if (detailsOpen) {
-                val tokens = HermesDarkTokens
+                val tokens = HermesAppTokens
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -269,7 +269,7 @@ fun ChatIntegrationRoute(
                 }
             }
             if (pickerOpen) {
-                val tokens = HermesDarkTokens
+                val tokens = HermesAppTokens
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

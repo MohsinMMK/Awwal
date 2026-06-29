@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -35,11 +37,11 @@ fun HermesScreenBackdrop(
 @Composable
 fun HermesSurfaceCard(
     modifier: Modifier = Modifier,
-    shape: Shape = HermesDarkTokens.radius.largeShape,
-    containerColor: Color = HermesDarkTokens.surfaces.panel,
-    borderColor: Color = HermesDarkTokens.borders.subtle,
+    shape: Shape = HermesAppTokens.radius.largeShape,
+    containerColor: Color = HermesAppTokens.surfaces.panel,
+    borderColor: Color = HermesAppTokens.borders.subtle,
     borderAlpha: Float = 1f,
-    contentPadding: PaddingValues = PaddingValues(HermesDarkTokens.spacing.lg),
+    contentPadding: PaddingValues = PaddingValues(HermesAppTokens.spacing.lg),
     tonalElevation: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -81,14 +83,14 @@ fun HermesSectionHeader(
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = if (eyebrow.isNullOrBlank()) 0.dp else HermesDarkTokens.spacing.xs)
+            modifier = Modifier.padding(top = if (eyebrow.isNullOrBlank()) 0.dp else HermesAppTokens.spacing.xs)
         )
         if (!subtitle.isNullOrBlank()) {
             Text(
                 text = subtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = HermesDarkTokens.spacing.xxs)
+                modifier = Modifier.padding(top = HermesAppTokens.spacing.xxs)
             )
         }
     }
@@ -102,7 +104,7 @@ fun HermesStatusPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = HermesDarkTokens.radius.pillShape,
+        shape = HermesAppTokens.radius.pillShape,
         color = accent.copy(alpha = 0.14f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.24f))
     ) {
@@ -112,10 +114,39 @@ fun HermesStatusPill(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(
-                horizontal = HermesDarkTokens.spacing.md,
-                vertical = HermesDarkTokens.spacing.xs
+                horizontal = HermesAppTokens.spacing.md,
+                vertical = HermesAppTokens.spacing.xs
             )
         )
+    }
+}
+
+@Composable
+fun HermesDocumentCard(
+    modifier: Modifier = Modifier,
+    eyebrow: String = "AI Assistant",
+    borderColor: Color = HermesAppTokens.borders.default,
+    borderAlpha: Float = 1f,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    HermesSurfaceCard(
+        modifier = modifier,
+        containerColor = HermesAppTokens.surfaces.panel,
+        borderColor = borderColor,
+        borderAlpha = borderAlpha,
+        tonalElevation = 1.dp,
+        contentPadding = PaddingValues(HermesAppTokens.spacing.lg)
+    ) {
+        if (eyebrow.isNotBlank()) {
+            Text(
+                text = eyebrow.uppercase(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(HermesAppTokens.spacing.sm))
+        }
+        content()
     }
 }
 

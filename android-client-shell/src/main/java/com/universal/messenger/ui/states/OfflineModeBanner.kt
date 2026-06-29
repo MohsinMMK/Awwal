@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.OfflineModeState
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.QuietWarning
@@ -24,7 +24,7 @@ fun OfflineModeBanner(
 ) {
     if (!state.enabled) return
 
-    val tokens = HermesDarkTokens
+    val tokens = HermesAppTokens
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = tokens.surfaces.panelRaised,

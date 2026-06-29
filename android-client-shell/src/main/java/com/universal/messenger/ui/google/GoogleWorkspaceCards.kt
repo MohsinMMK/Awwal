@@ -43,7 +43,7 @@ import com.universal.messenger.ui.SlateBackground
 import com.universal.messenger.ui.SlateBorder
 import com.universal.messenger.ui.SlateTextPrimary
 import com.universal.messenger.ui.SlateTextSecondary
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesSurfaceCard
@@ -276,7 +276,7 @@ private fun ApprovalButton(
 private fun GoogleWorkspaceSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     HermesSurfaceCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesDarkTokens.borders.default
+        borderColor = HermesAppTokens.borders.default
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }

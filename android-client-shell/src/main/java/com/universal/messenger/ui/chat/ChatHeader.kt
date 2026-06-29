@@ -29,7 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.LightBackground
 import com.universal.messenger.ui.theme.agentVisualIdentityFor
 
@@ -67,7 +67,7 @@ fun ChatHeader(
     onAgentClick: () -> Unit = {},
     onOverflowClick: () -> Unit = {}
 ) {
-    val tokens = HermesDarkTokens
+    val tokens = HermesAppTokens
     val identity = agentVisualIdentityFor(activeAgentName.lowercase(), activeAgentName)
     val style = chatHeaderSurfaceStyle(isScrolled = isScrolled, appSurface = tokens.surfaces.app)
     val surfaceColor by animateColorAsState(

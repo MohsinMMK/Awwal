@@ -12,13 +12,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.ui.GenerativeUiRenderer
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
 @Preview(name = "Chat / normal", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewChatNormal() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         HermesPreviewChatShell(listState = rememberLazyListState())
     }
 }
@@ -26,7 +26,7 @@ fun PreviewChatNormal() {
 @Preview(name = "Chat / empty", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewChatEmpty() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         HermesPreviewChatShell(
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.emptyMessages,
@@ -39,7 +39,7 @@ fun PreviewChatEmpty() {
 @Preview(name = "Chat / streaming", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewChatStreaming() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         HermesPreviewChatShell(
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.streamingMessages,
@@ -51,7 +51,7 @@ fun PreviewChatStreaming() {
 @Preview(name = "Chat / loading input", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewChatLoadingInput() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         HermesPreviewChatShell(
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.streamingMessages,
@@ -63,7 +63,7 @@ fun PreviewChatLoadingInput() {
 @Preview(name = "Chat / file OCR", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewChatFileOcr() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         HermesPreviewChatShell(
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.ocrMessages,
@@ -76,7 +76,7 @@ fun PreviewChatFileOcr() {
 @Preview(name = "Chat / stream error", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewChatStreamError() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         HermesPreviewChatShell(
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.errorMessages,
@@ -88,7 +88,7 @@ fun PreviewChatStreamError() {
 @Preview(name = "Chat / no agent", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewChatNoAgent() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         HermesPreviewChatShell(
             listState = rememberLazyListState(),
             messages = emptyList(),
@@ -101,13 +101,13 @@ fun PreviewChatNoAgent() {
 @Preview(name = "Cards / Workspace and SDUI", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewWorkspaceAndSduiCards() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(HermesDarkTokens.spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
+                    .padding(HermesAppTokens.spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
             ) {
                 HermesPreviewFixtures.googleCardPayloads.forEach { payload ->
                     GenerativeUiRenderer(
@@ -129,7 +129,7 @@ fun PreviewWorkspaceAndSduiCards() {
 @Preview(name = "Chat / done streaming", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewChatDoneStreaming() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         HermesPreviewChatShell(
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.streamingMessages,

@@ -16,13 +16,13 @@ import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.ui.CognitivePipeline
 import com.universal.messenger.ui.streaming.StreamingCursor
 import com.universal.messenger.ui.streaming.StreamingProgressDots
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
 @Preview(name = "Thoughts / hidden", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewThoughtsHidden() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         ThoughtModePreview(mode = ThoughtDisplayMode.Hidden)
     }
 }
@@ -30,7 +30,7 @@ fun PreviewThoughtsHidden() {
 @Preview(name = "Thoughts / collapsed logs", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewThoughtsCollapsedLogs() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         ThoughtModePreview(mode = ThoughtDisplayMode.CollapsedLogs)
     }
 }
@@ -38,7 +38,7 @@ fun PreviewThoughtsCollapsedLogs() {
 @Preview(name = "Thoughts / live pipeline", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewThoughtsLivePipeline() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         ThoughtModePreview(mode = ThoughtDisplayMode.LivePipeline)
     }
 }
@@ -46,7 +46,7 @@ fun PreviewThoughtsLivePipeline() {
 @Preview(name = "Thoughts / full timeline", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewThoughtsFullTimeline() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         ThoughtModePreview(mode = ThoughtDisplayMode.FullTimeline)
     }
 }
@@ -54,13 +54,13 @@ fun PreviewThoughtsFullTimeline() {
 @Preview(name = "Streaming / indicator", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewStreamingIndicator() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(HermesDarkTokens.spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
+                    .padding(HermesAppTokens.spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
             ) {
                 StreamingProgressDots()
                 StreamingCursor()
@@ -72,7 +72,7 @@ fun PreviewStreamingIndicator() {
 @Preview(name = "Streaming / chat timeline", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewStreamingChatTimeline() {
-    UniversalMessengerTheme(darkTheme = true) {
+    UniversalMessengerTheme(darkTheme = false) {
         HermesPreviewChatShell(
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.streamingMessages,
@@ -88,8 +88,8 @@ private fun ThoughtModePreview(mode: ThoughtDisplayMode) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(HermesDarkTokens.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.md)
+                .padding(HermesAppTokens.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
         ) {
             Text(
                 text = "Thought mode: ${mode.name}",
