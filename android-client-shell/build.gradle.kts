@@ -18,6 +18,72 @@ val keystoreProperties = Properties().apply {
     }
 }
 val gatewayApiKey = providers.gradleProperty("awwal.gateway.apiKey").getOrElse("")
+val gatewayPinsProvider = providers.gradleProperty("awwal.gateway.pins")
+val gatewayPinExpirationProvider = providers.gradleProperty("awwal.gateway.pinExpiration")
+
+val stagingGatewayHost = "staging.awwal.example.com"
+val prodGatewayHost = "api.awwal.example.com"
+val letsEncryptBackupPin = "C5+lpZ7tcVwmwQIMcRtPjsQtLWUGXQrzpeacP8+CBkc="
+
+fun resolvedGatewayPins(rawPins: String): List<String> {
+    val cleaned = rawPins.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    if (cleaned.isEmpty()) return emptyList()
+    return if (cleaned.contains(letsEncryptBackupPin)) cleaned else cleaned + letsEncryptBackupPin
+}
+
+fun networkSecurityConfigXml(
+    domain: String,
+    rawPins: String,
+    pinExpiration: String
+): String {
+    val pins = resolvedGatewayPins(rawPins)
+    if (pins.isEmpty()) {
+        return """
+            <?xml version="1.0" encoding="utf-8"?>
+            <network-security-config>
+                <base-config cleartextTrafficPermitted="false" />
+            </network-security-config>
+        """.trimIndent()
+    }
+    val pinElements = pins.joinToString(separator = "\n            ") { pin ->
+        """<pin digest="SHA-256">$pin</pin>"""
+    }
+    return """
+        <?xml version="1.0" encoding="utf-8"?>
+        <!-- Pin-set per https://developer.android.com/privacy-and-security/security-config -->
+        <network-security-config>
+            <base-config cleartextTrafficPermitted="false" />
+            <domain-config cleartextTrafficPermitted="false">
+                <domain includeSubdomains="true">$domain</domain>
+                <pin-set expiration="$pinExpiration">
+                    $pinElements
+                </pin-set>
+                <trust-anchors>
+                    <certificates src="system" />
+                </trust-anchors>
+            </domain-config>
+        </network-security-config>
+    """.trimIndent()
+}
+
+val generateNetworkSecurityConfig by tasks.registering {
+    val stagingOutputDir = layout.buildDirectory.dir("generated/networkSecurity/staging/xml")
+    val prodOutputDir = layout.buildDirectory.dir("generated/networkSecurity/prod/xml")
+
+    outputs.dir(stagingOutputDir)
+    outputs.dir(prodOutputDir)
+
+    doLast {
+        val pins = gatewayPinsProvider.orElse("").get()
+        val expiration = gatewayPinExpirationProvider.orElse("2027-12-31").get()
+        val stagingFile = stagingOutputDir.get().file("network_security_config.xml").asFile
+        val prodFile = prodOutputDir.get().file("network_security_config.xml").asFile
+        stagingFile.parentFile.mkdirs()
+        prodFile.parentFile.mkdirs()
+        stagingFile.writeText(networkSecurityConfigXml(stagingGatewayHost, pins, expiration))
+        prodFile.writeText(networkSecurityConfigXml(prodGatewayHost, pins, expiration))
+    }
+}
 
 android {
     namespace = "com.universal.messenger"
@@ -97,6 +163,12 @@ android {
         buildConfig = true
     }
     sourceSets {
+        getByName("staging") {
+            res.directories.add("$buildDir/generated/networkSecurity/staging")
+        }
+        getByName("prod") {
+            res.directories.add("$buildDir/generated/networkSecurity/prod")
+        }
         getByName("androidTest") {
             assets.directories.add("$projectDir/schemas")
         }
@@ -109,6 +181,10 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+}
+
+tasks.named("preBuild") {
+    dependsOn(generateNetworkSecurityConfig)
 }
 
 kotlin {

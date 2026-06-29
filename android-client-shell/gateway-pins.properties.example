@@ -1,0 +1,15 @@
+# Optional certificate pins for staging/prod Network Security Configuration.
+# Pins are SHA-256 digests of the certificate SubjectPublicKeyInfo (SPKI).
+# https://developer.android.com/privacy-and-security/security-config
+#
+# Extract a live pin:
+#   ../scripts/extract-gateway-pin.sh staging.awwal.example.com
+#
+# Gradle:
+#   ./gradlew assembleStagingRelease -Pawwal.gateway.pins=<primary-pin> -Pawwal.gateway.pinExpiration=2027-12-31
+#
+# When awwal.gateway.pins is empty, staging/prod use HTTPS with system CAs only (no pinning).
+# When set, the build adds a pin-set with your primary pin plus the Let's Encrypt ISRG Root X1 backup.
+
+awwal.gateway.pins=
+awwal.gateway.pinExpiration=2027-12-31
