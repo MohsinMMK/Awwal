@@ -140,11 +140,20 @@ private class ChatViewModelFactory(
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
         if (modelClass.isAssignableFrom(ChatViewModel::class.java)) {
+            val gatewayEndpoints = StreamProcessor.gatewayEndpoints(BuildConfig.AWWAL_GATEWAY_URL)
             return ChatViewModel(
                 streamProcessor = StreamProcessor(
                     client = client,
                     json = json,
-                    streamMode = StreamSourceMode.GATEWAY_STRICT
+                    streamMode = if (BuildConfig.DEBUG) {
+                        StreamSourceMode.GATEWAY_WITH_FALLBACK
+                    } else {
+                        StreamSourceMode.GATEWAY_STRICT
+                    },
+                    gatewayUrl = gatewayEndpoints.streamUrl,
+                    agentsUrl = gatewayEndpoints.agentsUrl,
+                    actionUrl = gatewayEndpoints.actionUrl,
+                    vaultBaseUrl = gatewayEndpoints.vaultBaseUrl
                 ),
                 chatDao = database.chatDao()
             ) as T

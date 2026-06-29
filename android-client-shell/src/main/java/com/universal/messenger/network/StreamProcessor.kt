@@ -5,8 +5,10 @@ import io.ktor.client.*
 import io.ktor.client.call.body
 import io.ktor.client.plugins.sse.*
 import io.ktor.client.request.*
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import io.ktor.sse.ServerSentEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -130,6 +132,8 @@ class StreamProcessor(
     private val streamMode: StreamSourceMode = StreamSourceMode.LOCAL_MOCK,
     private val gatewayUrl: String = DEFAULT_GATEWAY_STREAM_URL,
     private val agentsUrl: String = DEFAULT_GATEWAY_AGENTS_URL,
+    private val actionUrl: String = DEFAULT_GATEWAY_ACTION_URL,
+    private val vaultBaseUrl: String = DEFAULT_GATEWAY_VAULT_URL,
     private val fallbackSource: MockStreamSource = MockStreamSource()
 ) {
     private val selectedMode: StreamSourceMode
@@ -166,12 +170,21 @@ class StreamProcessor(
 
     fun mockAgentEvents(prompt: String): Flow<AgentFrame> = fallbackSource.stream(prompt)
 
-    suspend fun listConnectedAgents(): List<ConnectedAgentDto> =
-        client.get(agentsUrl).body<AgentListResponse>().agents
+    suspend fun listConnectedAgents(): List<ConnectedAgentDto> {
+        var lastError: Throwable? = null
+        for (url in candidateGatewayUrls(agentsUrl)) {
+            try {
+                return client.get(url).body<AgentListResponse>().agents
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to load connected agents.")
+    }
 
     suspend fun listAgentCommands(agentId: String): List<AgentCommandDto> {
         var lastError: Throwable? = null
-        for (baseUrl in candidateAgentsUrls()) {
+        for (baseUrl in candidateGatewayUrls(agentsUrl)) {
             try {
                 return client.get("$baseUrl/$agentId/commands").body<AgentCommandListResponse>().commands
             } catch (error: Throwable) {
@@ -190,7 +203,7 @@ class StreamProcessor(
     ): String {
         var response: SlashCommandResponse? = null
         var lastError: Throwable? = null
-        for (baseUrl in candidateAgentsUrls()) {
+        for (baseUrl in candidateGatewayUrls(agentsUrl)) {
             try {
                 response = client.post("$baseUrl/$agentId/commands/execute") {
                     contentType(ContentType.Application.Json)
@@ -215,53 +228,69 @@ class StreamProcessor(
         return response.text ?: response.prompt ?: "Command /$command completed."
     }
 
-    private fun candidateAgentsUrls(): List<String> =
-        if (agentsUrl.contains("10.0.2.2")) {
-            listOf(agentsUrl, agentsUrl.replace("10.0.2.2", "127.0.0.1"))
+    private fun candidateGatewayUrls(url: String): List<String> =
+        if (url.contains("10.0.2.2")) {
+            listOf(url, url.replace("10.0.2.2", "127.0.0.1"))
         } else {
-            listOf(agentsUrl)
+            listOf(url)
         }
 
     suspend fun connectAgent(name: String, endpoint: String, apiKey: String): ConnectedAgentDto {
-        val response: ConnectAgentResponse = client.post("$agentsUrl/connect") {
-            contentType(ContentType.Application.Json)
-            setBody(buildJsonObject {
-                put("name", name)
-                put("endpoint", endpoint)
-                put("apiKey", apiKey)
-            })
-        }.body()
-        if (!response.success || response.agent == null) {
-            throw IllegalStateException(response.error ?: "Unable to connect agent.")
+        var lastError: Throwable? = null
+        for (url in candidateGatewayUrls(agentsUrl)) {
+            try {
+                val response: ConnectAgentResponse = client.post("$url/connect") {
+                    contentType(ContentType.Application.Json)
+                    setBody(buildJsonObject {
+                        put("name", name)
+                        put("endpoint", endpoint)
+                        put("apiKey", apiKey)
+                    })
+                }.body()
+                if (!response.success || response.agent == null) {
+                    throw IllegalStateException(response.error ?: "Unable to connect agent.")
+                }
+                return response.agent
+            } catch (error: Throwable) {
+                lastError = error
+            }
         }
-        return response.agent
+        throw lastError ?: IllegalStateException("Unable to connect agent.")
     }
 
     suspend fun sendUiAction(agentId: String, sessionId: String, action: String, payload: Map<String, String>): String {
-        try {
-            val response: String = client.post(DEFAULT_GATEWAY_ACTION_URL) {
-                contentType(ContentType.Application.Json)
-                setBody(buildJsonObject {
-                    put("agentId", agentId)
-                    put("sessionId", sessionId)
-                    put("action", action)
-                    putJsonObject("payload") {
-                        payload.forEach { (key, value) ->
-                            put(key, value)
+        var lastError: Throwable? = null
+        for (url in candidateGatewayUrls(actionUrl)) {
+            try {
+                val httpResponse = client.post(url) {
+                    contentType(ContentType.Application.Json)
+                    setBody(buildJsonObject {
+                        put("agentId", agentId)
+                        put("sessionId", sessionId)
+                        put("action", action)
+                        putJsonObject("payload") {
+                            payload.forEach { (key, value) ->
+                                put(key, value)
+                            }
                         }
-                    }
-                })
-            }.body()
-            return runCatching {
-                json.parseToJsonElement(response)
-                    .jsonObject["text"]
-                    ?.jsonPrimitive
-                    ?.contentOrNull
-            }.getOrNull() ?: response
-        } catch (e: Exception) {
-            System.err.println("Network error sending UI action: ${e.message}")
-            throw e
+                    })
+                }
+                if (!httpResponse.status.isSuccess()) {
+                    throw IllegalStateException("UI action failed with HTTP ${httpResponse.status.value}")
+                }
+                val response = httpResponse.bodyAsText()
+                return runCatching {
+                    json.parseToJsonElement(response)
+                        .jsonObject["text"]
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                }.getOrNull() ?: response
+            } catch (error: Throwable) {
+                lastError = error
+                System.err.println("Network error sending UI action to $url: ${error.message}")
+            }
         }
+        throw lastError ?: IllegalStateException("Unable to send UI action.")
     }
 
     suspend fun createPairingToken(
@@ -269,29 +298,55 @@ class StreamProcessor(
         agentType: String,
         capabilities: List<String>
     ): VaultPairingTokenDto {
-        val response = client.post("http://10.0.2.2:3000/api/vault/pairing-tokens") {
-            contentType(ContentType.Application.Json)
-            setBody(
-                VaultPairingRequest(
-                    label = label,
-                    agentType = agentType,
-                    capabilities = capabilities
-                )
-            )
+        var lastError: Throwable? = null
+        for (baseUrl in candidateGatewayUrls(vaultBaseUrl)) {
+            try {
+                val response = client.post("$baseUrl/pairing-tokens") {
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        VaultPairingRequest(
+                            label = label,
+                            agentType = agentType,
+                            capabilities = capabilities
+                        )
+                    )
+                }
+                return response.body()
+            } catch (error: Throwable) {
+                lastError = error
+            }
         }
-        return response.body()
+        throw lastError ?: IllegalStateException("Unable to create pairing token.")
     }
 
-    suspend fun listPairingTokens(): List<VaultPairingTokenDto> =
-        client.get("http://10.0.2.2:3000/api/vault/pairing-tokens").body<VaultPairingTokenListResponse>().tokens
+    suspend fun listPairingTokens(): List<VaultPairingTokenDto> {
+        var lastError: Throwable? = null
+        for (baseUrl in candidateGatewayUrls(vaultBaseUrl)) {
+            try {
+                return client.get("$baseUrl/pairing-tokens").body<VaultPairingTokenListResponse>().tokens
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to load pairing tokens.")
+    }
 
     suspend fun revokePairingToken(tokenId: String) {
-        client.post("http://10.0.2.2:3000/api/vault/revoke") {
-            contentType(ContentType.Application.Json)
-            setBody(buildJsonObject {
-                put("tokenId", tokenId)
-            })
+        var lastError: Throwable? = null
+        for (baseUrl in candidateGatewayUrls(vaultBaseUrl)) {
+            try {
+                client.post("$baseUrl/revoke") {
+                    contentType(ContentType.Application.Json)
+                    setBody(buildJsonObject {
+                        put("tokenId", tokenId)
+                    })
+                }
+                return
+            } catch (error: Throwable) {
+                lastError = error
+            }
         }
+        throw lastError ?: IllegalStateException("Unable to revoke pairing token.")
     }
 
     suspend fun updatePairingToken(
@@ -300,33 +355,68 @@ class StreamProcessor(
         agentType: String,
         capabilities: List<String>
     ): VaultPairingTokenDto {
-        val response = client.patch("http://10.0.2.2:3000/api/vault/pairing-tokens/$tokenId") {
-            contentType(ContentType.Application.Json)
-            setBody(
-                VaultPairingUpdateRequest(
-                    label = label,
-                    agentType = agentType,
-                    capabilities = capabilities
-                )
-            )
+        var lastError: Throwable? = null
+        for (baseUrl in candidateGatewayUrls(vaultBaseUrl)) {
+            try {
+                val response = client.patch("$baseUrl/pairing-tokens/$tokenId") {
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        VaultPairingUpdateRequest(
+                            label = label,
+                            agentType = agentType,
+                            capabilities = capabilities
+                        )
+                    )
+                }
+                return response.body<JsonObject>().jsonObject["token"]?.let {
+                    json.decodeFromJsonElement(VaultPairingTokenDto.serializer(), it)
+                } ?: error("Pairing token update response did not include token.")
+            } catch (error: Throwable) {
+                lastError = error
+            }
         }
-        return response.body<JsonObject>().jsonObject["token"]?.let {
-            json.decodeFromJsonElement(VaultPairingTokenDto.serializer(), it)
-        } ?: error("Pairing token update response did not include token.")
+        throw lastError ?: IllegalStateException("Unable to update pairing token.")
     }
 
     suspend fun regeneratePairingToken(tokenId: String): VaultPairingTokenDto {
-        val response = client.post("http://10.0.2.2:3000/api/vault/pairing-tokens/$tokenId/regenerate")
-        return response.body<JsonObject>().jsonObject["token"]?.let {
-            json.decodeFromJsonElement(VaultPairingTokenDto.serializer(), it)
-        } ?: error("Pairing token regenerate response did not include token.")
+        var lastError: Throwable? = null
+        for (baseUrl in candidateGatewayUrls(vaultBaseUrl)) {
+            try {
+                val response = client.post("$baseUrl/pairing-tokens/$tokenId/regenerate")
+                return response.body<JsonObject>().jsonObject["token"]?.let {
+                    json.decodeFromJsonElement(VaultPairingTokenDto.serializer(), it)
+                } ?: error("Pairing token regenerate response did not include token.")
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to regenerate pairing token.")
     }
 
     companion object {
-        private const val DEFAULT_GATEWAY_STREAM_URL = "http://10.0.2.2:3000/api/chat/stream"
-        private const val DEFAULT_GATEWAY_ACTION_URL = "http://10.0.2.2:3000/api/chat/action"
-        private const val DEFAULT_GATEWAY_AGENTS_URL = "http://10.0.2.2:3000/api/agents"
+        private const val DEFAULT_GATEWAY_BASE_URL = "http://10.0.2.2:3000"
+        private const val DEFAULT_GATEWAY_STREAM_URL = "$DEFAULT_GATEWAY_BASE_URL/api/chat/stream"
+        private const val DEFAULT_GATEWAY_ACTION_URL = "$DEFAULT_GATEWAY_BASE_URL/api/chat/action"
+        private const val DEFAULT_GATEWAY_AGENTS_URL = "$DEFAULT_GATEWAY_BASE_URL/api/agents"
+        private const val DEFAULT_GATEWAY_VAULT_URL = "$DEFAULT_GATEWAY_BASE_URL/api/vault"
+
+        fun gatewayEndpoints(baseUrl: String): GatewayEndpoints {
+            val normalizedBase = baseUrl.trim().trimEnd('/')
+            return GatewayEndpoints(
+                streamUrl = "$normalizedBase/api/chat/stream",
+                actionUrl = "$normalizedBase/api/chat/action",
+                agentsUrl = "$normalizedBase/api/agents",
+                vaultBaseUrl = "$normalizedBase/api/vault"
+            )
+        }
     }
+
+    data class GatewayEndpoints(
+        val streamUrl: String,
+        val actionUrl: String,
+        val agentsUrl: String,
+        val vaultBaseUrl: String
+    )
 }
 
 private class GatewaySseStreamSource(
