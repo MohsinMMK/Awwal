@@ -136,7 +136,7 @@ if [ -n "$SERIAL" ]; then
     record FAIL "APK install"
   fi
 
-  adb -s "$SERIAL" shell am start -n com.universal.messenger.dev/.MainActivity >/dev/null
+  adb -s "$SERIAL" shell am start -n com.universal.messenger.dev/com.universal.messenger.MainActivity >/dev/null
   sleep 6
 
   if adb -s "$SERIAL" shell pidof com.universal.messenger.dev | grep -q '[0-9]'; then
@@ -165,9 +165,9 @@ if [ -n "$SERIAL" ]; then
     read -r x y <<<"$coords"
     adb -s "$SERIAL" shell input tap "$x" "$y"
     sleep 3
-    record PASS "tapped Hermes agent rail entry"
+    record PASS "tapped Hermes chat entry"
   else
-    record WARN "could not tap Hermes agent rail entry"
+    record WARN "could not tap Hermes chat entry"
   fi
 
   if adb -s "$SERIAL" shell uiautomator dump /sdcard/awwal-smoke-ui.xml >/dev/null 2>&1 \
