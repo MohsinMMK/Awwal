@@ -82,7 +82,8 @@ fun ChatUiState.toChatShellState(
                     id = "agent-$index-${message.text.stableUiSuffix()}",
                     author = ChatMessageAuthor.Assistant,
                     text = message.text,
-                    timestamp = "now"
+                    timestamp = "now",
+                    authorLabel = activeAgent?.name
                 )
             )
             is ChatMessage.GenerativeUiCard -> ChatTimelineItem.SduiCard(

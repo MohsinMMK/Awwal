@@ -90,7 +90,7 @@ val HermesMotion = HermesMotionTokens(
     emphasized = 320
 )
 
-val HermesDarkTokens = HermesDesignTokens(
+val HermesAppTokens = HermesDesignTokens(
     surfaces = HermesSurfaceTokens(
         app = LightBackground,
         panel = LightSurface,
@@ -108,20 +108,12 @@ val HermesDarkTokens = HermesDesignTokens(
     motion = HermesMotion
 )
 
-val HermesLightTokens = HermesDesignTokens(
-    surfaces = HermesSurfaceTokens(
-        app = LightBackground,
-        panel = LightSurface,
-        panelRaised = LightSurfaceRaised,
-        input = LightInputSurface,
-        overlay = LightOverlay
-    ),
-    borders = HermesBorderTokens(
-        subtle = LightBorderSubtle,
-        default = LightBorder,
-        focus = LightAccentHighlight
-    ),
-    spacing = HermesSpacing,
-    radius = HermesRadius,
-    motion = HermesMotion
+val HermesLightTokens: HermesDesignTokens
+    get() = HermesAppTokens
+
+@Deprecated(
+    message = "Use HermesAppTokens for the light-first messenger palette.",
+    replaceWith = ReplaceWith("HermesAppTokens")
 )
+val HermesDarkTokens: HermesDesignTokens
+    get() = HermesAppTokens

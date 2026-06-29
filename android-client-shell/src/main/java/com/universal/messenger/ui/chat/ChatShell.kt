@@ -156,6 +156,7 @@ fun ChatShell(
                         thoughtDisplayMode = thoughtDisplayMode,
                         onThoughtDisplayModeChange = onThoughtDisplayModeChange,
                         onUiAction = onUiAction,
+                        assistantDisplayName = activeAgentName,
                         timelineItem = timelineItem
                     )
                     AnimatedVisibility(

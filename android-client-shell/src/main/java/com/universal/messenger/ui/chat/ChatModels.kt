@@ -12,7 +12,8 @@ data class ChatMessageUi(
     val author: ChatMessageAuthor,
     val text: String,
     val timestamp: String,
-    val isStreaming: Boolean = false
+    val isStreaming: Boolean = false,
+    val authorLabel: String? = null
 )
 
 sealed interface ChatTimelineItem {

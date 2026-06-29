@@ -55,6 +55,7 @@ fun ChatTimeline(
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
+    assistantDisplayName: String = "Assistant",
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content ->
         HermesTimelineMotionItem { content() }
     }
@@ -67,7 +68,8 @@ fun ChatTimeline(
                 author = ChatMessageAuthor.Assistant,
                 text = streamingState.visibleText(),
                 timestamp = "now",
-                isStreaming = true
+                isStreaming = true,
+                authorLabel = assistantDisplayName
             )
         )
     } else {

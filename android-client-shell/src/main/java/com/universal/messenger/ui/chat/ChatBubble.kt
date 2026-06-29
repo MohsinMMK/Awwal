@@ -54,7 +54,11 @@ fun ChatBubble(
             modifier = Modifier.fillMaxWidth(bubbleWidth)
         ) {
             Text(
-                text = if (isUser) "You" else "Hermes",
+                text = when {
+                    isUser -> "You"
+                    !message.authorLabel.isNullOrBlank() -> message.authorLabel
+                    else -> "Assistant"
+                },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,

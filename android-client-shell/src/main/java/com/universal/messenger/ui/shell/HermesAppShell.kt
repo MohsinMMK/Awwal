@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.VpnKey
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.BuildConfig
+import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.MockAgentCatalog
@@ -247,10 +249,13 @@ private fun HomeAdaptiveScaffold(
         ) {
             HomeInboxScreen(
                 summaries = uiState.inboxSummaries,
+                agents = uiState.availableAgents,
                 onOpenChat = { agentId, sessionId ->
                     onIntent(ChatIntent.OpenChat(agentId, sessionId))
                     onSectionChange(HermesAppSection.Chat)
                 },
+                onOpenAgents = { onSectionChange(HermesAppSection.Agents) },
+                onOpenVault = { onSectionChange(HermesAppSection.Vault) },
                 bottomPadding = HermesDarkTokens.spacing.lg,
                 includeStatusBarsPadding = true
             )
@@ -276,10 +281,13 @@ private fun HomeAdaptiveScaffold(
                 SectionPane(modifier = Modifier.fillMaxSize()) {
                     HomeInboxScreen(
                         summaries = uiState.inboxSummaries,
+                        agents = uiState.availableAgents,
                         onOpenChat = { agentId, sessionId ->
                             onIntent(ChatIntent.OpenChat(agentId, sessionId))
                             onSectionChange(HermesAppSection.Chat)
                         },
+                        onOpenAgents = { onSectionChange(HermesAppSection.Agents) },
+                        onOpenVault = { onSectionChange(HermesAppSection.Vault) },
                         bottomPadding = HermesDarkTokens.spacing.lg,
                         includeStatusBarsPadding = true
                     )
@@ -311,10 +319,14 @@ private fun HomeAdaptiveScaffold(
 @Composable
 private fun HomeInboxScreen(
     summaries: List<AgentInboxSummary>,
+    agents: List<AgentEntity>,
     onOpenChat: (agentId: String, sessionId: String) -> Unit,
+    onOpenAgents: () -> Unit,
+    onOpenVault: () -> Unit,
     bottomPadding: Dp,
     includeStatusBarsPadding: Boolean
 ) {
+    val railEntries = homeAgentRailEntries(agents)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -332,12 +344,19 @@ private fun HomeInboxScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Chats",
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xxs)) {
+                Text(
+                    text = "Hi there",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = homeInboxActiveCountLabel(summaries.size),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
             Text(
                 text = "...",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -345,6 +364,23 @@ private fun HomeInboxScreen(
                 fontWeight = FontWeight.Bold
             )
         }
+
+        HomeAgentRail(
+            entries = railEntries,
+            onAddAgent = onOpenAgents,
+            onOpenVault = onOpenVault,
+            onSelectAgent = { agentId ->
+                val sessionId = summaries.firstOrNull { it.agentId == agentId }?.sessionId ?: "default"
+                onOpenChat(agentId, sessionId)
+            }
+        )
+
+        Text(
+            text = "Chats",
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
 
         if (summaries.isEmpty()) {
             HermesSurfaceCard {
@@ -366,6 +402,99 @@ private fun HomeInboxScreen(
                 SummaryCard(summary = summary, onOpenChat = onOpenChat)
             }
         }
+    }
+}
+
+@Composable
+private fun HomeAgentRail(
+    entries: List<HomeAgentRailEntry>,
+    onAddAgent: () -> Unit,
+    onOpenVault: () -> Unit,
+    onSelectAgent: (agentId: String) -> Unit
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.sm),
+        contentPadding = PaddingValues(vertical = HermesDarkTokens.spacing.xs)
+    ) {
+        item(key = "add-agent") {
+            HomeAgentRailChip(
+                label = "New",
+                initials = "+",
+                accent = MaterialTheme.colorScheme.primary,
+                container = MaterialTheme.colorScheme.surfaceVariant,
+                onClick = onAddAgent,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "Add agent",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            )
+        }
+        items(entries, key = { it.agentId }) { entry ->
+            val identity = agentVisualIdentityFor(entry.agentId, entry.displayName)
+            HomeAgentRailChip(
+                label = entry.displayName,
+                initials = identity.initials,
+                accent = identity.accent,
+                container = identity.container,
+                onClick = { onSelectAgent(entry.agentId) }
+            )
+        }
+        item(key = "vault") {
+            HomeAgentRailChip(
+                label = "Vault",
+                initials = "V",
+                accent = QuietWarning,
+                container = MaterialTheme.colorScheme.surfaceVariant,
+                onClick = onOpenVault
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeAgentRailChip(
+    label: String,
+    initials: String,
+    accent: Color,
+    container: Color,
+    onClick: () -> Unit,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(HermesDarkTokens.spacing.xs),
+        modifier = Modifier
+            .width(72.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(container),
+            contentAlignment = Alignment.Center
+        ) {
+            if (leadingIcon != null) {
+                leadingIcon()
+            } else {
+                Text(
+                    text = initials,
+                    color = accent,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        Text(
+            text = label,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
