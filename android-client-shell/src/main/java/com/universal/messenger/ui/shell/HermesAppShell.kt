@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 
@@ -360,30 +361,36 @@ private fun HomeInboxScreen(
         )
 
         if (summaries.isEmpty()) {
-            HermesSurfaceCard {
-                HermesSectionHeader(
-                    eyebrow = "No chats yet",
-                    title = "Connect an agent to begin",
-                    subtitle = "Use Agents or Vault to link Hermes, OpenClaw, or another external agent."
-                )
-            }
+            HermesSectionHeader(
+                eyebrow = "No chats yet",
+                title = "Connect an agent to begin",
+                subtitle = "Use Agents or Vault to link Hermes, OpenClaw, or another external agent."
+            )
             return
         }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs),
             contentPadding = PaddingValues(bottom = HermesAppTokens.spacing.xxl)
         ) {
-            items(summaries, key = { "${it.agentId}:${it.sessionId}" }) { summary ->
-                SummaryCard(summary = summary, onOpenChat = onOpenChat)
+            itemsIndexed(
+                items = summaries,
+                key = { _, summary -> "${summary.agentId}:${summary.sessionId}" }
+            ) { index, summary ->
+                SummaryRow(summary = summary, onOpenChat = onOpenChat)
+                if (index < summaries.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 52.dp),
+                        color = HermesAppTokens.borders.subtle.copy(alpha = 0.45f)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SummaryCard(
+private fun SummaryRow(
     summary: AgentInboxSummary,
     onOpenChat: (agentId: String, sessionId: String) -> Unit
 ) {
@@ -395,84 +402,73 @@ private fun SummaryCard(
             "Ready to resume this conversation."
         else -> previewText
     }
-    Surface(
-        onClick = { onOpenChat(summary.agentId, summary.sessionId) },
-        color = HermesAppTokens.surfaces.panel,
-        border = BorderStroke(1.dp, HermesAppTokens.borders.subtle),
-        shape = HermesAppTokens.radius.largeShape
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenChat(summary.agentId, summary.sessionId) }
+            .padding(vertical = HermesAppTokens.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
     ) {
-        Column(
-            modifier = Modifier.padding(
-                horizontal = HermesAppTokens.spacing.md,
-                vertical = HermesAppTokens.spacing.sm
-            ),
-            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)
+        Box(
+            modifier = Modifier.size(44.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .align(Alignment.Center)
+                    .clip(CircleShape)
+                    .background(identity.container),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = identity.initials,
+                    color = identity.accent,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .align(Alignment.TopEnd)
+                    .background(MaterialTheme.colorScheme.background, CircleShape)
+                    .padding(2.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .align(Alignment.Center)
-                            .clip(CircleShape)
-                            .background(identity.container),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = identity.initials,
-                            color = identity.accent,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .align(Alignment.TopEnd)
-                            .background(MaterialTheme.colorScheme.surface, CircleShape)
-                            .padding(2.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .background(statusAccent)
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = summary.agentName,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = formatInboxTime(summary.lastActivityAt),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-
-                    Text(
-                        text = displayPreview,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(statusAccent)
+                )
             }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = summary.agentName,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = formatInboxTime(summary.lastActivityAt),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+
+            Text(
+                text = displayPreview,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
