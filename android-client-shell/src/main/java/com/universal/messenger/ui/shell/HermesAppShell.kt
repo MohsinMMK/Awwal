@@ -268,9 +268,7 @@ private fun HomeAdaptiveScaffold(
 
     NavigableListDetailPaneScaffold(
         navigator = navigator,
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(HermesAppTokens.spacing.md),
+        modifier = Modifier.fillMaxSize(),
         listPane = {
             AnimatedPane {
                 HomeInboxScreen(
@@ -287,20 +285,18 @@ private fun HomeAdaptiveScaffold(
         },
         detailPane = {
             AnimatedPane {
-                SectionPane(modifier = Modifier.fillMaxSize()) {
-                    if (currentSection == HermesAppSection.Chat) {
-                        ChatIntegrationRoute(
-                            uiState = uiState,
-                            onIntent = onIntent,
-                            onBackClick = {
-                                scope.launch { navigator.navigateBack() }
-                                onSectionChange(HermesAppSection.Home)
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        HomeChatPlaceholder()
-                    }
+                if (currentSection == HermesAppSection.Chat) {
+                    ChatIntegrationRoute(
+                        uiState = uiState,
+                        onIntent = onIntent,
+                        onBackClick = {
+                            scope.launch { navigator.navigateBack() }
+                            onSectionChange(HermesAppSection.Home)
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    HomeChatPlaceholder()
                 }
             }
         }

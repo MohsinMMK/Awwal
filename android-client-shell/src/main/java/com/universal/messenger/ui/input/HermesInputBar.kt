@@ -130,7 +130,7 @@ fun HermesInputBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.sm),
+                .padding(horizontal = tokens.spacing.sm, vertical = tokens.spacing.xs),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -281,8 +281,7 @@ fun HermesInputBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = tokens.spacing.xxl * 32),
-                color = tokens.surfaces.input.copy(alpha = chrome.pillContainerAlpha),
-                border = BorderStroke(1.dp, tokens.borders.subtle),
+                color = tokens.surfaces.app.copy(alpha = chrome.pillContainerAlpha),
                 shape = tokens.radius.pillShape,
                 tonalElevation = 0.dp
             ) {

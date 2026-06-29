@@ -87,9 +87,9 @@ fun ChatTimeline(
                 .widthIn(max = tokens.spacing.xxl * 32),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.md),
             contentPadding = PaddingValues(
-                start = tokens.spacing.lg,
-                top = tokens.spacing.lg,
-                end = tokens.spacing.lg,
+                start = tokens.spacing.md,
+                top = tokens.spacing.sm,
+                end = tokens.spacing.md,
                 bottom = tokens.spacing.xxl
             )
         ) {
