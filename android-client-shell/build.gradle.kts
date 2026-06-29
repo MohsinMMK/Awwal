@@ -17,6 +17,7 @@ val keystoreProperties = Properties().apply {
         keystorePropertiesFile.inputStream().use { load(it) }
     }
 }
+val gatewayApiKey = providers.gradleProperty("awwal.gateway.apiKey").getOrElse("")
 
 android {
     namespace = "com.universal.messenger"
@@ -43,6 +44,7 @@ android {
             versionNameSuffix = "-dev"
             buildConfigField("String", "AWWAL_GATEWAY_URL", "\"http://10.0.2.2:3000\"")
             buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", "true")
+            buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"\"")
         }
         create("staging") {
             dimension = "environment"
@@ -50,11 +52,13 @@ android {
             versionNameSuffix = "-staging"
             buildConfigField("String", "AWWAL_GATEWAY_URL", "\"https://staging.awwal.example.com\"")
             buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", "false")
+            buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
         }
         create("prod") {
             dimension = "environment"
             buildConfigField("String", "AWWAL_GATEWAY_URL", "\"https://api.awwal.example.com\"")
             buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", "false")
+            buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
         }
     }
 

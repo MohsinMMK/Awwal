@@ -116,7 +116,10 @@ private class ChatViewModelFactory(
         isLenient = true
     }
 
-    private val client = GatewayHttpClientFactory.create(json)
+    private val client = GatewayHttpClientFactory.create(
+        json = json,
+        gatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY
+    )
 
     private val database by lazy {
         Room.databaseBuilder(

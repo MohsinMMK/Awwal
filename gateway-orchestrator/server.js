@@ -1,25 +1,27 @@
 import express from 'express';
 import cors from 'cors';
 import crypto from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import https from 'node:https';
 import { google } from 'googleapis';
+import { config } from './config.js';
+import { loadTlsOptions } from './lib/tls.js';
+import { requireGatewayAuth } from './middleware/requireGatewayAuth.js';
+import { createPairingTokenStore } from './store/index.js';
 
 const app = express();
-const PORT = process.env.PORT || 3000;
-const REQUEST_TIMEOUT_MS = Number(process.env.HERMES_REQUEST_TIMEOUT_MS || 15000);
-const GATEWAY_DATA_FILE = process.env.AWWAL_GATEWAY_DATA_FILE || join(process.cwd(), '.awwal-gateway-store.json');
+const PORT = config.port;
+const REQUEST_TIMEOUT_MS = config.requestTimeoutMs;
 const DEFAULT_ALLOWED_ORIGINS = [
   `http://localhost:${PORT}`,
   `http://127.0.0.1:${PORT}`
 ];
-const configuredAllowedOrigins = String(process.env.HERMES_ALLOWED_ORIGINS || '')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
 const allowedBrowserOrigins = new Set(
-  configuredAllowedOrigins.length > 0 ? configuredAllowedOrigins : DEFAULT_ALLOWED_ORIGINS
+  config.allowedOrigins.length > 0 ? config.allowedOrigins : DEFAULT_ALLOWED_ORIGINS
 );
+
+if (config.trustProxy) {
+  app.set('trust proxy', 1);
+}
 
 const isTrustedOrigin = (origin) => !origin || allowedBrowserOrigins.has(origin);
 
@@ -48,54 +50,19 @@ const db = {
   pairingTokens: new Map()
 };
 
-const serializePairingToken = (token) => ({
-  tokenId: token.tokenId,
-  label: token.label,
-  secret: token.secret,
-  secretHash: token.secretHash,
-  agentType: token.agentType,
-  capabilities: token.capabilities || [],
-  createdAt: token.createdAt,
-  claimedAt: token.claimedAt || null,
-  revokedAt: token.revokedAt || null
-});
+let pairingStore = null;
 
 const savePersistentStore = () => {
-  const store = {
-    version: 1,
-    pairingTokens: Array.from(db.pairingTokens.values()).map(serializePairingToken)
-  };
-  mkdirSync(dirname(GATEWAY_DATA_FILE), { recursive: true });
-  writeFileSync(GATEWAY_DATA_FILE, `${JSON.stringify(store, null, 2)}\n`, {
-    encoding: 'utf8',
-    mode: 0o600
+  if (!pairingStore) return;
+  pairingStore.persist(db.pairingTokens).catch((error) => {
+    console.error(`[store] Persist failed: ${error.message}`);
   });
-  chmodSync(GATEWAY_DATA_FILE, 0o600);
 };
 
-const loadPersistentStore = () => {
-  try {
-    const store = JSON.parse(readFileSync(GATEWAY_DATA_FILE, 'utf8'));
-    if (!Array.isArray(store.pairingTokens)) return;
-    store.pairingTokens.forEach((token) => {
-      if (!token?.tokenId || !token?.secretHash || token.revokedAt) return;
-      db.pairingTokens.set(token.tokenId, {
-        tokenId: token.tokenId,
-        label: String(token.label || token.tokenId),
-        secret: token.secret || '',
-        secretHash: token.secretHash,
-        agentType: String(token.agentType || 'hermes'),
-        capabilities: sanitizeCapabilities(token.capabilities),
-        createdAt: Number(token.createdAt) || Date.now(),
-        claimedAt: token.claimedAt || null,
-        revokedAt: null
-      });
-    });
-  } catch (error) {
-    if (error.code !== 'ENOENT') {
-      console.warn(`[store] Unable to load ${GATEWAY_DATA_FILE}: ${error.message}`);
-    }
-  }
+const loadPersistentStore = async () => {
+  pairingStore = await createPairingTokenStore();
+  await pairingStore.load(db.pairingTokens, { sanitizeCapabilities });
+  console.log(`[store] Loaded pairing tokens via ${pairingStore.kind}`);
 };
 
 // Standard helper to write SSE events
@@ -236,10 +203,10 @@ const normalizeAgentUrl = (value) => {
     throw new Error('Agent URLs must not include embedded credentials.');
   }
   if (
-    process.env.NODE_ENV === 'production' &&
+    (config.nodeEnv === 'production' || config.nodeEnv === 'staging') &&
     ['localhost', '127.0.0.1'].includes(parsed.hostname)
   ) {
-    throw new Error('Loopback agent URLs are not allowed in production.');
+    throw new Error('Loopback agent URLs are not allowed in staging or production.');
   }
   parsed.hash = '';
   return parsed.toString().replace(/\/+$/, '');
@@ -323,6 +290,7 @@ const upsertDefaultSession = (agent) => {
 };
 
 const seedDevAgents = () => {
+  if (!config.enableDevSeed) return;
   if (db.agents.size > 0) return;
   const base = `http://localhost:${PORT}/api/mock-agents`;
   [
@@ -1238,14 +1206,14 @@ app.get('/api/auth/google/callback', async (req, res) => {
   }
 });
 
-app.get('/api/agents', (_req, res) => {
+app.get('/api/agents', requireGatewayAuth, (_req, res) => {
   seedDevAgents();
   res.json({
     agents: Array.from(db.agents.values()).map(sanitizeAgent)
   });
 });
 
-app.post('/api/agents/connect', requireTrustedOrigin, async (req, res) => {
+app.post('/api/agents/connect', requireTrustedOrigin, requireGatewayAuth, async (req, res) => {
   const { name, endpoint, apiKey } = req.body || {};
   try {
     const agent = await validateAgentManifest({
@@ -1465,7 +1433,7 @@ app.post('/api/vault/revoke', requireLocalVaultAccess, (req, res) => {
   res.json({ success: true });
 });
 
-app.post('/api/agents/claim', async (req, res) => {
+app.post('/api/agents/claim', requireGatewayAuth, async (req, res) => {
   const { tokenId, secret, endpoint, name, description, type, capabilities = [] } = req.body || {};
   const token = db.pairingTokens.get(tokenId);
   if (!token) {
@@ -1551,6 +1519,7 @@ function mockAgentForRequest(req, res) {
   };
 }
 
+if (config.enableMockAgents) {
 app.get('/api/mock-agents/:agentId/manifest', (req, res) => {
   const profile = mockAgentForRequest(req, res);
   if (!profile) return;
@@ -1713,9 +1682,10 @@ app.post('/api/mock-agents/:agentId/action', async (req, res) => {
     text: `${profile.name} handled action "${action}" for ${payload.subject || payload.total || 'this chat'}.`
   });
 });
+}
 
 // Stream endpoint routes client prompts to the selected connected external agent.
-app.get('/api/chat/stream', async (req, res) => {
+app.get('/api/chat/stream', requireGatewayAuth, async (req, res) => {
   const prompt = req.query.prompt || 'book a flight';
   const agentId = req.query.agentId || 'hermes';
   const sessionId = req.query.sessionId || 'default';
@@ -1763,7 +1733,7 @@ app.get('/api/chat/stream', async (req, res) => {
 });
 
 // Interactive endpoint that receives callbacks when a user clicks a button in the Generative UI
-app.post('/api/chat/action', async (req, res) => {
+app.post('/api/chat/action', requireGatewayAuth, async (req, res) => {
   const { agentId = 'hermes', sessionId = 'default', action, payload } = req.body;
   console.log(`Received user action: "${action}" for agent "${agentId}" / session "${sessionId}" with payload:`, payload);
 
@@ -2980,14 +2950,34 @@ app.get('/', (req, res) => {
 </html>`);
 });
 
-// Start server. Bind all interfaces so Android emulators can reach the host via 10.0.2.2.
-app.listen(PORT, '0.0.0.0', () => {
-  loadPersistentStore();
+const startGateway = async () => {
+  await loadPersistentStore();
   seedDevAgents();
-  console.log(`====================================================`);
-  console.log(`Gateway Orchestrator running on: http://localhost:${PORT}`);
-  console.log(`Agent Registry Endpoint: http://localhost:${PORT}/api/agents`);
-  console.log(`SSE Stream Endpoint: http://localhost:${PORT}/api/chat/stream`);
-  console.log(`Action Endpoint: http://localhost:${PORT}/api/chat/action`);
-  console.log(`====================================================`);
+
+  const tlsOptions = loadTlsOptions();
+  const scheme = tlsOptions ? 'https' : 'http';
+  const onReady = () => {
+    console.log(`====================================================`);
+    console.log(`Gateway Orchestrator running on: ${scheme}://localhost:${PORT}`);
+    console.log(`Environment: ${config.nodeEnv}`);
+    console.log(`Store: ${pairingStore?.kind || 'uninitialized'}`);
+    console.log(`Mock agents: ${config.enableMockAgents ? 'enabled' : 'disabled'}`);
+    console.log(`Gateway auth: ${config.gatewayApiKey ? 'required' : 'open (dev)'}`);
+    console.log(`Agent Registry Endpoint: ${scheme}://localhost:${PORT}/api/agents`);
+    console.log(`SSE Stream Endpoint: ${scheme}://localhost:${PORT}/api/chat/stream`);
+    console.log(`Action Endpoint: ${scheme}://localhost:${PORT}/api/chat/action`);
+    console.log(`====================================================`);
+  };
+
+  if (tlsOptions) {
+    https.createServer(tlsOptions, app).listen(PORT, '0.0.0.0', onReady);
+  } else {
+    // Bind all interfaces so Android emulators can reach the host via 10.0.2.2.
+    app.listen(PORT, '0.0.0.0', onReady);
+  }
+};
+
+startGateway().catch((error) => {
+  console.error('[Gateway] Startup failed:', error);
+  process.exit(1);
 });
