@@ -7,6 +7,9 @@ gateway-orchestrator/.awwal-gateway-store.json
 android-client-shell/.gradle/
 android-client-shell/build/
 android-client-shell/local.properties
+android-client-shell/keystore.properties
+android-client-shell/*.jks
+android-client-shell/*.keystore
 android-client-shell/*.iml
 android-client-shell/.idea/
 

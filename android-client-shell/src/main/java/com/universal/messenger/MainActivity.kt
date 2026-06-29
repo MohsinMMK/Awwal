@@ -136,7 +136,7 @@ private class ChatViewModelFactory(
                 streamProcessor = StreamProcessor(
                     client = client,
                     json = json,
-                    streamMode = if (BuildConfig.DEBUG) {
+                    streamMode = if (BuildConfig.AWWAL_ALLOW_MOCK_STREAM_FALLBACK) {
                         StreamSourceMode.GATEWAY_WITH_FALLBACK
                     } else {
                         StreamSourceMode.GATEWAY_STRICT
