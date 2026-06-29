@@ -7,8 +7,8 @@
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
         android:label="Awwal"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"

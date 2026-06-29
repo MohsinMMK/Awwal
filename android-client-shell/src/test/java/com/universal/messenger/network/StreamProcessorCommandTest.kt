@@ -1,17 +1,12 @@
 package com.universal.messenger.network
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,7 +60,7 @@ class StreamProcessorCommandTest {
     @Test
     fun executeSlashCommandThrowsGatewayError() = runTest {
         val processor = createProcessor {
-            respondJson("""{"success":false,"error":"Unknown command"}""", HttpStatusCode.BadRequest)
+            respondJson("""{"success":false,"error":"Unknown command"}""")
         }
 
         val result = runCatching {
@@ -81,16 +76,14 @@ class StreamProcessorCommandTest {
         assertTrue(result.exceptionOrNull()?.message?.contains("Unknown command") == true)
     }
 
-    private fun createProcessor(handler: suspend MockRequestHandleScope.(io.ktor.client.request.HttpRequestData) -> HttpResponseData): StreamProcessor =
-        StreamProcessor(
-            client = HttpClient(MockEngine(handler)) {
-                install(ContentNegotiation) {
-                    json(Json { ignoreUnknownKeys = true })
-                }
-            },
-            json = Json { ignoreUnknownKeys = true },
+    private fun createProcessor(handler: suspend MockRequestHandleScope.(io.ktor.client.request.HttpRequestData) -> HttpResponseData): StreamProcessor {
+        val json = createGatewayTestJson()
+        return StreamProcessor(
+            client = createGatewayTestClient(handler),
+            json = json,
             useMockStream = true
         )
+    }
 
     private fun MockRequestHandleScope.respondJson(
         body: String,

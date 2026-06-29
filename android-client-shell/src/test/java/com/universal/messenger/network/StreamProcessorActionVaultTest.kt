@@ -1,16 +1,10 @@
 package com.universal.messenger.network
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,18 +14,17 @@ class StreamProcessorActionVaultTest {
     fun sendUiActionUsesConfiguredActionUrl() = runTest {
         val endpoints = StreamProcessor.gatewayEndpoints("https://gateway.test")
         var requestedUrl = ""
+        val json = createGatewayTestJson()
         val processor = StreamProcessor(
-            client = HttpClient(MockEngine { request ->
+            client = createGatewayTestClient { request ->
                 requestedUrl = request.url.toString()
                 respond(
                     content = """{"success":true,"text":"Booked"}""",
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, "application/json")
                 )
-            }) {
-                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
             },
-            json = Json { ignoreUnknownKeys = true },
+            json = json,
             useMockStream = true,
             actionUrl = endpoints.actionUrl
         )
@@ -51,18 +44,17 @@ class StreamProcessorActionVaultTest {
     fun listPairingTokensUsesConfiguredVaultBaseUrl() = runTest {
         val endpoints = StreamProcessor.gatewayEndpoints("https://gateway.test")
         var requestedUrl = ""
+        val json = createGatewayTestJson()
         val processor = StreamProcessor(
-            client = HttpClient(MockEngine { request ->
+            client = createGatewayTestClient { request ->
                 requestedUrl = request.url.toString()
                 respond(
                     content = """{"tokens":[]}""",
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, "application/json")
                 )
-            }) {
-                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
             },
-            json = Json { ignoreUnknownKeys = true },
+            json = json,
             useMockStream = true,
             vaultBaseUrl = endpoints.vaultBaseUrl
         )
@@ -76,8 +68,9 @@ class StreamProcessorActionVaultTest {
     @Test
     fun sendUiActionFallsBackToLoopbackWhenEmulatorHostFails() = runTest {
         val requestedUrls = mutableListOf<String>()
+        val json = createGatewayTestJson()
         val processor = StreamProcessor(
-            client = HttpClient(MockEngine { request ->
+            client = createGatewayTestClient { request ->
                 requestedUrls += request.url.toString()
                 if (request.url.host == "10.0.2.2") {
                     respond("", HttpStatusCode.BadGateway)
@@ -88,10 +81,8 @@ class StreamProcessorActionVaultTest {
                         headers = headersOf(HttpHeaders.ContentType, "application/json")
                     )
                 }
-            }) {
-                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
             },
-            json = Json { ignoreUnknownKeys = true },
+            json = json,
             useMockStream = true,
             actionUrl = "http://10.0.2.2:3000/api/chat/action"
         )
@@ -116,8 +107,9 @@ class StreamProcessorActionVaultTest {
     @Test
     fun listAgentCommandsFallsBackToLoopbackWhenEmulatorHostFails() = runTest {
         val requestedUrls = mutableListOf<String>()
+        val json = createGatewayTestJson()
         val processor = StreamProcessor(
-            client = HttpClient(MockEngine { request ->
+            client = createGatewayTestClient { request ->
                 requestedUrls += request.url.toString()
                 if (request.url.host == "10.0.2.2") {
                     respond("", HttpStatusCode.BadGateway)
@@ -135,10 +127,8 @@ class StreamProcessorActionVaultTest {
                         headers = headersOf(HttpHeaders.ContentType, "application/json")
                     )
                 }
-            }) {
-                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
             },
-            json = Json { ignoreUnknownKeys = true },
+            json = json,
             useMockStream = true,
             agentsUrl = "http://10.0.2.2:3000/api/agents"
         )

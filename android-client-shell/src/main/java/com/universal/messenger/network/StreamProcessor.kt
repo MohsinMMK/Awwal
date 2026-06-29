@@ -8,7 +8,6 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
-import io.ktor.http.isSuccess
 import io.ktor.sse.ServerSentEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -228,6 +227,12 @@ class StreamProcessor(
         return response.text ?: response.prompt ?: "Command /$command completed."
     }
 
+    /**
+     * Emulator builds target the host gateway at 10.0.2.2 (Android emulator networking).
+     * JVM unit tests on the dev machine can fall back to 127.0.0.1 when 10.0.2.2 is unreachable.
+     *
+     * @see <a href="https://developer.android.com/studio/run/emulator-networking">Android Emulator networking</a>
+     */
     private fun candidateGatewayUrls(url: String): List<String> =
         if (url.contains("10.0.2.2")) {
             listOf(url, url.replace("10.0.2.2", "127.0.0.1"))
@@ -262,7 +267,7 @@ class StreamProcessor(
         var lastError: Throwable? = null
         for (url in candidateGatewayUrls(actionUrl)) {
             try {
-                val httpResponse = client.post(url) {
+                val response = client.post(url) {
                     contentType(ContentType.Application.Json)
                     setBody(buildJsonObject {
                         put("agentId", agentId)
@@ -274,11 +279,7 @@ class StreamProcessor(
                             }
                         }
                     })
-                }
-                if (!httpResponse.status.isSuccess()) {
-                    throw IllegalStateException("UI action failed with HTTP ${httpResponse.status.value}")
-                }
-                val response = httpResponse.bodyAsText()
+                }.bodyAsText()
                 return runCatching {
                     json.parseToJsonElement(response)
                         .jsonObject["text"]

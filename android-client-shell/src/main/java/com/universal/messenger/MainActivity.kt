@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.universal.messenger.db.UniversalMessengerDatabase
+import com.universal.messenger.network.GatewayHttpClientFactory
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.StreamSourceMode
 import com.universal.messenger.ui.shell.HermesAppSection
@@ -28,11 +29,6 @@ import com.universal.messenger.ui.shell.HermesAppShell
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatViewModel
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.sse.SSE
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
 class MainActivity : FragmentActivity() {
@@ -120,12 +116,7 @@ private class ChatViewModelFactory(
         isLenient = true
     }
 
-    private val client = HttpClient(OkHttp) {
-        install(SSE)
-        install(ContentNegotiation) {
-            json(json)
-        }
-    }
+    private val client = GatewayHttpClientFactory.create(json)
 
     private val database by lazy {
         Room.databaseBuilder(
