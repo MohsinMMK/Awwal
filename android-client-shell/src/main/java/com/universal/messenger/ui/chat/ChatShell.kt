@@ -41,7 +41,8 @@ import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.isActive
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.HermesInk
 import com.universal.messenger.ui.theme.HermesScreenBackdrop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -77,7 +78,7 @@ fun ChatShell(
     overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
-    val tokens = HermesDarkTokens
+    val tokens = HermesAppTokens
     val inputStreaming = isStreaming || streamingState.isActive()
     val isScrolled by remember(listState) {
         derivedStateOf {
@@ -180,8 +181,8 @@ fun ChatShell(
                                     listState.animateScrollToItem(lastItemIndex)
                                 }
                             },
-                            containerColor = tokens.surfaces.panelRaised,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            containerColor = tokens.surfaces.panel,
+                            contentColor = HermesInk,
                             modifier = Modifier.size(tokens.spacing.xxl)
                         ) {
                             Icon(

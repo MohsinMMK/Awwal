@@ -10,7 +10,7 @@ class MessageComposerChromeTest {
         val chrome = messageComposerChrome()
 
         assertEquals(0f, chrome.outerContainerAlpha)
-        assertTrue(chrome.pillContainerAlpha > 0.9f)
+        assertEquals(1f, chrome.pillContainerAlpha)
         assertTrue(chrome.usesImePadding)
         assertTrue(chrome.usesNavigationBarPadding)
     }
@@ -23,11 +23,19 @@ class MessageComposerChromeTest {
     }
 
     @Test
-    fun `composer inner controls are compact and plus button is transparent`() {
+    fun `composer inner controls are compact with visible add surface`() {
         val chrome = messageComposerChrome()
 
-        assertEquals(0f, chrome.addButtonContainerAlpha)
-        assertTrue(chrome.actionButtonSizeDp < 44)
-        assertTrue(chrome.textFieldMinHeightDp < 44)
+        assertEquals(1f, chrome.addButtonContainerAlpha)
+        assertTrue(chrome.actionButtonSizeDp <= 44)
+        assertTrue(chrome.textFieldMinHeightDp <= 44)
+    }
+
+    @Test
+    fun `send action uses ink primary per light messenger spec`() {
+        val chrome = messageComposerChrome()
+
+        assertTrue(chrome.sendUsesInkPrimary)
+        assertEquals(1f, chrome.pillContainerAlpha)
     }
 }

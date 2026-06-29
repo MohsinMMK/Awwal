@@ -24,8 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.ui.streaming.StreamingCursor
 import com.universal.messenger.ui.streaming.StreamingProgressDots
-import com.universal.messenger.ui.theme.HermesDarkTokens
-import com.universal.messenger.ui.theme.HermesInk
+import com.universal.messenger.ui.theme.HermesAppTokens
 
 internal data class ChatBubbleTextLayoutPolicy(
     val fillWeightedText: Boolean
@@ -40,8 +39,9 @@ fun ChatBubble(
     message: ChatMessageUi,
     modifier: Modifier = Modifier
 ) {
-    val tokens = HermesDarkTokens
+    val tokens = HermesAppTokens
     val isUser = message.author == ChatMessageAuthor.User
+    val bubbleStyle = chatBubbleSurfaceStyle(isUser = isUser, tokens = tokens)
     val bubbleWidth = if (isUser) 0.82f else 0.90f
     val textLayoutPolicy = chatBubbleTextLayoutPolicy()
 
@@ -69,12 +69,9 @@ fun ChatBubble(
             )
 
             Surface(
-                color = if (isUser) HermesInk else tokens.surfaces.panel,
-                border = BorderStroke(
-                    tokens.spacing.xxs / 2,
-                    if (isUser) HermesInk else tokens.borders.subtle
-                ),
-                shape = bubbleShape(isUser)
+                color = bubbleStyle.containerColor,
+                border = BorderStroke(1.dp, bubbleStyle.borderColor),
+                shape = bubbleShape(isUser, tokens)
             ) {
                 if (message.isStreaming && message.text.isBlank()) {
                     Box(
@@ -92,7 +89,11 @@ fun ChatBubble(
                     ) {
                         Text(
                             text = message.text,
-                            color = if (isUser) Color.White else MaterialTheme.colorScheme.onSurface,
+                            color = if (bubbleStyle.contentColor == Color.Unspecified) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                bubbleStyle.contentColor
+                            },
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.weight(1f, fill = textLayoutPolicy.fillWeightedText)
                         )
@@ -119,9 +120,9 @@ fun ChatBubble(
     }
 }
 
-private fun bubbleShape(isUser: Boolean): RoundedCornerShape {
-    val radius = HermesDarkTokens.radius.lg
-    val tail = HermesDarkTokens.radius.xs
+private fun bubbleShape(isUser: Boolean, tokens: com.universal.messenger.ui.theme.HermesDesignTokens): RoundedCornerShape {
+    val radius = tokens.radius.lg
+    val tail = tokens.radius.xs
     return if (isUser) {
         RoundedCornerShape(
             topStart = radius,

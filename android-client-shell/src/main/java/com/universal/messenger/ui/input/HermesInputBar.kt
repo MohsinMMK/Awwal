@@ -45,7 +45,8 @@ import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.HermesCommandChips
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
-import com.universal.messenger.ui.theme.HermesDarkTokens
+import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.HermesInk
 import com.universal.messenger.ui.theme.HermesStatusPill
 
 internal data class MessageComposerChrome(
@@ -56,19 +57,21 @@ internal data class MessageComposerChrome(
     val actionButtonSizeDp: Int,
     val textFieldMinHeightDp: Int,
     val usesImePadding: Boolean,
-    val usesNavigationBarPadding: Boolean
+    val usesNavigationBarPadding: Boolean,
+    val sendUsesInkPrimary: Boolean
 )
 
 internal fun messageComposerChrome(): MessageComposerChrome {
     return MessageComposerChrome(
         outerContainerAlpha = 0f,
-        pillContainerAlpha = 0.96f,
+        pillContainerAlpha = 1f,
         textFieldBorderAlpha = 0f,
-        addButtonContainerAlpha = 0f,
-        actionButtonSizeDp = 38,
-        textFieldMinHeightDp = 38,
+        addButtonContainerAlpha = 1f,
+        actionButtonSizeDp = 40,
+        textFieldMinHeightDp = 40,
         usesImePadding = true,
-        usesNavigationBarPadding = true
+        usesNavigationBarPadding = true,
+        sendUsesInkPrimary = true
     )
 }
 
@@ -85,7 +88,10 @@ fun HermesInputBar(
     onVoiceMockClick: () -> Unit = {},
     initialText: String = ""
 ) {
-    val tokens = HermesDarkTokens
+    val tokens = HermesAppTokens
+    val chrome = messageComposerChrome()
+    val sendContainerColor = if (chrome.sendUsesInkPrimary) HermesInk else MaterialTheme.colorScheme.primary
+    val sendContentColor = if (chrome.sendUsesInkPrimary) Color.White else MaterialTheme.colorScheme.onPrimary
     var text by rememberSaveable { mutableStateOf(initialText) }
     var selectedCommandId by rememberSaveable { mutableStateOf<String?>(null) }
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
@@ -104,7 +110,6 @@ fun HermesInputBar(
         }
     }
     val enabled = !isStreaming
-    val chrome = messageComposerChrome()
 
     fun submit() {
         val trimmed = text.trim()
@@ -276,8 +281,8 @@ fun HermesInputBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = tokens.spacing.xxl * 32),
-                color = tokens.surfaces.panel.copy(alpha = chrome.pillContainerAlpha),
-                border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle),
+                color = tokens.surfaces.input.copy(alpha = chrome.pillContainerAlpha),
+                border = BorderStroke(1.dp, tokens.borders.subtle),
                 shape = tokens.radius.pillShape,
                 tonalElevation = 0.dp
             ) {
@@ -293,10 +298,8 @@ fun HermesInputBar(
                         enabled = enabled,
                         modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
                         colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
-                                alpha = chrome.addButtonContainerAlpha
-                            ),
-                            contentColor = MaterialTheme.colorScheme.primary,
+                            containerColor = tokens.surfaces.panel.copy(alpha = chrome.addButtonContainerAlpha),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
                             disabledContainerColor = Color.Transparent,
                             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -357,12 +360,17 @@ fun HermesInputBar(
                     FilledIconButton(
                         onClick = { submit() },
                         enabled = enabled && (text.trim().isNotEmpty() || attachments.isNotEmpty()),
-                        modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
+                        modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = sendContainerColor,
+                            contentColor = sendContentColor,
+                            disabledContainerColor = tokens.surfaces.panelRaised,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Send message",
-                            tint = MaterialTheme.colorScheme.onPrimary
+                            contentDescription = "Send message"
                         )
                     }
                 }
@@ -394,7 +402,7 @@ private fun SlashCommandList(
     onCommandSelected: (InputCommandChip) -> Unit,
     enabled: Boolean
 ) {
-    val tokens = HermesDarkTokens
+    val tokens = HermesAppTokens
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
