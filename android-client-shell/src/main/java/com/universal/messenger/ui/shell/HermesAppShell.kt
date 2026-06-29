@@ -242,21 +242,18 @@ private fun HomeAdaptiveScaffold(
     onSectionChange: (HermesAppSection) -> Unit,
 ) {
     if (currentSection != HermesAppSection.Chat) {
-        SectionPane(
+        HomeInboxScreen(
+            summaries = uiState.inboxSummaries,
+            onOpenChat = { agentId, sessionId ->
+                onIntent(ChatIntent.OpenChat(agentId, sessionId))
+                onSectionChange(HermesAppSection.Chat)
+            },
+            bottomPadding = HermesAppTokens.spacing.lg,
+            includeStatusBarsPadding = true,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(HermesAppTokens.spacing.md)
-        ) {
-            HomeInboxScreen(
-                summaries = uiState.inboxSummaries,
-                onOpenChat = { agentId, sessionId ->
-                    onIntent(ChatIntent.OpenChat(agentId, sessionId))
-                    onSectionChange(HermesAppSection.Chat)
-                },
-                bottomPadding = HermesAppTokens.spacing.lg,
-                includeStatusBarsPadding = true
-            )
-        }
+        )
         return
     }
 
@@ -275,17 +272,16 @@ private fun HomeAdaptiveScaffold(
             .padding(HermesAppTokens.spacing.md),
         listPane = {
             AnimatedPane {
-                SectionPane(modifier = Modifier.fillMaxSize()) {
-                    HomeInboxScreen(
-                        summaries = uiState.inboxSummaries,
-                        onOpenChat = { agentId, sessionId ->
-                            onIntent(ChatIntent.OpenChat(agentId, sessionId))
-                            onSectionChange(HermesAppSection.Chat)
-                        },
-                        bottomPadding = HermesAppTokens.spacing.lg,
-                        includeStatusBarsPadding = true
-                    )
-                }
+                HomeInboxScreen(
+                    summaries = uiState.inboxSummaries,
+                    onOpenChat = { agentId, sessionId ->
+                        onIntent(ChatIntent.OpenChat(agentId, sessionId))
+                        onSectionChange(HermesAppSection.Chat)
+                    },
+                    bottomPadding = HermesAppTokens.spacing.lg,
+                    includeStatusBarsPadding = true,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         },
         detailPane = {
@@ -315,10 +311,11 @@ private fun HomeInboxScreen(
     summaries: List<AgentInboxSummary>,
     onOpenChat: (agentId: String, sessionId: String) -> Unit,
     bottomPadding: Dp,
-    includeStatusBarsPadding: Boolean
+    includeStatusBarsPadding: Boolean,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .then(if (includeStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
             .padding(
