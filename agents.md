@@ -214,7 +214,7 @@ Manual fallback: **Settings** → server + access key → Save → **Agents** �
 
 **Releases (phone-friendly):** [github.com/MohsinMMK/awwal/releases](https://github.com/MohsinMMK/awwal/releases)
 
-- Download **`Awwal-staging-debug.apk`** from the latest `v*-staging` release.
+- Download **`AwwalAndroidClient-staging-debug.apk`** from the latest `v*-staging` release.
 - The GitHub mobile app often cannot fetch **Actions artifacts**; use **Releases** or a mobile browser.
 
 **CI:** `.github/workflows/android-release.yml` builds `assembleStagingDebug` for `https://awwal.khanect.com`.
@@ -271,7 +271,7 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 
 cd android-client-shell && ./gradlew assembleDevDebug
 adb install -r build/outputs/apk/dev/debug/AwwalAndroidClient-dev-debug.apk
-adb shell am start -n com.universal.messenger.dev/.MainActivity
+adb shell am start -n com.universal.messenger.dev/com.universal.messenger.MainActivity
 ```
 
 Visual checklist (do not claim pass without a real device/emulator):
