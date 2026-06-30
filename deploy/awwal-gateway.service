@@ -1,0 +1,17 @@
+[Unit]
+Description=Awwal Gateway Orchestrator
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=awwal
+Group=awwal
+WorkingDirectory=/opt/awwal/gateway-orchestrator
+EnvironmentFile=/etc/awwal/gateway.env
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=OpenClaw Gateway
+After=network.target
+
+[Service]
+Type=simple
+User=agentuser
+Group=agentuser
+WorkingDirectory=/home/agentuser
+ExecStart=/usr/bin/openclaw gateway
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -7,6 +7,8 @@ import { config } from './config.js';
 import { loadTlsOptions } from './lib/tls.js';
 import { requireGatewayAuth } from './middleware/requireGatewayAuth.js';
 import { createPairingTokenStore } from './store/index.js';
+import { mountAgentBridges } from './adapters/index.js';
+import { registerMobileSetupRoutes } from './setup/mobileSetupRoutes.js';
 
 const app = express();
 const PORT = config.port;
@@ -32,9 +34,12 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '1mb' }));
 
-// Log requests
+// Log requests (never print bearer tokens)
 app.use((req, res, next) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  const authPresent = Boolean(req.get('authorization'));
+  console.log(
+    `[${new Date().toISOString()}] ${req.method} ${req.url}${authPresent ? ' auth=present' : ''}`
+  );
   next();
 });
 
@@ -54,15 +59,21 @@ let pairingStore = null;
 
 const savePersistentStore = () => {
   if (!pairingStore) return;
-  pairingStore.persist(db.pairingTokens).catch((error) => {
+  pairingStore.persist({
+    pairingTokens: db.pairingTokens,
+    agents: db.agents
+  }).catch((error) => {
     console.error(`[store] Persist failed: ${error.message}`);
   });
 };
 
 const loadPersistentStore = async () => {
   pairingStore = await createPairingTokenStore();
-  await pairingStore.load(db.pairingTokens, { sanitizeCapabilities });
-  console.log(`[store] Loaded pairing tokens via ${pairingStore.kind}`);
+  await pairingStore.load({
+    pairingTokens: db.pairingTokens,
+    agents: db.agents
+  }, { sanitizeCapabilities });
+  console.log(`[store] Loaded pairing tokens and agents via ${pairingStore.kind}`);
 };
 
 // Standard helper to write SSE events
@@ -110,12 +121,15 @@ const isLocalRequest = (req) => {
   ));
 };
 
-const requireLocalVaultAccess = (req, res, next) => {
+const requireVaultAccess = (req, res, next) => {
   const origin = req.get('origin');
-  if (!isTrustedOrigin(origin) || !isLocalRequest(req)) {
+  if (!isTrustedOrigin(origin)) {
+    return res.status(403).json({ error: 'Origin is not allowed.' });
+  }
+  if (config.nodeEnv === 'development' && !isLocalRequest(req)) {
     return res.status(403).json({ error: 'Vault access is only available from the local Awwal app.' });
   }
-  next();
+  return requireGatewayAuth(req, res, next);
 };
 
 const sanitizeCapabilities = (capabilities) => {
@@ -249,6 +263,7 @@ const buildAbsoluteAgentUrl = (baseUrl, pathOrUrl) => {
 
 const upsertAgent = (agent) => {
   db.agents.set(agent.agentId, agent);
+  savePersistentStore();
   return sanitizeAgent(agent);
 };
 
@@ -346,6 +361,62 @@ const seedDevAgents = () => {
     upsertDefaultSession(stored);
   });
 };
+
+const seedBridgeAgents = () => {
+  if (!config.enableBridgeSeed) return;
+  const gatewayBase = config.publicGatewayBaseUrl || `http://localhost:${PORT}`;
+
+  const bridgeAgents = [
+    {
+      enabled: config.hermesBridge.enabled,
+      bridgeKey: config.hermesBridge.bridgeKey,
+      basePath: config.hermesBridge.publicBasePath,
+      agentId: 'hermes',
+      name: 'Hermes',
+      type: 'hermes',
+      description: 'Hermes VPS agent via Awwal bridge',
+      capabilities: ['chat', 'thoughts', 'tools', 'workspace', 'travel']
+    },
+    {
+      enabled: config.openclawBridge.enabled,
+      bridgeKey: config.openclawBridge.bridgeKey,
+      basePath: config.openclawBridge.publicBasePath,
+      agentId: 'openclaw',
+      name: 'OpenClaw',
+      type: 'openclaw',
+      description: 'OpenClaw VPS agent via Awwal bridge',
+      capabilities: ['chat', 'thoughts', 'systems', 'tools']
+    }
+  ];
+
+  for (const bridge of bridgeAgents) {
+    if (!bridge.enabled || !bridge.bridgeKey || db.agents.has(bridge.agentId)) continue;
+    const endpoint = `${gatewayBase}${bridge.basePath}`;
+    const stored = upsertAgent({
+      agentId: bridge.agentId,
+      name: bridge.name,
+      description: bridge.description,
+      endpoint,
+      apiKey: bridge.bridgeKey,
+      type: bridge.type,
+      capabilities: bridge.capabilities,
+      commands: defaultCommandsForAgent({ name: bridge.name, type: bridge.type }),
+      avatarUrl: '',
+      streamUrl: `${endpoint}/stream`,
+      actionUrl: `${endpoint}/action`,
+      commandUrl: `${endpoint}/commands/execute`,
+      status: 'connected',
+      validatedAt: new Date().toISOString()
+    });
+    upsertDefaultSession(stored);
+  }
+};
+
+const mountedBridges = mountAgentBridges(app, {
+  requestTimeoutMs: REQUEST_TIMEOUT_MS,
+  hermes: config.hermesBridge,
+  openclaw: config.openclawBridge
+});
 
 const validateAgentManifest = async ({ endpoint, apiKey, displayName }) => {
   const normalizedEndpoint = normalizeBaseUrl(endpoint);
@@ -1206,6 +1277,18 @@ app.get('/api/auth/google/callback', async (req, res) => {
   }
 });
 
+registerMobileSetupRoutes(app, {
+  config,
+  db,
+  requireGatewayAuth,
+  seedBridgeAgents,
+  validateAgentManifest,
+  upsertAgent,
+  upsertDefaultSession,
+  sanitizeAgent,
+  fetchWithTimeout
+});
+
 app.get('/api/agents', requireGatewayAuth, (_req, res) => {
   seedDevAgents();
   res.json({
@@ -1235,6 +1318,7 @@ app.post('/api/agents/connect', requireTrustedOrigin, requireGatewayAuth, async 
 app.delete('/api/agents/:agentId', requireTrustedOrigin, (req, res) => {
   seedDevAgents();
   const deleted = db.agents.delete(req.params.agentId);
+  if (deleted) savePersistentStore();
   res.json({ success: deleted });
 });
 
@@ -1370,7 +1454,7 @@ app.post('/api/agents/:agentId/commands/execute', requireTrustedOrigin, async (r
   res.status(local.status).json(local.body);
 });
 
-app.post('/api/vault/pairing-tokens', requireLocalVaultAccess, (req, res) => {
+app.post('/api/vault/pairing-tokens', requireVaultAccess, (req, res) => {
   const { label, agentType, capabilities = [] } = req.body || {};
   if (!label || !agentType) {
     return res.status(400).json({ error: 'label and agentType are required.' });
@@ -1383,13 +1467,13 @@ app.post('/api/vault/pairing-tokens', requireLocalVaultAccess, (req, res) => {
   res.status(201).json(publicPairingToken(token));
 });
 
-app.get('/api/vault/pairing-tokens', requireLocalVaultAccess, (_req, res) => {
+app.get('/api/vault/pairing-tokens', requireVaultAccess, (_req, res) => {
   res.json({
     tokens: Array.from(db.pairingTokens.values()).map(publicPairingToken)
   });
 });
 
-app.patch('/api/vault/pairing-tokens/:tokenId', requireLocalVaultAccess, (req, res) => {
+app.patch('/api/vault/pairing-tokens/:tokenId', requireVaultAccess, (req, res) => {
   const token = db.pairingTokens.get(req.params.tokenId);
   if (!token) {
     return res.status(404).json({ success: false, error: 'Pairing token not found.' });
@@ -1408,7 +1492,7 @@ app.patch('/api/vault/pairing-tokens/:tokenId', requireLocalVaultAccess, (req, r
   res.json({ success: true, token: publicPairingToken(token) });
 });
 
-app.post('/api/vault/pairing-tokens/:tokenId/regenerate', requireLocalVaultAccess, (req, res) => {
+app.post('/api/vault/pairing-tokens/:tokenId/regenerate', requireVaultAccess, (req, res) => {
   const token = db.pairingTokens.get(req.params.tokenId);
   if (!token) {
     return res.status(404).json({ success: false, error: 'Pairing token not found.' });
@@ -1421,7 +1505,7 @@ app.post('/api/vault/pairing-tokens/:tokenId/regenerate', requireLocalVaultAcces
   res.json({ success: true, token: publicPairingToken(token) });
 });
 
-app.post('/api/vault/revoke', requireLocalVaultAccess, (req, res) => {
+app.post('/api/vault/revoke', requireVaultAccess, (req, res) => {
   const { tokenId } = req.body || {};
   const token = db.pairingTokens.get(tokenId);
   if (!token) {
@@ -2953,6 +3037,7 @@ app.get('/', (req, res) => {
 const startGateway = async () => {
   await loadPersistentStore();
   seedDevAgents();
+  seedBridgeAgents();
 
   const tlsOptions = loadTlsOptions();
   const scheme = tlsOptions ? 'https' : 'http';
@@ -2962,6 +3047,7 @@ const startGateway = async () => {
     console.log(`Environment: ${config.nodeEnv}`);
     console.log(`Store: ${pairingStore?.kind || 'uninitialized'}`);
     console.log(`Mock agents: ${config.enableMockAgents ? 'enabled' : 'disabled'}`);
+    console.log(`Agent bridges: ${mountedBridges.map((item) => item.type).join(', ') || 'none'}`);
     console.log(`Gateway auth: ${config.gatewayApiKey ? 'required' : 'open (dev)'}`);
     console.log(`Agent Registry Endpoint: ${scheme}://localhost:${PORT}/api/agents`);
     console.log(`SSE Stream Endpoint: ${scheme}://localhost:${PORT}/api/chat/stream`);

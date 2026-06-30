@@ -21,6 +21,26 @@ class CapabilitySelectionTest {
     }
 
     @Test
+    fun defaultAgentEndpointUsesBridgePathForRemoteGateway() {
+        assertEquals(
+            "https://awwal.example.com/agents/hermes",
+            defaultAgentEndpoint("hermes", "https://awwal.example.com")
+        )
+        assertEquals(
+            "https://awwal.example.com/agents/openclaw",
+            defaultAgentEndpoint("openclaw", "https://awwal.example.com/")
+        )
+    }
+
+    @Test
+    fun defaultAgentEndpointUsesMockPathForLocalGateway() {
+        assertEquals(
+            "http://10.0.2.2:3000/api/mock-agents/hermes",
+            defaultAgentEndpoint("hermes", "http://10.0.2.2:3000")
+        )
+    }
+
+    @Test
     fun connectionJsonUsesConfiguredGatewayUrl() {
         val token = VaultPairingTokenUi(
             tokenId = "token-1",

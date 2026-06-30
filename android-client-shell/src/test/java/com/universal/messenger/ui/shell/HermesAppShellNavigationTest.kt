@@ -9,6 +9,11 @@ class HermesAppShellNavigationTest {
     fun topLevelSectionsShowNavigationSuite() {
         assertTrue(shouldShowNavigationSuite(HermesAppSection.Home))
         assertTrue(shouldShowNavigationSuite(HermesAppSection.Agents))
+        assertTrue(shouldShowNavigationSuite(HermesAppSection.Settings))
+    }
+
+    @Test
+    fun vaultIsAdvancedNotTopLevelNav() {
         assertTrue(shouldShowNavigationSuite(HermesAppSection.Vault))
     }
 

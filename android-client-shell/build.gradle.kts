@@ -18,11 +18,14 @@ val keystoreProperties = Properties().apply {
     }
 }
 val gatewayApiKey = providers.gradleProperty("awwal.gateway.apiKey").getOrElse("")
+val gatewayUrlOverride = providers.gradleProperty("awwal.gateway.url").getOrElse("")
 val gatewayPinsProvider = providers.gradleProperty("awwal.gateway.pins")
 val gatewayPinExpirationProvider = providers.gradleProperty("awwal.gateway.pinExpiration")
 
-val stagingGatewayHost = "staging.awwal.example.com"
-val prodGatewayHost = "api.awwal.example.com"
+val stagingGatewayUrl = gatewayUrlOverride.ifBlank { "https://staging.awwal.example.com" }
+val prodGatewayUrl = gatewayUrlOverride.ifBlank { "https://api.awwal.example.com" }
+val stagingGatewayHost = stagingGatewayUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
+val prodGatewayHost = prodGatewayUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
 val letsEncryptBackupPin = "C5+lpZ7tcVwmwQIMcRtPjsQtLWUGXQrzpeacP8+CBkc="
 
 fun resolvedGatewayPins(rawPins: String): List<String> {
@@ -116,13 +119,13 @@ android {
             dimension = "environment"
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
-            buildConfigField("String", "AWWAL_GATEWAY_URL", "\"https://staging.awwal.example.com\"")
+            buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$stagingGatewayUrl\"")
             buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", "false")
             buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
         }
         create("prod") {
             dimension = "environment"
-            buildConfigField("String", "AWWAL_GATEWAY_URL", "\"https://api.awwal.example.com\"")
+            buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$prodGatewayUrl\"")
             buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", "false")
             buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
         }
@@ -218,6 +221,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
 
     // Jetpack Compose 1.8+ (Slate & Monochrome styling engine)
     implementation(platform(composeBomArtifact))

@@ -6,7 +6,9 @@ import com.universal.messenger.db.*
 import com.universal.messenger.model.*
 import com.universal.messenger.network.AgentCommandDto
 import com.universal.messenger.network.ConnectedAgentDto
+import com.universal.messenger.network.ConnectionBundleParser
 import com.universal.messenger.network.StreamProcessor
+import com.universal.messenger.prefs.GatewayPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,8 +39,24 @@ data class ChatUiState(
     val vaultPairingTokens: List<VaultPairingTokenUi> = emptyList(),
     val lastGeneratedPairingToken: String? = null,
     val activeAgentCommands: List<InputCommandChip> = HermesCommandChips,
-    val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline
+    val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
+    val gatewayBaseUrl: String = "",
+    val defaultGatewayBaseUrl: String = "",
+    val gatewayApiKey: String = "",
+    val defaultGatewayApiKey: String = "",
+    val gatewayConnectionStatus: GatewayConnectionStatus = GatewayConnectionStatus.Unknown,
+    val usesMockStreamFallback: Boolean = false,
+    val showOnboarding: Boolean = false,
+    val onboardingCompleted: Boolean = false,
+    val setupHermesReady: Boolean = false
 )
+
+enum class GatewayConnectionStatus {
+    Unknown,
+    Checking,
+    Online,
+    Offline
+}
 
 data class VaultPairingTokenUi(
     val tokenId: String,
@@ -72,6 +90,23 @@ sealed interface ChatIntent {
     data object OpenHome : ChatIntent
     data object OpenAgents : ChatIntent
     data object OpenVault : ChatIntent
+    data object OpenSettings : ChatIntent
+    data class UpdateGatewayBaseUrl(val baseUrl: String) : ChatIntent
+    data class UpdateGatewayApiKey(val apiKey: String) : ChatIntent
+    data class UpdateGatewayCredentials(val baseUrl: String, val apiKey: String) : ChatIntent
+    data object ResetGatewayBaseUrl : ChatIntent
+    data object ResetGatewayApiKey : ChatIntent
+    data object RefreshGatewayConnectionStatus : ChatIntent
+    data object ConnectHermesOneTap : ChatIntent
+    data class ApplyConnectionBundle(
+        val gatewayUrl: String,
+        val gatewayApiKey: String,
+        val agentId: String = "hermes"
+    ) : ChatIntent
+    data class ApplyConnectionLink(val rawLink: String) : ChatIntent
+    data object CompleteOnboarding : ChatIntent
+    data object ShowOnboarding : ChatIntent
+    data object DismissOnboarding : ChatIntent
     data object UnlockVault : ChatIntent
     data object LockVault : ChatIntent
     data class GeneratePairingToken(
@@ -94,7 +129,12 @@ sealed interface ChatIntent {
 
 class ChatViewModel(
     private val streamProcessor: StreamProcessor,
-    private val chatDao: ChatDao? = null
+    private val gatewayAuthProvider: com.universal.messenger.network.GatewayAuthProvider,
+    private val chatDao: ChatDao? = null,
+    private val gatewayPreferences: GatewayPreferences? = null,
+    private val defaultGatewayBaseUrl: String = "",
+    private val defaultGatewayApiKey: String = "",
+    private val usesMockStreamFallback: Boolean = false
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -108,6 +148,57 @@ class ChatViewModel(
     private var streamingRunId: Long = 0L
 
     init {
+        gatewayAuthProvider.apiKey = defaultGatewayApiKey
+        _uiState.update {
+            it.copy(
+                defaultGatewayBaseUrl = defaultGatewayBaseUrl,
+                gatewayBaseUrl = defaultGatewayBaseUrl,
+                defaultGatewayApiKey = defaultGatewayApiKey,
+                gatewayApiKey = defaultGatewayApiKey,
+                usesMockStreamFallback = usesMockStreamFallback
+            )
+        }
+        gatewayPreferences?.let { preferences ->
+            viewModelScope.launch {
+                preferences.gatewayBaseUrlOverride.collect { override ->
+                    val effectiveUrl = override ?: defaultGatewayBaseUrl
+                    streamProcessor.updateGatewayBaseUrl(effectiveUrl)
+                    _uiState.update { state ->
+                        state.copy(gatewayBaseUrl = effectiveUrl, error = null)
+                    }
+                    refreshGatewayConnectionStatus()
+                    refreshSetupDiscover()
+                }
+            }
+            viewModelScope.launch {
+                preferences.gatewayApiKeyOverride.collect { override ->
+                    val effectiveKey = override ?: defaultGatewayApiKey
+                    gatewayAuthProvider.apiKey = effectiveKey
+                    _uiState.update { state ->
+                        state.copy(gatewayApiKey = effectiveKey, error = null)
+                    }
+                    refreshGatewayConnectionStatus()
+                    refreshSetupDiscover()
+                }
+            }
+            viewModelScope.launch {
+                preferences.onboardingCompleted.collect { completed ->
+                    _uiState.update { state ->
+                        state.copy(
+                            onboardingCompleted = completed,
+                            showOnboarding = !completed && state.showOnboarding
+                        )
+                    }
+                }
+            }
+            viewModelScope.launch {
+                val completed = preferences.onboardingCompleted.first()
+                if (!completed) {
+                    _uiState.update { it.copy(showOnboarding = true) }
+                }
+            }
+        } ?: refreshGatewayConnectionStatus()
+
         chatDao?.let { dao ->
             viewModelScope.launch {
                 dao.getAgents().collect { agents ->
@@ -310,6 +401,234 @@ class ChatViewModel(
         }
     }
 
+    private fun updateGatewayBaseUrl(baseUrl: String) {
+        val normalized = baseUrl.trim().trimEnd('/')
+        if (normalized.isBlank()) {
+            _uiState.update { it.copy(error = "Gateway URL cannot be empty.") }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                gatewayPreferences?.setGatewayBaseUrlOverride(normalized)
+                    ?: run {
+                        streamProcessor.updateGatewayBaseUrl(normalized)
+                        _uiState.update { it.copy(gatewayBaseUrl = normalized, error = null) }
+                        refreshGatewayConnectionStatus()
+                    }
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(error = "Unable to save gateway URL: ${error.message}")
+                }
+            }
+        }
+    }
+
+    private fun resetGatewayBaseUrl() {
+        viewModelScope.launch {
+            try {
+                gatewayPreferences?.clearGatewayBaseUrlOverride()
+                    ?: run {
+                        streamProcessor.updateGatewayBaseUrl(defaultGatewayBaseUrl)
+                        _uiState.update {
+                            it.copy(
+                                gatewayBaseUrl = defaultGatewayBaseUrl,
+                                error = null
+                            )
+                        }
+                        refreshGatewayConnectionStatus()
+                    }
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(error = "Unable to reset gateway URL: ${error.message}")
+                }
+            }
+        }
+    }
+
+    private fun refreshGatewayConnectionStatus() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(gatewayConnectionStatus = GatewayConnectionStatus.Checking) }
+            val online = runCatching { streamProcessor.probeGatewayHealth() }.getOrDefault(false)
+            _uiState.update {
+                it.copy(
+                    gatewayConnectionStatus = if (online) {
+                        GatewayConnectionStatus.Online
+                    } else {
+                        GatewayConnectionStatus.Offline
+                    }
+                )
+            }
+            if (online) {
+                refreshSetupDiscover()
+            }
+        }
+    }
+
+    private fun refreshSetupDiscover() {
+        viewModelScope.launch {
+            val discover = runCatching { streamProcessor.fetchSetupDiscover() }.getOrNull() ?: return@launch
+            _uiState.update {
+                it.copy(
+                    setupHermesReady = discover.hermes.registered || discover.hermes.bridgeReady,
+                    error = null
+                )
+            }
+            discover.agents.forEach { agent ->
+                chatDao?.insertAgent(agent.toAgentEntity())
+            }
+        }
+    }
+
+    private fun updateGatewayApiKey(apiKey: String) {
+        viewModelScope.launch {
+            try {
+                gatewayPreferences?.setGatewayApiKeyOverride(apiKey.trim())
+                    ?: run {
+                        gatewayAuthProvider.apiKey = apiKey.trim()
+                        _uiState.update { it.copy(gatewayApiKey = apiKey.trim(), error = null) }
+                        refreshGatewayConnectionStatus()
+                    }
+            } catch (error: Exception) {
+                _uiState.update { it.copy(error = "Unable to save access key: ${error.message}") }
+            }
+        }
+    }
+
+    private fun updateGatewayCredentials(baseUrl: String, apiKey: String) {
+        updateGatewayBaseUrl(baseUrl)
+        updateGatewayApiKey(apiKey)
+    }
+
+    private fun resetGatewayApiKey() {
+        viewModelScope.launch {
+            try {
+                gatewayPreferences?.clearGatewayApiKeyOverride()
+                    ?: run {
+                        gatewayAuthProvider.apiKey = defaultGatewayApiKey
+                        _uiState.update {
+                            it.copy(gatewayApiKey = defaultGatewayApiKey, error = null)
+                        }
+                        refreshGatewayConnectionStatus()
+                    }
+            } catch (error: Exception) {
+                _uiState.update { it.copy(error = "Unable to reset access key: ${error.message}") }
+            }
+        }
+    }
+
+    private fun connectHermesOneTap() {
+        val dao = chatDao ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            try {
+                val connected = streamProcessor.connectHermesViaGateway()
+                persistConnectedAgent(dao, connected)
+                _uiState.update {
+                    it.copy(
+                        activeAgentId = connected.agentId,
+                        activeSessionId = defaultSessionId(connected.agentId),
+                        isLoading = false,
+                        setupHermesReady = true,
+                        error = null
+                    )
+                }
+                observeSessions(connected.agentId)
+                observeMessagesAndThoughts(connected.agentId, defaultSessionId(connected.agentId))
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = "Unable to add Hermes: ${error.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun persistConnectedAgent(dao: ChatDao, connected: ConnectedAgentDto) {
+        val now = System.currentTimeMillis()
+        dao.insertAgent(connected.toAgentEntity())
+        dao.upsertSession(
+            AgentSessionEntity(
+                agentId = connected.agentId,
+                sessionId = defaultSessionId(connected.agentId),
+                title = connected.name,
+                summary = connected.description,
+                status = "active",
+                createdAt = now,
+                lastActivityAt = now
+            )
+        )
+    }
+
+    private fun applyConnectionBundle(gatewayUrl: String, gatewayApiKey: String, agentId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            try {
+                if (gatewayUrl.isNotBlank()) {
+                    gatewayPreferences?.setGatewayBaseUrlOverride(gatewayUrl.trim().trimEnd('/'))
+                    streamProcessor.updateGatewayBaseUrl(gatewayUrl.trim().trimEnd('/'))
+                }
+                if (gatewayApiKey.isNotBlank()) {
+                    gatewayPreferences?.setGatewayApiKeyOverride(gatewayApiKey.trim())
+                    gatewayAuthProvider.apiKey = gatewayApiKey.trim()
+                }
+                refreshGatewayConnectionStatus()
+                if (agentId == "hermes") {
+                    connectHermesOneTap()
+                }
+                _uiState.update { it.copy(isLoading = false) }
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(isLoading = false, error = "Unable to apply connection: ${error.message}")
+                }
+            }
+        }
+    }
+
+    private fun applyConnectionLink(rawLink: String) {
+        viewModelScope.launch {
+            val parsed = ConnectionBundleParser.parsePaste(rawLink)
+            if (parsed == null) {
+                _uiState.update { it.copy(error = "That link does not look like an Awwal setup link.") }
+                return@launch
+            }
+            if (parsed.setupCode.isNotBlank()) {
+                _uiState.update { it.copy(isLoading = true, error = null) }
+                try {
+                    val redeemed = streamProcessor.redeemSetupCode(
+                        code = parsed.setupCode,
+                        gatewayBaseHint = parsed.gatewayUrl
+                    )
+                    applyConnectionBundle(
+                        gatewayUrl = redeemed.gatewayUrl,
+                        gatewayApiKey = redeemed.gatewayApiKey,
+                        agentId = redeemed.agentId
+                    )
+                } catch (error: Exception) {
+                    _uiState.update {
+                        it.copy(isLoading = false, error = "Setup code failed: ${error.message}")
+                    }
+                }
+                return@launch
+            }
+            applyConnectionBundle(
+                gatewayUrl = parsed.gatewayUrl,
+                gatewayApiKey = parsed.gatewayApiKey,
+                agentId = parsed.agentId
+            )
+        }
+    }
+
+    private fun completeOnboarding() {
+        viewModelScope.launch {
+            gatewayPreferences?.setOnboardingCompleted(true)
+            _uiState.update {
+                it.copy(showOnboarding = false, onboardingCompleted = true, error = null)
+            }
+        }
+    }
+
     fun handleIntent(intent: ChatIntent) {
         when (intent) {
             is ChatIntent.SendMessage -> startAgentTask(intent.prompt, intent.attachments)
@@ -323,6 +642,23 @@ class ChatViewModel(
             ChatIntent.OpenHome -> _uiState.update { it.copy() }
             ChatIntent.OpenAgents -> _uiState.update { it.copy() }
             ChatIntent.OpenVault -> _uiState.update { it.copy() }
+            ChatIntent.OpenSettings -> _uiState.update { it.copy() }
+            is ChatIntent.UpdateGatewayBaseUrl -> updateGatewayBaseUrl(intent.baseUrl)
+            is ChatIntent.UpdateGatewayApiKey -> updateGatewayApiKey(intent.apiKey)
+            is ChatIntent.UpdateGatewayCredentials -> updateGatewayCredentials(intent.baseUrl, intent.apiKey)
+            ChatIntent.ResetGatewayBaseUrl -> resetGatewayBaseUrl()
+            ChatIntent.ResetGatewayApiKey -> resetGatewayApiKey()
+            ChatIntent.RefreshGatewayConnectionStatus -> refreshGatewayConnectionStatus()
+            ChatIntent.ConnectHermesOneTap -> connectHermesOneTap()
+            is ChatIntent.ApplyConnectionBundle -> applyConnectionBundle(
+                intent.gatewayUrl,
+                intent.gatewayApiKey,
+                intent.agentId
+            )
+            is ChatIntent.ApplyConnectionLink -> applyConnectionLink(intent.rawLink)
+            ChatIntent.CompleteOnboarding -> completeOnboarding()
+            ChatIntent.ShowOnboarding -> _uiState.update { it.copy(showOnboarding = true) }
+            ChatIntent.DismissOnboarding -> _uiState.update { it.copy(showOnboarding = false) }
             ChatIntent.UnlockVault -> {
                 _uiState.update { it.copy(vaultUnlocked = true, error = null) }
                 loadPairingTokens()

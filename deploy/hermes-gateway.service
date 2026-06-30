@@ -1,0 +1,15 @@
+[Unit]
+Description=Hermes Agent Gateway
+After=network.target
+
+[Service]
+Type=simple
+User=agentuser
+Group=agentuser
+EnvironmentFile=/home/agentuser/.hermes/.env
+ExecStart=/home/agentuser/.local/bin/hermes gateway
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

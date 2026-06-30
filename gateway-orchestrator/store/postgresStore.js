@@ -31,8 +31,26 @@ export function createPostgresStore(databaseUrl) {
           revoked_at BIGINT
         )
       `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS connected_agents (
+          agent_id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          avatar_url TEXT NOT NULL DEFAULT '',
+          description TEXT NOT NULL DEFAULT '',
+          endpoint TEXT NOT NULL,
+          api_key TEXT NOT NULL,
+          type TEXT NOT NULL DEFAULT 'hermes',
+          status TEXT NOT NULL DEFAULT 'connected',
+          capabilities JSONB NOT NULL DEFAULT '[]'::jsonb,
+          commands JSONB NOT NULL DEFAULT '[]'::jsonb,
+          stream_url TEXT NOT NULL,
+          action_url TEXT NOT NULL,
+          command_url TEXT NOT NULL,
+          validated_at TEXT NOT NULL
+        )
+      `);
     },
-    async load(pairingTokens, { sanitizeCapabilities }) {
+    async load({ pairingTokens, agents }, { sanitizeCapabilities }) {
       const { rows } = await pool.query(
         'SELECT * FROM pairing_tokens WHERE revoked_at IS NULL ORDER BY created_at ASC'
       );
@@ -40,8 +58,29 @@ export function createPostgresStore(databaseUrl) {
       rows.forEach((row) => {
         pairingTokens.set(row.token_id, rowToToken(row, sanitizeCapabilities));
       });
+      if (!agents) return;
+      const agentRows = await pool.query('SELECT * FROM connected_agents ORDER BY validated_at ASC');
+      agents.clear();
+      agentRows.rows.forEach((row) => {
+        agents.set(row.agent_id, {
+          agentId: row.agent_id,
+          name: row.name,
+          avatarUrl: row.avatar_url || '',
+          description: row.description || '',
+          endpoint: row.endpoint,
+          apiKey: row.api_key,
+          type: row.type || 'hermes',
+          status: row.status || 'connected',
+          capabilities: sanitizeCapabilities(row.capabilities),
+          commands: Array.isArray(row.commands) ? row.commands : [],
+          streamUrl: row.stream_url,
+          actionUrl: row.action_url,
+          commandUrl: row.command_url,
+          validatedAt: row.validated_at
+        });
+      });
     },
-    async persist(pairingTokens) {
+    async persist({ pairingTokens, agents }) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -80,6 +119,55 @@ export function createPostgresStore(databaseUrl) {
               token.claimedAt
             ]
           );
+        }
+        if (agents) {
+          const activeAgentIds = Array.from(agents.keys());
+          if (activeAgentIds.length === 0) {
+            await client.query('DELETE FROM connected_agents');
+          } else {
+            await client.query(
+              'DELETE FROM connected_agents WHERE agent_id <> ALL($1::text[])',
+              [activeAgentIds]
+            );
+          }
+          for (const agent of agents.values()) {
+            await client.query(
+              `INSERT INTO connected_agents (
+                agent_id, name, avatar_url, description, endpoint, api_key, type, status,
+                capabilities, commands, stream_url, action_url, command_url, validated_at
+              ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,$12,$13,$14)
+              ON CONFLICT (agent_id) DO UPDATE SET
+                name = EXCLUDED.name,
+                avatar_url = EXCLUDED.avatar_url,
+                description = EXCLUDED.description,
+                endpoint = EXCLUDED.endpoint,
+                api_key = EXCLUDED.api_key,
+                type = EXCLUDED.type,
+                status = EXCLUDED.status,
+                capabilities = EXCLUDED.capabilities,
+                commands = EXCLUDED.commands,
+                stream_url = EXCLUDED.stream_url,
+                action_url = EXCLUDED.action_url,
+                command_url = EXCLUDED.command_url,
+                validated_at = EXCLUDED.validated_at`,
+              [
+                agent.agentId,
+                agent.name,
+                agent.avatarUrl || '',
+                agent.description || '',
+                agent.endpoint,
+                agent.apiKey,
+                agent.type || 'hermes',
+                agent.status || 'connected',
+                JSON.stringify(agent.capabilities || []),
+                JSON.stringify(agent.commands || []),
+                agent.streamUrl,
+                agent.actionUrl,
+                agent.commandUrl,
+                agent.validatedAt
+              ]
+            );
+          }
         }
         await client.query('COMMIT');
       } catch (error) {

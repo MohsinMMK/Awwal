@@ -21,5 +21,21 @@ export const config = {
   allowedOrigins: String(process.env.HERMES_ALLOWED_ORIGINS || '')
     .split(',')
     .map((origin) => origin.trim())
-    .filter(Boolean)
+    .filter(Boolean),
+  hermesBridge: {
+    enabled: process.env.HERMES_BRIDGE_ENABLED === 'true',
+    bridgeKey: String(process.env.HERMES_BRIDGE_KEY || '').trim(),
+    upstreamUrl: String(process.env.HERMES_UPSTREAM_URL || 'http://127.0.0.1:8642').trim(),
+    upstreamKey: String(process.env.HERMES_UPSTREAM_KEY || '').trim(),
+    publicBasePath: String(process.env.HERMES_BRIDGE_BASE_PATH || '/agents/hermes').trim()
+  },
+  openclawBridge: {
+    enabled: process.env.OPENCLAW_BRIDGE_ENABLED === 'true',
+    bridgeKey: String(process.env.OPENCLAW_BRIDGE_KEY || '').trim(),
+    upstreamUrl: String(process.env.OPENCLAW_UPSTREAM_URL || 'http://127.0.0.1:18789').trim(),
+    upstreamKey: String(process.env.OPENCLAW_UPSTREAM_KEY || '').trim(),
+    publicBasePath: String(process.env.OPENCLAW_BRIDGE_BASE_PATH || '/agents/openclaw').trim()
+  },
+  enableBridgeSeed: process.env.ENABLE_BRIDGE_SEED === 'true',
+  publicGatewayBaseUrl: String(process.env.PUBLIC_GATEWAY_BASE_URL || '').trim().replace(/\/+$/, '')
 };

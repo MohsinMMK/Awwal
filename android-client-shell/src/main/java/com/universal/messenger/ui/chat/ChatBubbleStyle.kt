@@ -9,7 +9,8 @@ internal data class ChatBubbleSurfaceStyle(
     val containerColor: Color,
     val contentColor: Color,
     val borderColor: Color,
-    val usesInkPrimary: Boolean
+    val usesInkPrimary: Boolean,
+    val showBorder: Boolean = false
 )
 
 internal fun chatBubbleSurfaceStyle(
@@ -20,14 +21,16 @@ internal fun chatBubbleSurfaceStyle(
         ChatBubbleSurfaceStyle(
             containerColor = HermesInk,
             contentColor = Color.White,
-            borderColor = HermesInk,
-            usesInkPrimary = true
+            borderColor = Color.Transparent,
+            usesInkPrimary = true,
+            showBorder = false
         )
     } else {
         ChatBubbleSurfaceStyle(
             containerColor = tokens.surfaces.panelRaised,
             contentColor = Color.Unspecified,
-            borderColor = tokens.borders.subtle,
-            usesInkPrimary = false
+            borderColor = Color.Transparent,
+            usesInkPrimary = false,
+            showBorder = false
         )
     }

@@ -70,7 +70,11 @@ fun ChatBubble(
 
             Surface(
                 color = bubbleStyle.containerColor,
-                border = BorderStroke(1.dp, bubbleStyle.borderColor),
+                border = if (bubbleStyle.showBorder) {
+                    BorderStroke(1.dp, bubbleStyle.borderColor)
+                } else {
+                    null
+                },
                 shape = bubbleShape(isUser, tokens)
             ) {
                 if (message.isStreaming && message.text.isBlank()) {

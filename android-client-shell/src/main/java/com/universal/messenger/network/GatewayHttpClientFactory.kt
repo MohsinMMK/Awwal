@@ -21,12 +21,14 @@ object GatewayHttpClientFactory {
     fun create(
         json: Json,
         gatewayApiKey: String = "",
+        authProvider: GatewayAuthProvider? = null,
         engine: HttpClientEngine = OkHttp.create()
     ): HttpClient = HttpClient(engine) {
         expectSuccess = true
-        if (gatewayApiKey.isNotBlank()) {
-            install(DefaultRequest) {
-                header(HttpHeaders.Authorization, "Bearer $gatewayApiKey")
+        install(DefaultRequest) {
+            val resolvedKey = authProvider?.apiKey?.takeIf { it.isNotBlank() } ?: gatewayApiKey
+            if (resolvedKey.isNotBlank()) {
+                header(HttpHeaders.Authorization, "Bearer $resolvedKey")
             }
         }
         install(SSE)

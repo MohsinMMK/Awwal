@@ -306,7 +306,8 @@ fun ChatIntegrationRoute(
                             onAgentSelected = { agentId ->
                                 pickerOpen = false
                                 onIntent(ChatIntent.SwitchAgent(agentId))
-                            }
+                            },
+                            showHeader = false
                         )
                     }
                 }

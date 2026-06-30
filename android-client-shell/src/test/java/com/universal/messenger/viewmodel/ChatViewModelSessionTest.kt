@@ -159,6 +159,7 @@ class ChatViewModelSessionTest {
         )
         return ChatViewModel(
             streamProcessor = streamProcessor,
+            gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = chatDao
         )
     }

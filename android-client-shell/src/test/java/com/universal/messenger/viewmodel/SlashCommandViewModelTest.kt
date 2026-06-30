@@ -37,7 +37,8 @@ class SlashCommandViewModelTest {
                 },
                 json = Json { ignoreUnknownKeys = true },
                 useMockStream = true
-            )
+            ),
+            gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider()
         )
 
         viewModel.handleIntent(

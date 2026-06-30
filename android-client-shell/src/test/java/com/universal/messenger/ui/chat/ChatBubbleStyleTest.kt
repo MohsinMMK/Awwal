@@ -24,4 +24,15 @@ class ChatBubbleStyleTest {
         assertFalse(style.usesInkPrimary)
         assertEquals(Color.Unspecified, style.contentColor)
     }
+
+    @Test
+    fun bubblesUseFlatSurfaceWithoutBorder() {
+        val userStyle = chatBubbleSurfaceStyle(isUser = true)
+        val assistantStyle = chatBubbleSurfaceStyle(isUser = false)
+
+        assertFalse(userStyle.showBorder)
+        assertFalse(assistantStyle.showBorder)
+        assertEquals(Color.Transparent, userStyle.borderColor)
+        assertEquals(Color.Transparent, assistantStyle.borderColor)
+    }
 }

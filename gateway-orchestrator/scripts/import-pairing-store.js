@@ -34,6 +34,6 @@ for (const token of store.pairingTokens || []) {
 
 const postgresStore = createPostgresStore(databaseUrl);
 await postgresStore.init();
-await postgresStore.persist(pairingTokens);
+await postgresStore.persist({ pairingTokens, agents: new Map() });
 await postgresStore.close();
 console.log(`Imported ${pairingTokens.size} pairing token(s) from ${sourcePath}`);

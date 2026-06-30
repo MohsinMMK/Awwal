@@ -29,6 +29,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
+import com.universal.messenger.ui.theme.HermesTabLayout
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
@@ -38,18 +39,22 @@ fun AgentProfileSelector(
     selectedAgentId: String,
     onAgentSelected: (agentId: String) -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "Choose agent"
+    title: String = "Choose agent",
+    subtitle: String = "Match work mode to agent strengths.",
+    showHeader: Boolean = true
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
     ) {
-        HermesSectionHeader(
-            eyebrow = "Agent hub",
-            title = title,
-            subtitle = "Match work mode to agent strengths. Selection remains caller-owned."
-        )
+        if (showHeader) {
+            HermesSectionHeader(
+                eyebrow = "Agent hub",
+                title = title,
+                subtitle = subtitle
+            )
+        }
         agents.forEach { agent ->
             AgentProfileCard(
                 agent = agent,
@@ -91,7 +96,7 @@ private fun AgentProfileCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(HermesTabLayout.avatarSize)
                         .clip(CircleShape)
                         .background(accentColor.copy(alpha = if (selected) 0.26f else 0.14f)),
                     contentAlignment = Alignment.Center

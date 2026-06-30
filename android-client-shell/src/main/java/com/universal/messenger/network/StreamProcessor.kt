@@ -88,6 +88,39 @@ data class ConnectAgentResponse(
 )
 
 @Serializable
+data class SetupDiscoverHermesDto(
+    val bridgeEnabled: Boolean = false,
+    val bridgeReady: Boolean = false,
+    val upstreamHealthy: Boolean = false,
+    val registered: Boolean = false,
+    val agent: ConnectedAgentDto? = null,
+    val bridgePath: String = "/agents/hermes"
+)
+
+@Serializable
+data class SetupDiscoverResponse(
+    val gatewayUrl: String = "",
+    val hermes: SetupDiscoverHermesDto = SetupDiscoverHermesDto(),
+    val agents: List<ConnectedAgentDto> = emptyList()
+)
+
+@Serializable
+data class SetupConnectHermesResponse(
+    val success: Boolean,
+    val alreadyConnected: Boolean = false,
+    val agent: ConnectedAgentDto? = null,
+    val error: String? = null
+)
+
+@Serializable
+data class SetupCodeRedeemResponse(
+    val gatewayUrl: String,
+    val gatewayApiKey: String,
+    val agentId: String = "hermes",
+    val connectHermes: Boolean = true
+)
+
+@Serializable
 data class VaultPairingRequest(
     val label: String,
     val agentType: String,
@@ -129,12 +162,100 @@ class StreamProcessor(
     private val json: Json,
     private val useMockStream: Boolean = false,
     private val streamMode: StreamSourceMode = StreamSourceMode.LOCAL_MOCK,
-    private val gatewayUrl: String = DEFAULT_GATEWAY_STREAM_URL,
-    private val agentsUrl: String = DEFAULT_GATEWAY_AGENTS_URL,
-    private val actionUrl: String = DEFAULT_GATEWAY_ACTION_URL,
-    private val vaultBaseUrl: String = DEFAULT_GATEWAY_VAULT_URL,
+    gatewayUrl: String = DEFAULT_GATEWAY_STREAM_URL,
+    agentsUrl: String = DEFAULT_GATEWAY_AGENTS_URL,
+    actionUrl: String = DEFAULT_GATEWAY_ACTION_URL,
+    vaultBaseUrl: String = DEFAULT_GATEWAY_VAULT_URL,
     private val fallbackSource: MockStreamSource = MockStreamSource()
 ) {
+    private var gatewayUrl: String = gatewayUrl
+    private var agentsUrl: String = agentsUrl
+    private var actionUrl: String = actionUrl
+    private var vaultBaseUrl: String = vaultBaseUrl
+
+    fun currentGatewayBaseUrl(): String = agentsUrl.removeSuffix("/api/agents")
+
+    fun updateGatewayBaseUrl(baseUrl: String) {
+        val endpoints = gatewayEndpoints(baseUrl)
+        gatewayUrl = endpoints.streamUrl
+        agentsUrl = endpoints.agentsUrl
+        actionUrl = endpoints.actionUrl
+        vaultBaseUrl = endpoints.vaultBaseUrl
+    }
+
+    suspend fun probeGatewayHealth(): Boolean {
+        var lastError: Throwable? = null
+        for (baseUrl in candidateGatewayUrls(agentsUrl).map { url ->
+            url.removeSuffix("/api/agents").trimEnd('/')
+        }.distinct()) {
+            try {
+                val discover = client.get("$baseUrl/api/setup/discover")
+                if (discover.status.value in 200..299) {
+                    return true
+                }
+            } catch (_: Throwable) {
+                // Fall back to public web console health.
+            }
+            try {
+                val response = client.get(baseUrl)
+                if (response.status.value in 200..299) {
+                    return true
+                }
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        if (lastError != null) {
+            System.err.println("Gateway health probe failed: ${lastError.message}")
+        }
+        return false
+    }
+
+    suspend fun fetchSetupDiscover(): SetupDiscoverResponse {
+        var lastError: Throwable? = null
+        for (baseUrl in candidateGatewayUrls(agentsUrl).map { it.removeSuffix("/api/agents").trimEnd('/') }.distinct()) {
+            try {
+                return client.get("$baseUrl/api/setup/discover").body()
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to discover gateway setup.")
+    }
+
+    suspend fun connectHermesViaGateway(): ConnectedAgentDto {
+        var lastError: Throwable? = null
+        for (baseUrl in candidateGatewayUrls(agentsUrl).map { it.removeSuffix("/api/agents").trimEnd('/') }.distinct()) {
+            try {
+                val response: SetupConnectHermesResponse = client.post("$baseUrl/api/setup/connect-hermes").body()
+                if (!response.success || response.agent == null) {
+                    throw IllegalStateException(response.error ?: "Unable to connect Hermes.")
+                }
+                return response.agent
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to connect Hermes.")
+    }
+
+    suspend fun redeemSetupCode(code: String, gatewayBaseHint: String = ""): SetupCodeRedeemResponse {
+        val bases = buildList {
+            if (gatewayBaseHint.isNotBlank()) add(gatewayBaseHint.trimEnd('/'))
+            addAll(candidateGatewayUrls(agentsUrl).map { it.removeSuffix("/api/agents").trimEnd('/') })
+            add("https://awwal.khanect.com")
+        }.distinct()
+        var lastError: Throwable? = null
+        for (baseUrl in bases) {
+            if (baseUrl.isBlank()) continue
+            try {
+                return client.get("$baseUrl/api/setup/codes/${code.trim()}").body()
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("Setup code is invalid or expired.")
+    }
     private val selectedMode: StreamSourceMode
         get() = if (useMockStream) StreamSourceMode.LOCAL_MOCK else streamMode
 

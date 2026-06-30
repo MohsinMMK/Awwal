@@ -1,5 +1,7 @@
 package com.universal.messenger
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +23,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.universal.messenger.db.UniversalMessengerDatabase
+import com.universal.messenger.prefs.GatewayPreferences
+import com.universal.messenger.network.ConnectionBundleParser
+import com.universal.messenger.network.GatewayAuthProvider
 import com.universal.messenger.network.GatewayHttpClientFactory
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.StreamSourceMode
@@ -39,6 +44,7 @@ class MainActivity : FragmentActivity() {
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
         val viewModel = ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java]
+        handleConnectionIntent(intent, viewModel)
 
         setContent {
             val uiState by viewModel.uiState.collectAsState()
@@ -56,6 +62,7 @@ class MainActivity : FragmentActivity() {
                             ChatIntent.OpenHome -> currentSection = HermesAppSection.Home
                             ChatIntent.OpenAgents -> currentSection = HermesAppSection.Agents
                             ChatIntent.OpenVault -> currentSection = HermesAppSection.Vault
+                            ChatIntent.OpenSettings -> currentSection = HermesAppSection.Settings
                             else -> Unit
                         }
                     },
@@ -68,6 +75,33 @@ class MainActivity : FragmentActivity() {
                     },
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java].let { viewModel ->
+            handleConnectionIntent(intent, viewModel)
+        }
+    }
+
+    private fun handleConnectionIntent(intent: Intent?, viewModel: ChatViewModel) {
+        val bundle = ConnectionBundleParser.parseDeepLink(intent?.data) ?: return
+        if (bundle.setupCode.isNotBlank()) {
+            viewModel.handleIntent(ChatIntent.ApplyConnectionLink(intent?.dataString.orEmpty()))
+            viewModel.handleIntent(ChatIntent.ShowOnboarding)
+            return
+        }
+        if (bundle.gatewayUrl.isNotBlank()) {
+            viewModel.handleIntent(
+                ChatIntent.ApplyConnectionBundle(
+                    gatewayUrl = bundle.gatewayUrl,
+                    gatewayApiKey = bundle.gatewayApiKey,
+                    agentId = bundle.agentId
+                )
+            )
+            viewModel.handleIntent(ChatIntent.ShowOnboarding)
         }
     }
 
@@ -116,9 +150,12 @@ private class ChatViewModelFactory(
         isLenient = true
     }
 
+    private val gatewayAuthProvider = GatewayAuthProvider(BuildConfig.AWWAL_GATEWAY_API_KEY)
+
     private val client = GatewayHttpClientFactory.create(
         json = json,
-        gatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY
+        gatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
+        authProvider = gatewayAuthProvider
     )
 
     private val database by lazy {
@@ -131,10 +168,15 @@ private class ChatViewModelFactory(
             .build()
     }
 
+    private val gatewayPreferences by lazy {
+        GatewayPreferences(activity.applicationContext)
+    }
+
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
         if (modelClass.isAssignableFrom(ChatViewModel::class.java)) {
-            val gatewayEndpoints = StreamProcessor.gatewayEndpoints(BuildConfig.AWWAL_GATEWAY_URL)
+            val defaultGatewayBaseUrl = BuildConfig.AWWAL_GATEWAY_URL
+            val gatewayEndpoints = StreamProcessor.gatewayEndpoints(defaultGatewayBaseUrl)
             return ChatViewModel(
                 streamProcessor = StreamProcessor(
                     client = client,
@@ -149,7 +191,12 @@ private class ChatViewModelFactory(
                     actionUrl = gatewayEndpoints.actionUrl,
                     vaultBaseUrl = gatewayEndpoints.vaultBaseUrl
                 ),
-                chatDao = database.chatDao()
+                gatewayAuthProvider = gatewayAuthProvider,
+                chatDao = database.chatDao(),
+                gatewayPreferences = gatewayPreferences,
+                defaultGatewayBaseUrl = defaultGatewayBaseUrl,
+                defaultGatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
+                usesMockStreamFallback = BuildConfig.AWWAL_ALLOW_MOCK_STREAM_FALLBACK
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class ${modelClass.name}")

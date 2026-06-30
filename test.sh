@@ -12,6 +12,11 @@ RED='\033[0;31m'
 NC='\033[0m'
 
 GATEWAY_URL="${GATEWAY_URL:-http://localhost:3000}"
+GATEWAY_API_KEY="${GATEWAY_API_KEY:-}"
+GATEWAY_AUTH_HEADER=()
+if [ -n "$GATEWAY_API_KEY" ]; then
+    GATEWAY_AUTH_HEADER=(-H "Authorization: Bearer $GATEWAY_API_KEY")
+fi
 SSE_PROMPT="${SSE_PROMPT:-budget}"
 SSE_TIMEOUT="${SSE_TIMEOUT:-8}"
 SSE_MAX_FRAMES="${SSE_MAX_FRAMES:-6}"
@@ -230,7 +235,7 @@ check_sse() {
                 break
             fi
         fi
-    done < <(curl -sS -N --connect-timeout 2 --max-time "$SSE_TIMEOUT" "$stream_url" 2>/dev/null)
+    done < <(curl -sS -N --connect-timeout 2 --max-time "$SSE_TIMEOUT" "${GATEWAY_AUTH_HEADER[@]}" "$stream_url" 2>/dev/null)
 
     if [ "$frames" -gt 0 ]; then
         record PASS "SSE" "received $frames frame(s) from $stream_url"
@@ -251,7 +256,7 @@ check_small_talk() {
 
     local stream_url="$GATEWAY_URL/api/chat/stream?prompt=hi"
     local parsed
-    parsed=$(curl -sS -N --connect-timeout 2 --max-time "$SSE_TIMEOUT" "$stream_url" 2>/dev/null | node --input-type=module -e '
+    parsed=$(curl -sS -N --connect-timeout 2 --max-time "$SSE_TIMEOUT" "${GATEWAY_AUTH_HEADER[@]}" "$stream_url" 2>/dev/null | node --input-type=module -e '
 import readline from "node:readline";
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -279,7 +284,7 @@ console.log(JSON.stringify({ frames, text }));
     frames=$(printf "%s" "$parsed" | node -e 'const fs = require("node:fs"); const data = JSON.parse(fs.readFileSync(0, "utf8") || "{}"); process.stdout.write(String(data.frames ?? 0));' 2>/dev/null || echo 0)
     text=$(printf "%s" "$parsed" | node -e 'const fs = require("node:fs"); const data = JSON.parse(fs.readFileSync(0, "utf8") || "{}"); process.stdout.write(String(data.text ?? ""));' 2>/dev/null || echo "")
 
-    if [ "$frames" -gt 0 ] && printf "%s" "$text" | grep -Eqi '^(Hi there\.|Hi, I.m .*connected through the Awwal agent gateway)'; then
+    if [ "$frames" -gt 0 ] && printf "%s" "$text" | grep -Eqi '^(Hi there\.|Hi, I.m .*connected through the Awwal (agent gateway|bridge))'; then
         record PASS "Greeting" "prompt 'hi' returns a connected-agent greeting (${frames} frame(s))"
         return 0
     fi
@@ -382,7 +387,7 @@ check_agents_api() {
     echo -e "\n${CYAN}[2c] Connected agents sanity${NC}"
 
     local response
-    response=$(curl -sS --connect-timeout 2 --max-time 4 "$GATEWAY_URL/api/agents" 2>/dev/null || echo "")
+    response=$(curl -sS --connect-timeout 2 --max-time 4 "${GATEWAY_AUTH_HEADER[@]}" "$GATEWAY_URL/api/agents" 2>/dev/null || echo "")
     if printf "%s" "$response" | grep -q '"agents"'; then
         record PASS "Agents API" "connected agents endpoint returned a payload"
         return 0
@@ -397,6 +402,7 @@ check_action_route() {
 
     local response
     response=$(curl -sS --connect-timeout 2 --max-time 4 \
+        "${GATEWAY_AUTH_HEADER[@]}" \
         -H 'Content-Type: application/json' \
         -d '{"agentId":"hermes","sessionId":"default","action":"summarize_email","payload":{"sender":"Alex","subject":"Trip"}}' \
         "$GATEWAY_URL/api/chat/action" 2>/dev/null || echo "")
