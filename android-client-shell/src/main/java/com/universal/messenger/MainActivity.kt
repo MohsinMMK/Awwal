@@ -1,5 +1,6 @@
 package com.universal.messenger
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -9,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +28,10 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
+import com.universal.messenger.attachments.buildInputAttachment
+import com.universal.messenger.attachments.parseShareIntent
 import com.universal.messenger.diagnostics.buildDiagnosticsReport
+import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.network.ConnectionBundleParser
 import com.universal.messenger.network.GatewayAuthProvider
@@ -51,10 +56,17 @@ class MainActivity : FragmentActivity() {
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
         val viewModel = ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java]
         handleConnectionIntent(intent, viewModel)
+        handleShareIntent(intent, viewModel)
+        requestNotificationPermissionIfNeeded()
 
         setContent {
             val uiState by viewModel.uiState.collectAsState()
             var currentSection by rememberSaveable { mutableStateOf(HermesAppSection.Home) }
+            LaunchedEffect(uiState.pendingShareText, uiState.pendingShareAttachment) {
+                if (uiState.pendingShareText != null || uiState.pendingShareAttachment != null) {
+                    currentSection = HermesAppSection.Chat
+                }
+            }
             val qrScannerLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
             ) { result ->
@@ -96,6 +108,9 @@ class MainActivity : FragmentActivity() {
                     onExportDiagnostics = {
                         shareDiagnosticsReport(uiState)
                     },
+                    onShareConversation = { text ->
+                        shareConversationText(text)
+                    },
                 )
             }
         }
@@ -106,7 +121,43 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java].let { viewModel ->
             handleConnectionIntent(intent, viewModel)
+            handleShareIntent(intent, viewModel)
         }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun handleShareIntent(intent: Intent?, viewModel: ChatViewModel) {
+        val payload = parseShareIntent(intent) ?: return
+        val attachment = payload.streamUri?.let { uri ->
+            buildInputAttachment(this, uri, payload.mimeType)
+        }
+        viewModel.handleIntent(
+            ChatIntent.ApplySharedContent(
+                text = payload.text,
+                attachment = attachment
+            )
+        )
+        viewModel.handleIntent(ChatIntent.OpenChat(agentId = "hermes"))
+    }
+
+    private fun shareConversationText(text: String) {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Awwal conversation")
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(Intent.createChooser(sendIntent, "Share conversation"))
     }
 
     private fun handleConnectionIntent(intent: Intent?, viewModel: ChatViewModel) {
@@ -233,7 +284,15 @@ private class ChatViewModelFactory(
                 defaultGatewayBaseUrl = defaultGatewayBaseUrl,
                 defaultGatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
                 usesMockStreamFallback = BuildConfig.AWWAL_ALLOW_MOCK_STREAM_FALLBACK,
-                retryScheduler = { messageId -> AgentRetryWorker.enqueue(activity.applicationContext, messageId) }
+                retryScheduler = { messageId -> AgentRetryWorker.enqueue(activity.applicationContext, messageId) },
+                deliveryNotifier = { agentName, preview, queued ->
+                    val center = AwwalNotificationCenter.from(activity)
+                    if (queued) {
+                        center.notifyMessageQueued(agentName, preview)
+                    } else {
+                        center.notifyMessageFailed(agentName, preview)
+                    }
+                }
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class ${modelClass.name}")

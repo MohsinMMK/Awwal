@@ -22,6 +22,7 @@ import com.universal.messenger.network.GatewayAuthProvider
 import com.universal.messenger.network.GatewayHttpClientFactory
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.StreamSourceMode
+import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.prefs.GatewayPreferences
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
@@ -118,6 +119,7 @@ class AgentRetryWorker(
             Result.success()
         } catch (_: Exception) {
             dao.updateMessageDeliveryStatus(messageId, "queued", System.currentTimeMillis(), retryIncrement = 1)
+            AwwalNotificationCenter.from(applicationContext).notifyRetryScheduled(1)
             Result.retry()
         }
     }

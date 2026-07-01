@@ -178,6 +178,7 @@ fun HermesAppShell(
     onUnlockVault: () -> Unit,
     onScanSetupQr: () -> Unit = {},
     onExportDiagnostics: () -> Unit = {},
+    onShareConversation: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val topLevelSection = when (currentSection) {
@@ -207,7 +208,8 @@ fun HermesAppShell(
                 uiState = uiState,
                 currentSection = currentSection,
                 onIntent = onIntent,
-                onSectionChange = ::navigate
+                onSectionChange = ::navigate,
+                onShareConversation = onShareConversation
             )
             HermesAppSection.Agents -> AgentsScreen(
                 uiState = uiState,
@@ -310,6 +312,7 @@ private fun HomeAdaptiveScaffold(
     onIntent: (ChatIntent) -> Unit,
     currentSection: HermesAppSection,
     onSectionChange: (HermesAppSection) -> Unit,
+    onShareConversation: (String) -> Unit,
 ) {
     if (currentSection != HermesAppSection.Chat) {
         HomeInboxScreen(
@@ -366,6 +369,7 @@ private fun HomeAdaptiveScaffold(
                             scope.launch { navigator.navigateBack() }
                             onSectionChange(HermesAppSection.Home)
                         },
+                        onShareConversation = onShareConversation,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {

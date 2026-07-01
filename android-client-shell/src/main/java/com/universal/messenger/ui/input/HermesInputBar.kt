@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,7 +86,9 @@ internal fun messageComposerChrome(): MessageComposerChrome {
 fun HermesInputBar(
     placeholder: String,
     attachments: List<InputAttachment>,
-    onAddAttachment: () -> Unit,
+    onAddAttachment: () -> Unit = {},
+    onPickPhoto: () -> Unit = {},
+    onPickDocument: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit,
     onSend: (text: String, attachments: List<InputAttachment>, command: InputCommandChip?) -> Unit,
     modifier: Modifier = Modifier,
@@ -100,6 +103,11 @@ fun HermesInputBar(
     val sendContainerColor = if (chrome.sendUsesInkPrimary) HermesInk else MaterialTheme.colorScheme.primary
     val sendContentColor = if (chrome.sendUsesInkPrimary) Color.White else MaterialTheme.colorScheme.onPrimary
     var text by rememberSaveable { mutableStateOf(initialText) }
+    LaunchedEffect(initialText) {
+        if (initialText.isNotBlank()) {
+            text = initialText
+        }
+    }
     var selectedCommandId by rememberSaveable { mutableStateOf<String?>(null) }
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
     val effectiveCommands = commands.ifEmpty { HermesCommandChips }
@@ -247,26 +255,29 @@ fun HermesInputBar(
                         OutlinedButton(
                             onClick = {
                                 tapHaptic()
-                                onAddAttachment()
+                                onPickPhoto()
                                 toolsOpen = false
                             },
                             enabled = enabled
                         ) {
-                            Text(
-                                text = "Add document",
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                            Text("Add photo")
                         }
-                        Text(
-                            text = "Files stay attached only to this chat.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier
-                                .align(Alignment.CenterVertically)
-                                .weight(1f, fill = false)
-                        )
+                        OutlinedButton(
+                            onClick = {
+                                tapHaptic()
+                                onPickDocument()
+                                toolsOpen = false
+                            },
+                            enabled = enabled
+                        ) {
+                            Text("Add document")
+                        }
                     }
+                    Text(
+                        text = "Photo Picker and system documents stay attached only to this chat.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
             }

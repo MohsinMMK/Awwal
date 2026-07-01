@@ -15,10 +15,11 @@ Forward-looking roadmap. For operator workflows and architecture, see [`agents.m
 | Production Readiness Hub (26-feature map in Settings) | Done |
 | Gateway discover health card (Settings + onboarding step 2) | Done |
 | Keystore / biometric gateway key encryption | Done |
-| Photo Picker, SAF, Sharesheet | Not started |
-| Local notifications | Not started |
+| Photo Picker, SAF, Sharesheet | Done |
+| Local notifications | Done |
 | FCM / Crashlytics | Skipped (free-only profile) |
-| Long-press message menu, pin/archive/search/export | Not started |
+| Long-press message menu (copy/retry/delete) | Done |
+| Pin/archive/search/export | Not started |
 | Command palette, adaptive tablet polish | Not started |
 | Durable audit retention, push registration, release signing | Not started |
 

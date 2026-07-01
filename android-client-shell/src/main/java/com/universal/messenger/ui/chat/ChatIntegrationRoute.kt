@@ -1,5 +1,8 @@
 package com.universal.messenger.ui.chat
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import com.universal.messenger.attachments.buildInputAttachment
 import com.universal.messenger.db.AgentEntity
-import com.universal.messenger.model.HermesMockAttachments
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
@@ -77,7 +82,8 @@ fun ChatUiState.toChatShellState(
                     text = message.text,
                     timestamp = "now",
                     deliveryStatus = message.deliveryStatus,
-                    retryCount = message.retryCount
+                    retryCount = message.retryCount,
+                    messageId = message.messageId
                 )
             )
             is ChatMessage.Command -> ChatTimelineItem.CommandEvent(
@@ -129,6 +135,7 @@ fun ChatIntegrationRoute(
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onClearAttachments: () -> Unit = {},
     onVoiceMockClick: (() -> Unit)? = null,
+    onShareConversation: (String) -> Unit = {},
     offlineModeState: OfflineModeState = OfflineModeState(
         enabled = false,
         label = "Agent gateway",
@@ -155,11 +162,47 @@ fun ChatIntegrationRoute(
     val agents = remember(uiState.availableAgents) {
         uiState.availableAgents.map { it.toAgentPickerModel() }
     }
+    val context = LocalContext.current
     val localAttachments = remember(uiState.activeAgentId, uiState.activeSessionId) {
         mutableStateListOf<InputAttachment>().apply { addAll(attachments) }
     }
-    var nextMockAttachmentIndex by remember(uiState.activeAgentId, uiState.activeSessionId) {
-        mutableStateOf(localAttachments.size)
+    var composerInitialText by remember(uiState.activeAgentId, uiState.activeSessionId) {
+        mutableStateOf("")
+    }
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        val attachment = buildInputAttachment(context, uri) ?: return@rememberLauncherForActivityResult
+        if (localAttachments.none { it.id == attachment.id }) {
+            localAttachments.add(attachment)
+        }
+    }
+    val documentPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val attachment = buildInputAttachment(context, uri) ?: return@rememberLauncherForActivityResult
+        if (localAttachments.none { it.id == attachment.id }) {
+            localAttachments.add(attachment)
+        }
+    }
+    LaunchedEffect(uiState.pendingShareText, uiState.pendingShareAttachment) {
+        uiState.pendingShareText?.let { composerInitialText = it }
+        uiState.pendingShareAttachment?.let { attachment ->
+            if (localAttachments.none { it.id == attachment.id }) {
+                localAttachments.add(attachment)
+            }
+        }
+        if (uiState.pendingShareText != null || uiState.pendingShareAttachment != null) {
+            onIntent(ChatIntent.ClearPendingShare)
+        }
     }
     val failedUserMessageCount = uiState.messages.count {
         it is ChatMessage.User && it.deliveryStatus in setOf("failed", "queued")
@@ -187,12 +230,17 @@ fun ChatIntegrationRoute(
         onBackClick = onBackClick,
         onAgentClick = { pickerOpen = true },
         onOverflowClick = { detailsOpen = true },
-        onAttachClick = {
-            val next = HermesMockAttachments[nextMockAttachmentIndex % HermesMockAttachments.size]
-            if (localAttachments.none { it.id == next.id }) localAttachments.add(next)
-            nextMockAttachmentIndex++
+        onPickPhoto = {
+            photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             onAttachClick()
         },
+        onPickDocument = {
+            documentPickerLauncher.launch(arrayOf("*/*"))
+            onAttachClick()
+        },
+        composerInitialText = composerInitialText,
+        onRetryMessage = { messageId -> onIntent(ChatIntent.RetryMessage(messageId)) },
+        onDeleteMessage = { messageId -> onIntent(ChatIntent.DeleteMessage(messageId)) },
         onRemoveAttachment = { attachment ->
             localAttachments.removeAll { it.id == attachment.id }
             onRemoveAttachment(attachment)
@@ -245,6 +293,16 @@ fun ChatIntegrationRoute(
                                 onIntent(ChatIntent.StartNewSession(uiState.activeAgentId))
                             },
                             label = { Text("New chat") }
+                        )
+                        AssistChip(
+                            enabled = uiState.messages.isNotEmpty(),
+                            onClick = {
+                                detailsOpen = false
+                                onShareConversation(
+                                    buildConversationShareText(shellState.activeAgentName, uiState.messages)
+                                )
+                            },
+                            label = { Text("Share conversation") }
                         )
                         if (failedUserMessageCount > 0) {
                             AssistChip(

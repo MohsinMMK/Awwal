@@ -19,7 +19,9 @@ data class InputAttachment(
     val displayName: String,
     val type: InputAttachmentType,
     val sizeLabel: String,
-    val statusLabel: String = "Ready"
+    val statusLabel: String = "Ready",
+    val contentUri: String? = null,
+    val mimeType: String? = null
 )
 
 data class InputCommandChip(

@@ -13,22 +13,28 @@ fun ChatInputAnchor(
     attachments: List<InputAttachment> = emptyList(),
     isStreaming: Boolean = false,
     onAttachClick: () -> Unit = {},
+    onPickPhoto: () -> Unit = {},
+    onPickDocument: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onSendClick: (String, List<InputAttachment>, InputCommandChip?) -> Unit = { _, _, _ -> },
     onVoiceMockClick: (() -> Unit)? = null,
     commands: List<InputCommandChip> = emptyList(),
-    statusText: String? = null
+    statusText: String? = null,
+    initialText: String = ""
 ) {
     HermesInputBar(
         placeholder = placeholder,
         attachments = attachments,
         isStreaming = isStreaming,
         onAddAttachment = onAttachClick,
+        onPickPhoto = onPickPhoto,
+        onPickDocument = onPickDocument,
         onRemoveAttachment = onRemoveAttachment,
         onSend = onSendClick,
         commands = commands,
         statusText = statusText,
         onVoiceMockClick = onVoiceMockClick,
+        initialText = initialText,
         modifier = modifier
     )
 }

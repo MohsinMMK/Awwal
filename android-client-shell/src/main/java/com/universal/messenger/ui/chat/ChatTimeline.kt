@@ -52,6 +52,8 @@ fun ChatTimeline(
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
+    onRetryMessage: ((Int) -> Unit)? = null,
+    onDeleteMessage: ((Int) -> Unit)? = null,
     assistantDisplayName: String = "Assistant",
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content ->
         HermesTimelineMotionItem { content() }
@@ -105,7 +107,11 @@ fun ChatTimeline(
                 ) { item ->
                     timelineItem {
                         when (item) {
-                            is ChatTimelineItem.Bubble -> ChatBubble(message = item.message)
+                            is ChatTimelineItem.Bubble -> ChatBubble(
+                                message = item.message,
+                                onRetryMessage = onRetryMessage,
+                                onDeleteMessage = onDeleteMessage
+                            )
                             is ChatTimelineItem.CommandEvent -> CommandEventRow(text = item.text)
                             is ChatTimelineItem.SduiCard -> GenerativeUiRenderer(
                                 schema = item.schema,

@@ -45,7 +45,9 @@ internal fun polishedChatText(text: String): String = text
 @Composable
 fun ChatBubble(
     message: ChatMessageUi,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRetryMessage: ((Int) -> Unit)? = null,
+    onDeleteMessage: ((Int) -> Unit)? = null
 ) {
     val tokens = HermesAppTokens
     val isUser = message.author == ChatMessageAuthor.User
@@ -53,8 +55,14 @@ fun ChatBubble(
     val bubbleWidth = if (isUser) 0.78f else 0.86f
     val textLayoutPolicy = chatBubbleTextLayoutPolicy()
 
+    MessageContextMenuHost(
+        message = message,
+        onRetry = onRetryMessage,
+        onDelete = onDeleteMessage,
+        modifier = modifier.fillMaxWidth()
+    ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
     ) {
         Column(
@@ -136,6 +144,7 @@ fun ChatBubble(
                 )
             )
         }
+    }
     }
 }
 

@@ -62,6 +62,9 @@ interface ChatDao {
     @Query("SELECT * FROM chat_messages WHERE id = :messageId LIMIT 1")
     suspend fun getMessageById(messageId: Int): ChatMessageEntity?
 
+    @Query("DELETE FROM chat_messages WHERE id = :messageId")
+    suspend fun deleteMessage(messageId: Int)
+
     @Query("SELECT * FROM chat_messages WHERE senderType = 'USER' AND deliveryStatus IN ('failed', 'queued') ORDER BY timestamp ASC")
     suspend fun getRetryableUserMessages(): List<ChatMessageEntity>
 

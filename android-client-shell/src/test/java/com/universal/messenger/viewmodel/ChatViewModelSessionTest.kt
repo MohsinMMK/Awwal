@@ -483,6 +483,10 @@ private class FakeChatDao(
     override suspend fun getMessageById(messageId: Int): ChatMessageEntity? =
         messages.value.firstOrNull { it.id == messageId }
 
+    override suspend fun deleteMessage(messageId: Int) {
+        messages.update { current -> current.filterNot { it.id == messageId } }
+    }
+
     override suspend fun getRetryableUserMessages(): List<ChatMessageEntity> = messages.value
         .filter { it.senderType == "USER" && it.deliveryStatus in setOf("failed", "queued") }
         .sortedBy { it.timestamp }

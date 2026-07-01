@@ -179,20 +179,20 @@ fun buildProductionReadinessReport(
         readinessItem(
             id = "local-notifications",
             title = "Local notifications",
-            detail = "Free path uses on-device notification channels (not started yet).",
-            status = ReadinessStatus.NeedsSetup
+            detail = "On-device channels alert when sends queue for WorkManager retry.",
+            status = ReadinessStatus.Ready
         ),
         readinessItem(
             id = "photo-picker-share",
             title = "Photo Picker and Sharesheet",
-            detail = "Attachment pickers and Android share receive/send are not wired yet.",
-            status = ReadinessStatus.NeedsSetup
+            detail = "Photo Picker, SAF documents, share-into-Awwal, and share conversation export.",
+            status = ReadinessStatus.Ready
         ),
         readinessItem(
             id = "long-press-menu",
             title = "Long-press message menu",
-            detail = "Copy, retry, and delete from message context menu are not wired yet.",
-            status = ReadinessStatus.NeedsSetup
+            detail = "Copy, retry failed sends, and delete messages from the chat timeline.",
+            status = ReadinessStatus.Ready
         ),
         readinessItem(
             id = "command-palette",

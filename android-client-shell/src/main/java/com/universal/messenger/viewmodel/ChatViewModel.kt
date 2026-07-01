@@ -64,7 +64,9 @@ data class ChatUiState(
     val pendingActionApproval: PendingActionApproval? = null,
     val auditEvents: List<AuditEventDto> = emptyList(),
     val auditLogLoading: Boolean = false,
-    val auditLogError: String? = null
+    val auditLogError: String? = null,
+    val pendingShareText: String? = null,
+    val pendingShareAttachment: InputAttachment? = null
 )
 
 enum class GatewayConnectionStatus {
@@ -113,6 +115,12 @@ sealed interface ChatIntent {
     data class DeleteSession(val agentId: String, val sessionId: String) : ChatIntent
     data class RetryMessage(val messageId: Int) : ChatIntent
     data object RetryFailedMessages : ChatIntent
+    data class DeleteMessage(val messageId: Int) : ChatIntent
+    data class ApplySharedContent(
+        val text: String = "",
+        val attachment: InputAttachment? = null
+    ) : ChatIntent
+    data object ClearPendingShare : ChatIntent
     data class RegisterAgent(val name: String, val endpoint: String, val description: String) : ChatIntent
     data class ConnectAgent(val name: String, val endpoint: String, val apiKey: String) : ChatIntent
     data class RefreshAgentHealth(val agentId: String) : ChatIntent
@@ -166,7 +174,8 @@ class ChatViewModel(
     private val defaultGatewayBaseUrl: String = "",
     private val defaultGatewayApiKey: String = "",
     private val usesMockStreamFallback: Boolean = false,
-    private val retryScheduler: ((Int) -> Unit)? = null
+    private val retryScheduler: ((Int) -> Unit)? = null,
+    private val deliveryNotifier: ((agentName: String, preview: String, queued: Boolean) -> Unit)? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -781,6 +790,9 @@ class ChatViewModel(
             is ChatIntent.DeleteSession -> deleteSession(intent.agentId, intent.sessionId)
             is ChatIntent.RetryMessage -> retryMessage(intent.messageId)
             ChatIntent.RetryFailedMessages -> retryFailedMessages()
+            is ChatIntent.DeleteMessage -> deleteMessage(intent.messageId)
+            is ChatIntent.ApplySharedContent -> applySharedContent(intent.text, intent.attachment)
+            ChatIntent.ClearPendingShare -> clearPendingShare()
             is ChatIntent.RegisterAgent -> registerAgent(intent.name, intent.endpoint, intent.description)
             is ChatIntent.ConnectAgent -> connectAgent(intent.name, intent.endpoint, intent.apiKey)
             is ChatIntent.RefreshAgentHealth -> refreshAgentHealth(intent.agentId)
@@ -891,6 +903,31 @@ class ChatViewModel(
                 return@launch
             }
             retryMessage(message.id)
+        }
+    }
+
+    private fun applySharedContent(text: String, attachment: InputAttachment?) {
+        _uiState.update {
+            it.copy(
+                pendingShareText = text.takeIf { value -> value.isNotBlank() },
+                pendingShareAttachment = attachment,
+                error = null
+            )
+        }
+    }
+
+    private fun clearPendingShare() {
+        _uiState.update {
+            it.copy(pendingShareText = null, pendingShareAttachment = null)
+        }
+    }
+
+    private fun deleteMessage(messageId: Int) {
+        val dao = chatDao ?: return
+        if (messageId <= 0) return
+        viewModelScope.launch {
+            dao.deleteMessage(messageId)
+            _uiState.update { it.copy(error = null) }
         }
     }
 
@@ -1108,6 +1145,11 @@ class ChatViewModel(
                             retryIncrement = 1
                         )
                         retryScheduler?.invoke(messageId)
+                        val agentName = _uiState.value.availableAgents
+                            .firstOrNull { it.agentId == currentAgentId }
+                            ?.name
+                            ?: currentAgentId
+                        deliveryNotifier?.invoke(agentName, prompt, true)
                     }
                 }
                 if (streamingRunId == runId) {

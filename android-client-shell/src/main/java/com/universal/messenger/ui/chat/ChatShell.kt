@@ -72,10 +72,15 @@ fun ChatShell(
     onAgentClick: () -> Unit = {},
     onOverflowClick: () -> Unit = {},
     onAttachClick: () -> Unit = {},
+    onPickPhoto: () -> Unit = {},
+    onPickDocument: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onSend: (String, List<InputAttachment>, InputCommandChip?) -> Unit = { _, _, _ -> },
     onVoiceMockClick: (() -> Unit)? = null,
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
+    onRetryMessage: ((Int) -> Unit)? = null,
+    onDeleteMessage: ((Int) -> Unit)? = null,
+    composerInitialText: String = "",
     overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
@@ -136,11 +141,14 @@ fun ChatShell(
                     attachments = attachments,
                     isStreaming = inputStreaming,
                     onAttachClick = onAttachClick,
+                    onPickPhoto = onPickPhoto,
+                    onPickDocument = onPickDocument,
                     onRemoveAttachment = onRemoveAttachment,
                     onSendClick = onSend,
                     onVoiceMockClick = onVoiceMockClick,
                     commands = commands,
-                    statusText = activitySummary
+                    statusText = activitySummary,
+                    initialText = composerInitialText
                 )
             },
             containerColor = Color.Transparent,
@@ -167,6 +175,8 @@ fun ChatShell(
                         thoughtDisplayMode = thoughtDisplayMode,
                         onThoughtDisplayModeChange = onThoughtDisplayModeChange,
                         onUiAction = onUiAction,
+                        onRetryMessage = onRetryMessage,
+                        onDeleteMessage = onDeleteMessage,
                         assistantDisplayName = activeAgentName,
                         timelineItem = timelineItem
                     )
