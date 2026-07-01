@@ -1,5 +1,7 @@
 package com.universal.messenger.ui.chat
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.universal.messenger.ui.streaming.StreamingCursor
 import com.universal.messenger.ui.streaming.StreamingProgressDots
 import com.universal.messenger.ui.theme.HermesAppTokens
@@ -33,6 +36,11 @@ internal data class ChatBubbleTextLayoutPolicy(
 internal fun chatBubbleTextLayoutPolicy(): ChatBubbleTextLayoutPolicy {
     return ChatBubbleTextLayoutPolicy(fillWeightedText = false)
 }
+
+internal fun polishedChatText(text: String): String = text
+    .replace(Regex("[ \\t]+\\n"), "\n")
+    .replace(Regex("\\n{3,}"), "\n\n")
+    .trimEnd()
 
 @Composable
 fun ChatBubble(
@@ -75,7 +83,8 @@ fun ChatBubble(
                 } else {
                     null
                 },
-                shape = bubbleShape(isUser, tokens)
+                shape = bubbleShape(isUser, tokens),
+                modifier = Modifier.animateContentSize(animationSpec = tween(tokens.motion.quick))
             ) {
                 if (message.isStreaming && message.text.isBlank()) {
                     Box(
@@ -92,13 +101,14 @@ fun ChatBubble(
                         verticalAlignment = Alignment.Bottom
                     ) {
                         Text(
-                            text = message.text,
+                            text = polishedChatText(message.text),
                             color = if (bubbleStyle.contentColor == Color.Unspecified) {
                                 MaterialTheme.colorScheme.onSurface
                             } else {
                                 bubbleStyle.contentColor
                             },
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                            softWrap = true,
                             modifier = Modifier.weight(1f, fill = textLayoutPolicy.fillWeightedText)
                         )
                         if (message.isStreaming) {

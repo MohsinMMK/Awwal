@@ -1,6 +1,7 @@
 package com.universal.messenger.ui.shell
 
 import android.content.ClipData
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -178,6 +180,13 @@ fun HermesAppShell(
         HermesAppSection.Vault -> HermesAppSection.Settings
         else -> currentSection
     }
+    val hapticView = LocalView.current
+    fun navigate(section: HermesAppSection) {
+        if (section != currentSection) {
+            hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+        onSectionChange(section)
+    }
 
     OnboardingWizardDialog(
         uiState = uiState,
@@ -192,14 +201,14 @@ fun HermesAppShell(
                 uiState = uiState,
                 currentSection = currentSection,
                 onIntent = onIntent,
-                onSectionChange = onSectionChange
+                onSectionChange = ::navigate
             )
             HermesAppSection.Agents -> AgentsScreen(
                 uiState = uiState,
                 onIntent = onIntent,
                 onOpenChat = { agentId ->
                     onIntent(ChatIntent.OpenChat(agentId))
-                    onSectionChange(HermesAppSection.Chat)
+                    navigate(HermesAppSection.Chat)
                 },
                 bottomPadding = HermesAppTokens.spacing.lg,
                 includeStatusBarsPadding = true,
@@ -231,8 +240,11 @@ fun HermesAppShell(
             HermesAppSection.Settings -> SettingsScreen(
                 uiState = uiState,
                 onIntent = onIntent,
-                onOpenVault = { onSectionChange(HermesAppSection.Vault) },
-                onOpenOnboarding = { onIntent(ChatIntent.ShowOnboarding) },
+                onOpenVault = { navigate(HermesAppSection.Vault) },
+                onOpenOnboarding = {
+                    hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onIntent(ChatIntent.ShowOnboarding)
+                },
                 bottomPadding = HermesAppTokens.spacing.lg,
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
@@ -259,19 +271,19 @@ fun HermesAppShell(
         navigationSuiteItems = {
             item(
                 selected = topLevelSection == HermesAppSection.Home,
-                onClick = { onSectionChange(HermesAppSection.Home) },
+                onClick = { navigate(HermesAppSection.Home) },
                 icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
                 label = { Text("Home") }
             )
             item(
                 selected = topLevelSection == HermesAppSection.Agents,
-                onClick = { onSectionChange(HermesAppSection.Agents) },
+                onClick = { navigate(HermesAppSection.Agents) },
                 icon = { Icon(Icons.Filled.People, contentDescription = "Agents") },
                 label = { Text("Agents") }
             )
             item(
                 selected = topLevelSection == HermesAppSection.Settings,
-                onClick = { onSectionChange(HermesAppSection.Settings) },
+                onClick = { navigate(HermesAppSection.Settings) },
                 icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
                 label = { Text("Settings") }
             )

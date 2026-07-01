@@ -1,5 +1,8 @@
 package com.universal.messenger.ui.thoughts
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.ThoughtDisplayMode
@@ -29,8 +33,11 @@ fun ThoughtModeSelector(
     modifier: Modifier = Modifier
 ) {
     val tokens = HermesAppTokens
+    val hapticView = LocalView.current
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(tokens.motion.quick)),
         color = tokens.surfaces.panel,
         shape = tokens.radius.largeShape,
         border = BorderStroke(1.dp, tokens.borders.subtle)
@@ -51,7 +58,10 @@ fun ThoughtModeSelector(
                 ThoughtDisplayMode.entries.forEach { mode ->
                     FilterChip(
                         selected = mode == selectedMode,
-                        onClick = { onModeSelected(mode) },
+                        onClick = {
+                            hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onModeSelected(mode)
+                        },
                         label = { Text(mode.label) },
                         modifier = Modifier.height(34.dp),
                         colors = FilterChipDefaults.filterChipColors(

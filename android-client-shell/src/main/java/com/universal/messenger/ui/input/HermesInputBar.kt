@@ -1,6 +1,13 @@
 package com.universal.messenger.ui.input
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.HermesCommandChips
@@ -110,11 +118,21 @@ fun HermesInputBar(
         }
     }
     val enabled = !isStreaming
+    val hapticView = LocalView.current
+
+    fun tapHaptic() {
+        hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    fun confirmHaptic() {
+        hapticView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+    }
 
     fun submit() {
         val trimmed = text.trim()
         if (!enabled || (trimmed.isEmpty() && attachments.isEmpty())) return
         val resolvedSlashCommand = resolveSlashCommand(trimmed, effectiveCommands)
+        confirmHaptic()
         onSend(trimmed, attachments, selectedCommand ?: resolvedSlashCommand)
         text = ""
         selectedCommandId = null
@@ -130,6 +148,7 @@ fun HermesInputBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(animationSpec = tween(tokens.motion.quick))
                 .padding(horizontal = tokens.spacing.sm, vertical = tokens.spacing.xs),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -158,6 +177,7 @@ fun HermesInputBar(
                             )
                             IconButton(
                                 onClick = {
+                                    tapHaptic()
                                     selectedCommandId = null
                                     text = ""
                                 },
@@ -186,7 +206,11 @@ fun HermesInputBar(
                 }
             }
 
-            AnimatedVisibility(visible = toolsOpen) {
+            AnimatedVisibility(
+                visible = toolsOpen,
+                enter = fadeIn(tween(tokens.motion.quick)) + expandVertically(tween(tokens.motion.standard)),
+                exit = fadeOut(tween(tokens.motion.quick)) + shrinkVertically(tween(tokens.motion.quick))
+            ) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -208,6 +232,7 @@ fun HermesInputBar(
                         commands = effectiveCommands,
                         enabled = enabled,
                         onCommandSelected = { command ->
+                            tapHaptic()
                             selectedCommandId = command.id
                             text = command.prompt
                             toolsOpen = false
@@ -223,6 +248,7 @@ fun HermesInputBar(
                     ) {
                         OutlinedButton(
                             onClick = {
+                                tapHaptic()
                                 onAddAttachment()
                                 toolsOpen = false
                             },
@@ -247,7 +273,11 @@ fun HermesInputBar(
             }
             }
 
-            AnimatedVisibility(visible = slashCommands.isNotEmpty() && !toolsOpen) {
+            AnimatedVisibility(
+                visible = slashCommands.isNotEmpty() && !toolsOpen,
+                enter = fadeIn(tween(tokens.motion.quick)) + expandVertically(tween(tokens.motion.standard)),
+                exit = fadeOut(tween(tokens.motion.quick)) + shrinkVertically(tween(tokens.motion.quick))
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -263,6 +293,7 @@ fun HermesInputBar(
                         commands = slashCommands,
                         enabled = enabled,
                         onCommandSelected = { command ->
+                            tapHaptic()
                             selectedCommandId = command.id
                             text = command.prompt
                         }
@@ -273,14 +304,18 @@ fun HermesInputBar(
             AttachmentPreviewStrip(
                 attachments = attachments,
                 enabled = enabled,
-                onRemoveAttachment = onRemoveAttachment,
+                onRemoveAttachment = { attachment ->
+                    tapHaptic()
+                    onRemoveAttachment(attachment)
+                },
                 modifier = Modifier.widthIn(max = tokens.spacing.xxl * 32)
             )
 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = tokens.spacing.xxl * 32),
+                    .widthIn(max = tokens.spacing.xxl * 32)
+                    .animateContentSize(animationSpec = tween(tokens.motion.quick)),
                 color = tokens.surfaces.app.copy(alpha = chrome.pillContainerAlpha),
                 shape = tokens.radius.pillShape,
                 tonalElevation = 0.dp
@@ -293,7 +328,10 @@ fun HermesInputBar(
                     horizontalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
                 ) {
                     IconButton(
-                        onClick = { toolsOpen = !toolsOpen },
+                        onClick = {
+                            tapHaptic()
+                            toolsOpen = !toolsOpen
+                        },
                         enabled = enabled,
                         modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
                         colors = IconButtonDefaults.iconButtonColors(
@@ -345,7 +383,10 @@ fun HermesInputBar(
                     )
 
                     IconButton(
-                        onClick = onVoiceMockClick,
+                        onClick = {
+                            tapHaptic()
+                            onVoiceMockClick()
+                        },
                         enabled = enabled,
                         modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
                     ) {

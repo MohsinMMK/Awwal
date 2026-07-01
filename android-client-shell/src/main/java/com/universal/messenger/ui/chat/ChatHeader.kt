@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.chat
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +73,10 @@ fun ChatHeader(
 ) {
     val tokens = HermesAppTokens
     val identity = agentVisualIdentityFor(activeAgentName.lowercase(), activeAgentName)
+    val hapticView = LocalView.current
+    fun tapHaptic() {
+        hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
     val style = chatHeaderSurfaceStyle(isScrolled = isScrolled, appSurface = tokens.surfaces.app)
     val surfaceColor by animateColorAsState(
         targetValue = style.background,
@@ -101,7 +107,10 @@ fun ChatHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = onBackClick,
+                onClick = {
+                    tapHaptic()
+                    onBackClick()
+                },
                 modifier = Modifier.size(40.dp)
             ) {
                 Icon(
@@ -129,7 +138,10 @@ fun ChatHeader(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { onAgentClick() }
+                    .clickable {
+                        tapHaptic()
+                        onAgentClick()
+                    }
             ) {
                 Text(
                     text = activeAgentName.uppercase(),
@@ -167,7 +179,10 @@ fun ChatHeader(
             }
 
             IconButton(
-                onClick = onOverflowClick,
+                onClick = {
+                    tapHaptic()
+                    onOverflowClick()
+                },
                 modifier = Modifier.size(40.dp)
             ) {
                 Icon(
