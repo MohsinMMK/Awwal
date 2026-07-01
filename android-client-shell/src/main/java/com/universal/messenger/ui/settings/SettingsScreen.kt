@@ -70,6 +70,7 @@ fun SettingsScreen(
     val hasGatewayChanges = gatewayDraft.trim().trimEnd('/') !=
         uiState.gatewayBaseUrl.trim().trimEnd('/') ||
         apiKeyDraft.trim() != uiState.gatewayApiKey.trim()
+    val setupPage = "${uiState.gatewayBaseUrl.ifBlank { uiState.defaultGatewayBaseUrl }.trimEnd('/')}/setup"
 
     LazyColumn(
         modifier = modifier
@@ -208,7 +209,7 @@ fun SettingsScreen(
             HermesGroupCard {
                 Column(modifier = Modifier.padding(HermesAppTokens.spacing.md)) {
                     Text(
-                        text = "Run the guided setup again or open your gateway setup page to scan a QR code.",
+                        text = "Open $setupPage on another device to generate a 15-minute setup link, then paste it in the wizard. You can also enter server address + access key manually.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )

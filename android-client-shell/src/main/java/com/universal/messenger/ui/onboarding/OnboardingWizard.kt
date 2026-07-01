@@ -41,6 +41,7 @@ fun OnboardingWizardDialog(
     var gatewayDraft by rememberSaveable(uiState.gatewayBaseUrl) { mutableStateOf(uiState.gatewayBaseUrl) }
     var apiKeyDraft by rememberSaveable(uiState.gatewayApiKey) { mutableStateOf(uiState.gatewayApiKey) }
     var pasteDraft by rememberSaveable { mutableStateOf("") }
+    val setupPage = "${uiState.gatewayBaseUrl.ifBlank { uiState.defaultGatewayBaseUrl }.trimEnd('/')}/setup"
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -66,14 +67,14 @@ fun OnboardingWizardDialog(
                 when (step) {
                     0 -> {
                         Text(
-                            "Connect to your gateway server. You can scan a QR code from your VPS setup page or enter details manually.",
+                            "Open $setupPage on another device, enter your gateway access key, then paste the generated setup link here. Manual server + key entry is available below.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium
                         )
                         OutlinedTextField(
                             value = pasteDraft,
                             onValueChange = { pasteDraft = it },
-                            label = { Text("Paste setup link or QR text") },
+                            label = { Text("Paste setup link") },
                             modifier = Modifier.fillMaxWidth(),
                             colors = hermesOutlinedFieldColors()
                         )

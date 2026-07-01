@@ -556,7 +556,7 @@ private fun AgentsScreen(
                     verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
                 ) {
                     Text(
-                        text = "Add Hermes from your gateway in one tap. Advanced manual connect stays available below.",
+                        text = "After gateway credentials are saved, Add Hermes connects the VPS bridge in one tap. No Hermes bridge key is needed on this phone. If setup is missing, use Settings → Open setup wizard first.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )

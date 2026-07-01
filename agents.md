@@ -52,6 +52,53 @@ flowchart LR
 
 See `deploy/khanect/ANDROID_CONNECT.md` for VPS-specific steps.
 
+### Quick VPS / MCP access notes
+
+SSH:
+
+```bash
+ssh -i ~/.ssh/codex-hostinger-admin -o StrictHostKeyChecking=accept-new root@194.164.149.3
+```
+
+Fast health check:
+
+```bash
+ssh -i ~/.ssh/codex-hostinger-admin root@194.164.149.3 \
+  'hostname; uptime; systemctl is-active awwal-gateway caddy docker; docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"'
+```
+
+Docker MCP gateway profile:
+
+```bash
+# pi MCP config uses this profile
+~/.pi/agent/mcp.json → docker mcp gateway run --profile servers
+
+# Hostinger server in Docker MCP profile
+docker mcp profile server ls | grep hostinger
+# Secret name expected by catalog
+docker mcp catalog server inspect mcp/docker-mcp-catalog:latest hostinger-mcp-server | grep -A2 secrets
+```
+
+Hostinger MCP calls in pi: if `hostinger_VPS_*` wrapper returns 503/timeouts, call through `hostinger_mcp-exec` with unprefixed tool names:
+
+```json
+{"name":"VPS_getVirtualMachinesV1","arguments":{}}
+{"name":"VPS_getVirtualMachineDetailsV1","arguments":{"virtualMachineId":1222580}}
+```
+
+Useful IDs/state:
+
+| Item | Value |
+|------|-------|
+| VPS ID | `1222580` |
+| VPS IP | `194.164.149.3` |
+| SSH user | `root` |
+| SSH key | `~/.ssh/codex-hostinger-admin` |
+| Hermes container | `hermes` |
+| Hermes port | `127.0.0.1:8642` |
+| Gateway service | `awwal-gateway` |
+| HTTPS proxy | `caddy` (`nginx` may be disabled/failed because Caddy owns `:80`/`:443`) |
+
 ---
 
 ## Codebase Structure
@@ -197,11 +244,24 @@ Visible on **Home**, **Agents**, and **Settings** — **hidden inside Chat** (ta
 
 ### Mobile connect flow
 
-1. Operator opens `https://<gateway>/setup`, enters `GATEWAY_API_KEY`, generates QR.
-2. App: setup wizard (scan/paste) → **Save credentials** → **Add Hermes**.
-3. Open Hermes chat and send a message.
+Phone never talks to Hermes directly. Flow is **Android app → Awwal Gateway → Hermes bridge → Hermes on VPS loopback**. Phone stores only `GATEWAY_API_KEY`; bridge/upstream keys stay server-side.
 
-Manual fallback: **Settings** → server + access key → Save → **Agents** → Add Hermes.
+**Friendly path shown in current app UI:**
+
+1. Operator opens `https://<gateway>/setup` on another device/browser.
+2. Operator enters `GATEWAY_API_KEY` and generates a 15-minute setup link/QR.
+3. Phone: Awwal setup wizard → paste generated setup link (or open `awwal://connect?...` / `https://<gateway>/setup?code=...` deep link).
+4. App saves gateway URL + access key, checks gateway health, then offers **Add Hermes**.
+5. Tap **Add Hermes**. App calls `/api/setup/connect-hermes`; no Hermes bridge key is entered on phone.
+6. Open Hermes chat and send `hi` to confirm streaming.
+
+**Manual fallback shown in Settings:**
+
+1. **Settings** → Server address `https://awwal.khanect.com` (or target gateway) + **Access key** (`GATEWAY_API_KEY`) → **Save**.
+2. **Agents** → **Add Hermes**.
+3. Open **Hermes** chat and send `hi`.
+
+Current Android UI wording documents this path in onboarding, Settings, and Agents. Note: camera QR scanning is not implemented yet; use paste/deep link from the setup page.
 
 ### Deep links (`AndroidManifest.xml`)
 
@@ -354,5 +414,5 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 
 - **Repo:** `MohsinMMK/awwal` on GitHub; CI runs gateway + Android tests on `main`.
 - **Khanect VPS:** Gateway live at `https://awwal.khanect.com`; Hermes wired; provider configured per operator.
-- **Mobile onboarding:** Shipped in app + gateway setup APIs; connect via `/setup` QR or Settings.
+- **Mobile onboarding:** Shipped in app + gateway setup APIs; current UI explains `/setup` → paste setup link/deep link → **Add Hermes** or Settings manual fallback. Camera QR scanning is not implemented yet.
 - **QA:** Run `./test.sh` with `GATEWAY_API_KEY` for honest PASS/FAIL; human device smoke still required for visual sign-off.
