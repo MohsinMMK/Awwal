@@ -21,6 +21,14 @@ const serializeAuditEvent = (event) => ({
   details: event.details || {}
 });
 
+const serializeSetupCode = (code, entry) => ({
+  code,
+  gatewayUrl: entry.gatewayUrl,
+  gatewayApiKey: entry.gatewayApiKey,
+  agentId: entry.agentId,
+  expiresAt: entry.expiresAt
+});
+
 const serializeConnectedAgent = (agent) => ({
   agentId: agent.agentId,
   name: agent.name,
@@ -41,7 +49,7 @@ const serializeConnectedAgent = (agent) => ({
 export function createFileStore(filePath) {
   return {
     kind: 'file',
-    async load({ pairingTokens, agents, auditEvents }, { sanitizeCapabilities }) {
+    async load({ pairingTokens, agents, auditEvents, setupCodes }, { sanitizeCapabilities }) {
       try {
         const store = JSON.parse(readFileSync(filePath, 'utf8'));
         if (Array.isArray(store.pairingTokens)) {
@@ -65,6 +73,19 @@ export function createFileStore(filePath) {
             .filter((event) => event?.id && event?.type && event?.timestamp)
             .slice(0, 250)
             .map(serializeAuditEvent));
+        }
+        if (Array.isArray(store.setupCodes) && setupCodes) {
+          const now = Date.now();
+          store.setupCodes.forEach((entry) => {
+            if (!entry?.code || !entry?.gatewayUrl || !entry?.gatewayApiKey || !entry?.expiresAt) return;
+            if (now > entry.expiresAt) return;
+            setupCodes.set(entry.code, {
+              gatewayUrl: entry.gatewayUrl,
+              gatewayApiKey: entry.gatewayApiKey,
+              agentId: entry.agentId || 'hermes',
+              expiresAt: Number(entry.expiresAt)
+            });
+          });
         }
         if (Array.isArray(store.connectedAgents) && agents) {
           store.connectedAgents.forEach((agent) => {
@@ -93,12 +114,19 @@ export function createFileStore(filePath) {
         }
       }
     },
-    async persist({ pairingTokens, agents, auditEvents }) {
+    async persist({ pairingTokens, agents, auditEvents, setupCodes }) {
+      const now = Date.now();
+      const activeSetupCodes = setupCodes
+        ? Array.from(setupCodes.entries())
+          .filter(([, entry]) => entry && now <= entry.expiresAt)
+          .map(([code, entry]) => serializeSetupCode(code, entry))
+        : [];
       const store = {
-        version: 3,
+        version: 4,
         pairingTokens: Array.from(pairingTokens.values()).map(serializePairingToken),
         connectedAgents: agents ? Array.from(agents.values()).map(serializeConnectedAgent) : [],
-        auditEvents: Array.isArray(auditEvents) ? auditEvents.slice(0, 250).map(serializeAuditEvent) : []
+        auditEvents: Array.isArray(auditEvents) ? auditEvents.slice(0, 250).map(serializeAuditEvent) : [],
+        setupCodes: activeSetupCodes
       };
       mkdirSync(dirname(filePath), { recursive: true });
       writeFileSync(filePath, `${JSON.stringify(store, null, 2)}\n`, {

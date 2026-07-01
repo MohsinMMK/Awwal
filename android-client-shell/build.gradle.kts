@@ -190,6 +190,17 @@ tasks.named("preBuild") {
     dependsOn(generateNetworkSecurityConfig)
 }
 
+tasks.matching { it.name == "assembleProdRelease" }.configureEach {
+    doFirst {
+        if (!keystorePropertiesFile.exists()) {
+            error(
+                "Prod release requires android-client-shell/keystore.properties and a release keystore. " +
+                    "Refusing to build a debug-signed production APK."
+            )
+        }
+    }
+}
+
 kotlin {
     compilerOptions {
         freeCompilerArgs.addAll(
@@ -244,14 +255,14 @@ dependencies {
     implementation("androidx.compose.animation:animation-android")
 
     // Ktor Client 3.0+ (Server-Sent Events streaming client)
-    implementation("io.ktor:ktor-client-core:3.0.0")
-    implementation("io.ktor:ktor-client-okhttp:3.0.0")
-    implementation("io.ktor:ktor-client-content-negotiation:3.0.0")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:3.0.0")
+    implementation("io.ktor:ktor-client-core:3.5.1")
+    implementation("io.ktor:ktor-client-okhttp:3.5.1")
+    implementation("io.ktor:ktor-client-content-negotiation:3.5.1")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.1")
 
     // Kotlinx Serialization & Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.work:work-runtime-ktx:2.11.2")
 
     // Room Database (SQLite Cache)
@@ -265,11 +276,11 @@ dependencies {
 
     // Debugging / Testing
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
-    testImplementation("io.ktor:ktor-client-mock:3.0.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("io.ktor:ktor-client-mock:3.5.1")
     testImplementation("androidx.arch.core:core-testing:2.2.0")
     androidTestImplementation("androidx.room:room-testing:2.8.4")
-    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     androidTestImplementation("androidx.test:core-ktx:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")

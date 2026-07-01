@@ -1,17 +1,21 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import crypto from 'node:crypto';
 import https from 'node:https';
 import { google } from 'googleapis';
 import { config } from './config.js';
 import { loadTlsOptions } from './lib/tls.js';
 import { requireGatewayAuth } from './middleware/requireGatewayAuth.js';
+import { authRateLimiter, chatStreamRateLimiter, setupCodeRateLimiter } from './middleware/rateLimit.js';
+import { isLocalRequest, normalizeRemoteAddress, requireOperatorPageAccess } from './middleware/requireOperatorPageAccess.js';
 import { createPairingTokenStore } from './store/index.js';
 import { mountAgentBridges } from './adapters/index.js';
 import { registerMobileSetupRoutes } from './setup/mobileSetupRoutes.js';
 import { renderAdminConsole } from './setup/renderAdminConsole.js';
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = config.port;
 const REQUEST_TIMEOUT_MS = config.requestTimeoutMs;
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -28,12 +32,17 @@ if (config.trustProxy) {
 
 const isTrustedOrigin = (origin) => !origin || allowedBrowserOrigins.has(origin);
 
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false
+}));
 app.use(cors({
   origin(origin, callback) {
     callback(null, isTrustedOrigin(origin));
   }
 }));
 app.use(express.json({ limit: '1mb' }));
+app.use('/api/', authRateLimiter);
 
 // Log requests (never print bearer tokens)
 app.use((req, res, next) => {
@@ -54,7 +63,8 @@ const db = {
   agents: new Map(),
   sessions: new Map(),
   pairingTokens: new Map(),
-  auditEvents: []
+  auditEvents: [],
+  setupCodes: new Map()
 };
 
 let pairingStore = null;
@@ -64,7 +74,8 @@ const savePersistentStore = () => {
   pairingStore.persist({
     pairingTokens: db.pairingTokens,
     agents: db.agents,
-    auditEvents: db.auditEvents
+    auditEvents: db.auditEvents,
+    setupCodes: db.setupCodes
   }).catch((error) => {
     console.error(`[store] Persist failed: ${error.message}`);
   });
@@ -75,7 +86,8 @@ const loadPersistentStore = async () => {
   await pairingStore.load({
     pairingTokens: db.pairingTokens,
     agents: db.agents,
-    auditEvents: db.auditEvents
+    auditEvents: db.auditEvents,
+    setupCodes: db.setupCodes
   }, { sanitizeCapabilities });
   console.log(`[store] Loaded pairing tokens and agents via ${pairingStore.kind}`);
 };
@@ -102,27 +114,6 @@ const requireTrustedOrigin = (req, res, next) => {
     return res.status(403).json({ error: 'Origin is not allowed.' });
   }
   next();
-};
-
-const normalizeRemoteAddress = (value) => String(value || '')
-  .replace(/^::ffff:/, '')
-  .replace(/^::1$/, '127.0.0.1');
-
-const isLocalRequest = (req) => {
-  const forwardedFor = String(req.get('x-forwarded-for') || '')
-    .split(',')
-    .map((entry) => normalizeRemoteAddress(entry.trim()))
-    .filter(Boolean);
-  const candidates = [
-    ...forwardedFor,
-    normalizeRemoteAddress(req.ip),
-    normalizeRemoteAddress(req.socket?.remoteAddress)
-  ].filter(Boolean);
-  return candidates.length > 0 && candidates.every((address) => (
-    address === '127.0.0.1' ||
-    address === 'localhost' ||
-    address.startsWith('10.0.2.')
-  ));
 };
 
 const requireVaultAccess = (req, res, next) => {
@@ -1302,7 +1293,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
   }
 });
 
-app.get('/admin', (_req, res) => {
+app.get('/admin', requireOperatorPageAccess, (_req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -1313,6 +1304,8 @@ registerMobileSetupRoutes(app, {
   config,
   db,
   requireGatewayAuth,
+  setupCodeRateLimiter,
+  savePersistentStore,
   seedBridgeAgents,
   validateAgentManifest,
   upsertAgent,
@@ -1849,7 +1842,7 @@ app.post('/api/mock-agents/:agentId/action', async (req, res) => {
 }
 
 // Stream endpoint routes client prompts to the selected connected external agent.
-app.get('/api/chat/stream', requireGatewayAuth, async (req, res) => {
+app.get('/api/chat/stream', chatStreamRateLimiter, requireGatewayAuth, async (req, res) => {
   const prompt = req.query.prompt || 'book a flight';
   const agentId = req.query.agentId || 'hermes';
   const sessionId = req.query.sessionId || 'default';

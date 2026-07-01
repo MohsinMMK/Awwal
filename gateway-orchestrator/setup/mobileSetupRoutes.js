@@ -3,11 +3,22 @@ import { renderSetupPage } from './renderSetupPage.js';
 
 const CODE_TTL_MS = 15 * 60 * 1000;
 
+const pruneExpiredSetupCodes = (setupCodes) => {
+  const now = Date.now();
+  for (const [code, entry] of setupCodes.entries()) {
+    if (!entry || now > entry.expiresAt) {
+      setupCodes.delete(code);
+    }
+  }
+};
+
 export function registerMobileSetupRoutes(app, deps) {
   const {
     config,
     db,
     requireGatewayAuth,
+    setupCodeRateLimiter,
+    savePersistentStore,
     seedBridgeAgents,
     validateAgentManifest,
     upsertAgent,
@@ -16,7 +27,16 @@ export function registerMobileSetupRoutes(app, deps) {
     fetchWithTimeout
   } = deps;
 
-  const setupCodes = new Map();
+  const setupCodes = db.setupCodes || new Map();
+  db.setupCodes = setupCodes;
+  pruneExpiredSetupCodes(setupCodes);
+
+  const persistSetupCodes = () => {
+    pruneExpiredSetupCodes(setupCodes);
+    if (typeof savePersistentStore === 'function') {
+      savePersistentStore();
+    }
+  };
 
   const publicGatewayBase = () =>
     config.publicGatewayBaseUrl || `http://localhost:${config.port}`;
@@ -77,7 +97,7 @@ export function registerMobileSetupRoutes(app, deps) {
     });
   });
 
-  app.post('/api/setup/codes', requireGatewayAuth, (_req, res) => {
+  app.post('/api/setup/codes', setupCodeRateLimiter, requireGatewayAuth, (_req, res) => {
     if (!config.gatewayApiKey) {
       return res.status(400).json({ error: 'GATEWAY_API_KEY is not configured on this server.' });
     }
@@ -90,6 +110,7 @@ export function registerMobileSetupRoutes(app, deps) {
       agentId: 'hermes',
       expiresAt
     });
+    persistSetupCodes();
     const deepLink = `awwal://connect?code=${code}`;
     res.status(201).json({
       code,
@@ -100,13 +121,16 @@ export function registerMobileSetupRoutes(app, deps) {
     });
   });
 
-  app.get('/api/setup/codes/:code', (req, res) => {
+  app.get('/api/setup/codes/:code', setupCodeRateLimiter, (req, res) => {
+    pruneExpiredSetupCodes(setupCodes);
     const entry = setupCodes.get(String(req.params.code || ''));
     if (!entry || Date.now() > entry.expiresAt) {
       setupCodes.delete(String(req.params.code || ''));
+      persistSetupCodes();
       return res.status(404).json({ error: 'Setup code is invalid or expired.' });
     }
     setupCodes.delete(String(req.params.code || ''));
+    persistSetupCodes();
     res.json({
       gatewayUrl: entry.gatewayUrl,
       gatewayApiKey: entry.gatewayApiKey,

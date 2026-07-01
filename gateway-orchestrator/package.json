@@ -12,7 +12,9 @@
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.19.2",
+    "express-rate-limit": "^7.5.0",
     "googleapis": "^173.0.0",
+    "helmet": "^8.1.0",
     "pg": "^8.16.3"
   }
 }

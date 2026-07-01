@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
-import androidx.room.Room
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
@@ -27,7 +26,6 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
-import com.universal.messenger.db.UniversalMessengerDatabase
 import com.universal.messenger.diagnostics.buildDiagnosticsReport
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.network.ConnectionBundleParser
@@ -203,13 +201,7 @@ private class ChatViewModelFactory(
     )
 
     private val database by lazy {
-        Room.databaseBuilder(
-            activity.applicationContext,
-            UniversalMessengerDatabase::class.java,
-            "universal_messenger.db"
-        )
-            .addMigrations(*UniversalMessengerDatabase.ALL_MIGRATIONS)
-            .build()
+        (activity.applicationContext as AwwalApplication).database
     }
 
     private val gatewayPreferences by lazy {

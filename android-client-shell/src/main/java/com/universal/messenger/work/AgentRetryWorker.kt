@@ -1,7 +1,6 @@
 package com.universal.messenger.work
 
 import android.content.Context
-import androidx.room.Room
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -11,10 +10,10 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.universal.messenger.AwwalApplication
 import com.universal.messenger.BuildConfig
 import com.universal.messenger.db.ChatMessageEntity
 import com.universal.messenger.db.ThoughtEntity
-import com.universal.messenger.db.UniversalMessengerDatabase
 import com.universal.messenger.model.FrameType
 import com.universal.messenger.model.TextFramePayload
 import com.universal.messenger.model.ThoughtFramePayload
@@ -35,17 +34,14 @@ class AgentRetryWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val messageId = inputData.getInt(KEY_MESSAGE_ID, 0).takeIf { it > 0 } ?: return Result.failure()
-        val json = Json { ignoreUnknownKeys = true; isLenient = true }
-        val database = Room.databaseBuilder(
-            applicationContext,
-            UniversalMessengerDatabase::class.java,
-            "universal_messenger.db"
-        ).addMigrations(*UniversalMessengerDatabase.ALL_MIGRATIONS).build()
+        val database = AwwalApplication.databaseOrNull(applicationContext)
+            ?: return Result.failure()
         val dao = database.chatDao()
         val message = dao.getMessageById(messageId) ?: return Result.success()
         val prompt = message.textContent?.trim().orEmpty()
         if (message.senderType != "USER" || prompt.isBlank()) return Result.failure()
 
+        val json = Json { ignoreUnknownKeys = true; isLenient = true }
         val preferences = GatewayPreferences(applicationContext)
         val baseUrl = preferences.gatewayBaseUrlOverride.first() ?: BuildConfig.AWWAL_GATEWAY_URL
         val apiKey = preferences.gatewayApiKeyOverride.first() ?: BuildConfig.AWWAL_GATEWAY_API_KEY
@@ -60,8 +56,7 @@ class AgentRetryWorker(
             actionUrl = endpoints.actionUrl,
             vaultBaseUrl = endpoints.vaultBaseUrl
         )
-        val now = System.currentTimeMillis()
-        dao.updateMessageDeliveryStatus(messageId, "sending", now)
+        dao.updateMessageDeliveryStatus(messageId, "sending", System.currentTimeMillis())
         dao.clearThoughtsForSession(message.agentId, message.sessionId)
 
         val streamBuffer = StringBuilder()
@@ -121,7 +116,7 @@ class AgentRetryWorker(
             }
             dao.updateMessageDeliveryStatus(messageId, "sent", System.currentTimeMillis())
             Result.success()
-        } catch (error: Exception) {
+        } catch (_: Exception) {
             dao.updateMessageDeliveryStatus(messageId, "queued", System.currentTimeMillis(), retryIncrement = 1)
             Result.retry()
         }

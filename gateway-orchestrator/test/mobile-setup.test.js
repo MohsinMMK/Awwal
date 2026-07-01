@@ -9,7 +9,8 @@ const BRIDGE_KEY = 'bridge-setup-test-key';
 const createHarness = () => {
   const app = express();
   app.use(express.json());
-  const db = { agents: new Map(), sessions: new Map() };
+  const db = { agents: new Map(), sessions: new Map(), setupCodes: new Map() };
+  let persistedCodes = [];
 
   const sanitizeAgent = (agent) => ({
     agentId: agent.agentId,
@@ -31,6 +32,10 @@ const createHarness = () => {
   };
 
   registerMobileSetupRoutes(app, {
+    setupCodeRateLimiter: (_req, _res, next) => next(),
+    savePersistentStore: () => {
+      persistedCodes = Array.from(db.setupCodes.entries()).map(([code, entry]) => ({ code, ...entry }));
+    },
     config: {
       port: 3000,
       gatewayApiKey: GATEWAY_KEY,
@@ -70,7 +75,11 @@ const createHarness = () => {
     fetchWithTimeout: async () => ({ ok: false })
   });
 
-  return { app, db };
+  return {
+    app,
+    db,
+    getPersistedCodes: () => persistedCodes
+  };
 };
 
 test('setup discover requires gateway auth', async () => {
@@ -134,6 +143,38 @@ test('connect-hermes registers agent', async () => {
     assert.equal(payload.success, true);
     assert.equal(payload.agent.agentId, 'hermes');
     assert.ok(db.agents.has('hermes'));
+  } finally {
+    server.close();
+  }
+});
+
+test('setup codes persist until redeemed', async () => {
+  const { app, db, getPersistedCodes } = createHarness();
+  const server = app.listen(0);
+  const port = server.address().port;
+  try {
+    const created = await fetch(`http://127.0.0.1:${port}/api/setup/codes`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${GATEWAY_KEY}` }
+    });
+    assert.equal(created.status, 201);
+    const { code } = await created.json();
+    assert.equal(getPersistedCodes().length, 1);
+    assert.equal(getPersistedCodes()[0].code, code);
+
+    const saved = getPersistedCodes()[0];
+    db.setupCodes.clear();
+    db.setupCodes.set(saved.code, {
+      gatewayUrl: saved.gatewayUrl,
+      gatewayApiKey: saved.gatewayApiKey,
+      agentId: saved.agentId,
+      expiresAt: saved.expiresAt
+    });
+    assert.equal(db.setupCodes.size, 1);
+
+    const redeemed = await fetch(`http://127.0.0.1:${port}/api/setup/codes/${code}`);
+    assert.equal(redeemed.status, 200);
+    assert.equal(getPersistedCodes().length, 0);
   } finally {
     server.close();
   }

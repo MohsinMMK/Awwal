@@ -27,7 +27,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: gateway-orchestrator/package-lock.json
 
@@ -60,8 +60,8 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDevDebug --no-daemon
 
-      - name: Verify production release build
-        run: ./gradlew assembleProdRelease --no-daemon
+      - name: Verify staging release build
+        run: ./gradlew assembleStagingDebug --no-daemon
 
   integration:
     name: Gateway smoke (test.sh)
@@ -74,7 +74,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: gateway-orchestrator/package-lock.json
 

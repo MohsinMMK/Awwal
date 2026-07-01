@@ -49,6 +49,15 @@ export function createPostgresStore(databaseUrl) {
         )
       `);
       await pool.query(`
+        CREATE TABLE IF NOT EXISTS setup_codes (
+          code TEXT PRIMARY KEY,
+          gateway_url TEXT NOT NULL,
+          gateway_api_key TEXT NOT NULL,
+          agent_id TEXT NOT NULL DEFAULT 'hermes',
+          expires_at BIGINT NOT NULL
+        )
+      `);
+      await pool.query(`
         CREATE TABLE IF NOT EXISTS connected_agents (
           agent_id TEXT PRIMARY KEY,
           name TEXT NOT NULL,
@@ -67,7 +76,7 @@ export function createPostgresStore(databaseUrl) {
         )
       `);
     },
-    async load({ pairingTokens, agents, auditEvents }, { sanitizeCapabilities }) {
+    async load({ pairingTokens, agents, auditEvents, setupCodes }, { sanitizeCapabilities }) {
       const { rows } = await pool.query(
         'SELECT * FROM pairing_tokens WHERE revoked_at IS NULL ORDER BY created_at ASC'
       );
@@ -78,6 +87,20 @@ export function createPostgresStore(databaseUrl) {
       if (auditEvents) {
         const auditRows = await pool.query('SELECT * FROM audit_events ORDER BY created_at DESC LIMIT 250');
         auditEvents.splice(0, auditEvents.length, ...auditRows.rows.map(rowToAuditEvent));
+      }
+      if (setupCodes) {
+        const now = Date.now();
+        await pool.query('DELETE FROM setup_codes WHERE expires_at <= $1', [now]);
+        const codeRows = await pool.query('SELECT * FROM setup_codes WHERE expires_at > $1', [now]);
+        setupCodes.clear();
+        codeRows.rows.forEach((row) => {
+          setupCodes.set(row.code, {
+            gatewayUrl: row.gateway_url,
+            gatewayApiKey: row.gateway_api_key,
+            agentId: row.agent_id || 'hermes',
+            expiresAt: Number(row.expires_at)
+          });
+        });
       }
       if (!agents) return;
       const agentRows = await pool.query('SELECT * FROM connected_agents ORDER BY validated_at ASC');
@@ -101,7 +124,7 @@ export function createPostgresStore(databaseUrl) {
         });
       });
     },
-    async persist({ pairingTokens, agents, auditEvents }) {
+    async persist({ pairingTokens, agents, auditEvents, setupCodes }) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -164,6 +187,32 @@ export function createPostgresStore(databaseUrl) {
                 event.actor || 'gateway',
                 JSON.stringify(event.details || {})
               ]
+            );
+          }
+        }
+        if (setupCodes) {
+          const now = Date.now();
+          const activeCodes = Array.from(setupCodes.entries())
+            .filter(([, entry]) => entry && now <= entry.expiresAt);
+          await client.query('DELETE FROM setup_codes WHERE expires_at <= $1', [now]);
+          if (activeCodes.length === 0) {
+            await client.query('DELETE FROM setup_codes');
+          } else {
+            await client.query(
+              'DELETE FROM setup_codes WHERE code <> ALL($1::text[])',
+              [activeCodes.map(([code]) => code)]
+            );
+          }
+          for (const [code, entry] of activeCodes) {
+            await client.query(
+              `INSERT INTO setup_codes (code, gateway_url, gateway_api_key, agent_id, expires_at)
+               VALUES ($1,$2,$3,$4,$5)
+               ON CONFLICT (code) DO UPDATE SET
+                 gateway_url = EXCLUDED.gateway_url,
+                 gateway_api_key = EXCLUDED.gateway_api_key,
+                 agent_id = EXCLUDED.agent_id,
+                 expires_at = EXCLUDED.expires_at`,
+              [code, entry.gatewayUrl, entry.gatewayApiKey, entry.agentId || 'hermes', entry.expiresAt]
             );
           }
         }
