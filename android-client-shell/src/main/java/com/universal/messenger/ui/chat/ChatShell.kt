@@ -98,6 +98,11 @@ fun ChatShell(
         derivedStateOf { lastItemIndex > 0 && !isNearBottom }
     }
     val coroutineScope = rememberCoroutineScope()
+    val latestThought = thoughts.lastOrNull()
+    val activitySummary = latestThought
+        ?.activity
+        ?.takeIf { thoughtDisplayMode != ThoughtDisplayMode.Hidden && it.isNotBlank() }
+    val isActivityActive = latestThought?.state == "RUNNING"
 
     LaunchedEffect(messages.size, flightPayload, cardPayloads.size, fileOcrPayload, thoughts.size, inputStreaming, lastItemIndex) {
         if (isNearBottom && lastItemIndex > 0) {
@@ -116,6 +121,8 @@ fun ChatShell(
                 ChatHeader(
                     activeAgentName = activeAgentName,
                     isScrolled = isScrolled,
+                    activitySummary = activitySummary,
+                    isActivityActive = isActivityActive,
                     onBackClick = onBackClick,
                     onAgentClick = onAgentClick,
                     onOverflowClick = onOverflowClick

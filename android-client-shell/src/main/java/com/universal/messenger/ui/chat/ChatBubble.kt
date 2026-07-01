@@ -31,7 +31,7 @@ internal data class ChatBubbleTextLayoutPolicy(
 )
 
 internal fun chatBubbleTextLayoutPolicy(): ChatBubbleTextLayoutPolicy {
-    return ChatBubbleTextLayoutPolicy(fillWeightedText = true)
+    return ChatBubbleTextLayoutPolicy(fillWeightedText = false)
 }
 
 @Composable
@@ -42,7 +42,7 @@ fun ChatBubble(
     val tokens = HermesAppTokens
     val isUser = message.author == ChatMessageAuthor.User
     val bubbleStyle = chatBubbleSurfaceStyle(isUser = isUser, tokens = tokens)
-    val bubbleWidth = if (isUser) 0.82f else 0.90f
+    val bubbleWidth = if (isUser) 0.78f else 0.86f
     val textLayoutPolicy = chatBubbleTextLayoutPolicy()
 
     Row(

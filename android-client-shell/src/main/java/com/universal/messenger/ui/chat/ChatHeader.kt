@@ -63,6 +63,8 @@ fun ChatHeader(
     activeAgentName: String,
     modifier: Modifier = Modifier,
     isScrolled: Boolean = false,
+    activitySummary: String? = null,
+    isActivityActive: Boolean = false,
     onBackClick: () -> Unit = {},
     onAgentClick: () -> Unit = {},
     onOverflowClick: () -> Unit = {}
@@ -75,6 +77,10 @@ fun ChatHeader(
         animationSpec = tween(tokens.motion.quick),
         label = "chat-header-surface"
     )
+    val subtitle = activitySummary
+        ?.takeIf { it.isNotBlank() }
+        ?.let { "Thinking • $it" }
+        ?: "Travel + Workspace agent"
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -132,12 +138,32 @@ fun ChatHeader(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.sp
                 )
-                Text(
-                    text = "Travel + Workspace agent",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = tokens.spacing.xxs)
-                )
+                Row(
+                    modifier = Modifier.padding(top = tokens.spacing.xxs),
+                    horizontalArrangement = Arrangement.spacedBy(tokens.spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (activitySummary?.isNotBlank() == true) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (isActivityActive) 7.dp else 5.dp)
+                                .clip(tokens.radius.pillShape)
+                                .background(
+                                    if (isActivityActive) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f)
+                                    }
+                                )
+                        )
+                    }
+                    Text(
+                        text = subtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1
+                    )
+                }
             }
 
             IconButton(

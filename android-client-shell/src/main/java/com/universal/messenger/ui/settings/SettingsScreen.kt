@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
+import com.universal.messenger.model.ThoughtDisplayMode
+import com.universal.messenger.ui.CognitivePipeline
 import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
@@ -43,6 +45,7 @@ import com.universal.messenger.ui.theme.HermesTabListPadding
 import com.universal.messenger.ui.theme.QuietSuccess
 import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.ui.theme.hermesTabScreen
+import com.universal.messenger.ui.thoughts.ThoughtModeSelector
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
@@ -220,6 +223,38 @@ fun SettingsScreen(
                             .padding(top = HermesAppTokens.spacing.sm)
                     ) {
                         Text("Open setup wizard")
+                    }
+                }
+            }
+        }
+
+        item {
+            HermesSectionLabel(text = "Hermes intelligence")
+            HermesGroupCard {
+                Column(
+                    modifier = Modifier.padding(HermesAppTokens.spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                ) {
+                    Text(
+                        text = "Keep reasoning telemetry out of the conversation. Show subtle live status in the chat header; inspect deeper activity here when needed.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    ThoughtModeSelector(
+                        selectedMode = uiState.thoughtDisplayMode,
+                        onModeSelected = { onIntent(ChatIntent.SetThoughtDisplayMode(it)) }
+                    )
+                    if (uiState.activeThoughts.isEmpty()) {
+                        Text(
+                            text = "No Hermes activity captured yet. Start a chat and live reasoning/tool signals will appear here.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else if (uiState.thoughtDisplayMode != ThoughtDisplayMode.Hidden) {
+                        CognitivePipeline(
+                            thoughts = uiState.activeThoughts,
+                            displayMode = uiState.thoughtDisplayMode
+                        )
                     }
                 }
             }

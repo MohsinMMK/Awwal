@@ -2,7 +2,6 @@ package com.universal.messenger.ui.chat
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -29,14 +28,12 @@ import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.isActive
 import com.universal.messenger.model.visibleText
-import com.universal.messenger.ui.CognitivePipeline
 import com.universal.messenger.ui.GenerativeUiRenderer
 import com.universal.messenger.ui.motion.HermesTimelineMotionItem
 import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
 import com.universal.messenger.ui.states.OfflineModeBanner
 import com.universal.messenger.ui.states.StreamingErrorStateCard
 import com.universal.messenger.ui.theme.HermesAppTokens
-import com.universal.messenger.ui.thoughts.ThoughtModeSelector
 import kotlinx.serialization.json.JsonObject
 
 @Composable
@@ -156,41 +153,6 @@ fun ChatTimeline(
                 }
             }
 
-            if (thoughts.isNotEmpty()) {
-                item(key = "thought-mode-selector") {
-                    timelineItem {
-                        ThoughtModeSelector(
-                            selectedMode = thoughtDisplayMode,
-                            onModeSelected = onThoughtDisplayModeChange
-                        )
-                    }
-                }
-            }
-
-            if (thoughts.isNotEmpty() && thoughtDisplayMode != ThoughtDisplayMode.Hidden) {
-                item(key = "cognitive-pipeline") {
-                    timelineItem {
-                        Column {
-                            Text(
-                                text = when (thoughtDisplayMode) {
-                                    ThoughtDisplayMode.CollapsedLogs -> "Activity logs"
-                                    ThoughtDisplayMode.LivePipeline -> "Live pipeline"
-                                    ThoughtDisplayMode.FullTimeline -> "Full activity timeline"
-                                    ThoughtDisplayMode.Hidden -> ""
-                                },
-                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(bottom = tokens.spacing.sm)
-                            )
-                            CognitivePipeline(
-                                thoughts = thoughts,
-                                displayMode = thoughtDisplayMode
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }

@@ -1,8 +1,8 @@
 package com.universal.messenger.model
 
 /**
- * User-facing controls for mock agent activity visibility.
- * These modes show mock activity logs only; private model internals stay hidden.
+ * User-facing controls for Hermes activity visibility.
+ * Conversation stays clean; diagnostics live in Settings.
  */
 enum class ThoughtDisplayMode(
     val label: String,
@@ -10,18 +10,18 @@ enum class ThoughtDisplayMode(
 ) {
     Hidden(
         label = "Hidden",
-        description = "Hide activity section"
+        description = "Hide Hermes activity everywhere except raw chat output."
     ),
     CollapsedLogs(
-        label = "Collapsed Logs",
-        description = "Show latest activity and count"
+        label = "Compact",
+        description = "Show subtle chat status plus latest activity summary in Settings."
     ),
     LivePipeline(
-        label = "Live Pipeline",
-        description = "Show focused live activity card"
+        label = "Live",
+        description = "Show subtle chat status plus focused live activity in Settings."
     ),
     FullTimeline(
-        label = "Full Timeline",
-        description = "Show all activity logs"
+        label = "Full",
+        description = "Show subtle chat status plus full activity timeline in Settings."
     )
 }
