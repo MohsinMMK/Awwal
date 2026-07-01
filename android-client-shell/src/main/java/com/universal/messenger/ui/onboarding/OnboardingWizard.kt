@@ -2,6 +2,7 @@ package com.universal.messenger.ui.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -23,13 +24,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.universal.messenger.network.SetupDiscoverHermesDto
 import com.universal.messenger.ui.theme.HermesFormError
+import com.universal.messenger.ui.theme.HermesStatusPill
+import com.universal.messenger.ui.theme.QuietSuccess
 import com.universal.messenger.ui.theme.HermesPrimaryAction
 import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.viewmodel.ChatIntent
@@ -54,6 +59,12 @@ fun OnboardingWizardDialog(
     val hasHermes = uiState.availableAgents.any { it.agentId == "hermes" }
     val isGatewayOnline = uiState.gatewayConnectionStatus == GatewayConnectionStatus.Online
     val canDiscoverHermes = isGatewayOnline || uiState.setupHermesReady
+
+    LaunchedEffect(step) {
+        if (step == 2) {
+            onIntent(ChatIntent.RefreshGatewayConnectionStatus)
+        }
+    }
 
     LaunchedEffect(linkApplied, uiState.isLoading, uiState.error, hasHermes, canDiscoverHermes) {
         if (linkApplied && !uiState.isLoading && uiState.error == null && (hasHermes || canDiscoverHermes)) {
@@ -174,6 +185,13 @@ fun OnboardingWizardDialog(
                             GatewayConnectionStatus.Unknown -> "Connection not checked yet."
                         }
                         Text(status, style = MaterialTheme.typography.bodyMedium)
+                        DiscoverHealthLines(
+                            hermes = uiState.setupDiscover?.hermes,
+                            gatewayOnline = isGatewayOnline
+                        )
+                        uiState.setupDiscoverError?.let { error ->
+                            HermesFormError("Discover unavailable: $error")
+                        }
                         Text(
                             if (hasHermes) {
                                 "Hermes is connected. You can test chat now."
@@ -239,5 +257,72 @@ fun OnboardingWizardDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DiscoverHealthLines(
+    hermes: SetupDiscoverHermesDto?,
+    gatewayOnline: Boolean
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DiscoverHealthLine(
+            label = "Bridge",
+            detail = when {
+                !gatewayOnline -> "Waiting for gateway"
+                hermes == null -> "Loading discover…"
+                !hermes.bridgeEnabled -> "Disabled on gateway"
+                hermes.bridgeReady -> "Configured"
+                else -> "Needs VPS keys"
+            },
+            ok = gatewayOnline && hermes?.bridgeEnabled == true && hermes.bridgeReady
+        )
+        DiscoverHealthLine(
+            label = "Upstream",
+            detail = when {
+                !gatewayOnline -> "Waiting for gateway"
+                hermes == null -> "Loading discover…"
+                !hermes.bridgeEnabled -> "Bridge disabled"
+                hermes.upstreamHealthy -> "Healthy"
+                else -> "Unreachable on VPS"
+            },
+            ok = gatewayOnline && hermes?.upstreamHealthy == true
+        )
+        DiscoverHealthLine(
+            label = "Registered",
+            detail = when {
+                !gatewayOnline -> "Waiting for gateway"
+                hermes == null -> "Loading discover…"
+                hermes.registered -> "Connected"
+                else -> "Tap Add Hermes"
+            },
+            ok = hermes?.registered == true
+        )
+    }
+}
+
+@Composable
+private fun DiscoverHealthLine(
+    label: String,
+    detail: String,
+    ok: Boolean
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(
+                detail,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        HermesStatusPill(
+            text = if (ok) "OK" else "Check",
+            accent = if (ok) QuietSuccess else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

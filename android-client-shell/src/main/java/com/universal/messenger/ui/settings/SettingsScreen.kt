@@ -46,6 +46,7 @@ import com.universal.messenger.ui.theme.QuietSuccess
 import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.ui.theme.hermesTabScreen
 import com.universal.messenger.ui.thoughts.ThoughtModeSelector
+import com.universal.messenger.diagnostics.ReadinessAction
 import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
@@ -152,6 +153,29 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+
+        item {
+            HermesSectionLabel(text = "Production readiness")
+            GatewayHealthCard(uiState = uiState, onIntent = onIntent)
+        }
+
+        item {
+            ProductionReadinessHub(
+                uiState = uiState,
+                onReadinessAction = { action ->
+                    when (action) {
+                        ReadinessAction.OpenOnboarding -> onOpenOnboarding()
+                        ReadinessAction.OpenGatewayFields -> Unit
+                        ReadinessAction.ConnectHermes -> onIntent(ChatIntent.ConnectHermesOneTap)
+                        ReadinessAction.OpenAgents -> onIntent(ChatIntent.OpenAgents)
+                        ReadinessAction.OpenVault -> onOpenVault()
+                        ReadinessAction.RefreshGateway -> onIntent(ChatIntent.RefreshGatewayConnectionStatus)
+                        ReadinessAction.ExportDiagnostics -> onExportDiagnostics()
+                        ReadinessAction.None -> Unit
+                    }
+                }
+            )
         }
 
         item {

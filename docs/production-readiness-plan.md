@@ -12,10 +12,12 @@ Forward-looking roadmap. For operator workflows and architecture, see [`agents.m
 | Session rename / delete | Done |
 | Diagnostics export (Settings) | Done |
 | Gateway audit API + Settings list + `/admin` console | Done (250-event cap) |
-| Production Readiness Hub (26-feature map in Settings) | Not started |
-| Keystore / biometric gateway key encryption | Not started |
+| Production Readiness Hub (26-feature map in Settings) | Done |
+| Gateway discover health card (Settings + onboarding step 2) | Done |
+| Keystore / biometric gateway key encryption | Done |
 | Photo Picker, SAF, Sharesheet | Not started |
-| Local notifications / FCM / Crashlytics | Blocked on Firebase + secrets |
+| Local notifications | Not started |
+| FCM / Crashlytics | Skipped (free-only profile) |
 | Long-press message menu, pin/archive/search/export | Not started |
 | Command palette, adaptive tablet polish | Not started |
 | Durable audit retention, push registration, release signing | Not started |

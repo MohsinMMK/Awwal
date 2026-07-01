@@ -8,6 +8,7 @@ import com.universal.messenger.network.AgentCommandDto
 import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.network.ConnectedAgentDto
 import com.universal.messenger.network.ConnectionBundleParser
+import com.universal.messenger.network.SetupDiscoverResponse
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.prefs.GatewayPreferences
 import kotlinx.coroutines.CancellationException
@@ -58,6 +59,8 @@ data class ChatUiState(
     val showOnboarding: Boolean = false,
     val onboardingCompleted: Boolean = false,
     val setupHermesReady: Boolean = false,
+    val setupDiscover: SetupDiscoverResponse? = null,
+    val setupDiscoverError: String? = null,
     val pendingActionApproval: PendingActionApproval? = null,
     val auditEvents: List<AuditEventDto> = emptyList(),
     val auditLogLoading: Boolean = false,
@@ -562,16 +565,27 @@ class ChatViewModel(
 
     private fun refreshSetupDiscover() {
         viewModelScope.launch {
-            val discover = runCatching { streamProcessor.fetchSetupDiscover() }.getOrNull() ?: return@launch
-            _uiState.update {
-                it.copy(
-                    setupHermesReady = discover.hermes.registered || discover.hermes.bridgeReady,
-                    error = null
-                )
-            }
-            discover.agents.forEach { agent ->
-                chatDao?.insertAgent(agent.toAgentEntity())
-            }
+            runCatching { streamProcessor.fetchSetupDiscover() }
+                .onSuccess { discover ->
+                    _uiState.update {
+                        it.copy(
+                            setupDiscover = discover,
+                            setupDiscoverError = null,
+                            setupHermesReady = discover.hermes.registered || discover.hermes.bridgeReady,
+                            error = null
+                        )
+                    }
+                    discover.agents.forEach { agent ->
+                        chatDao?.insertAgent(agent.toAgentEntity())
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            setupDiscoverError = error.message ?: "Unable to load gateway discover."
+                        )
+                    }
+                }
         }
     }
 
