@@ -9,5 +9,7 @@ data class AgentInboxSummary(
     val sessionTitle: String,
     val previewText: String,
     val lastActivityAt: Long,
-    val unreadCount: Int = 0
+    val unreadCount: Int = 0,
+    val pinned: Boolean = false,
+    val archived: Boolean = false
 )

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +71,8 @@ fun ChatHeader(
     isActivityActive: Boolean = false,
     onBackClick: () -> Unit = {},
     onAgentClick: () -> Unit = {},
-    onOverflowClick: () -> Unit = {}
+    onOverflowClick: () -> Unit = {},
+    onCommandPaletteClick: (() -> Unit)? = null
 ) {
     val tokens = HermesAppTokens
     val identity = agentVisualIdentityFor(activeAgentName.lowercase(), activeAgentName)
@@ -175,6 +177,22 @@ fun ChatHeader(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1
+                    )
+                }
+            }
+
+            onCommandPaletteClick?.let { openPalette ->
+                IconButton(
+                    onClick = {
+                        tapHaptic()
+                        openPalette()
+                    },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Terminal,
+                        contentDescription = "Open command palette",
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
             }

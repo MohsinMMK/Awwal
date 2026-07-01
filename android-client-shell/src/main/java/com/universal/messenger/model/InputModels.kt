@@ -14,6 +14,13 @@ enum class InputAttachmentType(
     File("File", "FILE", Color(0xFFA78BFA))
 }
 
+data class CommandArgSpec(
+    val name: String,
+    val description: String = "",
+    val type: String = "string",
+    val required: Boolean = false
+)
+
 data class InputAttachment(
     val id: String,
     val displayName: String,
@@ -29,7 +36,8 @@ data class InputCommandChip(
     val label: String,
     val prompt: String,
     val description: String = "",
-    val slashName: String? = null
+    val slashName: String? = null,
+    val args: List<CommandArgSpec> = emptyList()
 )
 
 val HermesCommandChips = listOf(

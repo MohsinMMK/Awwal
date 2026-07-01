@@ -138,8 +138,8 @@ fun buildProductionReadinessReport(
         ),
         readinessItem(
             id = "session-management",
-            title = "Session rename and delete",
-            detail = "Conversation rename/delete is available from chat options.",
+            title = "Session rename, pin, archive, delete",
+            detail = "Chat options and Home inbox support rename, pin, archive, and delete.",
             status = ReadinessStatus.Ready
         ),
         readinessItem(
@@ -197,8 +197,14 @@ fun buildProductionReadinessReport(
         readinessItem(
             id = "command-palette",
             title = "Command palette",
-            detail = "Manifest-driven slash command palette is not wired yet.",
-            status = ReadinessStatus.NeedsSetup
+            detail = "Manifest-driven slash commands with args from the agent command API.",
+            status = ReadinessStatus.Ready
+        ),
+        readinessItem(
+            id = "inbox-search",
+            title = "Inbox search",
+            detail = "Home inbox filters conversations by title, preview, and agent name.",
+            status = ReadinessStatus.Ready
         ),
         readinessItem(
             id = "vault-pairing",

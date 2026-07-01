@@ -11,9 +11,9 @@ import org.junit.Test
 
 class ProductionReadinessTest {
     @Test
-    fun reportContainsTwentySixFeatures() {
+    fun reportContainsTwentySevenFeatures() {
         val report = buildProductionReadinessReport(ChatUiState(), usesMockStreamFallback = false)
-        assertEquals(26, report.items.size)
+        assertEquals(27, report.items.size)
     }
 
     @Test

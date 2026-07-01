@@ -66,7 +66,9 @@ data class ChatUiState(
     val auditLogLoading: Boolean = false,
     val auditLogError: String? = null,
     val pendingShareText: String? = null,
-    val pendingShareAttachment: InputAttachment? = null
+    val pendingShareAttachment: InputAttachment? = null,
+    val inboxSearchQuery: String = "",
+    val inboxFilter: com.universal.messenger.model.InboxFilter = com.universal.messenger.model.InboxFilter.All
 )
 
 enum class GatewayConnectionStatus {
@@ -103,7 +105,11 @@ sealed interface ChatMessage {
 // MVI Intents representing user actions
 sealed interface ChatIntent {
     data class SendMessage(val prompt: String, val attachments: List<InputAttachment> = emptyList()) : ChatIntent
-    data class ExecuteSlashCommand(val rawText: String, val command: InputCommandChip) : ChatIntent
+    data class ExecuteSlashCommand(
+        val rawText: String,
+        val command: InputCommandChip,
+        val args: Map<String, String> = emptyMap()
+    ) : ChatIntent
     data class RequestActionApproval(val action: String, val payload: Map<String, String>) : ChatIntent
     data class ExecuteUiAction(val action: String, val payload: Map<String, String>) : ChatIntent
     data object ApprovePendingAction : ChatIntent
@@ -121,6 +127,10 @@ sealed interface ChatIntent {
         val attachment: InputAttachment? = null
     ) : ChatIntent
     data object ClearPendingShare : ChatIntent
+    data class SetInboxSearchQuery(val query: String) : ChatIntent
+    data class SetInboxFilter(val filter: com.universal.messenger.model.InboxFilter) : ChatIntent
+    data class SetSessionPinned(val agentId: String, val sessionId: String, val pinned: Boolean) : ChatIntent
+    data class SetSessionArchived(val agentId: String, val sessionId: String, val archived: Boolean) : ChatIntent
     data class RegisterAgent(val name: String, val endpoint: String, val description: String) : ChatIntent
     data class ConnectAgent(val name: String, val endpoint: String, val apiKey: String) : ChatIntent
     data class RefreshAgentHealth(val agentId: String) : ChatIntent
@@ -778,7 +788,11 @@ class ChatViewModel(
     fun handleIntent(intent: ChatIntent) {
         when (intent) {
             is ChatIntent.SendMessage -> startAgentTask(intent.prompt, intent.attachments)
-            is ChatIntent.ExecuteSlashCommand -> executeSlashCommand(intent.rawText, intent.command)
+            is ChatIntent.ExecuteSlashCommand -> executeSlashCommand(intent.rawText, intent.command, intent.args)
+            is ChatIntent.SetInboxSearchQuery -> _uiState.update { it.copy(inboxSearchQuery = intent.query) }
+            is ChatIntent.SetInboxFilter -> _uiState.update { it.copy(inboxFilter = intent.filter) }
+            is ChatIntent.SetSessionPinned -> setSessionPinned(intent.agentId, intent.sessionId, intent.pinned)
+            is ChatIntent.SetSessionArchived -> setSessionArchived(intent.agentId, intent.sessionId, intent.archived)
             is ChatIntent.RequestActionApproval -> requestActionApproval(intent.action, intent.payload)
             is ChatIntent.ExecuteUiAction -> dispatchAction(intent.action, intent.payload)
             ChatIntent.ApprovePendingAction -> approvePendingAction()
@@ -1358,7 +1372,37 @@ class ChatViewModel(
         }
     }
 
-    private fun executeSlashCommand(rawText: String, command: InputCommandChip) {
+    private fun setSessionPinned(agentId: String, sessionId: String, pinned: Boolean) {
+        val dao = chatDao ?: return
+        viewModelScope.launch {
+            dao.setSessionPinned(agentId, sessionId, pinned)
+            _uiState.update { it.copy(error = null) }
+        }
+    }
+
+    private fun setSessionArchived(agentId: String, sessionId: String, archived: Boolean) {
+        val dao = chatDao ?: return
+        viewModelScope.launch {
+            dao.setSessionArchived(agentId, sessionId, archived)
+            if (archived &&
+                _uiState.value.activeAgentId == agentId &&
+                _uiState.value.activeSessionId == sessionId
+            ) {
+                val fallbackSession = dao.getSessionsForAgent(agentId).first()
+                    .firstOrNull { !it.archived && it.sessionId != sessionId }
+                if (fallbackSession != null) {
+                    switchAgent(agentId, fallbackSession.sessionId)
+                }
+            }
+            _uiState.update { it.copy(error = null) }
+        }
+    }
+
+    private fun executeSlashCommand(
+        rawText: String,
+        command: InputCommandChip,
+        args: Map<String, String> = emptyMap()
+    ) {
         if (!requireConnectedActiveAgent()) return
         streamingJob?.cancel()
         val runId = ++streamingRunId
@@ -1406,7 +1450,8 @@ class ChatViewModel(
                     agentId = currentAgentId,
                     sessionId = currentSessionId,
                     command = commandName,
-                    rawText = displayText
+                    rawText = displayText,
+                    args = args
                 )
                 if (streamingRunId != runId) return@launch
                 if (chatDao != null) {
@@ -1735,7 +1780,15 @@ private fun List<AgentCommandDto>.toInputCommandChips(): List<InputCommandChip> 
             label = "/${command.name}",
             prompt = "/${command.name}",
             description = command.description,
-            slashName = command.name
+            slashName = command.name,
+            args = command.args.map { arg ->
+                CommandArgSpec(
+                    name = arg.name,
+                    description = arg.description,
+                    type = arg.type,
+                    required = arg.required
+                )
+            }
         )
     }
 

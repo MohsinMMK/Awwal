@@ -29,10 +29,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,6 +84,9 @@ import androidx.compose.ui.unit.dp
 import com.universal.messenger.BuildConfig
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentInboxSummary
+import com.universal.messenger.model.InboxFilter
+import com.universal.messenger.model.filterInboxSummaries
+import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.toAgentPickerModel
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
@@ -314,9 +323,18 @@ private fun HomeAdaptiveScaffold(
     onSectionChange: (HermesAppSection) -> Unit,
     onShareConversation: (String) -> Unit,
 ) {
+    val filteredSummaries = filterInboxSummaries(
+        summaries = uiState.inboxSummaries,
+        filter = uiState.inboxFilter,
+        query = uiState.inboxSearchQuery
+    )
+
     if (currentSection != HermesAppSection.Chat) {
         HomeInboxScreen(
-            summaries = uiState.inboxSummaries,
+            summaries = filteredSummaries,
+            inboxSearchQuery = uiState.inboxSearchQuery,
+            inboxFilter = uiState.inboxFilter,
+            onIntent = onIntent,
             onOpenChat = { agentId, sessionId ->
                 onIntent(ChatIntent.OpenChat(agentId, sessionId))
                 onSectionChange(HermesAppSection.Chat)
@@ -345,7 +363,10 @@ private fun HomeAdaptiveScaffold(
         listPane = {
             AnimatedPane {
                 HomeInboxScreen(
-                    summaries = uiState.inboxSummaries,
+                    summaries = filteredSummaries,
+                    inboxSearchQuery = uiState.inboxSearchQuery,
+                    inboxFilter = uiState.inboxFilter,
+                    onIntent = onIntent,
                     onOpenChat = { agentId, sessionId ->
                         onIntent(ChatIntent.OpenChat(agentId, sessionId))
                         onSectionChange(HermesAppSection.Chat)
@@ -383,6 +404,9 @@ private fun HomeAdaptiveScaffold(
 @Composable
 private fun HomeInboxScreen(
     summaries: List<AgentInboxSummary>,
+    inboxSearchQuery: String,
+    inboxFilter: InboxFilter,
+    onIntent: (ChatIntent) -> Unit,
     onOpenChat: (agentId: String, sessionId: String) -> Unit,
     onConnectAgent: () -> Unit,
     onChooseAgent: () -> Unit,
@@ -391,18 +415,41 @@ private fun HomeInboxScreen(
     includeStatusBarsPadding: Boolean,
     modifier: Modifier = Modifier
 ) {
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
-        contentPadding = HermesTabListPadding,
-        verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
-    ) {
+    AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
+            contentPadding = HermesTabListPadding,
+            verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
+        ) {
         item {
             HermesPageHeader(
                 title = "Hi there",
                 subtitle = homeInboxActiveCountLabel(summaries.size)
             )
+        }
+
+        item {
+            OutlinedTextField(
+                value = inboxSearchQuery,
+                onValueChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
+                label = { Text("Search chats") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+                items(InboxFilter.entries) { filter ->
+                    FilterChip(
+                        selected = inboxFilter == filter,
+                        onClick = { onIntent(ChatIntent.SetInboxFilter(filter)) },
+                        label = { Text(filter.name) }
+                    )
+                }
+            }
         }
 
         if (summaries.isEmpty()) {
@@ -413,7 +460,11 @@ private fun HomeInboxScreen(
                         verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)
                     ) {
                         Text(
-                            text = "No chats yet",
+                            text = if (inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All) {
+                                "No matching chats"
+                            } else {
+                                "No chats yet"
+                            },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold
@@ -446,7 +497,28 @@ private fun HomeInboxScreen(
                 HermesGroupCard {
                     Column(modifier = Modifier.padding(vertical = HermesAppTokens.spacing.xs)) {
                         summaries.forEachIndexed { index, summary ->
-                            SummaryRow(summary = summary, onOpenChat = onOpenChat)
+                            SummaryRow(
+                                summary = summary,
+                                onOpenChat = onOpenChat,
+                                onPin = { pinned ->
+                                    onIntent(
+                                        ChatIntent.SetSessionPinned(
+                                            summary.agentId,
+                                            summary.sessionId,
+                                            pinned
+                                        )
+                                    )
+                                },
+                                onArchive = { archived ->
+                                    onIntent(
+                                        ChatIntent.SetSessionArchived(
+                                            summary.agentId,
+                                            summary.sessionId,
+                                            archived
+                                        )
+                                    )
+                                }
+                            )
                             if (index < summaries.lastIndex) {
                                 HermesInsetDivider()
                             }
@@ -455,13 +527,16 @@ private fun HomeInboxScreen(
                 }
             }
         }
+        }
     }
 }
 
 @Composable
 private fun SummaryRow(
     summary: AgentInboxSummary,
-    onOpenChat: (agentId: String, sessionId: String) -> Unit
+    onOpenChat: (agentId: String, sessionId: String) -> Unit,
+    onPin: (Boolean) -> Unit,
+    onArchive: (Boolean) -> Unit
 ) {
     val identity = agentVisualIdentityFor(summary.agentId, summary.agentName)
     val statusAccent = MaterialTheme.colorScheme.tertiary
@@ -534,6 +609,14 @@ private fun SummaryRow(
                 )
             }
 
+            Row(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+                if (summary.pinned) {
+                    HermesStatusPill(text = "Pinned", accent = MaterialTheme.colorScheme.primary)
+                }
+                if (summary.archived) {
+                    HermesStatusPill(text = "Archived", accent = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             Text(
                 text = displayPreview,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -541,6 +624,30 @@ private fun SummaryRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+        var menuOpen by rememberSaveable(summary.agentId, summary.sessionId) { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation actions")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(if (summary.pinned) "Unpin" else "Pin") },
+                    onClick = {
+                        onPin(!summary.pinned)
+                        menuOpen = false
+                    },
+                    leadingIcon = { Icon(Icons.Filled.PushPin, contentDescription = null) }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (summary.archived) "Unarchive" else "Archive") },
+                    onClick = {
+                        onArchive(!summary.archived)
+                        menuOpen = false
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Archive, contentDescription = null) }
+                )
+            }
         }
     }
 }

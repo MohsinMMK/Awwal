@@ -33,7 +33,9 @@ interface ChatDao {
             COALESCE(s.title, a.name) AS sessionTitle,
             m.textContent AS previewText,
             m.timestamp AS lastActivityAt,
-            0 AS unreadCount
+            0 AS unreadCount,
+            COALESCE(s.pinned, 0) AS pinned,
+            COALESCE(s.archived, 0) AS archived
         FROM chat_messages m
         INNER JOIN agents a
             ON a.agentId = m.agentId
@@ -116,6 +118,12 @@ interface ChatDao {
 
     @Query("UPDATE agent_sessions SET title = :title WHERE agentId = :agentId AND sessionId = :sessionId")
     suspend fun renameSession(agentId: String, sessionId: String, title: String)
+
+    @Query("UPDATE agent_sessions SET pinned = :pinned WHERE agentId = :agentId AND sessionId = :sessionId")
+    suspend fun setSessionPinned(agentId: String, sessionId: String, pinned: Boolean)
+
+    @Query("UPDATE agent_sessions SET archived = :archived WHERE agentId = :agentId AND sessionId = :sessionId")
+    suspend fun setSessionArchived(agentId: String, sessionId: String, archived: Boolean)
 
     @Query("DELETE FROM chat_messages")
     suspend fun clearMessages()

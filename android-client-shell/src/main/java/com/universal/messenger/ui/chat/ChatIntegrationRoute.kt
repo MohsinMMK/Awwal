@@ -150,6 +150,7 @@ fun ChatIntegrationRoute(
     var deleteAgentId by remember(uiState.activeSessionId) { mutableStateOf<String?>(null) }
     var deleteSessionId by remember(uiState.activeSessionId) { mutableStateOf<String?>(null) }
     var deleteSessionTitle by remember(uiState.activeSessionId) { mutableStateOf("") }
+    var commandPaletteOpen by remember { mutableStateOf(false) }
     val shellState = remember(
         uiState.messages,
         uiState.activeGenerativeUi,
@@ -230,6 +231,11 @@ fun ChatIntegrationRoute(
         onBackClick = onBackClick,
         onAgentClick = { pickerOpen = true },
         onOverflowClick = { detailsOpen = true },
+        onCommandPaletteClick = {
+            if (uiState.activeAgentCommands.isNotEmpty()) {
+                commandPaletteOpen = true
+            }
+        },
         onPickPhoto = {
             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             onAttachClick()
@@ -357,6 +363,32 @@ fun ChatIntegrationRoute(
                                         }
                                         TextButton(
                                             onClick = {
+                                                onIntent(
+                                                    ChatIntent.SetSessionPinned(
+                                                        session.agentId,
+                                                        session.sessionId,
+                                                        !session.pinned
+                                                    )
+                                                )
+                                            }
+                                        ) {
+                                            Text(if (session.pinned) "Unpin" else "Pin")
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                onIntent(
+                                                    ChatIntent.SetSessionArchived(
+                                                        session.agentId,
+                                                        session.sessionId,
+                                                        !session.archived
+                                                    )
+                                                )
+                                            }
+                                        ) {
+                                            Text(if (session.archived) "Unarchive" else "Archive")
+                                        }
+                                        TextButton(
+                                            onClick = {
                                                 deleteAgentId = session.agentId
                                                 deleteSessionId = session.sessionId
                                                 deleteSessionTitle = session.title
@@ -474,6 +506,15 @@ fun ChatIntegrationRoute(
                         }) {
                             Text("Cancel")
                         }
+                    }
+                )
+            }
+            if (commandPaletteOpen) {
+                CommandPaletteDialog(
+                    commands = uiState.activeAgentCommands,
+                    onDismiss = { commandPaletteOpen = false },
+                    onRunCommand = { command, args, rawText ->
+                        onIntent(ChatIntent.ExecuteSlashCommand(rawText, command, args))
                     }
                 )
             }

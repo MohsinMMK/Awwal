@@ -19,8 +19,10 @@ Forward-looking roadmap. For operator workflows and architecture, see [`agents.m
 | Local notifications | Done |
 | FCM / Crashlytics | Skipped (free-only profile) |
 | Long-press message menu (copy/retry/delete) | Done |
-| Pin/archive/search/export | Not started |
-| Command palette, adaptive tablet polish | Not started |
+| Inbox search, pin, archive | Done |
+| Command palette (manifest args) | Done |
+| Adaptive tablet width polish | Done |
+| Pin/archive/search/export (conversation export) | Done (share conversation) |
 | Durable audit retention, push registration, release signing | Not started |
 
 Official docs consulted/indexed before implementation:

@@ -571,6 +571,30 @@ private class FakeChatDao(
         }
     }
 
+    override suspend fun setSessionPinned(agentId: String, sessionId: String, pinned: Boolean) {
+        sessions.update { current ->
+            current.map { session ->
+                if (session.agentId == agentId && session.sessionId == sessionId) {
+                    session.copy(pinned = pinned)
+                } else {
+                    session
+                }
+            }.sortedWith(sessionComparator)
+        }
+    }
+
+    override suspend fun setSessionArchived(agentId: String, sessionId: String, archived: Boolean) {
+        sessions.update { current ->
+            current.map { session ->
+                if (session.agentId == agentId && session.sessionId == sessionId) {
+                    session.copy(archived = archived)
+                } else {
+                    session
+                }
+            }.sortedWith(sessionComparator)
+        }
+    }
+
     override suspend fun clearMessages() {
         messages.value = emptyList()
     }

@@ -71,6 +71,7 @@ fun ChatShell(
     onBackClick: () -> Unit = {},
     onAgentClick: () -> Unit = {},
     onOverflowClick: () -> Unit = {},
+    onCommandPaletteClick: (() -> Unit)? = null,
     onAttachClick: () -> Unit = {},
     onPickPhoto: () -> Unit = {},
     onPickDocument: () -> Unit = {},
@@ -132,7 +133,8 @@ fun ChatShell(
                     isActivityActive = isActivityActive,
                     onBackClick = onBackClick,
                     onAgentClick = onAgentClick,
-                    onOverflowClick = onOverflowClick
+                    onOverflowClick = onOverflowClick,
+                    onCommandPaletteClick = onCommandPaletteClick
                 )
             },
             bottomBar = {

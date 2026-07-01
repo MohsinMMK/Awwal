@@ -13,6 +13,8 @@ data class AgentSessionEntity(
     val summary: String = "",
     val status: String = "active",
     val createdAt: Long = 0L,
-    val lastActivityAt: Long = 0L
+    val lastActivityAt: Long = 0L,
+    val pinned: Boolean = false,
+    val archived: Boolean = false
 )
 
