@@ -9,6 +9,7 @@ import { requireGatewayAuth } from './middleware/requireGatewayAuth.js';
 import { createPairingTokenStore } from './store/index.js';
 import { mountAgentBridges } from './adapters/index.js';
 import { registerMobileSetupRoutes } from './setup/mobileSetupRoutes.js';
+import { renderAdminConsole } from './setup/renderAdminConsole.js';
 
 const app = express();
 const PORT = config.port;
@@ -52,7 +53,8 @@ const db = {
   fetchedEvents: [],
   agents: new Map(),
   sessions: new Map(),
-  pairingTokens: new Map()
+  pairingTokens: new Map(),
+  auditEvents: []
 };
 
 let pairingStore = null;
@@ -61,7 +63,8 @@ const savePersistentStore = () => {
   if (!pairingStore) return;
   pairingStore.persist({
     pairingTokens: db.pairingTokens,
-    agents: db.agents
+    agents: db.agents,
+    auditEvents: db.auditEvents
   }).catch((error) => {
     console.error(`[store] Persist failed: ${error.message}`);
   });
@@ -71,7 +74,8 @@ const loadPersistentStore = async () => {
   pairingStore = await createPairingTokenStore();
   await pairingStore.load({
     pairingTokens: db.pairingTokens,
-    agents: db.agents
+    agents: db.agents,
+    auditEvents: db.auditEvents
   }, { sanitizeCapabilities });
   console.log(`[store] Loaded pairing tokens and agents via ${pairingStore.kind}`);
 };
@@ -147,6 +151,27 @@ const sanitizeCommandName = (value) => String(value || '')
   .replace(/[^a-z0-9_]/g, '')
   .slice(0, 32);
 
+const redactAuditDetails = (details = {}) => Object.fromEntries(
+  Object.entries(details).map(([key, value]) => {
+    if (/secret|token|key|authorization/i.test(key)) return [key, '[redacted]'];
+    return [key, value];
+  })
+);
+
+const recordAuditEvent = (type, details = {}, req = null) => {
+  const event = {
+    id: crypto.randomUUID(),
+    type,
+    timestamp: new Date().toISOString(),
+    actor: req ? normalizeRemoteAddress(req.ip || req.socket?.remoteAddress) : 'gateway',
+    details: redactAuditDetails(details)
+  };
+  db.auditEvents.unshift(event);
+  db.auditEvents = db.auditEvents.slice(0, 250);
+  savePersistentStore();
+  return event;
+};
+
 const sanitizeCommandArgs = (args) => {
   if (!Array.isArray(args)) return [];
   return args.slice(0, 12).map((arg) => ({
@@ -181,10 +206,9 @@ const defaultCommandsForAgent = (agent) => {
   ];
   const byType = {
     hermes: [
-      { name: 'calendar', description: 'Check calendar availability', args: [], scope: ['chat', 'calendar'] },
-      { name: 'email', description: 'Find and summarize workspace email', args: [], scope: ['chat', 'workspace'] },
-      { name: 'itinerary', description: 'Build an itinerary or route map', args: [{ name: 'trip', type: 'string', required: false }], scope: ['chat', 'travel'] },
-      { name: 'expense', description: 'Analyze travel expenses', args: [], scope: ['chat', 'analytics'] },
+      { name: 'status', description: 'Show current agent status', args: [], scope: ['chat', 'tools'] },
+      { name: 'tools', description: 'List available Hermes tools', args: [], scope: ['chat', 'tools'] },
+      { name: 'memory', description: 'Summarize learned context for this chat', args: [], scope: ['chat', 'memory'] },
       { name: 'summarize', description: 'Summarize the current chat or file', args: [{ name: 'target', type: 'string', required: false }], scope: ['chat'] }
     ],
     openclaw: [
@@ -312,11 +336,12 @@ const seedDevAgents = () => {
     {
       agentId: 'hermes',
       name: 'Hermes',
-      description: 'Connected travel and workspace agent',
+      description: 'Connected self-learning agent',
       endpoint: `${base}/hermes`,
       apiKey: 'dev-hermes-key',
       type: 'hermes',
-      capabilities: ['chat', 'thoughts', 'genui', 'workspace', 'travel'],
+      capabilities: ['chat', 'thoughts', 'tools', 'commands'],
+
       commands: defaultCommandsForAgent({
         name: 'Hermes',
         type: 'hermes'
@@ -374,8 +399,8 @@ const seedBridgeAgents = () => {
       agentId: 'hermes',
       name: 'Hermes',
       type: 'hermes',
-      description: 'Hermes VPS agent via Awwal bridge',
-      capabilities: ['chat', 'thoughts', 'tools', 'workspace', 'travel']
+      description: 'Self-learning Hermes agent via Awwal bridge',
+      capabilities: ['chat', 'thoughts', 'tools', 'commands']
     },
     {
       enabled: config.openclawBridge.enabled,
@@ -1277,6 +1302,13 @@ app.get('/api/auth/google/callback', async (req, res) => {
   }
 });
 
+app.get('/admin', (_req, res) => {
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(renderAdminConsole({ gatewayUrl: config.publicGatewayBaseUrl || `http://localhost:${PORT}` }));
+});
+
 registerMobileSetupRoutes(app, {
   config,
   db,
@@ -1296,6 +1328,11 @@ app.get('/api/agents', requireGatewayAuth, (_req, res) => {
   });
 });
 
+app.get('/api/audit/events', requireGatewayAuth, (req, res) => {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 250);
+  res.json({ events: db.auditEvents.slice(0, limit) });
+});
+
 app.post('/api/agents/connect', requireTrustedOrigin, requireGatewayAuth, async (req, res) => {
   const { name, endpoint, apiKey } = req.body || {};
   try {
@@ -1305,6 +1342,12 @@ app.post('/api/agents/connect', requireTrustedOrigin, requireGatewayAuth, async 
       displayName: name
     });
     const sanitized = upsertAgent(agent);
+    recordAuditEvent('agent.connected', {
+      agentId: sanitized.agentId,
+      name: sanitized.name,
+      type: sanitized.type,
+      endpoint: sanitized.endpoint
+    }, req);
     res.status(201).json({ success: true, agent: sanitized });
   } catch (error) {
     console.error('[Agents] Connection failed:', error);
@@ -1315,20 +1358,23 @@ app.post('/api/agents/connect', requireTrustedOrigin, requireGatewayAuth, async 
   }
 });
 
-app.delete('/api/agents/:agentId', requireTrustedOrigin, (req, res) => {
+app.delete('/api/agents/:agentId', requireTrustedOrigin, requireGatewayAuth, (req, res) => {
   seedDevAgents();
   const deleted = db.agents.delete(req.params.agentId);
-  if (deleted) savePersistentStore();
+  if (deleted) {
+    recordAuditEvent('agent.deleted', { agentId: req.params.agentId }, req);
+    savePersistentStore();
+  }
   res.json({ success: deleted });
 });
 
-app.get('/api/agents/:agentId/sessions', (req, res) => {
+app.get('/api/agents/:agentId/sessions', requireGatewayAuth, (req, res) => {
   seedDevAgents();
   const sessions = Array.from(db.sessions.values()).filter((session) => session.agentId === req.params.agentId);
   res.json({ sessions });
 });
 
-app.get('/api/agents/:agentId/capabilities', (req, res) => {
+app.get('/api/agents/:agentId/capabilities', requireGatewayAuth, (req, res) => {
   seedDevAgents();
   const agent = db.agents.get(req.params.agentId);
   if (!agent) {
@@ -1342,7 +1388,7 @@ app.get('/api/agents/:agentId/capabilities', (req, res) => {
   });
 });
 
-app.get('/api/agents/:agentId/commands', (req, res) => {
+app.get('/api/agents/:agentId/commands', requireGatewayAuth, (req, res) => {
   seedDevAgents();
   const agent = db.agents.get(req.params.agentId);
   if (!agent) {
@@ -1399,7 +1445,7 @@ const executeLocalCommand = ({ agent, command, rawText }) => {
   };
 };
 
-app.post('/api/agents/:agentId/commands/execute', requireTrustedOrigin, async (req, res) => {
+app.post('/api/agents/:agentId/commands/execute', requireTrustedOrigin, requireGatewayAuth, async (req, res) => {
   seedDevAgents();
   const agent = db.agents.get(req.params.agentId);
   if (!agent) {
@@ -1451,6 +1497,12 @@ app.post('/api/agents/:agentId/commands/execute', requireTrustedOrigin, async (r
   }
 
   const local = executeLocalCommand({ agent, command, rawText });
+  recordAuditEvent('agent.command', {
+    agentId: agent.agentId,
+    sessionId,
+    command,
+    status: local.status
+  }, req);
   res.status(local.status).json(local.body);
 });
 
@@ -1464,6 +1516,12 @@ app.post('/api/vault/pairing-tokens', requireVaultAccess, (req, res) => {
     agentType,
     capabilities: sanitizeCapabilities(capabilities)
   });
+  recordAuditEvent('vault.token.created', {
+    tokenId: token.tokenId,
+    label: token.label,
+    agentType: token.agentType,
+    capabilities: token.capabilities
+  }, req);
   res.status(201).json(publicPairingToken(token));
 });
 
@@ -1488,6 +1546,12 @@ app.patch('/api/vault/pairing-tokens/:tokenId', requireVaultAccess, (req, res) =
   if (Array.isArray(capabilities)) {
     token.capabilities = sanitizeCapabilities(capabilities);
   }
+  recordAuditEvent('vault.token.updated', {
+    tokenId: token.tokenId,
+    label: token.label,
+    agentType: token.agentType,
+    capabilities: token.capabilities
+  }, req);
   savePersistentStore();
   res.json({ success: true, token: publicPairingToken(token) });
 });
@@ -1501,6 +1565,11 @@ app.post('/api/vault/pairing-tokens/:tokenId/regenerate', requireVaultAccess, (r
   token.secret = secret;
   token.secretHash = crypto.createHash('sha256').update(secret).digest('hex');
   token.claimedAt = null;
+  recordAuditEvent('vault.token.regenerated', {
+    tokenId: token.tokenId,
+    label: token.label,
+    agentType: token.agentType
+  }, req);
   savePersistentStore();
   res.json({ success: true, token: publicPairingToken(token) });
 });
@@ -1513,6 +1582,11 @@ app.post('/api/vault/revoke', requireVaultAccess, (req, res) => {
   }
   token.revokedAt = Date.now();
   db.pairingTokens.delete(tokenId);
+  recordAuditEvent('vault.token.revoked', {
+    tokenId,
+    label: token.label,
+    agentType: token.agentType
+  }, req);
   savePersistentStore();
   res.json({ success: true });
 });
@@ -1559,6 +1633,12 @@ app.post('/api/agents/claim', requireGatewayAuth, async (req, res) => {
   });
   upsertDefaultSession(stored);
   token.claimedAt = Date.now();
+  recordAuditEvent('agent.claimed', {
+    tokenId: token.tokenId,
+    agentId: stored.agentId,
+    name: stored.name,
+    type: stored.type
+  }, req);
   savePersistentStore();
   res.status(201).json({ success: true, agent: stored });
 });
@@ -1576,8 +1656,8 @@ function mockAgentForRequest(req, res) {
       agentId: 'hermes',
       name: 'Hermes',
       type: 'hermes',
-      description: 'Connected travel and workspace agent',
-    capabilities: ['chat', 'thoughts', 'genui', 'workspace', 'travel']
+      description: 'Connected self-learning agent',
+    capabilities: ['chat', 'thoughts', 'tools', 'commands']
     },
     openclaw: {
       agentId: 'openclaw',

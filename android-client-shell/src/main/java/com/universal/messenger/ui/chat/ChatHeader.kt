@@ -65,6 +65,7 @@ fun ChatHeader(
     activeAgentName: String,
     modifier: Modifier = Modifier,
     isScrolled: Boolean = false,
+    agentSubtitle: String = "Connected agent",
     activitySummary: String? = null,
     isActivityActive: Boolean = false,
     onBackClick: () -> Unit = {},
@@ -86,7 +87,7 @@ fun ChatHeader(
     val subtitle = activitySummary
         ?.takeIf { it.isNotBlank() }
         ?.let { "Thinking • $it" }
-        ?: "Travel + Workspace agent"
+        ?: agentSubtitle.ifBlank { "Connected agent" }
     Box(
         modifier = modifier
             .fillMaxWidth()

@@ -13,7 +13,9 @@ data class ChatMessageUi(
     val text: String,
     val timestamp: String,
     val isStreaming: Boolean = false,
-    val authorLabel: String? = null
+    val authorLabel: String? = null,
+    val deliveryStatus: String = "sent",
+    val retryCount: Int = 0
 )
 
 sealed interface ChatTimelineItem {

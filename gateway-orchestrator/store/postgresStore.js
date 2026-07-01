@@ -1,5 +1,13 @@
 import pg from 'pg';
 
+const rowToAuditEvent = (row) => ({
+  id: row.event_id,
+  type: row.type,
+  timestamp: row.created_at,
+  actor: row.actor || 'gateway',
+  details: row.details || {}
+});
+
 const rowToToken = (row, sanitizeCapabilities) => ({
   tokenId: row.token_id,
   label: row.label,
@@ -32,6 +40,15 @@ export function createPostgresStore(databaseUrl) {
         )
       `);
       await pool.query(`
+        CREATE TABLE IF NOT EXISTS audit_events (
+          event_id TEXT PRIMARY KEY,
+          type TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          actor TEXT NOT NULL DEFAULT 'gateway',
+          details JSONB NOT NULL DEFAULT '{}'::jsonb
+        )
+      `);
+      await pool.query(`
         CREATE TABLE IF NOT EXISTS connected_agents (
           agent_id TEXT PRIMARY KEY,
           name TEXT NOT NULL,
@@ -50,7 +67,7 @@ export function createPostgresStore(databaseUrl) {
         )
       `);
     },
-    async load({ pairingTokens, agents }, { sanitizeCapabilities }) {
+    async load({ pairingTokens, agents, auditEvents }, { sanitizeCapabilities }) {
       const { rows } = await pool.query(
         'SELECT * FROM pairing_tokens WHERE revoked_at IS NULL ORDER BY created_at ASC'
       );
@@ -58,6 +75,10 @@ export function createPostgresStore(databaseUrl) {
       rows.forEach((row) => {
         pairingTokens.set(row.token_id, rowToToken(row, sanitizeCapabilities));
       });
+      if (auditEvents) {
+        const auditRows = await pool.query('SELECT * FROM audit_events ORDER BY created_at DESC LIMIT 250');
+        auditEvents.splice(0, auditEvents.length, ...auditRows.rows.map(rowToAuditEvent));
+      }
       if (!agents) return;
       const agentRows = await pool.query('SELECT * FROM connected_agents ORDER BY validated_at ASC');
       agents.clear();
@@ -80,7 +101,7 @@ export function createPostgresStore(databaseUrl) {
         });
       });
     },
-    async persist({ pairingTokens, agents }) {
+    async persist({ pairingTokens, agents, auditEvents }) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -119,6 +140,32 @@ export function createPostgresStore(databaseUrl) {
               token.claimedAt
             ]
           );
+        }
+        if (Array.isArray(auditEvents)) {
+          const activeAuditIds = auditEvents.slice(0, 250).map((event) => event.id);
+          if (activeAuditIds.length === 0) {
+            await client.query('DELETE FROM audit_events');
+          } else {
+            await client.query('DELETE FROM audit_events WHERE event_id <> ALL($1::text[])', [activeAuditIds]);
+          }
+          for (const event of auditEvents.slice(0, 250)) {
+            await client.query(
+              `INSERT INTO audit_events (event_id, type, created_at, actor, details)
+               VALUES ($1,$2,$3,$4,$5::jsonb)
+               ON CONFLICT (event_id) DO UPDATE SET
+                 type = EXCLUDED.type,
+                 created_at = EXCLUDED.created_at,
+                 actor = EXCLUDED.actor,
+                 details = EXCLUDED.details`,
+              [
+                event.id,
+                event.type,
+                event.timestamp,
+                event.actor || 'gateway',
+                JSON.stringify(event.details || {})
+              ]
+            );
+          }
         }
         if (agents) {
           const activeAgentIds = Array.from(agents.keys());

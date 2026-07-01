@@ -2,7 +2,6 @@ package com.universal.messenger.ui.input
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -93,7 +91,8 @@ fun HermesInputBar(
     modifier: Modifier = Modifier,
     isStreaming: Boolean = false,
     commands: List<InputCommandChip> = HermesCommandChips,
-    onVoiceMockClick: () -> Unit = {},
+    statusText: String? = null,
+    onVoiceMockClick: (() -> Unit)? = null,
     initialText: String = ""
 ) {
     val tokens = HermesAppTokens
@@ -141,19 +140,17 @@ fun HermesInputBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .imePadding()
             .navigationBarsPadding(),
         color = tokens.surfaces.app.copy(alpha = chrome.outerContainerAlpha)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize(animationSpec = tween(tokens.motion.quick))
                 .padding(horizontal = tokens.spacing.sm, vertical = tokens.spacing.xs),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (isStreaming || selectedCommand != null) {
+            if (isStreaming || selectedCommand != null || !statusText.isNullOrBlank()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -192,7 +189,8 @@ fun HermesInputBar(
                         }
                     } else {
                         Text(
-                            text = "Ready",
+                            text = statusText?.takeIf { it.isNotBlank() }
+                                ?: if (isStreaming) "Responding" else "Ready",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelMedium
                         )
@@ -314,8 +312,7 @@ fun HermesInputBar(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = tokens.spacing.xxl * 32)
-                    .animateContentSize(animationSpec = tween(tokens.motion.quick)),
+                    .widthIn(max = tokens.spacing.xxl * 32),
                 color = tokens.surfaces.app.copy(alpha = chrome.pillContainerAlpha),
                 shape = tokens.radius.pillShape,
                 tonalElevation = 0.dp
@@ -343,7 +340,7 @@ fun HermesInputBar(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
-                            contentDescription = "Add mock attachment",
+                            contentDescription = "Open tools and attachments",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -382,19 +379,21 @@ fun HermesInputBar(
                         )
                     )
 
-                    IconButton(
-                        onClick = {
-                            tapHaptic()
-                            onVoiceMockClick()
-                        },
-                        enabled = enabled,
-                        modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Mic,
-                            contentDescription = "Voice input mock only",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    onVoiceMockClick?.let { voiceClick ->
+                        IconButton(
+                            onClick = {
+                                tapHaptic()
+                                voiceClick()
+                            },
+                            enabled = enabled,
+                            modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Mic,
+                                contentDescription = "Voice input",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
                     FilledIconButton(

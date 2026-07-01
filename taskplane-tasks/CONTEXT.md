@@ -1,37 +1,13 @@
-# Hermes Android MVP — Context
+# Taskplane context (archived)
 
-**Last Updated:** 2026-05-22  
-**Status:** Active  
-**Next Task ID:** TP-028
+**Status:** Archived — last active task lane ended at TP-027 (2026-05-22).
 
----
+This file previously tracked incremental MVP discoveries (Compose shell split, SDUI contract, Gradle wrapper, KSP migration, emulator smoke). That work is merged into the main codebase. Do not update this file for new features; update [`agents.md`](../agents.md) and [`docs/`](../docs/) instead.
 
+## Artifact hygiene (still applies)
 
-## Taskplane Artifact Hygiene
+**Keep:** `taskplane-tasks/TP-*/PROMPT.md`, `STATUS.md`, `.DONE` — task history.
 
-Track task history that explains work done: each task folder's `PROMPT.md`, `STATUS.md`, `.reviews/`, and runtime-created `.DONE` marker after completion. These files are project history and should remain visible unless future convention explicitly excludes them.
+**Ignore in git hygiene checks:** `.taskplane/`, `.task-wrap-up`, pid/lock files, task-local `tmp/` or `runtime/` (see root `.gitignore`).
 
-Ignore runtime-only coordination artifacts that can be regenerated or belong to active lane execution: `.taskplane/`, `.task-wrap-up`, pid/lock files, and task-local `tmp/` or `runtime/` folders. Do not delete user/tool directories such as `.pi` or `.antigravitycli` without explicit approval; document unexpected artifacts before cleanup.
-
-Expected clean-task status may still show current task `STATUS.md` while a lane is in progress. Resolve or document any other untracked Taskplane files before delivery so git hygiene remains explicit.
-
-## Discoveries
-
-- [x] **Android annotation processing migrated to KSP** — TP-023 replaced the module's `kotlin-kapt` plugin and `kapt("androidx.room:room-compiler:2.7.0-alpha04")` dependency with `com.google.devtools.ksp` `2.0.21-1.0.28` and `ksp(...)`, matching Kotlin `2.0.21`. `./test.sh` and `cd android-client-shell && ./gradlew assembleDebug` pass, and the Kotlin 2.0 kapt fallback warning is gone. (updated during TP-023)
-- [x] **Android Gradle wrapper restored** — TP-021 added official Gradle 8.10.2 wrapper files under `android-client-shell/` (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.properties`, `gradle/wrapper/gradle-wrapper.jar`). Distribution URL is pinned to `https://services.gradle.org/distributions/gradle-8.10.2-bin.zip` with SHA-256 `31c55713e40233a8303827ceb42ca48a47267a0ad4bab9177123121e71524c26`; wrapper jar SHA-256 is `2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046`. `./test.sh` passes wrapper availability, and later TP-023/TP-027 verification confirmed `cd android-client-shell && ./gradlew assembleDebug` passes with local JDK/Android tooling available. (updated during TP-027)
-- [x] **Android runtime QA current status** — TP-027 verified `./test.sh` passes with zero failures (Gateway HTTP 200, bounded SSE budget sample received 3 frames, Android wrapper found) and one honest warning when no emulator/device is attached. `cd android-client-shell && ./gradlew assembleDebug` passes and emits `HermesAndroidClient-debug.apk`. Prior TP-026 headless evidence remains valid: Android Emulator `36.5.11`, Android 35 Google APIs ARM64 image, AVD `Hermes_TP026_API_35`, `adb install -r android-client-shell/build/outputs/apk/debug/HermesAndroidClient-debug.apk` returned `Success`, and `adb shell am start -n com.universal.messenger/.MainActivity` returned `Starting: Intent { cmp=com.universal.messenger/.MainActivity }` with exit 0. `adb shell monkey -p com.universal.messenger 1` returned 251 despite OK log output, so prefer explicit `am start` for automated smoke. Human visual checklist still requires visible emulator/device session; recommended follow-up is visible emulator/device smoke with screenshots/logcat if sign-off is required. (updated during TP-027)
-- [x] **Hermes theme tokens introduced** — Minimal-pro Compose foundation now lives in `ui/theme/HermesTokens.kt`, with restrained color, spacing, radius, border, surface, and motion tokens wired through `Color.kt`, `Theme.kt`, and `Type.kt`. (discovered during TP-001)
-- [x] **Chat shell split introduced** — Chat screen preview now delegates to modular Compose pieces in `android-client-shell/src/main/java/com/universal/messenger/ui/chat/`: `ChatShell`, `ChatHeader`, `ChatTimeline`, `ChatBubble`, `ChatInputAnchor`, `EmptyTimelinePlaceholder`, and `ChatModels`. (discovered during TP-002)
-- [x] **Agent picker UI components introduced** — Adaptive agent picker lives under `android-client-shell/src/main/java/com/universal/messenger/ui/agents/` with UI-only catalog metadata, compact chips, and bottom-sheet-ready profile selector. Room `AgentEntity` schema remains unchanged. (discovered during TP-003)
-- [x] **SDUI renderer contract centralized** — Stable widget names and envelope live in `model/SduiModels.kt`; preview factories live in `ui/sdui/SduiMockPayloads.kt`; `ui/GenerativeUiRenderer.kt` unwraps `payload` and dispatches by `SduiWidgetType`, including unknown fallback. (discovered during TP-009)
-- [x] **Input bar components introduced** — Prototype input models live in `model/InputModels.kt`; all-mode Compose input surface lives under `ui/input/` with `HermesInputBar`, `AttachmentPreviewStrip`, and `CommandChipRow`; `ui/chat/ChatInputAnchor.kt` remains thin compatibility delegate. (discovered during TP-006)
-- [x] **Google Workspace mock cards introduced** — Mock-only Gmail list, calendar conflict/hold, and approval cards live in `ui/google/` with data models in `model/GoogleWorkspaceModels.kt`; renderer supports `gmail_list`, `calendar_event`, and `google_action_approval` without OAuth/API writes. (discovered during TP-008)
-- [x] **Streaming prototype contract introduced** — Streaming lifecycle lives in `model/StreamingModels.kt`; deterministic mock text source remains available via `network/StreamProcessor.mockAgentEvents()` while SSE stays default; visible cursor/progress UI lives under `ui/streaming/` and is consumed by chat timeline through `StreamingState`. (discovered during TP-004)
-- [x] **Hybrid stream source introduced** — `network/StreamSource` and `MockStreamSource` provide deterministic local text/thought/widget frames by default; `StreamProcessor` can opt into gateway SSE with fallback or strict gateway mode; gateway keyword widgets now use TP-009 `type`/`version`/`payload` SDUI envelopes. (discovered during TP-010)
-- [x] **Thought display modes introduced** — User-selectable mock activity visibility lives in `model/ThoughtDisplayMode.kt`, `ui/thoughts/ThoughtModeSelector.kt`, and `ui/CognitivePipeline.kt`; selection state is caller-owned and threaded through chat state/shell without Room schema changes. (discovered during TP-005)
-- [x] **File/OCR mock flow introduced** — Mock-only OCR domain data lives in `model/FileOcrModels.kt`; polished file badges and OCR summary surfaces live under `ui/files/`; chat preview threads deterministic OCR thoughts and `file_ocr_card` SDUI payload without upload, storage, permissions, or OCR service. (discovered during TP-007)
-- [x] **State surface components introduced** — Empty timeline, stream error/retry, offline mock banner, and no-agent placeholder models live in `model/UiStateModels.kt`; Compose cards live under `ui/states/` and are consumed by `ui/chat/ChatTimeline.kt`. (discovered during TP-011)
-- [x] **Timeline motion helpers introduced** — Minimal-pro entry motion lives in `ui/motion/TimelineMotion.kt`; `ui/chat/ChatShell.kt`, `ChatTimeline.kt`, and `ChatHeader.kt` own scroll-to-bottom affordance plus subtle scrolled header treatment. (discovered during TP-012)
-- [x] **Compose preview gallery introduced** — Deterministic visual fixtures and preview surfaces live under `android-client-shell/src/main/java/com/universal/messenger/ui/preview/`, covering chat empty/normal/streaming/OCR, Workspace/SDUI cards, thought modes, agent pickers, offline/error/no-agent states without backend/OAuth/file side effects. (discovered during TP-013)
-- [x] **Integrated chat route introduced** — `ui/chat/ChatIntegrationRoute.kt` maps `ChatUiState` to ordered `ChatTimelineItem` bubbles/cards, owns mock attachment add/remove/clear state, dispatches agent/input/thought/SDUI actions, preserves local mock streaming, and clears transient card/thought/error state on agent switch. (discovered during TP-015)
-- [x] **Android app entrypoint wired** — `android-client-shell/src/main/AndroidManifest.xml` launches `com.universal.messenger.MainActivity`, which wraps `ChatIntegrationRoute` in `UniversalMessengerTheme` using local mock `StreamProcessor` defaults and no Hilt/Room/backend bootstrap requirement. (discovered during TP-017)
+**Do not delete without approval:** `.pi/`, `.antigravitycli/`, or other user tool directories.

@@ -77,8 +77,8 @@ val HermesMockOcrActivitySteps = listOf(
     ),
     OcrActivityStep(
         state = "RUNNING",
-        activity = "Cross-checking itinerary_lax.pdf",
-        thought = "Mock parser links flight window to trip expense context."
+        activity = "Cross-checking attached document",
+        thought = "Preview parser links extracted fields to current conversation context."
     ),
     OcrActivityStep(
         state = "SUCCESS",
@@ -92,12 +92,12 @@ val HermesMockOcrThoughts: List<ThoughtFramePayload> = HermesMockOcrActivityStep
 val HermesReceiptOcrSummary = ExtractedOcrSummary(
     fileName = "receipt_snapshot.jpg",
     fileType = "Receipt image",
-    summary = "Detected lunch receipt from Blue Bottle Coffee with travel-meal category, tax, and reimbursable total.",
+    summary = "Detected receipt fields with category, tax, and reimbursable total.",
     confidenceLabel = "Mock confidence 94%",
     extractedFields = mapOf(
         "Merchant" to "Blue Bottle Coffee",
         "Date" to "May 21",
-        "Category" to "Travel meal",
+        "Category" to "Meal",
         "Subtotal" to "\$28.40",
         "Tax" to "\$2.63",
         "Total" to "\$31.03"

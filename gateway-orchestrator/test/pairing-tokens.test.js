@@ -7,6 +7,9 @@ import { after, before, test } from 'node:test';
 
 const PORT = 3317;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+const GATEWAY_API_KEY = 'test-gateway-key';
+const authHeaders = { Authorization: `Bearer ${GATEWAY_API_KEY}` };
+const jsonAuthHeaders = { ...authHeaders, 'Content-Type': 'application/json' };
 let dataDir;
 let dataFile;
 let server;
@@ -15,7 +18,7 @@ const waitForServer = async () => {
   const deadline = Date.now() + 8000;
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(`${BASE_URL}/api/agents`);
+      const response = await fetch(`${BASE_URL}/api/agents`, { headers: authHeaders });
       if (response.ok) return;
     } catch (_) {
       // Retry until the spawned gateway is listening.
@@ -31,7 +34,8 @@ const startServer = async () => {
     env: {
       ...process.env,
       PORT: String(PORT),
-      AWWAL_GATEWAY_DATA_FILE: dataFile
+      AWWAL_GATEWAY_DATA_FILE: dataFile,
+      GATEWAY_API_KEY
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -60,7 +64,7 @@ after(async () => {
 test('pairing keys are permanent until revoked', async () => {
   const createResponse = await fetch(`${BASE_URL}/api/vault/pairing-tokens`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: jsonAuthHeaders,
     body: JSON.stringify({
       label: 'Hermes VPS',
       agentType: 'hermes',
@@ -74,7 +78,7 @@ test('pairing keys are permanent until revoked', async () => {
   assert.match(created.secret, /^um_/);
   assert.equal(Object.hasOwn(created, 'expiresAt'), false);
 
-  const listResponse = await fetch(`${BASE_URL}/api/vault/pairing-tokens`);
+  const listResponse = await fetch(`${BASE_URL}/api/vault/pairing-tokens`, { headers: authHeaders });
   assert.equal(listResponse.status, 200);
   const listed = await listResponse.json();
   assert.equal(listed.tokens.length, 1);
@@ -86,6 +90,7 @@ test('pairing keys are permanent until revoked', async () => {
 test('pairing token list rejects non-local clients before exposing secrets', async () => {
   const response = await fetch(`${BASE_URL}/api/vault/pairing-tokens`, {
     headers: {
+      ...authHeaders,
       'X-Forwarded-For': '203.0.113.10'
     }
   });
@@ -96,7 +101,7 @@ test('pairing token list rejects non-local clients before exposing secrets', asy
 test('pairing keys survive gateway restart until revoked', async () => {
   const createResponse = await fetch(`${BASE_URL}/api/vault/pairing-tokens`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: jsonAuthHeaders,
     body: JSON.stringify({
       label: 'Restart Durable Key',
       agentType: 'hermes',
@@ -109,7 +114,7 @@ test('pairing keys survive gateway restart until revoked', async () => {
   await stopServer();
   await startServer();
 
-  const listAfterRestart = await fetch(`${BASE_URL}/api/vault/pairing-tokens`);
+  const listAfterRestart = await fetch(`${BASE_URL}/api/vault/pairing-tokens`, { headers: authHeaders });
   assert.equal(listAfterRestart.status, 200);
   const persisted = await listAfterRestart.json();
   const restored = persisted.tokens.find((token) => token.tokenId === created.tokenId);
@@ -120,7 +125,7 @@ test('pairing keys survive gateway restart until revoked', async () => {
 
   const revokeResponse = await fetch(`${BASE_URL}/api/vault/revoke`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: jsonAuthHeaders,
     body: JSON.stringify({ tokenId: created.tokenId })
   });
   assert.equal(revokeResponse.status, 200);
@@ -128,7 +133,7 @@ test('pairing keys survive gateway restart until revoked', async () => {
   await stopServer();
   await startServer();
 
-  const listAfterRevokeRestart = await fetch(`${BASE_URL}/api/vault/pairing-tokens`);
+  const listAfterRevokeRestart = await fetch(`${BASE_URL}/api/vault/pairing-tokens`, { headers: authHeaders });
   assert.equal(listAfterRevokeRestart.status, 200);
   const afterRevoke = await listAfterRevokeRestart.json();
   assert.equal(afterRevoke.tokens.some((token) => token.tokenId === created.tokenId), false);
@@ -137,7 +142,7 @@ test('pairing keys survive gateway restart until revoked', async () => {
 test('pairing keys can be renamed, rescoped, and regenerated', async () => {
   const createResponse = await fetch(`${BASE_URL}/api/vault/pairing-tokens`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: jsonAuthHeaders,
     body: JSON.stringify({
       label: 'Editable Key',
       agentType: 'hermes',
@@ -149,7 +154,7 @@ test('pairing keys can be renamed, rescoped, and regenerated', async () => {
 
   const updateResponse = await fetch(`${BASE_URL}/api/vault/pairing-tokens/${created.tokenId}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: jsonAuthHeaders,
     body: JSON.stringify({
       label: 'Edited Key',
       capabilities: ['calendar', 'files']
@@ -162,7 +167,8 @@ test('pairing keys can be renamed, rescoped, and regenerated', async () => {
   assert.equal(updated.token.secret, created.secret);
 
   const regenerateResponse = await fetch(`${BASE_URL}/api/vault/pairing-tokens/${created.tokenId}/regenerate`, {
-    method: 'POST'
+    method: 'POST',
+    headers: authHeaders
   });
   assert.equal(regenerateResponse.status, 200);
   const regenerated = await regenerateResponse.json();
@@ -171,40 +177,64 @@ test('pairing keys can be renamed, rescoped, and regenerated', async () => {
   assert.equal(regenerated.token.claimedAt, null);
 });
 
-test('connected agents expose slash commands', async () => {
-  const response = await fetch(`${BASE_URL}/api/agents/hermes/commands`);
+test('connected agents expose slash commands only to gateway callers', async () => {
+  const unauthorized = await fetch(`${BASE_URL}/api/agents/hermes/commands`);
+  assert.equal(unauthorized.status, 401);
+
+  const response = await fetch(`${BASE_URL}/api/agents/hermes/commands`, { headers: authHeaders });
   assert.equal(response.status, 200);
   const payload = await response.json();
 
   assert.equal(payload.agentId, 'hermes');
   assert.ok(payload.commands.some((command) => command.name === 'help'));
-  assert.ok(payload.commands.some((command) => command.name === 'itinerary'));
+  assert.ok(payload.commands.some((command) => command.name === 'tools'));
   assert.ok(payload.commands.every((command) => !command.name.startsWith('/')));
 });
 
-test('slash command execution routes through the selected agent', async () => {
-  const response = await fetch(`${BASE_URL}/api/agents/hermes/commands/execute`, {
+test('slash command execution routes through the selected agent only for gateway callers', async () => {
+  const body = JSON.stringify({
+    sessionId: 'default',
+    command: 'help',
+    args: {},
+    rawText: '/help'
+  });
+  const unauthorized = await fetch(`${BASE_URL}/api/agents/hermes/commands/execute`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sessionId: 'default',
-      command: 'help',
-      args: {},
-      rawText: '/help'
-    })
+    body
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const response = await fetch(`${BASE_URL}/api/agents/hermes/commands/execute`, {
+    method: 'POST',
+    headers: jsonAuthHeaders,
+    body
   });
   assert.equal(response.status, 200);
   const payload = await response.json();
 
   assert.equal(payload.success, true);
   assert.match(payload.text, /Hermes/i);
-  assert.match(payload.text, /\/itinerary/);
+  assert.match(payload.text, /\/tools/);
+});
+
+test('audit events require gateway auth and track safe operations', async () => {
+  const unauthorized = await fetch(`${BASE_URL}/api/audit/events`);
+  assert.equal(unauthorized.status, 401);
+
+  const response = await fetch(`${BASE_URL}/api/audit/events`, { headers: authHeaders });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+
+  assert.ok(Array.isArray(payload.events));
+  assert.ok(payload.events.some((event) => event.type === 'vault.token.created'));
+  assert.ok(payload.events.every((event) => !JSON.stringify(event.details || {}).includes(GATEWAY_API_KEY)));
 });
 
 test('slash command execution preserves agent command errors', async () => {
   const response = await fetch(`${BASE_URL}/api/agents/hermes/commands/execute`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: jsonAuthHeaders,
     body: JSON.stringify({
       sessionId: 'default',
       command: 'does_not_exist',

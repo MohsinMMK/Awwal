@@ -1,12 +1,12 @@
 package com.universal.messenger.model
 
 data class EmptyTimelineState(
-    val title: String = "Ready when you are",
-    val message: String = "Ask Hermes to plan travel, summarize receipts, or compare budget options.",
+    val title: String = "Start a conversation",
+    val message: String = "Ask your connected agent to help with this conversation.",
     val suggestions: List<String> = listOf(
-        "Find a flight to LAX tomorrow",
-        "Summarize my latest receipts",
-        "Compare this trip budget"
+        "What can you do?",
+        "Summarize this thread",
+        "Show available tools"
     )
 )
 
@@ -18,6 +18,6 @@ data class OfflineModeState(
 
 data class NoAgentSelectedState(
     val title: String = "Choose an agent",
-    val message: String = "Pick Hermes, OpenClaw, or Aether to start a focused thread.",
+    val message: String = "Connect or select an agent to start a focused thread.",
     val actionLabel: String = "Open agent picker"
 )

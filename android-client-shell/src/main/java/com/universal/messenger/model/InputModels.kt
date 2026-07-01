@@ -53,18 +53,18 @@ val HermesCommandChips = listOf(
         slashName = "summarize"
     ),
     InputCommandChip(
-        id = "email",
-        label = "Email",
-        prompt = "Summarize latest email receipts and draft a reply.",
-        description = "Summarize workspace email",
-        slashName = "email"
+        id = "slash_status",
+        label = "/status",
+        prompt = "/status",
+        description = "Show current agent status",
+        slashName = "status"
     ),
     InputCommandChip(
-        id = "calendar",
-        label = "Calendar",
-        prompt = "Check my calendar and find the best travel window.",
-        description = "Check calendar availability",
-        slashName = "calendar"
+        id = "slash_tools",
+        label = "/tools",
+        prompt = "/tools",
+        description = "List available agent tools",
+        slashName = "tools"
     ),
     InputCommandChip(
         id = "ocr",
@@ -91,8 +91,8 @@ val HermesMockAttachments = listOf(
         statusLabel = "OCR ready"
     ),
     InputAttachment(
-        id = "itinerary_lax",
-        displayName = "itinerary_lax.pdf",
+        id = "briefing_pdf",
+        displayName = "briefing.pdf",
         type = InputAttachmentType.Pdf,
         sizeLabel = "840 KB",
         statusLabel = "Parsed"

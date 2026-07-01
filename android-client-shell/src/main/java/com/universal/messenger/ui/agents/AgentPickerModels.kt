@@ -27,13 +27,22 @@ enum class AgentTone {
 
 fun AgentEntity.toAgentPickerModel(
     metadata: AgentCatalogMetadata = AgentCatalogMetadata.forAgent(agentId)
-): AgentPickerModel = AgentPickerModel(
-    agentId = agentId,
-    name = name,
-    description = description,
-    taskTags = metadata.taskTags,
-    accent = metadata.accent
-)
+): AgentPickerModel {
+    val dynamicTags = capabilities
+        .split(',')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .take(4)
+        .map { capability -> capability.replaceFirstChar { it.uppercase() } }
+
+    return AgentPickerModel(
+        agentId = agentId,
+        name = name,
+        description = description,
+        taskTags = dynamicTags.ifEmpty { metadata.taskTags },
+        accent = metadata.accent
+    )
+}
 
 private fun String.agentInitials(): String =
     split(" ", "-", "_")

@@ -32,6 +32,9 @@
 -keep class io.ktor.serialization.** { *; }
 -dontwarn io.ktor.**
 
+# AndroidX Security / Tink compile-time annotations
+-dontwarn com.google.errorprone.annotations.**
+
 # OkHttp (Ktor engine)
 -dontwarn okhttp3.**
 -dontwarn okio.**

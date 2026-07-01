@@ -46,9 +46,13 @@ import com.universal.messenger.ui.theme.QuietSuccess
 import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.ui.theme.hermesTabScreen
 import com.universal.messenger.ui.thoughts.ThoughtModeSelector
+import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 @Composable
 fun SettingsScreen(
@@ -56,6 +60,7 @@ fun SettingsScreen(
     onIntent: (ChatIntent) -> Unit,
     onOpenVault: () -> Unit,
     onOpenOnboarding: () -> Unit,
+    onExportDiagnostics: () -> Unit,
     bottomPadding: Dp,
     includeStatusBarsPadding: Boolean,
     modifier: Modifier = Modifier
@@ -68,6 +73,12 @@ fun SettingsScreen(
     }
     LaunchedEffect(uiState.gatewayApiKey) {
         apiKeyDraft = uiState.gatewayApiKey
+    }
+    LaunchedEffect(uiState.gatewayBaseUrl, uiState.gatewayApiKey) {
+        val effectiveKey = uiState.gatewayApiKey.ifBlank { uiState.defaultGatewayApiKey }
+        if (effectiveKey.isNotBlank()) {
+            onIntent(ChatIntent.RefreshAuditEvents)
+        }
     }
 
     val hasGatewayChanges = gatewayDraft.trim().trimEnd('/') !=
@@ -261,6 +272,74 @@ fun SettingsScreen(
         }
 
         item {
+            HermesSectionLabel(text = "Diagnostics")
+            HermesGroupCard {
+                Column(
+                    modifier = Modifier.padding(HermesAppTokens.spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+                ) {
+                    Text(
+                        text = "Export a redacted support report with app, gateway, agent, chat, and vault state. Access keys, tokens, and secrets are never included.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = onExportDiagnostics,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Export diagnostics")
+                    }
+                }
+            }
+        }
+
+        item {
+            HermesSectionLabel(text = "Gateway audit")
+            HermesGroupCard {
+                Column(
+                    modifier = Modifier.padding(HermesAppTokens.spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Recent server events",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        TextButton(
+                            enabled = !uiState.auditLogLoading,
+                            onClick = { onIntent(ChatIntent.RefreshAuditEvents) }
+                        ) {
+                            Text(if (uiState.auditLogLoading) "Loading" else "Refresh")
+                        }
+                    }
+                    Text(
+                        text = "Shows authenticated gateway events already redacted by server. Use this to verify agent, vault, and command activity.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    uiState.auditLogError?.let { error ->
+                        HermesFormError("Audit log unavailable: $error")
+                    }
+                    if (uiState.auditEvents.isEmpty() && !uiState.auditLogLoading && uiState.auditLogError == null) {
+                        Text(
+                            text = "No audit events yet.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    uiState.auditEvents.take(8).forEach { event ->
+                        AuditEventRow(event = event)
+                    }
+                }
+            }
+        }
+
+        item {
             HermesSectionLabel(text = "Advanced")
             HermesGroupCard {
                 HermesIconListRow(
@@ -297,6 +376,61 @@ private fun agentCountLabel(count: Int): String = when (count) {
     0 -> "No agents registered yet"
     1 -> "1 agent registered in this app"
     else -> "$count agents registered in this app"
+}
+
+@Composable
+private fun AuditEventRow(event: AuditEventDto) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xxs)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = event.type,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelLarge
+            )
+            Text(
+                text = event.timestamp.take(19).replace('T', ' '),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        Text(
+            text = "Actor: ${event.actor.ifBlank { "gateway" }}",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        val details = event.details.entries
+            .sortedBy { it.key }
+            .joinToString(" • ") { (key, value) -> "$key=${value.safeAuditValue()}" }
+        if (details.isNotBlank()) {
+            Text(
+                text = details,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+private fun kotlinx.serialization.json.JsonElement.safeAuditValue(): String {
+    val raw = (this as? JsonPrimitive)?.contentOrNull ?: toString()
+    val redacted = if (
+        raw.contains("Bearer ", ignoreCase = true) ||
+        raw.contains("token", ignoreCase = true) ||
+        raw.contains("secret", ignoreCase = true) ||
+        raw.contains("key", ignoreCase = true)
+    ) {
+        "[redacted]"
+    } else {
+        raw
+    }
+    return redacted.take(96)
 }
 
 private fun streamModeLabel(usesMockFallback: Boolean): String =

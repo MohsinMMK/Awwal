@@ -13,6 +13,9 @@ android-client-shell/*.keystore
 android-client-shell/*.iml
 android-client-shell/.idea/
 
+# Ephemeral agent context (use agents.md + docs/ instead)
+context/
+
 # Taskplane runtime/local state
 .pi/
 .taskplane/
@@ -23,6 +26,7 @@ taskplane-tasks/**/.lock
 taskplane-tasks/**/tmp/
 taskplane-tasks/**/runtime/
 taskplane-tasks/**/.runtime/
+taskplane-tasks/**/.reviews/
 
 # Local agent/tool state
 .antigravitycli/

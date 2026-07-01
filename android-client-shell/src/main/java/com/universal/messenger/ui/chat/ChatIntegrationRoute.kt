@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,10 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -36,7 +41,6 @@ import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.ui.agents.AgentProfileSelector
-import com.universal.messenger.ui.agents.MockAgentCatalog
 import com.universal.messenger.ui.agents.toAgentPickerModel
 import com.universal.messenger.ui.theme.HermesAppTokens
 import com.universal.messenger.viewmodel.ChatIntent
@@ -46,6 +50,7 @@ import kotlinx.serialization.json.JsonObject
 
 data class ChatShellState(
     val activeAgentName: String,
+    val activeAgentSubtitle: String,
     val messages: List<ChatMessageUi>,
     val timelineItems: List<ChatTimelineItem>,
     val cardPayloads: List<JsonObject>,
@@ -61,16 +66,18 @@ fun ChatUiState.toChatShellState(
         detail = "Connected agents stream through the Hermes gateway."
     )
 ): ChatShellState {
-    val agents = availableAgents.ifEmpty { MockAgentCatalog.defaultAgents.map { it.toAgentEntityFallback() } }
+    val agents = availableAgents
     val activeAgent = agents.firstOrNull { it.agentId == activeAgentId }
     val timelineItems = messages.mapIndexed { index, message ->
         when (message) {
             is ChatMessage.User -> ChatTimelineItem.Bubble(
                 ChatMessageUi(
-                    id = "user-$index-${message.text.stableUiSuffix()}",
+                    id = "user-${message.messageId}-$index-${message.text.stableUiSuffix()}",
                     author = ChatMessageAuthor.User,
                     text = message.text,
-                    timestamp = "now"
+                    timestamp = "now",
+                    deliveryStatus = message.deliveryStatus,
+                    retryCount = message.retryCount
                 )
             )
             is ChatMessage.Command -> ChatTimelineItem.CommandEvent(
@@ -100,6 +107,7 @@ fun ChatUiState.toChatShellState(
 
     return ChatShellState(
         activeAgentName = activeAgent?.name ?: "No agent",
+        activeAgentSubtitle = activeAgent?.dynamicSubtitle() ?: "Connect an agent to start chatting",
         messages = messageRows,
         timelineItems = orderedItems,
         cardPayloads = emptyList(),
@@ -120,7 +128,7 @@ fun ChatIntegrationRoute(
     onAttachClick: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onClearAttachments: () -> Unit = {},
-    onVoiceMockClick: () -> Unit = {},
+    onVoiceMockClick: (() -> Unit)? = null,
     offlineModeState: OfflineModeState = OfflineModeState(
         enabled = false,
         label = "Agent gateway",
@@ -129,6 +137,12 @@ fun ChatIntegrationRoute(
 ) {
     var pickerOpen by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
+    var renameDraft by remember(uiState.activeSessionId) { mutableStateOf("") }
+    var renameAgentId by remember(uiState.activeSessionId) { mutableStateOf<String?>(null) }
+    var renameSessionId by remember(uiState.activeSessionId) { mutableStateOf<String?>(null) }
+    var deleteAgentId by remember(uiState.activeSessionId) { mutableStateOf<String?>(null) }
+    var deleteSessionId by remember(uiState.activeSessionId) { mutableStateOf<String?>(null) }
+    var deleteSessionTitle by remember(uiState.activeSessionId) { mutableStateOf("") }
     val shellState = remember(
         uiState.messages,
         uiState.activeGenerativeUi,
@@ -140,7 +154,6 @@ fun ChatIntegrationRoute(
     }
     val agents = remember(uiState.availableAgents) {
         uiState.availableAgents.map { it.toAgentPickerModel() }
-            .ifEmpty { MockAgentCatalog.defaultAgents }
     }
     val localAttachments = remember(uiState.activeAgentId, uiState.activeSessionId) {
         mutableStateListOf<InputAttachment>().apply { addAll(attachments) }
@@ -148,9 +161,13 @@ fun ChatIntegrationRoute(
     var nextMockAttachmentIndex by remember(uiState.activeAgentId, uiState.activeSessionId) {
         mutableStateOf(localAttachments.size)
     }
+    val failedUserMessageCount = uiState.messages.count {
+        it is ChatMessage.User && it.deliveryStatus in setOf("failed", "queued")
+    }
 
     ChatShell(
         activeAgentName = shellState.activeAgentName,
+        activeAgentSubtitle = shellState.activeAgentSubtitle,
         messages = shellState.messages,
         listState = listState,
         timelineItems = shellState.timelineItems,
@@ -192,7 +209,7 @@ fun ChatIntegrationRoute(
             }
         },
         onVoiceMockClick = onVoiceMockClick,
-        onUiAction = { action, payload -> onIntent(ChatIntent.ExecuteUiAction(action, payload)) },
+        onUiAction = { action, payload -> onIntent(ChatIntent.RequestActionApproval(action, payload)) },
         overlay = { _: PaddingValues ->
             if (detailsOpen) {
                 val tokens = HermesAppTokens
@@ -221,12 +238,34 @@ fun ChatIntegrationRoute(
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleMedium
                         )
+                        AssistChip(
+                            enabled = uiState.activeAgentId.isNotBlank(),
+                            onClick = {
+                                detailsOpen = false
+                                onIntent(ChatIntent.StartNewSession(uiState.activeAgentId))
+                            },
+                            label = { Text("New chat") }
+                        )
+                        if (failedUserMessageCount > 0) {
+                            AssistChip(
+                                onClick = { onIntent(ChatIntent.RetryFailedMessages) },
+                                label = { Text("Retry $failedUserMessageCount failed message${if (failedUserMessageCount == 1) "" else "s"}") }
+                            )
+                        }
                         Text(
                             text = "Sessions",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelSmall
                         )
+                        if (uiState.availableSessions.isEmpty()) {
+                            Text(
+                                text = "No conversations yet. Start a new chat after connecting an agent.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                         uiState.availableSessions.forEach { session ->
+                            val isActiveSession = session.agentId == uiState.activeAgentId && session.sessionId == uiState.activeSessionId
                             Surface(
                                 onClick = {
                                     detailsOpen = false
@@ -241,25 +280,69 @@ fun ChatIntegrationRoute(
                                     verticalArrangement = Arrangement.spacedBy(tokens.spacing.xxs)
                                 ) {
                                     Text(
-                                        text = session.title,
+                                        text = if (isActiveSession) "${session.title} · active" else session.title,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(
-                                        text = session.summary,
+                                        text = session.summary.ifBlank { "No messages yet" },
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.bodySmall
                                     )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)) {
+                                        TextButton(onClick = {
+                                            renameDraft = session.title
+                                            renameAgentId = session.agentId
+                                            renameSessionId = session.sessionId
+                                        }) {
+                                            Text("Rename")
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                deleteAgentId = session.agentId
+                                                deleteSessionId = session.sessionId
+                                                deleteSessionTitle = session.title
+                                            }
+                                        ) {
+                                            Text("Delete")
+                                        }
+                                    }
                                 }
                             }
                         }
-                        AssistChip(
-                            onClick = {
-                                detailsOpen = false
-                                onIntent(ChatIntent.StartNewSession(uiState.activeAgentId))
-                            },
-                            label = { Text("Start new session") }
-                        )
+                        if (renameDraft.isNotBlank()) {
+                            OutlinedTextField(
+                                value = renameDraft,
+                                onValueChange = { renameDraft = it.take(80) },
+                                label = { Text("Session title") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)) {
+                                TextButton(onClick = {
+                                    renameDraft = ""
+                                    renameAgentId = null
+                                    renameSessionId = null
+                                }) {
+                                    Text("Cancel")
+                                }
+                                TextButton(
+                                    enabled = renameDraft.isNotBlank(),
+                                    onClick = {
+                                        val targetAgentId = renameAgentId
+                                        val targetSessionId = renameSessionId
+                                        if (targetAgentId != null && targetSessionId != null) {
+                                            onIntent(ChatIntent.RenameSession(targetAgentId, targetSessionId, renameDraft))
+                                        }
+                                        renameDraft = ""
+                                        renameAgentId = null
+                                        renameSessionId = null
+                                    }
+                                ) {
+                                    Text("Save title")
+                                }
+                            }
+                        }
                         Text(
                             text = "Capabilities and sub-agents stay visible in the Agents tab.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -267,6 +350,74 @@ fun ChatIntegrationRoute(
                         )
                     }
                 }
+            }
+            uiState.pendingActionApproval?.let { pending ->
+                AlertDialog(
+                    onDismissRequest = { onIntent(ChatIntent.RejectPendingAction) },
+                    title = { Text("Approve action?") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+                            Text("Agent requests permission before running this action.")
+                            Text(
+                                text = "Action: ${pending.action}",
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = pending.payload.toApprovalPreview(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = { onIntent(ChatIntent.ApprovePendingAction) }) {
+                            Text("Approve")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { onIntent(ChatIntent.RejectPendingAction) }) {
+                            Text("Reject")
+                        }
+                    }
+                )
+            }
+            if (deleteSessionId != null) {
+                AlertDialog(
+                    onDismissRequest = {
+                        deleteAgentId = null
+                        deleteSessionId = null
+                        deleteSessionTitle = ""
+                    },
+                    title = { Text("Delete conversation?") },
+                    text = {
+                        Text("Delete '$deleteSessionTitle' from this device. Messages and thoughts in this conversation will be removed.")
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            val targetAgentId = deleteAgentId
+                            val targetSessionId = deleteSessionId
+                            if (targetAgentId != null && targetSessionId != null) {
+                                onIntent(ChatIntent.DeleteSession(targetAgentId, targetSessionId))
+                            }
+                            deleteAgentId = null
+                            deleteSessionId = null
+                            deleteSessionTitle = ""
+                            detailsOpen = false
+                        }) {
+                            Text("Delete")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            deleteAgentId = null
+                            deleteSessionId = null
+                            deleteSessionTitle = ""
+                        }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
             }
             if (pickerOpen) {
                 val tokens = HermesAppTokens
@@ -296,7 +447,7 @@ fun ChatIntegrationRoute(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Switch between Hermes, OpenClaw, and Aether without losing timeline context.",
+                            text = "Switch only between connected agents discovered from your gateway or added with a per-agent endpoint.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -316,13 +467,32 @@ fun ChatIntegrationRoute(
     )
 }
 
+private fun Map<String, String>.toApprovalPreview(): String {
+    if (isEmpty()) return "No payload fields."
+    return entries.sortedBy { it.key }.joinToString("\n") { (key, value) ->
+        val safeValue = if (key.contains("key", ignoreCase = true) ||
+            key.contains("token", ignoreCase = true) ||
+            key.contains("secret", ignoreCase = true)
+        ) {
+            "[redacted]"
+        } else {
+            value.take(120)
+        }
+        "$key: $safeValue"
+    }
+}
+
 private fun String.stableUiSuffix(): String =
     hashCode().toUInt().toString(16).take(8)
 
-private fun com.universal.messenger.ui.agents.AgentPickerModel.toAgentEntityFallback(): AgentEntity = AgentEntity(
-    agentId = agentId,
-    name = name,
-    avatarUrl = "",
-    description = description,
-    endpoint = ""
-)
+private fun AgentEntity.dynamicSubtitle(): String {
+    description.trim().takeIf { it.isNotBlank() }?.let { return it }
+    val capabilitySummary = capabilities
+        .split(',')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .take(3)
+        .joinToString(" • ") { capability -> capability.replaceFirstChar { it.uppercase() } }
+    return capabilitySummary.ifBlank { "Connected agent" }
+}
+

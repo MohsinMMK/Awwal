@@ -20,8 +20,8 @@ fun ChatScreenPreview(
     ChatIntegrationRoute(
         uiState = ChatUiState(
             messages = listOf(
-                ChatMessage.User("Summarize attached receipt, find budget impact, and show itinerary context."),
-                ChatMessage.AgentText("Mock stream is checking local files, Workspace cards, and travel context."),
+                ChatMessage.User("Summarize attached document and show key next steps."),
+                ChatMessage.AgentText("Preview stream is checking local files, tools, and conversation context."),
                 ChatMessage.GenerativeUiCard("gmail-preview", HermesPreviewFixtures.googleCardPayloads[0]),
                 ChatMessage.GenerativeUiCard("itinerary-preview", HermesPreviewFixtures.googleCardPayloads[3]),
                 ChatMessage.GenerativeUiCard("ocr-preview", HermesPreviewFixtures.ocrPayload)

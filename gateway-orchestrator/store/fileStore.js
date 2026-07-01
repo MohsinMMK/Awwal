@@ -13,6 +13,14 @@ const serializePairingToken = (token) => ({
   revokedAt: token.revokedAt || null
 });
 
+const serializeAuditEvent = (event) => ({
+  id: event.id,
+  type: event.type,
+  timestamp: event.timestamp,
+  actor: event.actor || 'gateway',
+  details: event.details || {}
+});
+
 const serializeConnectedAgent = (agent) => ({
   agentId: agent.agentId,
   name: agent.name,
@@ -33,7 +41,7 @@ const serializeConnectedAgent = (agent) => ({
 export function createFileStore(filePath) {
   return {
     kind: 'file',
-    async load({ pairingTokens, agents }, { sanitizeCapabilities }) {
+    async load({ pairingTokens, agents, auditEvents }, { sanitizeCapabilities }) {
       try {
         const store = JSON.parse(readFileSync(filePath, 'utf8'));
         if (Array.isArray(store.pairingTokens)) {
@@ -51,6 +59,12 @@ export function createFileStore(filePath) {
               revokedAt: null
             });
           });
+        }
+        if (Array.isArray(store.auditEvents) && auditEvents) {
+          auditEvents.splice(0, auditEvents.length, ...store.auditEvents
+            .filter((event) => event?.id && event?.type && event?.timestamp)
+            .slice(0, 250)
+            .map(serializeAuditEvent));
         }
         if (Array.isArray(store.connectedAgents) && agents) {
           store.connectedAgents.forEach((agent) => {
@@ -79,11 +93,12 @@ export function createFileStore(filePath) {
         }
       }
     },
-    async persist({ pairingTokens, agents }) {
+    async persist({ pairingTokens, agents, auditEvents }) {
       const store = {
-        version: 2,
+        version: 3,
         pairingTokens: Array.from(pairingTokens.values()).map(serializePairingToken),
-        connectedAgents: agents ? Array.from(agents.values()).map(serializeConnectedAgent) : []
+        connectedAgents: agents ? Array.from(agents.values()).map(serializeConnectedAgent) : [],
+        auditEvents: Array.isArray(auditEvents) ? auditEvents.slice(0, 250).map(serializeAuditEvent) : []
       };
       mkdirSync(dirname(filePath), { recursive: true });
       writeFileSync(filePath, `${JSON.stringify(store, null, 2)}\n`, {

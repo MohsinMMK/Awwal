@@ -3,8 +3,13 @@ package com.universal.messenger.ui.onboarding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -12,12 +17,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -33,7 +40,8 @@ import com.universal.messenger.viewmodel.GatewayConnectionStatus
 fun OnboardingWizardDialog(
     uiState: ChatUiState,
     onIntent: (ChatIntent) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onScanSetupQr: () -> Unit = {}
 ) {
     if (!uiState.showOnboarding) return
 
@@ -41,7 +49,18 @@ fun OnboardingWizardDialog(
     var gatewayDraft by rememberSaveable(uiState.gatewayBaseUrl) { mutableStateOf(uiState.gatewayBaseUrl) }
     var apiKeyDraft by rememberSaveable(uiState.gatewayApiKey) { mutableStateOf(uiState.gatewayApiKey) }
     var pasteDraft by rememberSaveable { mutableStateOf("") }
+    var linkApplied by rememberSaveable { mutableStateOf(false) }
     val setupPage = "${uiState.gatewayBaseUrl.ifBlank { uiState.defaultGatewayBaseUrl }.trimEnd('/')}/setup"
+    val hasHermes = uiState.availableAgents.any { it.agentId == "hermes" }
+    val isGatewayOnline = uiState.gatewayConnectionStatus == GatewayConnectionStatus.Online
+    val canDiscoverHermes = isGatewayOnline || uiState.setupHermesReady
+
+    LaunchedEffect(linkApplied, uiState.isLoading, uiState.error, hasHermes, canDiscoverHermes) {
+        if (linkApplied && !uiState.isLoading && uiState.error == null && (hasHermes || canDiscoverHermes)) {
+            step = if (hasHermes) 3 else 2
+            linkApplied = false
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -50,12 +69,17 @@ fun OnboardingWizardDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp)
+                .imePadding()
+                .navigationBarsPadding(),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier
+                    .padding(20.dp)
+                    .heightIn(max = 640.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text("Welcome to Awwal", style = MaterialTheme.typography.headlineSmall)
@@ -67,9 +91,14 @@ fun OnboardingWizardDialog(
                 when (step) {
                     0 -> {
                         Text(
-                            "Open $setupPage on another device, enter your gateway access key, then paste the generated setup link here. Manual server + key entry is available below.",
+                            "Guided setup connects the phone to an Awwal gateway first. If all agents live behind one VPS/domain, use the setup link. If each agent has its own VPS/domain, use Advanced per-agent setup after gateway setup.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Setup page: $setupPage",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium
                         )
                         OutlinedTextField(
                             value = pasteDraft,
@@ -79,20 +108,41 @@ fun OnboardingWizardDialog(
                             colors = hermesOutlinedFieldColors()
                         )
                         HermesPrimaryAction(
-                            label = "Apply pasted link",
+                            label = "Scan setup QR",
                             onClick = {
+                                linkApplied = true
+                                onScanSetupQr()
+                            },
+                            enabled = !uiState.isLoading
+                        )
+                        HermesPrimaryAction(
+                            label = if (uiState.isLoading && linkApplied) "Applying setup link…" else "Apply setup link",
+                            onClick = {
+                                linkApplied = true
                                 onIntent(ChatIntent.ApplyConnectionLink(pasteDraft))
-                            }
+                            },
+                            enabled = pasteDraft.isNotBlank() && !uiState.isLoading
                         )
                         TextButton(onClick = { step = 1 }) {
-                            Text("Enter manually")
+                            Text("Enter gateway manually")
+                        }
+                        TextButton(onClick = {
+                            onIntent(ChatIntent.OpenAgents)
+                            onDismiss()
+                        }) {
+                            Text("Use per-agent endpoint instead")
                         }
                     }
                     1 -> {
+                        Text(
+                            "Enter the gateway URL and access key. The gateway can manage many agents and keep their upstream secrets off the phone.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                         OutlinedTextField(
                             value = gatewayDraft,
                             onValueChange = { gatewayDraft = it },
-                            label = { Text("Server address") },
+                            label = { Text("Gateway URL") },
                             placeholder = { Text(uiState.defaultGatewayBaseUrl) },
                             modifier = Modifier.fillMaxWidth(),
                             colors = hermesOutlinedFieldColors()
@@ -100,39 +150,70 @@ fun OnboardingWizardDialog(
                         OutlinedTextField(
                             value = apiKeyDraft,
                             onValueChange = { apiKeyDraft = it },
-                            label = { Text("Access key") },
+                            label = { Text("Gateway access key") },
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             modifier = Modifier.fillMaxWidth(),
                             colors = hermesOutlinedFieldColors()
                         )
                         HermesPrimaryAction(
-                            label = "Save and check",
+                            label = "Save gateway and discover agents",
                             onClick = {
                                 onIntent(ChatIntent.UpdateGatewayCredentials(gatewayDraft, apiKeyDraft))
                                 onIntent(ChatIntent.RefreshGatewayConnectionStatus)
                                 step = 2
-                            }
+                            },
+                            enabled = gatewayDraft.isNotBlank() && !uiState.isLoading
                         )
                     }
                     2 -> {
                         val status = when (uiState.gatewayConnectionStatus) {
-                            GatewayConnectionStatus.Online -> "Gateway is online."
-                            GatewayConnectionStatus.Checking -> "Checking connection…"
-                            GatewayConnectionStatus.Offline -> "Gateway is offline. Go back and verify URL + access key."
+                            GatewayConnectionStatus.Online -> "Gateway online. Ready to discover Hermes."
+                            GatewayConnectionStatus.Checking -> "Checking gateway…"
+                            GatewayConnectionStatus.Offline -> "Gateway offline. Go back and verify URL + access key."
                             GatewayConnectionStatus.Unknown -> "Connection not checked yet."
                         }
                         Text(status, style = MaterialTheme.typography.bodyMedium)
-                        HermesPrimaryAction(
-                            label = "Add Hermes",
-                            onClick = { onIntent(ChatIntent.ConnectHermesOneTap) }
+                        Text(
+                            if (hasHermes) {
+                                "Hermes is connected. You can test chat now."
+                            } else {
+                                "Add Hermes from this gateway. If Hermes is on a separate domain/VPS, use the advanced per-agent endpoint form."
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
                         )
-                        TextButton(onClick = { onIntent(ChatIntent.RefreshGatewayConnectionStatus) }) {
-                            Text("Recheck connection")
+                        HermesPrimaryAction(
+                            label = when {
+                                hasHermes -> "Continue to test chat"
+                                uiState.isLoading -> "Adding Hermes…"
+                                else -> "Add Hermes from gateway"
+                            },
+                            onClick = {
+                                if (hasHermes) {
+                                    step = 3
+                                } else {
+                                    onIntent(ChatIntent.ConnectHermesOneTap)
+                                }
+                            },
+                            enabled = hasHermes || (isGatewayOnline && !uiState.isLoading)
+                        )
+                        TextButton(
+                            enabled = !uiState.isLoading,
+                            onClick = { onIntent(ChatIntent.RefreshGatewayConnectionStatus) }
+                        ) {
+                            Text("Recheck gateway")
+                        }
+                        TextButton(onClick = {
+                            onIntent(ChatIntent.OpenAgents)
+                            onDismiss()
+                        }) {
+                            Text("Advanced per-agent setup")
                         }
                     }
                     else -> {
                         Text(
-                            "Send a quick hello to confirm everything works.",
+                            "Send one test message to verify gateway, Hermes, and streaming are working.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         HermesPrimaryAction(
@@ -147,7 +228,7 @@ fun OnboardingWizardDialog(
                             onIntent(ChatIntent.CompleteOnboarding)
                             onDismiss()
                         }) {
-                            Text("Skip test")
+                            Text("Finish without test")
                         }
                     }
                 }

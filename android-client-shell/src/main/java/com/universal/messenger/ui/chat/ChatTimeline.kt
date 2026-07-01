@@ -98,11 +98,7 @@ fun ChatTimeline(
                 item(key = "no-agent-selected") {
                     timelineItem { NoAgentSelectedPlaceholder(state = noAgentSelectedState) }
                 }
-            } else if (displayItems.isEmpty()) {
-                item(key = "empty") {
-                    timelineItem { EmptyTimelinePlaceholder() }
-                }
-            } else {
+            } else if (displayItems.isNotEmpty()) {
                 items(
                     items = displayItems,
                     key = { it.id }
@@ -117,6 +113,10 @@ fun ChatTimeline(
                             )
                         }
                     }
+                }
+            } else {
+                item(key = "empty-timeline") {
+                    timelineItem { EmptyTimelinePlaceholder() }
                 }
             }
 

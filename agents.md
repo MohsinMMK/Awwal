@@ -104,7 +104,10 @@ Useful IDs/state:
 ## Codebase Structure
 
 ```
-├── agents.md                          # This file
+├── agents.md                          # This file (source of truth)
+├── docs/
+│   ├── production-readiness-plan.md   # Active production roadmap
+│   └── android-apk-release-flow.md    # GitHub Actions staging APK workflow
 ├── test.sh                            # Local gateway + Android scaffold verification
 ├── scripts/
 │   ├── bootstrap-khanect-vps.sh       # Sync gateway to VPS, systemd, secrets scaffold
@@ -125,7 +128,8 @@ Useful IDs/state:
 │   ├── middleware/requireGatewayAuth.js
 │   ├── setup/
 │   │   ├── mobileSetupRoutes.js       # /setup page, codes, discover, connect-hermes
-│   │   └── renderSetupPage.js         # Operator QR generator HTML
+│   │   ├── renderSetupPage.js         # Operator QR generator HTML
+│   │   └── renderAdminConsole.js      # Operator /admin console
 │   ├── adapters/
 │   │   ├── hermesBridge.js            # Proxies /agents/hermes → upstream Hermes
 │   │   ├── openclawBridge.js
@@ -145,7 +149,10 @@ Useful IDs/state:
         │   ├── GatewayAuthProvider.kt # Runtime API key override
         │   └── ConnectionBundle.kt    # Deep link + setup code parser
         ├── viewmodel/ChatViewModel.kt # MVI state machine
-        ├── db/                        # Room timeline + agent cache
+        ├── db/                        # Room v5: timeline, sessions, delivery status
+        ├── scanner/QrScannerActivity.kt   # CameraX + ML Kit setup QR
+        ├── diagnostics/DiagnosticsReport.kt # Redacted support export
+        ├── work/AgentRetryWorker.kt       # WorkManager failed-message retry
         └── ui/
             ├── shell/HermesAppShell.kt    # Home / Agents / Settings dock
             ├── onboarding/OnboardingWizard.kt
@@ -184,6 +191,15 @@ HTTPS setup links: `https://<gateway>/setup?code=…`
 | `GET` | `/api/agents` | Bearer `GATEWAY_API_KEY` | Connected agent list |
 | `POST` | `/api/agents/connect` | Bearer + trusted origin | Register custom agent endpoint |
 | `POST` | `/api/agents/claim` | Bearer `GATEWAY_API_KEY` | Claim agent via pairing token |
+| `GET` | `/api/audit/events` | Bearer `GATEWAY_API_KEY` | Recent gateway audit events (Settings refresh) |
+
+### Operator consoles
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| `GET` | `/` | — | Local dev web console |
+| `GET` | `/setup` | — | Mobile setup page + QR generator |
+| `GET` | `/admin` | — | Operator health/audit console (uses gateway API key in-page) |
 
 ### Agent bridges (server-side keys)
 
@@ -238,7 +254,7 @@ Visible on **Home**, **Agents**, and **Settings** — **hidden inside Chat** (ta
 |-----|---------|
 | **Home** | Inbox / session list |
 | **Agents** | Connected agents, **Add Hermes** |
-| **Settings** | Gateway URL, access key, setup wizard, Advanced → Vault |
+| **Settings** | Gateway URL, access key, setup wizard, diagnostics export, gateway audit, Advanced → Vault |
 
 **Vault** is not in the main dock; open via Settings → Advanced.
 
@@ -250,7 +266,7 @@ Phone never talks to Hermes directly. Flow is **Android app → Awwal Gateway �
 
 1. Operator opens `https://<gateway>/setup` on another device/browser.
 2. Operator enters `GATEWAY_API_KEY` and generates a 15-minute setup link/QR.
-3. Phone: Awwal setup wizard → paste generated setup link (or open `awwal://connect?...` / `https://<gateway>/setup?code=...` deep link).
+3. Phone: Awwal setup wizard → **scan setup QR**, paste generated setup link, or open `awwal://connect?...` / `https://<gateway>/setup?code=...` deep link.
 4. App saves gateway URL + access key, checks gateway health, then offers **Add Hermes**.
 5. Tap **Add Hermes**. App calls `/api/setup/connect-hermes`; no Hermes bridge key is entered on phone.
 6. Open Hermes chat and send `hi` to confirm streaming.
@@ -261,7 +277,7 @@ Phone never talks to Hermes directly. Flow is **Android app → Awwal Gateway �
 2. **Agents** → **Add Hermes**.
 3. Open **Hermes** chat and send `hi`.
 
-Current Android UI wording documents this path in onboarding, Settings, and Agents. Note: camera QR scanning is not implemented yet; use paste/deep link from the setup page.
+Setup QR scanning uses `QrScannerActivity` (CameraX + ML Kit). Paste and deep links remain supported fallbacks.
 
 ### Deep links (`AndroidManifest.xml`)
 
@@ -392,8 +408,14 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 
 ### 4. Agent hub & persistence
 - Hermes / OpenClaw / Aether catalog
-- Per-agent Room timelines
+- Per-agent Room timelines with session rename/delete
 - **Add Hermes** via gateway (no bridge key on phone)
+
+### 5. Production scaffolding (in progress)
+- Message delivery status (`sending` / `sent` / `failed` / `queued`) with WorkManager retry
+- SDUI action approval sheet before destructive card actions
+- Settings diagnostics export (redacted) and gateway audit event list
+- See `docs/production-readiness-plan.md` for remaining roadmap items
 
 ---
 
@@ -414,5 +436,7 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 
 - **Repo:** `MohsinMMK/awwal` on GitHub; CI runs gateway + Android tests on `main`.
 - **Khanect VPS:** Gateway live at `https://awwal.khanect.com`; Hermes wired; provider configured per operator.
-- **Mobile onboarding:** Shipped in app + gateway setup APIs; current UI explains `/setup` → paste setup link/deep link → **Add Hermes** or Settings manual fallback. Camera QR scanning is not implemented yet.
+- **Mobile onboarding:** Shipped in app + gateway setup APIs; wizard supports QR scan, paste, and deep links → **Add Hermes** or Settings manual fallback.
+- **Production roadmap:** `docs/production-readiness-plan.md` tracks phased work (Readiness Hub, Keystore secrets, FCM/Crashlytics, etc.).
+- **Taskplane archive:** `taskplane-tasks/` holds completed MVP scaffolding history only; use `agents.md` for current guidance.
 - **QA:** Run `./test.sh` with `GATEWAY_API_KEY` for honest PASS/FAIL; human device smoke still required for visual sign-off.

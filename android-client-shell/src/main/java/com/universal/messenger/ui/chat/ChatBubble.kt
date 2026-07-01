@@ -120,8 +120,13 @@ fun ChatBubble(
             }
 
             Text(
-                text = message.timestamp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = deliveryFooter(message, isUser),
+                color = when (message.deliveryStatus) {
+                    "failed" -> MaterialTheme.colorScheme.error
+                    "queued" -> MaterialTheme.colorScheme.tertiary
+                    "sending" -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(
@@ -131,6 +136,16 @@ fun ChatBubble(
                 )
             )
         }
+    }
+}
+
+private fun deliveryFooter(message: ChatMessageUi, isUser: Boolean): String {
+    if (!isUser) return message.timestamp
+    return when (message.deliveryStatus) {
+        "sending" -> "Sending…"
+        "queued" -> "Queued for retry"
+        "failed" -> "Failed${if (message.retryCount > 0) " · ${message.retryCount} retries" else ""}"
+        else -> message.timestamp
     }
 }
 

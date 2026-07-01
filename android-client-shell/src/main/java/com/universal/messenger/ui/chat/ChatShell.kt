@@ -50,6 +50,7 @@ import kotlinx.serialization.json.JsonObject
 @Composable
 fun ChatShell(
     activeAgentName: String,
+    activeAgentSubtitle: String = "Connected agent",
     messages: List<ChatMessageUi>,
     listState: LazyListState,
     timelineItems: List<ChatTimelineItem> = messages.toBubbleTimelineItems(),
@@ -73,7 +74,7 @@ fun ChatShell(
     onAttachClick: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onSend: (String, List<InputAttachment>, InputCommandChip?) -> Unit = { _, _, _ -> },
-    onVoiceMockClick: () -> Unit = {},
+    onVoiceMockClick: (() -> Unit)? = null,
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
     overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
@@ -121,6 +122,7 @@ fun ChatShell(
                 ChatHeader(
                     activeAgentName = activeAgentName,
                     isScrolled = isScrolled,
+                    agentSubtitle = activeAgentSubtitle,
                     activitySummary = activitySummary,
                     isActivityActive = isActivityActive,
                     onBackClick = onBackClick,
@@ -137,7 +139,8 @@ fun ChatShell(
                     onRemoveAttachment = onRemoveAttachment,
                     onSendClick = onSend,
                     onVoiceMockClick = onVoiceMockClick,
-                    commands = commands
+                    commands = commands,
+                    statusText = activitySummary
                 )
             },
             containerColor = Color.Transparent,

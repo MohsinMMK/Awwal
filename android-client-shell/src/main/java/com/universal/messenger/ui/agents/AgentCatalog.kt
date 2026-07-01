@@ -20,8 +20,8 @@ data class AgentCatalogMetadata(
 object MockAgentCatalog {
     val metadataById: Map<String, AgentCatalogMetadata> = mapOf(
         "hermes" to AgentCatalogMetadata(
-            taskTags = listOf("Travel", "Calendar", "Inbox"),
-            accent = AgentAccent(label = "Coordinator", tone = AgentTone.Slate)
+            taskTags = listOf("Chat", "Tools", "Reasoning"),
+            accent = AgentAccent(label = "Adaptive", tone = AgentTone.Slate)
         ),
         "openclaw" to AgentCatalogMetadata(
             taskTags = listOf("Systems", "Debug", "Automation"),
@@ -38,7 +38,7 @@ object MockAgentCatalog {
             agentId = "hermes",
             name = "Hermes",
             avatarUrl = "",
-            description = "Calendar & Travel",
+            description = "Self-learning agent",
             endpoint = ""
         ),
         AgentEntity(

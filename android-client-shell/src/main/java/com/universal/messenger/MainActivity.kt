@@ -1,9 +1,13 @@
 package com.universal.messenger
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -17,23 +21,27 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.room.Room
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.universal.messenger.db.UniversalMessengerDatabase
+import com.universal.messenger.diagnostics.buildDiagnosticsReport
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.network.ConnectionBundleParser
 import com.universal.messenger.network.GatewayAuthProvider
 import com.universal.messenger.network.GatewayHttpClientFactory
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.StreamSourceMode
+import com.universal.messenger.scanner.QrScannerActivity
 import com.universal.messenger.ui.shell.HermesAppSection
 import com.universal.messenger.ui.shell.HermesAppShell
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatViewModel
+import com.universal.messenger.work.AgentRetryWorker
 import kotlinx.serialization.json.Json
 
 class MainActivity : FragmentActivity() {
@@ -49,6 +57,17 @@ class MainActivity : FragmentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsState()
             var currentSection by rememberSaveable { mutableStateOf(HermesAppSection.Home) }
+            val qrScannerLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                if (result.resultCode == Activity.RESULT_OK) {
+                    val setupLink = result.data?.getStringExtra(QrScannerActivity.EXTRA_SETUP_LINK).orEmpty()
+                    if (setupLink.isNotBlank()) {
+                        viewModel.handleIntent(ChatIntent.ApplyConnectionLink(setupLink))
+                        viewModel.handleIntent(ChatIntent.ShowOnboarding)
+                    }
+                }
+            }
 
             UniversalMessengerTheme(darkTheme = false) {
                 HermesAppShell(
@@ -72,6 +91,12 @@ class MainActivity : FragmentActivity() {
                                 viewModel.handleIntent(ChatIntent.UnlockVault)
                             }
                         }
+                    },
+                    onScanSetupQr = {
+                        qrScannerLauncher.launch(Intent(this@MainActivity, QrScannerActivity::class.java))
+                    },
+                    onExportDiagnostics = {
+                        shareDiagnosticsReport(uiState)
                     },
                 )
             }
@@ -105,11 +130,31 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun shareDiagnosticsReport(uiState: com.universal.messenger.viewmodel.ChatUiState) {
+        val report = buildDiagnosticsReport(
+            uiState = uiState,
+            appVersion = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+            packageName = packageName,
+            sdkInt = Build.VERSION.SDK_INT
+        )
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Awwal diagnostics")
+            putExtra(Intent.EXTRA_TEXT, report)
+        }
+        startActivity(Intent.createChooser(sendIntent, "Export diagnostics"))
+    }
+
     private fun promptVaultUnlock(onResult: (Boolean) -> Unit) {
         val allowedAuthenticators = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
         val canAuthenticate = BiometricManager.from(this).canAuthenticate(allowedAuthenticators)
         if (shouldBypassVaultPrompt(canAuthenticate)) {
             onResult(true)
+            return
+        }
+        if (canAuthenticate != BIOMETRIC_SUCCESS) {
+            onResult(false)
             return
         }
         val executor = ContextCompat.getMainExecutor(this)
@@ -139,8 +184,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-internal fun shouldBypassVaultPrompt(canAuthenticate: Int): Boolean =
-    canAuthenticate == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+internal fun shouldBypassVaultPrompt(canAuthenticate: Int): Boolean = false
 
 private class ChatViewModelFactory(
     private val activity: FragmentActivity
@@ -196,7 +240,8 @@ private class ChatViewModelFactory(
                 gatewayPreferences = gatewayPreferences,
                 defaultGatewayBaseUrl = defaultGatewayBaseUrl,
                 defaultGatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
-                usesMockStreamFallback = BuildConfig.AWWAL_ALLOW_MOCK_STREAM_FALLBACK
+                usesMockStreamFallback = BuildConfig.AWWAL_ALLOW_MOCK_STREAM_FALLBACK,
+                retryScheduler = { messageId -> AgentRetryWorker.enqueue(activity.applicationContext, messageId) }
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class ${modelClass.name}")

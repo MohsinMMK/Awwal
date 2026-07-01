@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -28,29 +29,26 @@ interface ChatDao {
             a.name AS agentName,
             a.description AS agentDescription,
             a.status AS agentStatus,
-            COALESCE(s.sessionId, 'default') AS sessionId,
+            m.sessionId AS sessionId,
             COALESCE(s.title, a.name) AS sessionTitle,
-            COALESCE(m.textContent, s.summary, 'Ready to chat') AS previewText,
-            COALESCE(m.timestamp, s.lastActivityAt, a.validatedAt) AS lastActivityAt,
+            m.textContent AS previewText,
+            m.timestamp AS lastActivityAt,
             0 AS unreadCount
-        FROM agents a
+        FROM chat_messages m
+        INNER JOIN agents a
+            ON a.agentId = m.agentId
         LEFT JOIN agent_sessions s
-            ON s.agentId = a.agentId
-           AND s.lastActivityAt = (
-               SELECT MAX(lastActivityAt)
-               FROM agent_sessions
-               WHERE agentId = a.agentId
-           )
-        LEFT JOIN chat_messages m
-            ON m.id = (
-                SELECT id
-                FROM chat_messages
-                WHERE agentId = a.agentId
-                  AND sessionId = COALESCE(s.sessionId, 'default')
-                ORDER BY timestamp DESC
-                LIMIT 1
-            )
-        ORDER BY lastActivityAt DESC
+            ON s.agentId = m.agentId
+           AND s.sessionId = m.sessionId
+        WHERE m.id = (
+            SELECT latest.id
+            FROM chat_messages latest
+            WHERE latest.agentId = m.agentId
+              AND latest.sessionId = m.sessionId
+            ORDER BY latest.timestamp DESC
+            LIMIT 1
+        )
+        ORDER BY m.timestamp DESC
         """
     )
     fun getInboxSummaries(): Flow<List<AgentInboxSummary>>
@@ -59,7 +57,29 @@ interface ChatDao {
     suspend fun insertAgent(agent: AgentEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertMessage(message: ChatMessageEntity)
+    suspend fun insertMessage(message: ChatMessageEntity): Long
+
+    @Query("SELECT * FROM chat_messages WHERE id = :messageId LIMIT 1")
+    suspend fun getMessageById(messageId: Int): ChatMessageEntity?
+
+    @Query("SELECT * FROM chat_messages WHERE senderType = 'USER' AND deliveryStatus IN ('failed', 'queued') ORDER BY timestamp ASC")
+    suspend fun getRetryableUserMessages(): List<ChatMessageEntity>
+
+    @Query(
+        """
+        UPDATE chat_messages
+        SET deliveryStatus = :status,
+            retryCount = retryCount + :retryIncrement,
+            timestamp = :timestamp
+        WHERE id = :messageId
+        """
+    )
+    suspend fun updateMessageDeliveryStatus(
+        messageId: Int,
+        status: String,
+        timestamp: Long,
+        retryIncrement: Int = 0
+    )
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertThought(thought: ThoughtEntity)
@@ -91,9 +111,54 @@ interface ChatDao {
     @Query("DELETE FROM agent_sessions WHERE agentId = :agentId AND sessionId = :sessionId")
     suspend fun deleteSession(agentId: String, sessionId: String)
 
+    @Query("UPDATE agent_sessions SET title = :title WHERE agentId = :agentId AND sessionId = :sessionId")
+    suspend fun renameSession(agentId: String, sessionId: String, title: String)
+
     @Query("DELETE FROM chat_messages")
     suspend fun clearMessages()
 
     @Query("DELETE FROM thoughts")
     suspend fun clearThoughts()
+
+    @Query(
+        """
+        SELECT agentId FROM agents
+        WHERE endpoint LIKE '%/api/mock-agents/%'
+           OR endpoint LIKE 'http://10.0.2.2:%'
+           OR endpoint LIKE 'http://localhost:%'
+           OR endpoint LIKE 'http://127.0.0.1:%'
+        """
+    )
+    suspend fun getDevMockAgentIds(): List<String>
+
+    @Query("DELETE FROM chat_messages WHERE agentId IN (:agentIds)")
+    suspend fun deleteMessagesForAgents(agentIds: List<String>)
+
+    @Query("DELETE FROM thoughts WHERE agentId IN (:agentIds)")
+    suspend fun deleteThoughtsForAgents(agentIds: List<String>)
+
+    @Query("DELETE FROM agent_sessions WHERE agentId IN (:agentIds)")
+    suspend fun deleteSessionsForAgents(agentIds: List<String>)
+
+    @Query("DELETE FROM agents WHERE agentId IN (:agentIds)")
+    suspend fun deleteAgentsByIds(agentIds: List<String>)
+
+    @Transaction
+    suspend fun deleteAgentData(agentId: String) {
+        val agentIds = listOf(agentId)
+        deleteMessagesForAgents(agentIds)
+        deleteThoughtsForAgents(agentIds)
+        deleteSessionsForAgents(agentIds)
+        deleteAgentsByIds(agentIds)
+    }
+
+    @Transaction
+    suspend fun deleteDevMockAgents() {
+        val agentIds = getDevMockAgentIds()
+        if (agentIds.isEmpty()) return
+        deleteMessagesForAgents(agentIds)
+        deleteThoughtsForAgents(agentIds)
+        deleteSessionsForAgents(agentIds)
+        deleteAgentsByIds(agentIds)
+    }
 }

@@ -14,7 +14,7 @@ DNS `awwal.khanect.com` → `194.164.149.3` (added via Hostinger MCP).
 ## 1. Finish VPS bootstrap (requires SSH)
 
 ```bash
-DEPLOY_HOST=root@194.164.149.3 ./scripts/bootstrap-khanect-vps.sh SKIP_DNS=1
+SKIP_DNS=1 DEPLOY_HOST=root@194.164.149.3 ./scripts/bootstrap-khanect-vps.sh
 ```
 
 After bootstrap, on the VPS:
@@ -33,8 +33,17 @@ curl -s http://127.0.0.1:8642/
 
 ## 2. Verify gateway
 
+Mobile and setup APIs use `GATEWAY_API_KEY` (stored on the phone). Bridge keys stay server-side.
+
 ```bash
 curl -s https://awwal.khanect.com/
+curl -s -H "Authorization: Bearer YOUR_GATEWAY_API_KEY" \
+  https://awwal.khanect.com/api/setup/discover
+```
+
+Optional server-side bridge check (VPS only, not on phone):
+
+```bash
 curl -s -H "Authorization: Bearer YOUR_HERMES_BRIDGE_KEY" \
   https://awwal.khanect.com/agents/hermes/manifest
 ```

@@ -151,6 +151,20 @@ data class VaultPairingTokenListResponse(
     val tokens: List<VaultPairingTokenDto> = emptyList()
 )
 
+@Serializable
+data class AuditEventDto(
+    val id: String,
+    val type: String,
+    val timestamp: String,
+    val actor: String = "gateway",
+    val details: JsonObject = JsonObject(emptyMap())
+)
+
+@Serializable
+data class AuditEventListResponse(
+    val events: List<AuditEventDto> = emptyList()
+)
+
 enum class StreamSourceMode {
     LOCAL_MOCK,
     GATEWAY_WITH_FALLBACK,
@@ -314,6 +328,19 @@ class StreamProcessor(
         throw lastError ?: IllegalStateException("Unable to load slash commands.")
     }
 
+    suspend fun deleteAgent(agentId: String) {
+        var lastError: Throwable? = null
+        for (baseUrl in candidateGatewayUrls(agentsUrl)) {
+            try {
+                client.delete("$baseUrl/$agentId")
+                return
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to remove agent.")
+    }
+
     suspend fun executeSlashCommand(
         agentId: String,
         sessionId: String,
@@ -413,6 +440,24 @@ class StreamProcessor(
             }
         }
         throw lastError ?: IllegalStateException("Unable to send UI action.")
+    }
+
+    suspend fun listAuditEvents(limit: Int = 50): List<AuditEventDto> {
+        val boundedLimit = limit.coerceIn(1, 250)
+        var lastError: Throwable? = null
+        val baseUrls = candidateGatewayUrls(agentsUrl)
+            .map { it.removeSuffix("/api/agents").trimEnd('/') }
+            .distinct()
+        for (baseUrl in baseUrls) {
+            try {
+                return client.get("$baseUrl/api/audit/events?limit=$boundedLimit")
+                    .body<AuditEventListResponse>()
+                    .events
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to load audit events.")
     }
 
     suspend fun createPairingToken(
