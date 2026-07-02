@@ -14,7 +14,7 @@ Awwal is a premium AI agent messaging platform with:
 - An **Express + SSE** gateway orchestrator (`gateway-orchestrator`)
 - Optional **agent bridges** that proxy to upstream runtimes (Hermes on loopback `:8642`, OpenClaw on `:18789`)
 
-The Android app uses offline-first **MVI (Model-View-Intent)** with Room caching, Server-Driven UI (SDUI) widgets, timeline motion, and multi-modal attachment previews.
+The Android app uses offline-first **MVI (Model-View-Intent)** with Room v6 caching, Server-Driven UI (SDUI) widgets, timeline motion, multi-modal attachments (Photo Picker / SAF / share), inbox search/pin/archive, a Production Readiness Hub, and Keystore-encrypted gateway credentials.
 
 **Day-to-day use is mobile-first.** After one-time VPS + provider setup, operators connect phones via the setup wizard; chat, agents, and settings live in the app.
 
@@ -142,24 +142,38 @@ Useful IDs/state:
     ├── settings.gradle.kts            # rootProject.name = AwwalAndroidClient
     └── src/main/java/com/universal/messenger/
         ├── MainActivity.kt            # Shell entry, deep links (awwal://, https /setup)
-        ├── prefs/GatewayPreferences.kt
+        ├── prefs/
+        │   ├── GatewayPreferences.kt
+        │   └── KeystoreSecretStore.kt   # AES-GCM gateway key encryption (Android Keystore)
         ├── network/
         │   ├── StreamProcessor.kt     # Ktor SSE + setup/discover/connect APIs
         │   ├── GatewayHttpClientFactory.kt
         │   ├── GatewayAuthProvider.kt # Runtime API key override
         │   └── ConnectionBundle.kt    # Deep link + setup code parser
         ├── viewmodel/ChatViewModel.kt # MVI state machine
-        ├── db/                        # Room v5: timeline, sessions, delivery status
+        ├── model/InboxModels.kt       # Home inbox search + filter models
+        ├── db/                        # Room v6: timeline, sessions, pin/archive, delivery status
         ├── scanner/QrScannerActivity.kt   # CameraX + ML Kit setup QR
-        ├── diagnostics/DiagnosticsReport.kt # Redacted support export
+        ├── notifications/AwwalNotifications.kt # Local channels (queued-send alerts)
+        ├── attachments/ShareIntentParser.kt    # Share-into-Awwal (ACTION_SEND)
+        ├── diagnostics/
+        │   ├── DiagnosticsReport.kt         # Redacted support export
+        │   └── ProductionReadiness.kt       # 27-feature free-only readiness evaluator
         ├── work/AgentRetryWorker.kt       # WorkManager failed-message retry
         └── ui/
-            ├── shell/HermesAppShell.kt    # Home / Agents / Settings dock
+            ├── shell/HermesAppShell.kt    # Home inbox / Agents / Settings dock
+            ├── shell/HomeInboxPresentation.kt # Search, pin, archive filters
             ├── onboarding/OnboardingWizard.kt
-            ├── settings/SettingsScreen.kt
-            ├── chat/                      # Timeline, bubbles, input
+            ├── settings/
+            │   ├── SettingsScreen.kt
+            │   ├── ProductionReadinessHub.kt  # Settings readiness map + actions
+            │   └── GatewayHealthCard.kt       # Discover health (bridge/upstream)
+            ├── chat/                      # Timeline, bubbles, input, command palette
+            │   ├── CommandPaletteSheet.kt
+            │   ├── MessageContextMenu.kt
+            │   └── ConversationShare.kt
             ├── agents/                    # Agent picker + catalog
-            └── theme/                     # Hermes design tokens
+            └── theme/                     # HermesTokens, Theme, AdaptiveContentWidth (tablet)
 ```
 
 ---
@@ -246,15 +260,17 @@ cd android-client-shell
 
 APK output: `build/outputs/apk/<flavor>/<type>/AwwalAndroidClient-<flavor>-<type>.apk`
 
+**Current staging release:** `1.0.5-staging` (`versionCode=5`). Package: `com.universal.messenger.staging`.
+
 ### Navigation (bottom dock)
 
 Visible on **Home**, **Agents**, and **Settings** — **hidden inside Chat** (tap ← back first).
 
 | Tab | Purpose |
 |-----|---------|
-| **Home** | Inbox / session list |
+| **Home** | Inbox with search, All/Pinned/Archived filters, pin/archive row menus |
 | **Agents** | Connected agents, **Add Hermes** |
-| **Settings** | Gateway URL, access key, setup wizard, diagnostics export, gateway audit, Advanced → Vault |
+| **Settings** | Gateway URL + encrypted access key, setup wizard, **Production Readiness Hub**, gateway health card, diagnostics export, gateway audit, Advanced → Vault |
 
 **Vault** is not in the main dock; open via Settings → Advanced.
 
@@ -290,12 +306,19 @@ Setup QR scanning uses `QrScannerActivity` (CameraX + ML Kit). Paste and deep li
 
 **Releases (phone-friendly):** [github.com/MohsinMMK/awwal/releases](https://github.com/MohsinMMK/awwal/releases)
 
-- Download **`AwwalAndroidClient-staging-debug.apk`** from the latest `v*-staging` release.
+- Latest: **[v1.0.5-staging](https://github.com/MohsinMMK/awwal/releases/tag/v1.0.5-staging)** — download **`AwwalAndroidClient-staging-debug.apk`** (friendly name; versioned copy + `.sha256` also attached).
+- Tag push `v*` triggers CI build + GitHub Release (`prerelease: false` so Latest tracks the newest tag).
 - The GitHub mobile app often cannot fetch **Actions artifacts**; use **Releases** or a mobile browser.
 
 **CI:** `.github/workflows/android-release.yml` builds `assembleStagingDebug` for `https://awwal.khanect.com`.
 
-Optional repo secret: `AWWAL_GATEWAY_API_KEY` (bakes key into CI builds).
+| Input | Default | Notes |
+|-------|---------|-------|
+| `gateway_url` | `https://awwal.khanect.com` | Baked into `BuildConfig`; overridable in Settings |
+| `include_api_key` | `false` | Set `true` + `AWWAL_GATEWAY_API_KEY` secret to bake key (trusted devices only) |
+| `publish_release` | `false` | Manual runs artifact-only unless `true` |
+
+Optional repo secret: `AWWAL_GATEWAY_API_KEY` (only when `include_api_key=true`).
 
 ---
 
@@ -340,6 +363,8 @@ cd android-client-shell && ./gradlew testDevDebug
 
 Prerequisites: JDK 17+, Android SDK, `adb`.
 
+**Dev flavor (local gateway mocks):**
+
 ```bash
 export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
@@ -350,13 +375,28 @@ adb install -r build/outputs/apk/dev/debug/AwwalAndroidClient-dev-debug.apk
 adb shell am start -n com.universal.messenger.dev/com.universal.messenger.MainActivity
 ```
 
+**Staging flavor (Khanect / production gateway):**
+
+```bash
+# Download official release APK or build locally:
+./gradlew assembleStagingDebug -Pawwal.gateway.url=https://awwal.khanect.com
+# If INSTALL_FAILED_UPDATE_INCOMPATIBLE (signature mismatch), uninstall first:
+adb uninstall com.universal.messenger.staging
+adb install build/outputs/apk/staging/debug/AwwalAndroidClient-staging-debug.apk
+adb shell am start -n com.universal.messenger.staging/com.universal.messenger.MainActivity
+```
+
+Fresh staging install wipes local Room/prefs — re-run setup wizard (gateway URL + key, **Add Hermes**).
+
 Visual checklist (do not claim pass without a real device/emulator):
 
 - Dock: Home / Agents / Settings; chat hides dock until back
-- Onboarding wizard + Settings gateway fields
+- Onboarding wizard + Settings gateway fields + Production Readiness Hub
+- Home inbox search, pin, archive; long-press message copy/retry/delete
+- Command palette (manifest slash commands); share-into-Awwal + conversation export
 - Agent switch clears transient state
-- Streaming, thoughts, attachments, SDUI prompts
-- Offline / error placeholders
+- Streaming, thoughts, attachments, SDUI prompts, action approval sheet
+- Offline / error placeholders; local notification on queued retry
 
 ---
 
@@ -397,25 +437,40 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 - Glassmorphic header alpha on scroll
 - Bubble/card entry transitions
 - Return-to-bottom FAB on scroll-up
+- Adaptive tablet width on Home (`AdaptiveContentWidth`)
 
-### 2. Multi-modal attachments
+### 2. Multi-modal attachments & share
 - Animated preview strip above input
-- Mock OCR pipeline → `file_ocr_card`
+- Photo Picker, SAF documents, share-into-Awwal (`ACTION_SEND`)
+- Share conversation export; mock OCR pipeline → `file_ocr_card`
 
 ### 3. SDUI widgets
 - `map_itinerary`, `gmail_list`, `expense_chart`
 - Google Workspace mock cards (`help me find a flight`)
+- Action approval sheet before destructive card actions
 
 ### 4. Agent hub & persistence
 - Hermes / OpenClaw / Aether catalog
-- Per-agent Room timelines with session rename/delete
+- Per-agent Room v6 timelines with session rename, pin, archive, delete
 - **Add Hermes** via gateway (no bridge key on phone)
+- Gateway access key encrypted with Android Keystore (`KeystoreSecretStore`)
 
-### 5. Production scaffolding (in progress)
-- Message delivery status (`sending` / `sent` / `failed` / `queued`) with WorkManager retry
-- SDUI action approval sheet before destructive card actions
-- Settings diagnostics export (redacted) and gateway audit event list
-- See `docs/production-readiness-plan.md` for remaining roadmap items
+### 5. Inbox & commands
+- Home search + All/Pinned/Archived filters with row menus
+- Command palette with manifest-driven slash commands and args
+- Long-press message menu: copy, retry failed sends, delete
+
+### 6. Production readiness (shipped)
+- **Production Readiness Hub** in Settings — 27-feature map (free-only profile) with guided actions
+- **Gateway health card** — discover bridge/upstream status (Settings + onboarding step 2)
+- Message delivery status (`sending` / `sent` / `failed` / `queued`) + WorkManager retry + local notifications
+- Diagnostics export (redacted) and gateway audit event list (250-event cap)
+- QR setup scanner (CameraX + ML Kit)
+
+### 7. Remaining roadmap
+- Durable audit retention, release signing (prod keystore), agent health/details screen
+- FCM / Crashlytics / Play Store — skipped on free-only profile
+- See `docs/production-readiness-plan.md` for phased details
 
 ---
 
@@ -424,19 +479,23 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 | Symptom | Check |
 |---------|--------|
 | `./test.sh` SSE/agents FAIL | Set `GATEWAY_API_KEY`; gateway must require auth in staging/prod |
-| Phone cannot chat | Settings → URL + key saved? Agents → Hermes connected? |
+| Phone cannot chat | Settings → URL + key saved? Agents → Hermes connected? Readiness Hub for blockers |
 | Gateway `upstreamHealthy: false` | `HERMES_UPSTREAM_KEY`, Hermes container on `:8642` |
 | Hermes silent / errors | `docker exec hermes hermes status` — provider OAuth/API key |
 | No dock / no Settings | Exit chat with ← back; wizard may be overlaying |
 | `/setup` 404 | Deploy latest gateway: `./scripts/bootstrap-khanect-vps.sh` |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Uninstall old package (`adb uninstall com.universal.messenger.staging`) then reinstall release APK |
+| Fresh install, empty inbox | Expected — complete setup wizard; gateway key + **Add Hermes** |
+| GitHub Latest shows old version | Newest `v*-staging` tag must not be `prerelease`; workflow sets `prerelease: false` |
 
 ---
 
 ## Current Status Notes
 
 - **Repo:** `MohsinMMK/awwal` on GitHub; CI runs gateway + Android tests on `main`.
+- **Latest Android release:** [v1.0.5-staging](https://github.com/MohsinMMK/awwal/releases/tag/v1.0.5-staging) (`versionCode=5`) — inbox search/pin/archive, command palette, Production Readiness Hub, local notifications, Photo Picker/SAF/share, long-press message menu, Keystore key encryption.
 - **Khanect VPS:** Gateway live at `https://awwal.khanect.com`; Hermes wired; provider configured per operator.
-- **Mobile onboarding:** Shipped in app + gateway setup APIs; wizard supports QR scan, paste, and deep links → **Add Hermes** or Settings manual fallback.
-- **Production roadmap:** `docs/production-readiness-plan.md` tracks phased work (Readiness Hub, Keystore secrets, FCM/Crashlytics, etc.).
+- **Mobile onboarding:** Shipped in app + gateway setup APIs; wizard supports QR scan, paste, and deep links → **Add Hermes** or Settings manual fallback; onboarding step 2 shows gateway discover health.
+- **Production roadmap:** Phase 0–2 largely complete on free-only profile; remaining: durable audit retention, release signing, agent health screen. FCM/Crashlytics/Play Store intentionally skipped — see `docs/production-readiness-plan.md`.
 - **Taskplane archive:** `taskplane-tasks/` holds completed MVP scaffolding history only; use `agents.md` for current guidance.
-- **QA:** Run `./test.sh` with `GATEWAY_API_KEY` for honest PASS/FAIL; human device smoke still required for visual sign-off.
+- **QA:** Run `./test.sh` with `GATEWAY_API_KEY` for honest PASS/FAIL; human device smoke still required for visual sign-off. Verify release APK checksum with attached `.sha256` when installing from GitHub.
