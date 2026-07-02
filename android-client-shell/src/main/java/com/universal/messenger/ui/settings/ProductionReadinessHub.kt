@@ -22,7 +22,7 @@ import com.universal.messenger.diagnostics.ReadinessAction
 import com.universal.messenger.diagnostics.ReadinessItem
 import com.universal.messenger.diagnostics.ReadinessStatus
 import com.universal.messenger.diagnostics.buildProductionReadinessReport
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesGroupCard
 import com.universal.messenger.ui.theme.HermesInsetDivider
 import com.universal.messenger.ui.theme.HermesStatusPill
@@ -59,8 +59,8 @@ fun ProductionReadinessHub(
 
     HermesGroupCard(modifier = modifier) {
         Column(
-            modifier = Modifier.padding(HermesAppTokens.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+            modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
         ) {
             Text(
                 text = "Production readiness",
@@ -73,8 +73,8 @@ fun ProductionReadinessHub(
                 style = MaterialTheme.typography.bodySmall
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs),
-                verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)
+                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)
             ) {
                 HermesStatusPill(text = "${report.readyCount} ready", accent = QuietSuccess)
                 HermesStatusPill(
@@ -87,8 +87,8 @@ fun ProductionReadinessHub(
                 )
             }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs),
-                verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)
+                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)
             ) {
                 ReadinessFilter.entries.forEach { option ->
                     FilterChip(
@@ -122,7 +122,7 @@ private fun ReadinessItemRow(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xxs)
+        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xxs)
     ) {
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxWidth(),
@@ -138,7 +138,7 @@ private fun ReadinessItemRow(
             HermesStatusPill(
                 text = readinessStatusLabel(item.status),
                 accent = readinessStatusAccent(item.status),
-                modifier = Modifier.padding(start = HermesAppTokens.spacing.sm)
+                modifier = Modifier.padding(start = LocalHermesTokens.current.spacing.sm)
             )
         }
         Text(

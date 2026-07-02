@@ -21,7 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 
 @Composable
 fun StreamingCursor(
@@ -42,7 +42,7 @@ fun StreamingCursor(
             .width(7.dp)
             .height(18.dp)
             .alpha(alpha)
-            .background(MaterialTheme.colorScheme.primary, HermesAppTokens.radius.pillShape)
+            .background(MaterialTheme.colorScheme.primary, LocalHermesTokens.current.radius.pillShape)
     )
 }
 
@@ -52,7 +52,7 @@ fun StreamingProgressDots(
 ) {
     val transition = rememberInfiniteTransition(label = "streaming-progress")
     Row(
-        modifier = modifier.padding(HermesAppTokens.spacing.md),
+        modifier = modifier.padding(LocalHermesTokens.current.spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
         repeat(3) { index ->

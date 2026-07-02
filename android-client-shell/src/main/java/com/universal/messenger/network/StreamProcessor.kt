@@ -1,4 +1,5 @@
 package com.universal.messenger.network
+import android.util.Log
 
 import com.universal.messenger.model.AgentFrame
 import io.ktor.client.*
@@ -174,7 +175,6 @@ enum class StreamSourceMode {
 class StreamProcessor(
     private val client: HttpClient,
     private val json: Json,
-    private val useMockStream: Boolean = false,
     private val streamMode: StreamSourceMode = StreamSourceMode.LOCAL_MOCK,
     gatewayUrl: String = DEFAULT_GATEWAY_STREAM_URL,
     agentsUrl: String = DEFAULT_GATEWAY_AGENTS_URL,
@@ -220,7 +220,7 @@ class StreamProcessor(
             }
         }
         if (lastError != null) {
-            System.err.println("Gateway health probe failed: ${lastError.message}")
+            Log.w("StreamProcessor", "Gateway health probe failed: ${lastError.message}")
         }
         return false
     }
@@ -257,7 +257,6 @@ class StreamProcessor(
         val bases = buildList {
             if (gatewayBaseHint.isNotBlank()) add(gatewayBaseHint.trimEnd('/'))
             addAll(candidateGatewayUrls(agentsUrl).map { it.removeSuffix("/api/agents").trimEnd('/') })
-            add("https://awwal.khanect.com")
         }.distinct()
         var lastError: Throwable? = null
         for (baseUrl in bases) {
@@ -271,7 +270,7 @@ class StreamProcessor(
         throw lastError ?: IllegalStateException("Setup code is invalid or expired.")
     }
     private val selectedMode: StreamSourceMode
-        get() = if (useMockStream) StreamSourceMode.LOCAL_MOCK else streamMode
+        get() = streamMode
 
     /**
      * Streams agent frames from deterministic local mock by default. Gateway SSE
@@ -304,41 +303,20 @@ class StreamProcessor(
 
     fun mockAgentEvents(prompt: String): Flow<AgentFrame> = fallbackSource.stream(prompt)
 
-    suspend fun listConnectedAgents(): List<ConnectedAgentDto> {
-        var lastError: Throwable? = null
-        for (url in candidateGatewayUrls(agentsUrl)) {
-            try {
-                return client.get(url).body<AgentListResponse>().agents
-            } catch (error: Throwable) {
-                lastError = error
-            }
+    suspend fun listConnectedAgents(): List<ConnectedAgentDto> =
+        retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { url ->
+            client.get(url).body<AgentListResponse>().agents
         }
-        throw lastError ?: IllegalStateException("Unable to load connected agents.")
-    }
 
-    suspend fun listAgentCommands(agentId: String): List<AgentCommandDto> {
-        var lastError: Throwable? = null
-        for (baseUrl in candidateGatewayUrls(agentsUrl)) {
-            try {
-                return client.get("$baseUrl/$agentId/commands").body<AgentCommandListResponse>().commands
-            } catch (error: Throwable) {
-                lastError = error
-            }
+    suspend fun listAgentCommands(agentId: String): List<AgentCommandDto> =
+        retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
+            client.get("$baseUrl/$agentId/commands").body<AgentCommandListResponse>().commands
         }
-        throw lastError ?: IllegalStateException("Unable to load slash commands.")
-    }
 
     suspend fun deleteAgent(agentId: String) {
-        var lastError: Throwable? = null
-        for (baseUrl in candidateGatewayUrls(agentsUrl)) {
-            try {
-                client.delete("$baseUrl/$agentId")
-                return
-            } catch (error: Throwable) {
-                lastError = error
-            }
+        retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
+            client.delete("$baseUrl/$agentId")
         }
-        throw lastError ?: IllegalStateException("Unable to remove agent.")
     }
 
     suspend fun executeSlashCommand(
@@ -436,7 +414,7 @@ class StreamProcessor(
                 }.getOrNull() ?: response
             } catch (error: Throwable) {
                 lastError = error
-                System.err.println("Network error sending UI action to $url: ${error.message}")
+                Log.w("StreamProcessor", "Network error sending UI action to $url: ${error.message}")
             }
         }
         throw lastError ?: IllegalStateException("Unable to send UI action.")
@@ -486,34 +464,20 @@ class StreamProcessor(
         throw lastError ?: IllegalStateException("Unable to create pairing token.")
     }
 
-    suspend fun listPairingTokens(): List<VaultPairingTokenDto> {
-        var lastError: Throwable? = null
-        for (baseUrl in candidateGatewayUrls(vaultBaseUrl)) {
-            try {
-                return client.get("$baseUrl/pairing-tokens").body<VaultPairingTokenListResponse>().tokens
-            } catch (error: Throwable) {
-                lastError = error
-            }
+    suspend fun listPairingTokens(): List<VaultPairingTokenDto> =
+        retryGatewayUrls({ candidateGatewayUrls(vaultBaseUrl) }) { baseUrl ->
+            client.get("$baseUrl/pairing-tokens").body<VaultPairingTokenListResponse>().tokens
         }
-        throw lastError ?: IllegalStateException("Unable to load pairing tokens.")
-    }
 
     suspend fun revokePairingToken(tokenId: String) {
-        var lastError: Throwable? = null
-        for (baseUrl in candidateGatewayUrls(vaultBaseUrl)) {
-            try {
-                client.post("$baseUrl/revoke") {
-                    contentType(ContentType.Application.Json)
-                    setBody(buildJsonObject {
-                        put("tokenId", tokenId)
-                    })
-                }
-                return
-            } catch (error: Throwable) {
-                lastError = error
+        retryGatewayUrls({ candidateGatewayUrls(vaultBaseUrl) }) { baseUrl ->
+            client.post("$baseUrl/revoke") {
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject {
+                    put("tokenId", tokenId)
+                })
             }
         }
-        throw lastError ?: IllegalStateException("Unable to revoke pairing token.")
     }
 
     suspend fun updatePairingToken(
@@ -558,6 +522,27 @@ class StreamProcessor(
             }
         }
         throw lastError ?: IllegalStateException("Unable to regenerate pairing token.")
+    }
+
+    /**
+     * Generic retry helper that iterates candidate gateway URLs, returning the first
+     * successful result or throwing the last error. CancellationException is always rethrown.
+     */
+    private suspend fun <T> retryGatewayUrls(
+        urlProvider: () -> List<String>,
+        block: suspend (String) -> T
+    ): T {
+        var lastError: Throwable? = null
+        for (url in urlProvider()) {
+            try {
+                return block(url)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("All gateway URLs failed.")
     }
 
     companion object {
@@ -619,7 +604,7 @@ private class GatewaySseStreamSource(
             gatewayFlow
         } else {
             gatewayFlow.catch { error ->
-                System.err.println("Gateway stream unavailable; using local mock stream: ${error.message}")
+                Log.w("StreamProcessor", "Gateway stream unavailable; using local mock stream: ${error.message}")
                 emitAll(fallback.stream(prompt))
             }
         }

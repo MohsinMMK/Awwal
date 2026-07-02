@@ -13,7 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.NoAgentSelectedState
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesStatusPill
 
@@ -23,7 +23,7 @@ fun NoAgentSelectedPlaceholder(
     modifier: Modifier = Modifier,
     onChooseAgent: (() -> Unit)? = null
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = tokens.surfaces.panel,

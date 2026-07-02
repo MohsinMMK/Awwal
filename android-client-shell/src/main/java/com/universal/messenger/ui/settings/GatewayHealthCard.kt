@@ -16,7 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.universal.messenger.network.SetupDiscoverHermesDto
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
 import com.universal.messenger.ui.theme.HermesInsetDivider
@@ -40,8 +40,8 @@ fun GatewayHealthCard(
 
     HermesGroupCard(modifier = modifier) {
         Column(
-            modifier = Modifier.padding(HermesAppTokens.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+            modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -60,7 +60,7 @@ fun GatewayHealthCard(
                     Icon(
                         imageVector = Icons.Filled.Refresh,
                         contentDescription = null,
-                        modifier = Modifier.padding(end = HermesAppTokens.spacing.xs)
+                        modifier = Modifier.padding(end = LocalHermesTokens.current.spacing.xs)
                     )
                     Text(if (checking) "Checking…" else "Refresh")
                 }
@@ -114,7 +114,7 @@ private fun HealthRow(
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xxs)
+            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xxs)
         ) {
             Text(
                 text = label,
@@ -134,7 +134,7 @@ private fun HealthRow(
                 HealthTone.Pending -> "…"
             },
             accent = healthToneColor(tone),
-            modifier = Modifier.padding(start = HermesAppTokens.spacing.sm)
+            modifier = Modifier.padding(start = LocalHermesTokens.current.spacing.sm)
         )
     }
 }

@@ -47,7 +47,7 @@ import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.toAgentPickerModel
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatMessage
 import com.universal.messenger.viewmodel.ChatUiState
@@ -266,7 +266,7 @@ fun ChatIntegrationRoute(
         onUiAction = { action, payload -> onIntent(ChatIntent.RequestActionApproval(action, payload)) },
         overlay = { _: PaddingValues ->
             if (detailsOpen) {
-                val tokens = HermesAppTokens
+                val tokens = LocalHermesTokens.current
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -446,7 +446,7 @@ fun ChatIntegrationRoute(
                     onDismissRequest = { onIntent(ChatIntent.RejectPendingAction) },
                     title = { Text("Approve action?") },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                             Text("Agent requests permission before running this action.")
                             Text(
                                 text = "Action: ${pending.action}",
@@ -519,7 +519,7 @@ fun ChatIntegrationRoute(
                 )
             }
             if (pickerOpen) {
-                val tokens = HermesAppTokens
+                val tokens = LocalHermesTokens.current
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

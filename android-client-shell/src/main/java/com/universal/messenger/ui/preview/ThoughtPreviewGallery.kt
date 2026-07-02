@@ -16,7 +16,7 @@ import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.ui.CognitivePipeline
 import com.universal.messenger.ui.streaming.StreamingCursor
 import com.universal.messenger.ui.streaming.StreamingProgressDots
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
 @Preview(name = "Thoughts / hidden", showBackground = true, backgroundColor = 0xFF0B0D10)
@@ -59,8 +59,8 @@ fun PreviewStreamingIndicator() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(HermesAppTokens.spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                    .padding(LocalHermesTokens.current.spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
             ) {
                 StreamingProgressDots()
                 StreamingCursor()
@@ -88,8 +88,8 @@ private fun ThoughtModePreview(mode: ThoughtDisplayMode) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(HermesAppTokens.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                .padding(LocalHermesTokens.current.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
         ) {
             Text(
                 text = "Thought mode: ${mode.name}",

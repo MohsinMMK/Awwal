@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.ui.GenerativeUiRenderer
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
 @Preview(name = "Chat / normal", showBackground = true, backgroundColor = 0xFF0B0D10)
@@ -106,8 +106,8 @@ fun PreviewWorkspaceAndSduiCards() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(HermesAppTokens.spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                    .padding(LocalHermesTokens.current.spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
             ) {
                 HermesPreviewFixtures.googleCardPayloads.forEach { payload ->
                     GenerativeUiRenderer(

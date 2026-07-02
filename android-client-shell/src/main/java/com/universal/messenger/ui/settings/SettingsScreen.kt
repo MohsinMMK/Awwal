@@ -32,7 +32,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.ui.CognitivePipeline
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
 import com.universal.messenger.ui.theme.HermesIconListRow
@@ -131,7 +131,7 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = HermesAppTokens.spacing.md),
+                        .padding(horizontal = LocalHermesTokens.current.spacing.md),
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(
@@ -141,7 +141,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Filled.Refresh,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = HermesAppTokens.spacing.xs)
+                            modifier = Modifier.padding(end = LocalHermesTokens.current.spacing.xs)
                         )
                         Text(
                             text = if (uiState.gatewayConnectionStatus == GatewayConnectionStatus.Checking) {
@@ -182,8 +182,8 @@ fun SettingsScreen(
             HermesSectionLabel(text = "Gateway server")
             HermesGroupCard {
                 Column(
-                    modifier = Modifier.padding(HermesAppTokens.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
                 ) {
                     Text(
                         text = "Point the app at your Awwal gateway. Emulator dev builds typically use http://10.0.2.2:3000.",
@@ -214,7 +214,7 @@ fun SettingsScreen(
                     HermesFormError(message = uiState.error)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(
@@ -245,7 +245,7 @@ fun SettingsScreen(
         item {
             HermesSectionLabel(text = "Setup")
             HermesGroupCard {
-                Column(modifier = Modifier.padding(HermesAppTokens.spacing.md)) {
+                Column(modifier = Modifier.padding(LocalHermesTokens.current.spacing.md)) {
                     Text(
                         text = "Open $setupPage on another device to generate a 15-minute setup link, then paste it in the wizard. You can also enter server address + access key manually.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -255,7 +255,7 @@ fun SettingsScreen(
                         onClick = onOpenOnboarding,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = HermesAppTokens.spacing.sm)
+                            .padding(top = LocalHermesTokens.current.spacing.sm)
                     ) {
                         Text("Open setup wizard")
                     }
@@ -267,8 +267,8 @@ fun SettingsScreen(
             HermesSectionLabel(text = "Hermes intelligence")
             HermesGroupCard {
                 Column(
-                    modifier = Modifier.padding(HermesAppTokens.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
                 ) {
                     Text(
                         text = "Keep reasoning telemetry out of the conversation. Show subtle live status in the chat header; inspect deeper activity here when needed.",
@@ -299,8 +299,8 @@ fun SettingsScreen(
             HermesSectionLabel(text = "Diagnostics")
             HermesGroupCard {
                 Column(
-                    modifier = Modifier.padding(HermesAppTokens.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
                 ) {
                     Text(
                         text = "Export a redacted support report with app, gateway, agent, chat, and vault state. Access keys, tokens, and secrets are never included.",
@@ -321,8 +321,8 @@ fun SettingsScreen(
             HermesSectionLabel(text = "Gateway audit")
             HermesGroupCard {
                 Column(
-                    modifier = Modifier.padding(HermesAppTokens.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -406,7 +406,7 @@ private fun agentCountLabel(count: Int): String = when (count) {
 private fun AuditEventRow(event: AuditEventDto) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xxs)
+        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xxs)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universal.messenger.ui.streaming.StreamingCursor
 import com.universal.messenger.ui.streaming.StreamingProgressDots
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 
 internal data class ChatBubbleTextLayoutPolicy(
     val fillWeightedText: Boolean
@@ -49,7 +49,7 @@ fun ChatBubble(
     onRetryMessage: ((Int) -> Unit)? = null,
     onDeleteMessage: ((Int) -> Unit)? = null
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     val isUser = message.author == ChatMessageAuthor.User
     val bubbleStyle = chatBubbleSurfaceStyle(isUser = isUser, tokens = tokens)
     val bubbleWidth = if (isUser) 0.78f else 0.86f

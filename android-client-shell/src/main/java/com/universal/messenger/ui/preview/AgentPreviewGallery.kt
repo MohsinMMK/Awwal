@@ -16,7 +16,7 @@ import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.MockAgentCatalog
 import com.universal.messenger.ui.states.OfflineModeBanner
 import com.universal.messenger.ui.states.StreamingErrorStateCard
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
 @Preview(name = "Agents / compact selector", showBackground = true, backgroundColor = 0xFF0B0D10)
@@ -28,7 +28,7 @@ fun PreviewAgentCompactGallery() {
                 agents = MockAgentCatalog.defaultAgents,
                 selectedAgentId = "hermes",
                 onAgentSelected = {},
-                modifier = Modifier.padding(vertical = HermesAppTokens.spacing.md)
+                modifier = Modifier.padding(vertical = LocalHermesTokens.current.spacing.md)
             )
         }
     }
@@ -57,8 +57,8 @@ fun PreviewOfflineAndErrorStates() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(HermesAppTokens.spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                    .padding(LocalHermesTokens.current.spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
             ) {
                 OfflineModeBanner(state = HermesPreviewFixtures.mockOfflineState)
                 StreamingErrorStateCard(

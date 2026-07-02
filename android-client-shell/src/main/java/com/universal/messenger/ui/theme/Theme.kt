@@ -6,6 +6,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 
 private val DarkColorScheme = darkColorScheme(
     primary = CoolSlateBlueAccent,
@@ -58,10 +59,13 @@ fun UniversalMessengerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
-        typography = Typography,
-        shapes = HermesShapes,
-        content = content
-    )
+    val tokens = if (darkTheme) HermesDarkAppTokens else HermesAppTokens
+    CompositionLocalProvider(LocalHermesTokens provides tokens) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+            typography = Typography,
+            shapes = HermesShapes,
+            content = content
+        )
+    }
 }

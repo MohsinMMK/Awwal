@@ -53,8 +53,6 @@ import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -92,7 +90,7 @@ import com.universal.messenger.ui.agents.toAgentPickerModel
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
 import com.universal.messenger.ui.onboarding.OnboardingWizardDialog
 import com.universal.messenger.ui.settings.SettingsScreen
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
 import com.universal.messenger.ui.theme.HermesInsetDivider
@@ -227,7 +225,7 @@ fun HermesAppShell(
                     onIntent(ChatIntent.OpenChat(agentId))
                     navigate(HermesAppSection.Chat)
                 },
-                bottomPadding = HermesAppTokens.spacing.lg,
+                bottomPadding = LocalHermesTokens.current.spacing.lg,
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
             )
@@ -250,7 +248,7 @@ fun HermesAppShell(
                 onRegenerate = { onIntent(ChatIntent.RegeneratePairingToken(it)) },
                 onLockVault = { onIntent(ChatIntent.LockVault) },
                 onDismissGeneratedToken = { onIntent(ChatIntent.ClearGeneratedPairingToken) },
-                bottomPadding = HermesAppTokens.spacing.lg,
+                bottomPadding = LocalHermesTokens.current.spacing.lg,
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
             )
@@ -263,7 +261,7 @@ fun HermesAppShell(
                     onIntent(ChatIntent.ShowOnboarding)
                 },
                 onExportDiagnostics = onExportDiagnostics,
-                bottomPadding = HermesAppTokens.spacing.lg,
+                bottomPadding = LocalHermesTokens.current.spacing.lg,
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
             )
@@ -274,7 +272,7 @@ fun HermesAppShell(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(HermesAppTokens.surfaces.app)
+                .background(LocalHermesTokens.current.surfaces.app)
         ) {
             content()
         }
@@ -284,8 +282,8 @@ fun HermesAppShell(
     NavigationSuiteScaffold(
         modifier = modifier
             .fillMaxSize()
-            .background(HermesAppTokens.surfaces.app),
-        containerColor = HermesAppTokens.surfaces.app,
+            .background(LocalHermesTokens.current.surfaces.app),
+        containerColor = LocalHermesTokens.current.surfaces.app,
         navigationSuiteItems = {
             item(
                 selected = topLevelSection == HermesAppSection.Home,
@@ -342,7 +340,7 @@ private fun HomeAdaptiveScaffold(
             onConnectAgent = { onIntent(ChatIntent.ShowOnboarding) },
             onChooseAgent = { onSectionChange(HermesAppSection.Agents) },
             hasConnectedAgents = uiState.availableAgents.isNotEmpty(),
-            bottomPadding = HermesAppTokens.spacing.lg,
+            bottomPadding = LocalHermesTokens.current.spacing.lg,
             includeStatusBarsPadding = true,
             modifier = Modifier.fillMaxSize()
         )
@@ -374,7 +372,7 @@ private fun HomeAdaptiveScaffold(
                     onConnectAgent = { onIntent(ChatIntent.ShowOnboarding) },
                     onChooseAgent = { onSectionChange(HermesAppSection.Agents) },
                     hasConnectedAgents = uiState.availableAgents.isNotEmpty(),
-                    bottomPadding = HermesAppTokens.spacing.lg,
+                    bottomPadding = LocalHermesTokens.current.spacing.lg,
                     includeStatusBarsPadding = true,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -441,7 +439,7 @@ private fun HomeInboxScreen(
         }
 
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                 items(InboxFilter.entries) { filter ->
                     FilterChip(
                         selected = inboxFilter == filter,
@@ -456,8 +454,8 @@ private fun HomeInboxScreen(
             item {
                 HermesGroupCard {
                     Column(
-                        modifier = Modifier.padding(HermesAppTokens.spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)
+                        modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)
                     ) {
                         Text(
                             text = if (inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All) {
@@ -495,7 +493,7 @@ private fun HomeInboxScreen(
             item { HermesSectionLabel(text = "Chats") }
             item {
                 HermesGroupCard {
-                    Column(modifier = Modifier.padding(vertical = HermesAppTokens.spacing.xs)) {
+                    Column(modifier = Modifier.padding(vertical = LocalHermesTokens.current.spacing.xs)) {
                         summaries.forEachIndexed { index, summary ->
                             SummaryRow(
                                 summary = summary,
@@ -551,11 +549,11 @@ private fun SummaryRow(
             .fillMaxWidth()
             .clickable { onOpenChat(summary.agentId, summary.sessionId) }
             .padding(
-                horizontal = HermesAppTokens.spacing.md,
-                vertical = HermesAppTokens.spacing.sm
+                horizontal = LocalHermesTokens.current.spacing.md,
+                vertical = LocalHermesTokens.current.spacing.sm
             ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+        horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
     ) {
         Box(
             modifier = Modifier.size(HermesTabLayout.avatarSize + 4.dp)
@@ -609,7 +607,7 @@ private fun SummaryRow(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                 if (summary.pinned) {
                     HermesStatusPill(text = "Pinned", accent = MaterialTheme.colorScheme.primary)
                 }
@@ -690,8 +688,8 @@ private fun AgentsScreen(
             if (uiState.availableAgents.isEmpty()) {
                 HermesGroupCard {
                     Column(
-                        modifier = Modifier.padding(HermesAppTokens.spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+                        modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
                     ) {
                         Text(
                             text = "No connected agents yet",
@@ -739,8 +737,8 @@ private fun AgentsScreen(
             HermesSectionLabel(text = "Connect")
             HermesGroupCard {
                 Column(
-                    modifier = Modifier.padding(HermesAppTokens.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
                 ) {
                     Text(
                         text = "Recommended: connect your Awwal gateway, then add Hermes from the gateway. Advanced: if Hermes has its own VPS/domain, paste that agent endpoint and API key below.",
@@ -773,7 +771,7 @@ private fun AgentsScreen(
                         onClick = { showConnectForm = !showConnectForm }
                     )
                     if (showConnectForm) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                             items(agentConnectPresets) { (id, label) ->
                                 FilterChip(
                                     selected = connectEndpoint == defaultAgentEndpoint(id, gatewayBase),
@@ -845,8 +843,8 @@ private fun AgentHealthCard(
         .filter { it.isNotBlank() }
     HermesGroupCard {
         Column(
-            modifier = Modifier.padding(HermesAppTokens.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+            modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -892,7 +890,7 @@ private fun AgentHealthCard(
             )
 
             if (capabilities.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                     items(capabilities) { capability ->
                         AssistChip(onClick = {}, label = { Text(capability) })
                     }
@@ -915,7 +913,7 @@ private fun AgentHealthCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
@@ -987,8 +985,8 @@ private fun VaultScreen(
                     HermesSectionLabel(text = "Access")
                     HermesGroupCard {
                         Column(
-                            modifier = Modifier.padding(HermesAppTokens.spacing.md),
-                            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                            modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+                            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
                         ) {
                             Text(
                                 text = "Unlock the vault to mint pairing keys for external agents.",
@@ -1004,8 +1002,8 @@ private fun VaultScreen(
                     HermesSectionLabel(text = "Mint key")
                     HermesGroupCard {
                         Column(
-                            modifier = Modifier.padding(HermesAppTokens.spacing.md),
-                            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                            modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+                            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
                         ) {
                             Text(
                                 text = "Share the generated key with your external agent. Revoke it here to disable access.",
@@ -1043,7 +1041,7 @@ private fun VaultScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = hermesOutlinedFieldColors()
                                 )
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                                     items(capabilityOptions) { option ->
                                         FilterChip(
                                             selected = option in parseCapabilities(capabilities),
@@ -1066,7 +1064,7 @@ private fun VaultScreen(
                                 )
                             }
                             uiState.lastGeneratedPairingToken?.let { token ->
-                                Column(verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                                     Text(
                                         text = "Agent key",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1096,10 +1094,10 @@ private fun VaultScreen(
                                 text = "No pairing tokens yet.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(HermesAppTokens.spacing.md)
+                                modifier = Modifier.padding(LocalHermesTokens.current.spacing.md)
                             )
                         } else {
-                            Column(modifier = Modifier.padding(vertical = HermesAppTokens.spacing.xs)) {
+                            Column(modifier = Modifier.padding(vertical = LocalHermesTokens.current.spacing.xs)) {
                                 uiState.vaultPairingTokens.forEachIndexed { index, token ->
                                     if (index > 0) {
                                         HermesInsetDivider()
@@ -1109,11 +1107,11 @@ private fun VaultScreen(
                                             .fillMaxWidth()
                                             .clickable { selectedTokenId = token.tokenId }
                                             .padding(
-                                                horizontal = HermesAppTokens.spacing.md,
-                                                vertical = HermesAppTokens.spacing.sm
+                                                horizontal = LocalHermesTokens.current.spacing.md,
+                                                vertical = LocalHermesTokens.current.spacing.sm
                                             ),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+                                        horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
@@ -1163,9 +1161,9 @@ private fun VaultScreen(
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(
-                            start = HermesAppTokens.spacing.md,
-                            end = HermesAppTokens.spacing.md,
-                            bottom = HermesAppTokens.spacing.md
+                            start = LocalHermesTokens.current.spacing.md,
+                            end = LocalHermesTokens.current.spacing.md,
+                            bottom = LocalHermesTokens.current.spacing.md
                         )
                 ) {
                     TokenDetailCard(
@@ -1224,11 +1222,11 @@ private fun TokenDetailCard(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1268,7 +1266,7 @@ private fun TokenDetailCard(
             style = MaterialTheme.typography.bodySmall
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
             OutlinedButton(onClick = onCopyKey, modifier = Modifier.weight(1f)) {
                 Text("Copy key")
             }
@@ -1277,9 +1275,9 @@ private fun TokenDetailCard(
             }
         }
 
-        HorizontalDivider(color = HermesAppTokens.borders.subtle)
+        HorizontalDivider(color = LocalHermesTokens.current.borders.subtle)
 
-        Column(verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
             Text(
                 text = "Details",
                 color = MaterialTheme.colorScheme.onSurface,
@@ -1310,7 +1308,7 @@ private fun TokenDetailCard(
                 modifier = Modifier.fillMaxWidth(),
                 colors = hermesOutlinedFieldColors()
             )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                 items(capabilityOptions) { option ->
                     FilterChip(
                         selected = option in parseCapabilities(editCapabilities),
@@ -1335,7 +1333,7 @@ private fun TokenDetailCard(
             }
         }
 
-        HorizontalDivider(color = HermesAppTokens.borders.subtle)
+        HorizontalDivider(color = LocalHermesTokens.current.borders.subtle)
 
         Text(
             text = "Access",
@@ -1343,7 +1341,7 @@ private fun TokenDetailCard(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
             OutlinedButton(onClick = onRegenerate, modifier = Modifier.weight(1f)) {
                 Text("Regenerate")
             }
@@ -1371,144 +1369,17 @@ private fun formatInboxTime(timestamp: Long): String {
 }
 
 @Composable
-private fun BottomDock(
-    currentSection: HermesAppSection,
-    onSectionChange: (HermesAppSection) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = HermesAppTokens.surfaces.panel.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, HermesAppTokens.borders.subtle),
-        shape = HermesAppTokens.radius.largeShape
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = HermesAppTokens.spacing.md, vertical = HermesAppTokens.spacing.sm),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DockItem(
-                label = "Home",
-                selected = currentSection == HermesAppSection.Home,
-                icon = Icons.Filled.Home,
-                onClick = { onSectionChange(HermesAppSection.Home) }
-            )
-            DockItem(
-                label = "Agents",
-                selected = currentSection == HermesAppSection.Agents,
-                icon = Icons.Filled.People,
-                onClick = { onSectionChange(HermesAppSection.Agents) }
-            )
-            DockItem(
-                label = "Settings",
-                selected = currentSection == HermesAppSection.Settings,
-                icon = Icons.Filled.Settings,
-                onClick = { onSectionChange(HermesAppSection.Settings) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun WideRail(
-    currentSection: HermesAppSection,
-    onSectionChange: (HermesAppSection) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        color = HermesAppTokens.surfaces.panel.copy(alpha = 0.98f),
-        border = BorderStroke(1.dp, HermesAppTokens.borders.subtle),
-        shape = HermesAppTokens.radius.largeShape
-    ) {
-        NavigationRail(
-            modifier = Modifier.padding(vertical = HermesAppTokens.spacing.md),
-            containerColor = Color.Transparent
-        ) {
-            RailItem(
-                label = "Home",
-                selected = currentSection == HermesAppSection.Home,
-                icon = Icons.Filled.Home,
-                onClick = { onSectionChange(HermesAppSection.Home) }
-            )
-            RailItem(
-                label = "Agents",
-                selected = currentSection == HermesAppSection.Agents,
-                icon = Icons.Filled.People,
-                onClick = { onSectionChange(HermesAppSection.Agents) }
-            )
-            RailItem(
-                label = "Settings",
-                selected = currentSection == HermesAppSection.Settings,
-                icon = Icons.Filled.Settings,
-                onClick = { onSectionChange(HermesAppSection.Settings) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun RailItem(
-    label: String,
-    selected: Boolean,
-    icon: ImageVector,
-    onClick: () -> Unit
-) {
-    NavigationRailItem(
-        selected = selected,
-        onClick = onClick,
-        icon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = label
-            )
-        },
-        label = { Text(text = label) }
-    )
-}
-
-@Composable
 private fun HomeChatPlaceholder() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(HermesAppTokens.spacing.lg),
+            .padding(LocalHermesTokens.current.spacing.lg),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         HermesPageHeader(
             title = "Select a chat",
             subtitle = "Pick a conversation from the inbox to open it here on larger screens."
-        )
-    }
-}
-
-@Composable
-private fun DockItem(
-    label: String,
-    selected: Boolean,
-    icon: ImageVector,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .padding(horizontal = HermesAppTokens.spacing.sm, vertical = HermesAppTokens.spacing.xs),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xxs)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = label,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold
         )
     }
 }

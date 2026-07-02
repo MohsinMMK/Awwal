@@ -79,7 +79,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            UniversalMessengerTheme(darkTheme = false) {
+            UniversalMessengerTheme {
                 HermesAppShell(
                     uiState = uiState,
                     currentSection = currentSection,
@@ -88,10 +88,7 @@ class MainActivity : FragmentActivity() {
                         viewModel.handleIntent(intent)
                         when (intent) {
                             is ChatIntent.OpenChat -> currentSection = HermesAppSection.Chat
-                            ChatIntent.OpenHome -> currentSection = HermesAppSection.Home
                             ChatIntent.OpenAgents -> currentSection = HermesAppSection.Agents
-                            ChatIntent.OpenVault -> currentSection = HermesAppSection.Vault
-                            ChatIntent.OpenSettings -> currentSection = HermesAppSection.Settings
                             else -> Unit
                         }
                     },
@@ -198,10 +195,6 @@ class MainActivity : FragmentActivity() {
     private fun promptVaultUnlock(onResult: (Boolean) -> Unit) {
         val allowedAuthenticators = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
         val canAuthenticate = BiometricManager.from(this).canAuthenticate(allowedAuthenticators)
-        if (shouldBypassVaultPrompt(canAuthenticate)) {
-            onResult(true)
-            return
-        }
         if (canAuthenticate != BIOMETRIC_SUCCESS) {
             onResult(false)
             return
@@ -232,8 +225,6 @@ class MainActivity : FragmentActivity() {
         prompt.authenticate(promptInfo)
     }
 }
-
-internal fun shouldBypassVaultPrompt(canAuthenticate: Int): Boolean = false
 
 private class ChatViewModelFactory(
     private val activity: FragmentActivity

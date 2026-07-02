@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.ExtractedOcrSummary
 import com.universal.messenger.model.HermesReceiptOcrSummary
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesSurfaceCard
 
@@ -26,9 +26,9 @@ fun FileOcrSummaryCard(
 ) {
     HermesSurfaceCard(
         modifier = modifier,
-        borderColor = HermesAppTokens.borders.default
+        borderColor = LocalHermesTokens.current.borders.default
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)) {
             HermesSectionHeader(
                 eyebrow = "File OCR",
                 title = summary.fileName,
@@ -41,7 +41,7 @@ fun FileOcrSummaryCard(
                 style = MaterialTheme.typography.bodyMedium
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)) {
                 summary.extractedFields.forEach { (label, value) ->
                     OcrFieldRow(label = label, value = value)
                 }
@@ -52,8 +52,8 @@ fun FileOcrSummaryCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
-                    .background(HermesAppTokens.surfaces.input, HermesAppTokens.radius.mediumShape)
-                    .padding(horizontal = HermesAppTokens.spacing.sm, vertical = HermesAppTokens.spacing.xs)
+                    .background(LocalHermesTokens.current.surfaces.input, LocalHermesTokens.current.radius.mediumShape)
+                    .padding(horizontal = LocalHermesTokens.current.spacing.sm, vertical = LocalHermesTokens.current.spacing.xs)
             )
         }
     }
@@ -70,7 +70,7 @@ private fun OcrFieldRow(
     value: String,
     modifier: Modifier = Modifier
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     Row(
         modifier = modifier
             .fillMaxWidth()

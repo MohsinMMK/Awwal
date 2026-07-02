@@ -17,7 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.SduiWidgetType
 import com.universal.messenger.model.ExtractedOcrSummary
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesDocumentCard
@@ -90,7 +90,7 @@ private fun RenderUnknownWidget(
     val knownKeys = schema.keys.sorted().joinToString(", ")
     HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesAppTokens.borders.subtle
+        borderColor = LocalHermesTokens.current.borders.subtle
     ) {
         HermesSectionHeader(
             eyebrow = "Unsupported widget",
@@ -111,7 +111,7 @@ private fun RenderCard(
 
     HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesAppTokens.borders.default
+        borderColor = LocalHermesTokens.current.borders.default
     ) {
         if (title.isNotEmpty()) {
             HermesSectionHeader(
@@ -231,7 +231,7 @@ private fun RenderFlightOption(schema: JsonObject, modifier: Modifier = Modifier
 
     HermesDocumentCard(
         modifier = modifier,
-        borderColor = HermesAppTokens.borders.default
+        borderColor = LocalHermesTokens.current.borders.default
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -303,7 +303,7 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
 
     HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesAppTokens.borders.default
+        borderColor = LocalHermesTokens.current.borders.default
     ) {
         HermesSectionHeader(
             eyebrow = "Route map",
@@ -428,7 +428,7 @@ private fun RenderGmailList(
     val emails = schema["emails"]?.jsonArray ?: JsonArray(emptyList())
     HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesAppTokens.borders.default
+        borderColor = LocalHermesTokens.current.borders.default
     ) {
         HermesSectionHeader(
             eyebrow = "Workspace inbox",
@@ -549,7 +549,7 @@ private fun RenderExpenseChart(
     val categories = schema["categories"]?.jsonArray ?: JsonArray(emptyList())
     HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesAppTokens.borders.default
+        borderColor = LocalHermesTokens.current.borders.default
     ) {
         HermesSectionHeader(
             eyebrow = "Budget tracker",
@@ -575,7 +575,7 @@ private fun RenderExpenseChart(
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
         ) {
             categories.forEach { catItem ->
                 if (catItem is JsonObject) {
@@ -589,7 +589,7 @@ private fun RenderExpenseChart(
                         MaterialTheme.colorScheme.primary
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -653,7 +653,7 @@ private fun RenderCalendarEvent(
 
     HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = HermesAppTokens.borders.default
+        borderColor = LocalHermesTokens.current.borders.default
     ) {
         HermesSectionHeader(
             eyebrow = "Calendar hold",

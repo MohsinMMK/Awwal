@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.HermesCommandChips
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesInk
 import com.universal.messenger.ui.theme.HermesStatusPill
 
@@ -98,7 +98,7 @@ fun HermesInputBar(
     onVoiceMockClick: (() -> Unit)? = null,
     initialText: String = ""
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     val chrome = messageComposerChrome()
     val sendContainerColor = if (chrome.sendUsesInkPrimary) HermesInk else MaterialTheme.colorScheme.primary
     val sendContentColor = if (chrome.sendUsesInkPrimary) Color.White else MaterialTheme.colorScheme.onPrimary
@@ -452,7 +452,7 @@ private fun SlashCommandList(
     onCommandSelected: (InputCommandChip) -> Unit,
     enabled: Boolean
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)

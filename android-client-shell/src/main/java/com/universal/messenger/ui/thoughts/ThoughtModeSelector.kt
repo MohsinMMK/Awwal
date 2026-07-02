@@ -23,7 +23,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.ThoughtDisplayMode
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 
 @Composable
@@ -32,7 +32,7 @@ fun ThoughtModeSelector(
     onModeSelected: (ThoughtDisplayMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     val hapticView = LocalView.current
     Surface(
         modifier = modifier

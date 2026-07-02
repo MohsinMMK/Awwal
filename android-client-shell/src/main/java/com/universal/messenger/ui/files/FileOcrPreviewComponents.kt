@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.HermesMockOcrFiles
 import com.universal.messenger.model.MockOcrFile
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 
 @Composable
@@ -29,7 +29,7 @@ fun FilePreviewStrip(
 ) {
     if (files.isEmpty()) return
 
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
@@ -46,7 +46,7 @@ fun FileBadgePreview(
     file: MockOcrFile,
     modifier: Modifier = Modifier
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     val attachment = file.attachment
 
     Surface(
@@ -99,7 +99,7 @@ fun MockFileOcrAttachmentDeck(
     modifier: Modifier = Modifier,
     files: List<MockOcrFile> = HermesMockOcrFiles
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)

@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.LightBackground
 import com.universal.messenger.ui.theme.agentVisualIdentityFor
 
@@ -74,7 +74,7 @@ fun ChatHeader(
     onOverflowClick: () -> Unit = {},
     onCommandPaletteClick: (() -> Unit)? = null
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     val identity = agentVisualIdentityFor(activeAgentName.lowercase(), activeAgentName)
     val hapticView = LocalView.current
     fun tapHaptic() {

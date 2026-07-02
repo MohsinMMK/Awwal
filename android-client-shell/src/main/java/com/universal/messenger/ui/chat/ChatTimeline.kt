@@ -33,7 +33,7 @@ import com.universal.messenger.ui.motion.HermesTimelineMotionItem
 import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
 import com.universal.messenger.ui.states.OfflineModeBanner
 import com.universal.messenger.ui.states.StreamingErrorStateCard
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import kotlinx.serialization.json.JsonObject
 
 @Composable
@@ -59,7 +59,7 @@ fun ChatTimeline(
         HermesTimelineMotionItem { content() }
     }
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     val displayItems = if (streamingState.isActive()) {
         timelineItems + ChatTimelineItem.Bubble(
             ChatMessageUi(
@@ -165,7 +165,7 @@ fun ChatTimeline(
 
 @Composable
 private fun CommandEventRow(text: String) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     Surface(
         color = tokens.surfaces.panelRaised,
         shape = tokens.radius.pillShape,

@@ -25,7 +25,6 @@ class StreamProcessorActionVaultTest {
                 )
             },
             json = json,
-            useMockStream = true,
             actionUrl = endpoints.actionUrl
         )
 
@@ -55,7 +54,6 @@ class StreamProcessorActionVaultTest {
                 )
             },
             json = json,
-            useMockStream = true,
             vaultBaseUrl = endpoints.vaultBaseUrl
         )
 
@@ -83,7 +81,6 @@ class StreamProcessorActionVaultTest {
                 }
             },
             json = json,
-            useMockStream = true,
             actionUrl = "http://10.0.2.2:3000/api/chat/action"
         )
 
@@ -129,7 +126,6 @@ class StreamProcessorActionVaultTest {
                 }
             },
             json = json,
-            useMockStream = true,
             agentsUrl = "http://10.0.2.2:3000/api/agents"
         )
 

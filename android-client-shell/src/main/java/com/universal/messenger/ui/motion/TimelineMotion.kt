@@ -14,14 +14,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 
 @Composable
 fun HermesTimelineMotionItem(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val tokens = HermesAppTokens
+    val tokens = LocalHermesTokens.current
     val density = LocalDensity.current
     var visible by remember { mutableStateOf(false) }
 

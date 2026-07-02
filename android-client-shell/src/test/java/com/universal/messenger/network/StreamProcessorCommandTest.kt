@@ -81,7 +81,6 @@ class StreamProcessorCommandTest {
         return StreamProcessor(
             client = createGatewayTestClient(handler),
             json = json,
-            useMockStream = true
         )
     }
 

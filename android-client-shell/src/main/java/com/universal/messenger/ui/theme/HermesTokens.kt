@@ -1,7 +1,9 @@
 package com.universal.messenger.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -108,12 +110,36 @@ val HermesAppTokens = HermesDesignTokens(
     motion = HermesMotion
 )
 
+val HermesDarkAppTokens = HermesDesignTokens(
+    surfaces = HermesSurfaceTokens(
+        app = SoftObsidian,
+        panel = DeepCharcoalSlate,
+        panelRaised = SlateSurfaceRaised,
+        input = SlateInputSurface,
+        overlay = SlateOverlay
+    ),
+    borders = HermesBorderTokens(
+        subtle = SlateBorderSubtle,
+        default = MonochromeSlateBorder,
+        focus = CoolSlateBlueAccent
+    ),
+    spacing = HermesSpacing,
+    radius = HermesRadius,
+    motion = HermesMotion
+)
+
 val HermesLightTokens: HermesDesignTokens
     get() = HermesAppTokens
 
 @Deprecated(
-    message = "Use HermesAppTokens for the light-first messenger palette.",
+    message = "Use HermesAppTokens (light) or HermesDarkAppTokens via LocalHermesTokens.",
     replaceWith = ReplaceWith("HermesAppTokens")
 )
 val HermesDarkTokens: HermesDesignTokens
     get() = HermesAppTokens
+
+/**
+ * CompositionLocal holding the active [HermesDesignTokens] (light or dark).
+ * Provided by [UniversalMessengerTheme]; read via [LocalHermesTokens.current].
+ */
+val LocalHermesTokens = compositionLocalOf<HermesDesignTokens> { HermesAppTokens }

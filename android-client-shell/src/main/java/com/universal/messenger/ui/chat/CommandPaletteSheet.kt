@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.universal.messenger.model.InputCommandChip
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
 import com.universal.messenger.ui.theme.HermesInsetDivider
@@ -65,9 +65,9 @@ fun CommandPaletteDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(HermesAppTokens.spacing.lg)
+                    .padding(LocalHermesTokens.current.spacing.lg)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+                verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
             ) {
                 Text("Command palette", style = MaterialTheme.typography.titleLarge)
                 Text(
@@ -77,7 +77,7 @@ fun CommandPaletteDialog(
                 )
                 if (selected == null) {
                     HermesGroupCard {
-                        Column(modifier = Modifier.padding(vertical = HermesAppTokens.spacing.xs)) {
+                        Column(modifier = Modifier.padding(vertical = LocalHermesTokens.current.spacing.xs)) {
                             commands.forEachIndexed { index, command ->
                                 Column(
                                     modifier = Modifier
@@ -91,7 +91,7 @@ fun CommandPaletteDialog(
                                             freeform = ""
                                             validationError = null
                                         }
-                                        .padding(HermesAppTokens.spacing.md)
+                                        .padding(LocalHermesTokens.current.spacing.md)
                                 ) {
                                     Text(command.label, style = MaterialTheme.typography.titleSmall)
                                     if (command.description.isNotBlank()) {
@@ -150,7 +150,7 @@ fun CommandPaletteDialog(
                         )
                     }
                     HermesFormError(message = validationError)
-                    Row(horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)) {
                         TextButton(onClick = {
                             selectedCommandId = null
                             validationError = null

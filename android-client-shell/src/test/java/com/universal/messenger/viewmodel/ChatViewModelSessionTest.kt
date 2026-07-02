@@ -408,7 +408,6 @@ class ChatViewModelSessionTest {
                 }
             },
             json = Json { ignoreUnknownKeys = true },
-            useMockStream = true
         )
         return ChatViewModel(
             streamProcessor = streamProcessor,

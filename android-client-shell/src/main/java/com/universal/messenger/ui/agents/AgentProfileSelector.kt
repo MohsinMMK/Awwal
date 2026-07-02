@@ -27,7 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesTabLayout
 import com.universal.messenger.ui.theme.HermesStatusPill
@@ -46,7 +46,7 @@ fun AgentProfileSelector(
     Column(
         modifier = modifier
             .fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
     ) {
         if (showHeader) {
             HermesSectionHeader(
@@ -79,20 +79,20 @@ private fun AgentProfileCard(
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
         ),
-        shape = HermesAppTokens.radius.largeShape,
+        shape = LocalHermesTokens.current.radius.largeShape,
         border = BorderStroke(
             width = 1.dp,
-            color = if (selected) accentColor else HermesAppTokens.borders.subtle
+            color = if (selected) accentColor else LocalHermesTokens.current.borders.subtle
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(HermesAppTokens.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+            modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.md)
+                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
             ) {
                 Box(
                     modifier = Modifier
@@ -137,8 +137,8 @@ private fun AgentTaskTags(
     accentColor: Color
 ) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+        horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
     ) {
         tags.forEach { tag ->
             AssistChip(

@@ -1,5 +1,6 @@
 package com.universal.messenger.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.universal.messenger.db.*
@@ -135,10 +136,7 @@ sealed interface ChatIntent {
     data class ConnectAgent(val name: String, val endpoint: String, val apiKey: String) : ChatIntent
     data class RefreshAgentHealth(val agentId: String) : ChatIntent
     data class RemoveAgent(val agentId: String) : ChatIntent
-    data object OpenHome : ChatIntent
     data object OpenAgents : ChatIntent
-    data object OpenVault : ChatIntent
-    data object OpenSettings : ChatIntent
     data class UpdateGatewayBaseUrl(val baseUrl: String) : ChatIntent
     data class UpdateGatewayApiKey(val apiKey: String) : ChatIntent
     data class UpdateGatewayCredentials(val baseUrl: String, val apiKey: String) : ChatIntent
@@ -179,7 +177,7 @@ sealed interface ChatIntent {
 class ChatViewModel(
     private val streamProcessor: StreamProcessor,
     private val gatewayAuthProvider: com.universal.messenger.network.GatewayAuthProvider,
-    private val chatDao: ChatDao? = null,
+    private val chatDao: ChatDao = NoOpChatDao,
     private val gatewayPreferences: GatewayPreferences? = null,
     private val defaultGatewayBaseUrl: String = "",
     private val defaultGatewayApiKey: String = "",
@@ -254,9 +252,10 @@ class ChatViewModel(
                     _uiState.update { it.copy(showOnboarding = true) }
                 }
             }
-        } ?: refreshGatewayConnectionStatus()
+        }
+        refreshGatewayConnectionStatus()
 
-        chatDao?.let { dao ->
+        chatDao.let { dao ->
             viewModelScope.launch {
                 if (!usesMockStreamFallback) {
                     dao.deleteDevMockAgents()
@@ -290,7 +289,8 @@ class ChatViewModel(
     }
 
     private fun observeSessions(agentId: String) {
-        val dao = chatDao ?: return
+        if (chatDao === NoOpChatDao) return
+        val dao = chatDao
 
         sessionCollectionJob?.cancel()
         sessionCollectionJob = viewModelScope.launch {
@@ -316,7 +316,8 @@ class ChatViewModel(
     }
 
     private fun observeMessagesAndThoughts(agentId: String, sessionId: String) {
-        val dao = chatDao ?: return
+        if (chatDao === NoOpChatDao) return
+        val dao = chatDao
         
         messageCollectionJob?.cancel()
         messageCollectionJob = viewModelScope.launch {
@@ -408,7 +409,7 @@ class ChatViewModel(
             val result = runCatching { streamProcessor.listConnectedAgents() }
             result.onSuccess { agents ->
                 val entities = agents.map { it.toAgentEntity() }
-                dao?.let { database -> entities.forEach { database.insertAgent(it) } }
+                dao.let { database -> entities.forEach { database.insertAgent(it) } }
                 _uiState.update { state ->
                     state.copy(
                         availableAgents = if (entities.isNotEmpty()) entities.sortedBy { it.agentId } else state.availableAgents,
@@ -426,7 +427,7 @@ class ChatViewModel(
     }
 
     private fun removeAgent(agentId: String) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
@@ -462,7 +463,7 @@ class ChatViewModel(
     }
 
     private fun registerAgent(name: String, endpoint: String, description: String) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         viewModelScope.launch {
             val agentId = name.lowercase().replace(" ", "_")
             val newAgent = AgentEntity(
@@ -477,7 +478,7 @@ class ChatViewModel(
     }
 
     private fun connectAgent(name: String, endpoint: String, apiKey: String) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
@@ -595,7 +596,7 @@ class ChatViewModel(
                         )
                     }
                     discover.agents.forEach { agent ->
-                        chatDao?.insertAgent(agent.toAgentEntity())
+                        chatDao.insertAgent(agent.toAgentEntity())
                     }
                 }
                 .onFailure { error ->
@@ -670,7 +671,7 @@ class ChatViewModel(
     }
 
     private fun connectHermesOneTap() {
-        val dao = chatDao ?: return
+        val dao = chatDao
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
@@ -811,10 +812,7 @@ class ChatViewModel(
             is ChatIntent.ConnectAgent -> connectAgent(intent.name, intent.endpoint, intent.apiKey)
             is ChatIntent.RefreshAgentHealth -> refreshAgentHealth(intent.agentId)
             is ChatIntent.RemoveAgent -> removeAgent(intent.agentId)
-            ChatIntent.OpenHome -> _uiState.update { it.copy() }
             ChatIntent.OpenAgents -> _uiState.update { it.copy() }
-            ChatIntent.OpenVault -> _uiState.update { it.copy() }
-            ChatIntent.OpenSettings -> _uiState.update { it.copy() }
             is ChatIntent.UpdateGatewayBaseUrl -> updateGatewayBaseUrl(intent.baseUrl)
             is ChatIntent.UpdateGatewayApiKey -> updateGatewayApiKey(intent.apiKey)
             is ChatIntent.UpdateGatewayCredentials -> updateGatewayCredentials(intent.baseUrl, intent.apiKey)
@@ -854,7 +852,7 @@ class ChatViewModel(
     }
 
     private fun startNewSession(agentId: String) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         if (agentId.isBlank()) {
             _uiState.update { it.copy(error = "Connect an agent before starting a new chat.") }
             return
@@ -878,14 +876,14 @@ class ChatViewModel(
     }
 
     private fun renameSession(agentId: String, sessionId: String, title: String) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         val cleanTitle = title.trim().take(80)
         if (cleanTitle.isBlank()) return
         viewModelScope.launch { dao.renameSession(agentId, sessionId, cleanTitle) }
     }
 
     private fun deleteSession(agentId: String, sessionId: String) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         viewModelScope.launch {
             dao.clearMessagesForSession(agentId, sessionId)
             dao.clearThoughtsForSession(agentId, sessionId)
@@ -909,7 +907,7 @@ class ChatViewModel(
     }
 
     private fun retryFailedMessages() {
-        val dao = chatDao ?: return
+        val dao = chatDao
         viewModelScope.launch {
             val message = dao.getRetryableUserMessages().firstOrNull()
             if (message == null) {
@@ -937,7 +935,7 @@ class ChatViewModel(
     }
 
     private fun deleteMessage(messageId: Int) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         if (messageId <= 0) return
         viewModelScope.launch {
             dao.deleteMessage(messageId)
@@ -946,7 +944,7 @@ class ChatViewModel(
     }
 
     private fun retryMessage(messageId: Int) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         viewModelScope.launch {
             val message = dao.getMessageById(messageId)
             val prompt = message?.textContent?.trim().orEmpty()
@@ -974,7 +972,7 @@ class ChatViewModel(
             val currentSessionId = _uiState.value.activeSessionId
             val streamBuffer = StringBuilder()
             var deliveryMessageId: Int? = retryMessageId
-            if (chatDao != null) {
+            if (chatDao !== NoOpChatDao) {
                 val userMessageTimestamp = System.currentTimeMillis()
                 // Clear any thoughts before starting new agent run for this agent
                 chatDao.clearThoughtsForSession(currentAgentId, currentSessionId)
@@ -1027,7 +1025,7 @@ class ChatViewModel(
             if (attachments.isNotEmpty()) {
                 val ocrThoughts = HermesMockOcrThoughts
                 val ocrCard = HermesMockOcrSummaryPayload
-                if (chatDao != null) {
+                if (chatDao !== NoOpChatDao) {
                     ocrThoughts.forEach { thought ->
                         chatDao.insertThought(
                             ThoughtEntity(
@@ -1086,7 +1084,7 @@ class ChatViewModel(
                         }
                         FrameType.THOUGHT_FRAME -> {
                             val thoughtPayload = Json.decodeFromJsonElement<ThoughtFramePayload>(frame.payload)
-                            if (chatDao != null) {
+                            if (chatDao !== NoOpChatDao) {
                                 chatDao.insertThought(
                                     ThoughtEntity(
                                         agentId = currentAgentId,
@@ -1114,7 +1112,7 @@ class ChatViewModel(
                         }
                         FrameType.UI_FRAME -> {
                             val uiPayload = Json.decodeFromJsonElement<UiFramePayload>(frame.payload)
-                            if (chatDao != null) {
+                            if (chatDao !== NoOpChatDao) {
                                 chatDao.insertMessage(
                                     ChatMessageEntity(
                                         agentId = currentAgentId,
@@ -1149,22 +1147,20 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                System.err.println("Error streaming agent events: ${e.message}")
-                if (chatDao != null) {
-                    deliveryMessageId?.let { messageId ->
-                        chatDao.updateMessageDeliveryStatus(
-                            messageId = messageId,
-                            status = "queued",
-                            timestamp = System.currentTimeMillis(),
-                            retryIncrement = 1
-                        )
-                        retryScheduler?.invoke(messageId)
-                        val agentName = _uiState.value.availableAgents
-                            .firstOrNull { it.agentId == currentAgentId }
-                            ?.name
-                            ?: currentAgentId
-                        deliveryNotifier?.invoke(agentName, prompt, true)
-                    }
+                Log.e("ChatViewModel", "Error streaming agent events: ${e.message}")
+                deliveryMessageId?.let { messageId ->
+                    chatDao.updateMessageDeliveryStatus(
+                        messageId = messageId,
+                        status = "queued",
+                        timestamp = System.currentTimeMillis(),
+                        retryIncrement = 1
+                    )
+                    retryScheduler?.invoke(messageId)
+                    val agentName = _uiState.value.availableAgents
+                        .firstOrNull { it.agentId == currentAgentId }
+                        ?.name
+                        ?: currentAgentId
+                    deliveryNotifier?.invoke(agentName, prompt, true)
                 }
                 if (streamingRunId == runId) {
                     val partialText = streamBuffer.toString().trim()
@@ -1184,7 +1180,7 @@ class ChatViewModel(
 
             // Flush finished stream text to the timeline cache
             val finalStreamingText = streamBuffer.toString().trim()
-            if (chatDao != null) {
+            if (chatDao !== NoOpChatDao) {
                 deliveryMessageId?.let { messageId ->
                     chatDao.updateMessageDeliveryStatus(
                         messageId = messageId,
@@ -1279,7 +1275,7 @@ class ChatViewModel(
         _uiState.update { it.copy(pendingActionApproval = null, error = null) }
         viewModelScope.launch {
             val text = "Rejected action: ${pending.action}"
-            if (chatDao != null) {
+            if (chatDao !== NoOpChatDao) {
                 val timestamp = System.currentTimeMillis()
                 chatDao.insertMessage(
                     ChatMessageEntity(
@@ -1314,7 +1310,7 @@ class ChatViewModel(
                 val resultText = streamProcessor.sendUiAction(currentAgentId, currentSessionId, action, payload)
                 
                 // Mocks receiving booking confirmation details back and updating state
-                if (chatDao != null) {
+                if (chatDao !== NoOpChatDao) {
                     val actionTimestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
@@ -1339,7 +1335,7 @@ class ChatViewModel(
                 }
             } catch (e: Exception) {
                 val fallbackText = "Action '$action' queued in local mock mode. Gateway unavailable: ${e.message}"
-                if (chatDao != null) {
+                if (chatDao !== NoOpChatDao) {
                     val fallbackTimestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
@@ -1373,7 +1369,7 @@ class ChatViewModel(
     }
 
     private fun setSessionPinned(agentId: String, sessionId: String, pinned: Boolean) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         viewModelScope.launch {
             dao.setSessionPinned(agentId, sessionId, pinned)
             _uiState.update { it.copy(error = null) }
@@ -1381,7 +1377,7 @@ class ChatViewModel(
     }
 
     private fun setSessionArchived(agentId: String, sessionId: String, archived: Boolean) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         viewModelScope.launch {
             dao.setSessionArchived(agentId, sessionId, archived)
             if (archived &&
@@ -1425,7 +1421,7 @@ class ChatViewModel(
                 )
             }
 
-            if (chatDao != null) {
+            if (chatDao !== NoOpChatDao) {
                 val timestamp = System.currentTimeMillis()
                 chatDao.insertMessage(
                     ChatMessageEntity(
@@ -1454,7 +1450,7 @@ class ChatViewModel(
                     args = args
                 )
                 if (streamingRunId != runId) return@launch
-                if (chatDao != null) {
+                if (chatDao !== NoOpChatDao) {
                     val timestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
@@ -1490,7 +1486,7 @@ class ChatViewModel(
             } catch (e: Exception) {
                 if (streamingRunId != runId) return@launch
                 val fallbackText = localSlashCommandFallback(command, currentAgentId)
-                if (chatDao != null) {
+                if (chatDao !== NoOpChatDao) {
                     val timestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
@@ -1530,7 +1526,7 @@ class ChatViewModel(
     private fun requireConnectedActiveAgent(): Boolean {
         val state = _uiState.value
         if (state.availableAgents.any { it.agentId == state.activeAgentId }) return true
-        if (chatDao == null) return true
+        if (usesMockStreamFallback || chatDao === NoOpChatDao) return true
         _uiState.update { it.copy(error = "Connect an agent before sending a message.") }
         return false
     }
@@ -1584,7 +1580,7 @@ class ChatViewModel(
         summary: String,
         timestamp: Long
     ) {
-        chatDao?.updateSessionSummary(
+        chatDao.updateSessionSummary(
             agentId = agentId,
             sessionId = sessionId,
             summary = summary,
@@ -1593,7 +1589,7 @@ class ChatViewModel(
     }
 
     private suspend fun ensureSessionExists(agentId: String) {
-        val dao = chatDao ?: return
+        val dao = chatDao
         if (dao.getSessionsForAgent(agentId).first().isNotEmpty()) return
 
         val now = System.currentTimeMillis()

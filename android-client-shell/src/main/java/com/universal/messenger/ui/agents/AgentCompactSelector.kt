@@ -24,7 +24,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.ui.theme.AccentHighlight
 import com.universal.messenger.ui.theme.AccentSuccess
-import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.QuietWarning
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
@@ -40,12 +40,12 @@ fun AgentCompactSelector(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, HermesAppTokens.borders.subtle),
-        shape = HermesAppTokens.radius.largeShape
+        border = BorderStroke(1.dp, LocalHermesTokens.current.borders.subtle),
+        shape = LocalHermesTokens.current.radius.largeShape
     ) {
         androidx.compose.foundation.layout.Column(
-            modifier = Modifier.padding(HermesAppTokens.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+            modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
         ) {
             HermesSectionHeader(
                 eyebrow = "Agent shortcuts",
@@ -54,8 +54,8 @@ fun AgentCompactSelector(
             )
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(vertical = HermesAppTokens.spacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.sm)
+                contentPadding = PaddingValues(vertical = LocalHermesTokens.current.spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
             ) {
                 items(agents, key = { it.agentId }) { agent ->
                     AgentChip(
@@ -82,7 +82,7 @@ private fun AgentChip(
         label = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(HermesAppTokens.spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs),
                 modifier = Modifier.heightIn(min = 28.dp)
             ) {
                 Text(
@@ -105,12 +105,12 @@ private fun AgentChip(
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,
-            borderColor = HermesAppTokens.borders.default,
+            borderColor = LocalHermesTokens.current.borders.default,
             selectedBorderColor = accentColor,
             borderWidth = 1.dp,
             selectedBorderWidth = 1.dp
         ),
-        shape = HermesAppTokens.radius.pillShape
+        shape = LocalHermesTokens.current.radius.pillShape
     )
 }
 
@@ -130,7 +130,7 @@ private fun AgentCompactSelectorPreview() {
                 agents = MockAgentCatalog.defaultAgents,
                 selectedAgentId = "hermes",
                 onAgentSelected = {},
-                modifier = Modifier.padding(vertical = HermesAppTokens.spacing.md)
+                modifier = Modifier.padding(vertical = LocalHermesTokens.current.spacing.md)
             )
         }
     }
