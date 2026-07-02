@@ -1,0 +1,215 @@
+import crypto from 'node:crypto';
+import { requireGatewayAuth } from '../middleware/requireGatewayAuth.js';
+import { requireTrustedOrigin } from '../middleware/requireTrustedOrigin.js';
+import { db, recordAuditEvent, savePersistentStore } from '../lib/sharedState.js';
+import {
+  seedDevAgents,
+  validateAgentManifest,
+  upsertAgent,
+  upsertDefaultSession,
+  touchSession,
+  createPairingToken,
+  publicPairingToken,
+  executeLocalCommand
+} from '../lib/agentRegistry.js';
+import {
+  sanitizeAgent,
+  sanitizeCapabilities,
+  sanitizeCommandName,
+  commandsForAgent,
+  fetchWithTimeout
+} from '../lib/helpers.js';
+
+export function registerAgentRoutes(app) {
+  app.get('/api/agents', requireGatewayAuth, (_req, res) => {
+    seedDevAgents();
+    res.json({
+      agents: Array.from(db.agents.values()).map(sanitizeAgent)
+    });
+  });
+
+  app.get('/api/audit/events', requireGatewayAuth, (req, res) => {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 250);
+    res.json({ events: db.auditEvents.slice(0, limit) });
+  });
+
+  app.post('/api/agents/connect', requireTrustedOrigin, requireGatewayAuth, async (req, res) => {
+    const { name, endpoint, apiKey } = req.body || {};
+    try {
+      const agent = await validateAgentManifest({
+        endpoint,
+        apiKey,
+        displayName: name
+      });
+      const sanitized = upsertAgent(agent);
+      recordAuditEvent('agent.connected', {
+        agentId: sanitized.agentId,
+        name: sanitized.name,
+        type: sanitized.type,
+        endpoint: sanitized.endpoint
+      }, req);
+      res.status(201).json({ success: true, agent: sanitized });
+    } catch (error) {
+      console.error('[Agents] Connection failed:', error);
+      res.status(400).json({
+        success: false,
+        error: error.message || 'Unable to connect agent.'
+      });
+    }
+  });
+
+  app.delete('/api/agents/:agentId', requireTrustedOrigin, requireGatewayAuth, (req, res) => {
+    seedDevAgents();
+    const deleted = db.agents.delete(req.params.agentId);
+    if (deleted) {
+      recordAuditEvent('agent.deleted', { agentId: req.params.agentId }, req);
+      savePersistentStore();
+    }
+    res.json({ success: deleted });
+  });
+
+  app.get('/api/agents/:agentId/sessions', requireGatewayAuth, (req, res) => {
+    seedDevAgents();
+    const sessions = Array.from(db.sessions.values()).filter((session) => session.agentId === req.params.agentId);
+    res.json({ sessions });
+  });
+
+  app.get('/api/agents/:agentId/capabilities', requireGatewayAuth, (req, res) => {
+    seedDevAgents();
+    const agent = db.agents.get(req.params.agentId);
+    if (!agent) {
+      return res.status(404).json({ error: 'Agent not found.' });
+    }
+    res.json({
+      agentId: agent.agentId,
+      capabilities: agent.capabilities || [],
+      status: agent.status || 'connected',
+      type: agent.type || 'hermes'
+    });
+  });
+
+  app.get('/api/agents/:agentId/commands', requireGatewayAuth, (req, res) => {
+    seedDevAgents();
+    const agent = db.agents.get(req.params.agentId);
+    if (!agent) {
+      return res.status(404).json({ error: 'Agent not found.' });
+    }
+    res.json({
+      agentId: agent.agentId,
+      commands: commandsForAgent(agent)
+    });
+  });
+
+  app.post('/api/agents/:agentId/commands/execute', requireTrustedOrigin, requireGatewayAuth, async (req, res) => {
+    seedDevAgents();
+    const agent = db.agents.get(req.params.agentId);
+    if (!agent) {
+      return res.status(404).json({
+        success: false,
+        error: `No connected agent exists for agentId "${req.params.agentId}".`
+      });
+    }
+
+    const command = sanitizeCommandName(req.body?.command);
+    if (!command) {
+      return res.status(400).json({
+        success: false,
+        error: 'Command is required.'
+      });
+    }
+
+    const sessionId = String(req.body?.sessionId || 'default');
+    const rawText = String(req.body?.rawText || `/${command}`);
+    touchSession({
+      agentId: agent.agentId,
+      sessionId,
+      title: agent.name,
+      summary: rawText
+    });
+
+    if (agent.commandUrl) {
+      try {
+        const response = await fetchWithTimeout(agent.commandUrl, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${agent.apiKey}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify({
+            sessionId,
+            command,
+            args: req.body?.args || {},
+            rawText
+          })
+        });
+        const text = await response.text();
+        res.status(response.status).type(response.headers.get('content-type') || 'application/json').send(text);
+        return;
+      } catch (error) {
+        console.warn(`[Gateway] Agent command proxy failed; using local command handler: ${error.message}`);
+      }
+    }
+
+    const local = executeLocalCommand({ agent, command, rawText });
+    recordAuditEvent('agent.command', {
+      agentId: agent.agentId,
+      sessionId,
+      command,
+      status: local.status
+    }, req);
+    res.status(local.status).json(local.body);
+  });
+
+  app.post('/api/agents/claim', requireGatewayAuth, async (req, res) => {
+    const { tokenId, secret, endpoint, name, description, type, capabilities = [] } = req.body || {};
+    const token = db.pairingTokens.get(tokenId);
+    if (!token) {
+      return res.status(404).json({ success: false, error: 'Pairing token not found.' });
+    }
+    const providedHash = crypto.createHash('sha256').update(String(secret || '')).digest('hex');
+    if (token.secretHash !== providedHash) {
+      return res.status(401).json({ success: false, error: 'Invalid pairing secret.' });
+    }
+    if (token.revokedAt) {
+      return res.status(410).json({ success: false, error: 'Pairing token was revoked.' });
+    }
+    if (token.claimedAt) {
+      return res.status(409).json({ success: false, error: 'Pairing token has already been claimed.' });
+    }
+    let agent;
+    try {
+      agent = await validateAgentManifest({
+        endpoint,
+        apiKey: secret,
+        displayName: name || token.label
+      });
+    } catch (error) {
+      return res.status(400).json({
+        success: false,
+        error: error.message || 'Unable to validate the claiming agent manifest.'
+      });
+    }
+    const scopedCapabilities = token.capabilities.length > 0
+      ? token.capabilities
+      : sanitizeCapabilities(capabilities);
+    const stored = upsertAgent({
+      ...agent,
+      type: type || token.agentType,
+      description: description || agent.description,
+      capabilities: scopedCapabilities,
+      status: 'connected',
+      validatedAt: new Date().toISOString()
+    });
+    upsertDefaultSession(stored);
+    token.claimedAt = Date.now();
+    recordAuditEvent('agent.claimed', {
+      tokenId: token.tokenId,
+      agentId: stored.agentId,
+      name: stored.name,
+      type: stored.type
+    }, req);
+    savePersistentStore();
+    res.status(201).json({ success: true, agent: stored });
+  });
+}
