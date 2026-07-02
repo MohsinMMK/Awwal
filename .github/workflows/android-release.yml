@@ -91,8 +91,11 @@ jobs:
           OUT_DIR="build/release-assets"
           mkdir -p "${OUT_DIR}"
           APK_NAME="AwwalAndroidClient-${VERSION_NAME}-${SAFE_REF}-staging-debug.apk"
+          FRIENDLY_APK_NAME="AwwalAndroidClient-staging-debug.apk"
           cp "${RAW_APK}" "${OUT_DIR}/${APK_NAME}"
+          cp "${RAW_APK}" "${OUT_DIR}/${FRIENDLY_APK_NAME}"
           (cd "${OUT_DIR}" && shasum -a 256 "${APK_NAME}" > "${APK_NAME}.sha256")
+          (cd "${OUT_DIR}" && shasum -a 256 "${FRIENDLY_APK_NAME}" > "${FRIENDLY_APK_NAME}.sha256")
           cat > "${OUT_DIR}/INSTALL.md" <<EOF
           # Awwal Android staging APK
 
@@ -142,5 +145,6 @@ jobs:
           files: release-assets/*
           body_path: release-assets/INSTALL.md
           generate_release_notes: true
-          prerelease: true
+          name: Awwal ${{ github.ref_name }}
+          prerelease: false
           fail_on_unmatched_files: true
