@@ -35,3 +35,4 @@ taskplane-tasks/**/.reviews/
 # General
 .DS_Store
 *.log
+.pi-subagents/
