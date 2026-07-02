@@ -1,0 +1,198 @@
+package com.universal.messenger.viewmodel
+
+import com.universal.messenger.db.AgentEntity
+import com.universal.messenger.db.AgentInboxSummary
+import com.universal.messenger.db.AgentSessionEntity
+import com.universal.messenger.model.HermesCommandChips
+import com.universal.messenger.model.InputAttachment
+import com.universal.messenger.model.InputCommandChip
+import com.universal.messenger.model.StreamingState
+import com.universal.messenger.model.ThoughtDisplayMode
+import com.universal.messenger.model.ThoughtFramePayload
+import com.universal.messenger.network.AuditEventDto
+import com.universal.messenger.network.SetupDiscoverResponse
+import kotlinx.serialization.json.JsonObject
+
+data class PendingActionApproval(
+    val action: String,
+    val payload: Map<String, String>,
+    val agentId: String,
+    val sessionId: String,
+    val requestedAt: Long
+)
+
+data class ChatStreamState(
+    val messages: List<ChatMessage> = emptyList(),
+    val activeThoughts: List<ThoughtFramePayload> = emptyList(),
+    val activeGenerativeUi: JsonObject? = null,
+    val streamingText: String = "",
+    val streamingState: StreamingState = StreamingState.Idle,
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val pendingActionApproval: PendingActionApproval? = null,
+    val pendingShareText: String? = null,
+    val pendingShareAttachment: InputAttachment? = null,
+    val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline
+)
+
+data class SessionState(
+    val activeSessionId: String = "default",
+    val inboxSummaries: List<AgentInboxSummary> = emptyList(),
+    val availableSessions: List<AgentSessionEntity> = emptyList(),
+    val inboxSearchQuery: String = "",
+    val inboxFilter: com.universal.messenger.model.InboxFilter = com.universal.messenger.model.InboxFilter.All
+)
+
+data class AgentState(
+    val activeAgentId: String = "hermes",
+    val availableAgents: List<AgentEntity> = emptyList(),
+    val activeAgentCommands: List<InputCommandChip> = HermesCommandChips,
+    val usesMockStreamFallback: Boolean = false,
+    val setupHermesReady: Boolean = false,
+    val setupDiscover: SetupDiscoverResponse? = null,
+    val setupDiscoverError: String? = null
+)
+
+data class VaultState(
+    val vaultUnlocked: Boolean = false,
+    val vaultPairingTokens: List<VaultPairingTokenUi> = emptyList(),
+    val lastGeneratedPairingToken: String? = null
+)
+
+data class GatewayState(
+    val gatewayBaseUrl: String = "",
+    val defaultGatewayBaseUrl: String = "",
+    val gatewayApiKey: String = "",
+    val defaultGatewayApiKey: String = "",
+    val gatewayConnectionStatus: GatewayConnectionStatus = GatewayConnectionStatus.Unknown,
+    val showOnboarding: Boolean = false,
+    val onboardingCompleted: Boolean = false,
+    val auditEvents: List<AuditEventDto> = emptyList(),
+    val auditLogLoading: Boolean = false,
+    val auditLogError: String? = null
+)
+
+data class ChatUiState(
+    val messages: List<ChatMessage> = emptyList(),
+    val activeThoughts: List<ThoughtFramePayload> = emptyList(),
+    val activeGenerativeUi: JsonObject? = null,
+    val streamingText: String = "",
+    val streamingState: StreamingState = StreamingState.Idle,
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val activeAgentId: String = "hermes",
+    val activeSessionId: String = "default",
+    val availableAgents: List<AgentEntity> = emptyList(),
+    val inboxSummaries: List<AgentInboxSummary> = emptyList(),
+    val availableSessions: List<AgentSessionEntity> = emptyList(),
+    val vaultUnlocked: Boolean = false,
+    val vaultPairingTokens: List<VaultPairingTokenUi> = emptyList(),
+    val lastGeneratedPairingToken: String? = null,
+    val activeAgentCommands: List<InputCommandChip> = HermesCommandChips,
+    val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
+    val gatewayBaseUrl: String = "",
+    val defaultGatewayBaseUrl: String = "",
+    val gatewayApiKey: String = "",
+    val defaultGatewayApiKey: String = "",
+    val gatewayConnectionStatus: GatewayConnectionStatus = GatewayConnectionStatus.Unknown,
+    val usesMockStreamFallback: Boolean = false,
+    val showOnboarding: Boolean = false,
+    val onboardingCompleted: Boolean = false,
+    val setupHermesReady: Boolean = false,
+    val setupDiscover: SetupDiscoverResponse? = null,
+    val setupDiscoverError: String? = null,
+    val pendingActionApproval: PendingActionApproval? = null,
+    val auditEvents: List<AuditEventDto> = emptyList(),
+    val auditLogLoading: Boolean = false,
+    val auditLogError: String? = null,
+    val pendingShareText: String? = null,
+    val pendingShareAttachment: InputAttachment? = null,
+    val inboxSearchQuery: String = "",
+    val inboxFilter: com.universal.messenger.model.InboxFilter = com.universal.messenger.model.InboxFilter.All
+) {
+    val chatStreamState: ChatStreamState
+        get() = ChatStreamState(
+            messages = messages,
+            activeThoughts = activeThoughts,
+            activeGenerativeUi = activeGenerativeUi,
+            streamingText = streamingText,
+            streamingState = streamingState,
+            isLoading = isLoading,
+            error = error,
+            pendingActionApproval = pendingActionApproval,
+            pendingShareText = pendingShareText,
+            pendingShareAttachment = pendingShareAttachment,
+            thoughtDisplayMode = thoughtDisplayMode
+        )
+
+    val sessionState: SessionState
+        get() = SessionState(
+            activeSessionId = activeSessionId,
+            inboxSummaries = inboxSummaries,
+            availableSessions = availableSessions,
+            inboxSearchQuery = inboxSearchQuery,
+            inboxFilter = inboxFilter
+        )
+
+    val agentState: AgentState
+        get() = AgentState(
+            activeAgentId = activeAgentId,
+            availableAgents = availableAgents,
+            activeAgentCommands = activeAgentCommands,
+            usesMockStreamFallback = usesMockStreamFallback,
+            setupHermesReady = setupHermesReady,
+            setupDiscover = setupDiscover,
+            setupDiscoverError = setupDiscoverError
+        )
+
+    val vaultState: VaultState
+        get() = VaultState(
+            vaultUnlocked = vaultUnlocked,
+            vaultPairingTokens = vaultPairingTokens,
+            lastGeneratedPairingToken = lastGeneratedPairingToken
+        )
+
+    val gatewayState: GatewayState
+        get() = GatewayState(
+            gatewayBaseUrl = gatewayBaseUrl,
+            defaultGatewayBaseUrl = defaultGatewayBaseUrl,
+            gatewayApiKey = gatewayApiKey,
+            defaultGatewayApiKey = defaultGatewayApiKey,
+            gatewayConnectionStatus = gatewayConnectionStatus,
+            showOnboarding = showOnboarding,
+            onboardingCompleted = onboardingCompleted,
+            auditEvents = auditEvents,
+            auditLogLoading = auditLogLoading,
+            auditLogError = auditLogError
+        )
+}
+
+enum class GatewayConnectionStatus {
+    Unknown,
+    Checking,
+    Online,
+    Offline
+}
+
+data class VaultPairingTokenUi(
+    val tokenId: String,
+    val label: String,
+    val token: String,
+    val agentType: String,
+    val capabilities: List<String>,
+    val createdAt: Long,
+    val claimedAt: Long? = null,
+    val revokedAt: Long? = null
+)
+
+sealed interface ChatMessage {
+    data class User(
+        val text: String,
+        val messageId: Int = 0,
+        val deliveryStatus: String = "sent",
+        val retryCount: Int = 0
+    ) : ChatMessage
+    data class Command(val text: String) : ChatMessage
+    data class AgentText(val text: String) : ChatMessage
+    data class GenerativeUiCard(val cardId: String, val schema: JsonObject) : ChatMessage
+}

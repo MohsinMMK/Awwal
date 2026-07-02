@@ -107,8 +107,65 @@ class UniversalMessengerDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration4To5AddsDeliveryRetryAndClientRequestColumns() {
+        helper.createDatabase(TEST_DB_4_TO_5, 4).apply {
+            execSQL(
+                """
+                INSERT INTO chat_messages (agentId, sessionId, senderType, textContent, cardId, cardSchema, timestamp)
+                VALUES ('hermes', 'default', 'USER', 'queued hello', NULL, NULL, 200)
+                """.trimIndent()
+            )
+
+            UniversalMessengerDatabase.MIGRATION_4_5.migrate(this)
+
+            query(
+                """
+                SELECT deliveryStatus, retryCount, clientRequestId
+                FROM chat_messages
+                WHERE agentId = 'hermes'
+                """.trimIndent()
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("sent", cursor.getString(0))
+                assertEquals(0, cursor.getInt(1))
+                assertEquals("", cursor.getString(2))
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun migration5To6AddsSessionPinArchiveFlags() {
+        helper.createDatabase(TEST_DB_5_TO_6, 5).apply {
+            execSQL(
+                """
+                INSERT INTO agent_sessions (agentId, sessionId, title, summary, status, createdAt, lastActivityAt)
+                VALUES ('hermes', 'default', 'Hermes', 'starter chat', 'active', 300, 301)
+                """.trimIndent()
+            )
+
+            UniversalMessengerDatabase.MIGRATION_5_6.migrate(this)
+
+            query(
+                """
+                SELECT pinned, archived
+                FROM agent_sessions
+                WHERE agentId = 'hermes' AND sessionId = 'default'
+                """.trimIndent()
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+                assertEquals(0, cursor.getInt(1))
+            }
+            close()
+        }
+    }
+
     companion object {
         private const val TEST_DB_2_TO_3 = "migration-test-2-3.db"
         private const val TEST_DB_3_TO_4 = "migration-test-3-4.db"
+        private const val TEST_DB_4_TO_5 = "migration-test-4-5.db"
+        private const val TEST_DB_5_TO_6 = "migration-test-5-6.db"
     }
 }

@@ -571,7 +571,7 @@ class StreamProcessor(
     )
 }
 
-private class GatewaySseStreamSource(
+internal class GatewaySseStreamSource(
     private val client: HttpClient,
     private val json: Json,
     private val url: String,

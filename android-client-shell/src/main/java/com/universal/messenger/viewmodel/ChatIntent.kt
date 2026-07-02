@@ -1,0 +1,85 @@
+package com.universal.messenger.viewmodel
+
+import com.universal.messenger.model.InputAttachment
+import com.universal.messenger.model.InputCommandChip
+import com.universal.messenger.model.ThoughtDisplayMode
+
+sealed interface ChatIntent {
+    sealed interface Stream : ChatIntent
+    sealed interface Session : ChatIntent
+    sealed interface Agent : ChatIntent
+    sealed interface Gateway : ChatIntent
+    sealed interface Vault : ChatIntent
+
+    data class SendMessage(val prompt: String, val attachments: List<InputAttachment> = emptyList()) : Stream
+    data class ExecuteSlashCommand(
+        val rawText: String,
+        val command: InputCommandChip,
+        val args: Map<String, String> = emptyMap()
+    ) : Stream
+    data class RequestActionApproval(val action: String, val payload: Map<String, String>) : Stream
+    data class ExecuteUiAction(val action: String, val payload: Map<String, String>) : Stream
+    data object ApprovePendingAction : Stream
+    data object RejectPendingAction : Stream
+    data class RetryMessage(val messageId: Int) : Stream
+    data object RetryFailedMessages : Stream
+    data class DeleteMessage(val messageId: Int) : Stream
+    data class ApplySharedContent(
+        val text: String = "",
+        val attachment: InputAttachment? = null
+    ) : Stream
+    data object ClearPendingShare : Stream
+    data object CancelStreaming : Stream
+    data class SetThoughtDisplayMode(val mode: ThoughtDisplayMode) : Stream
+
+    data class OpenChat(val agentId: String, val sessionId: String? = null) : Session
+    data class StartNewSession(val agentId: String) : Session
+    data class RenameSession(val agentId: String, val sessionId: String, val title: String) : Session
+    data class DeleteSession(val agentId: String, val sessionId: String) : Session
+    data class SetInboxSearchQuery(val query: String) : Session
+    data class SetInboxFilter(val filter: com.universal.messenger.model.InboxFilter) : Session
+    data class SetSessionPinned(val agentId: String, val sessionId: String, val pinned: Boolean) : Session
+    data class SetSessionArchived(val agentId: String, val sessionId: String, val archived: Boolean) : Session
+
+    data class SwitchAgent(val agentId: String) : Agent
+    data class RegisterAgent(val name: String, val endpoint: String, val description: String) : Agent
+    data class ConnectAgent(val name: String, val endpoint: String, val apiKey: String) : Agent
+    data class RefreshAgentHealth(val agentId: String) : Agent
+    data class RemoveAgent(val agentId: String) : Agent
+    data object OpenAgents : Agent
+    data object ConnectHermesOneTap : Agent
+
+    data class UpdateGatewayBaseUrl(val baseUrl: String) : Gateway
+    data class UpdateGatewayApiKey(val apiKey: String) : Gateway
+    data class UpdateGatewayCredentials(val baseUrl: String, val apiKey: String) : Gateway
+    data object ResetGatewayBaseUrl : Gateway
+    data object ResetGatewayApiKey : Gateway
+    data object RefreshGatewayConnectionStatus : Gateway
+    data object RefreshAuditEvents : Gateway
+    data class ApplyConnectionBundle(
+        val gatewayUrl: String,
+        val gatewayApiKey: String,
+        val agentId: String = "hermes"
+    ) : Gateway
+    data class ApplyConnectionLink(val rawLink: String) : Gateway
+    data object CompleteOnboarding : Gateway
+    data object ShowOnboarding : Gateway
+    data object DismissOnboarding : Gateway
+
+    data object UnlockVault : Vault
+    data object LockVault : Vault
+    data class GeneratePairingToken(
+        val label: String,
+        val agentType: String,
+        val capabilities: List<String>
+    ) : Vault
+    data class RevokePairingToken(val tokenId: String) : Vault
+    data class UpdatePairingToken(
+        val tokenId: String,
+        val label: String,
+        val agentType: String,
+        val capabilities: List<String>
+    ) : Vault
+    data class RegeneratePairingToken(val tokenId: String) : Vault
+    data object ClearGeneratedPairingToken : Vault
+}

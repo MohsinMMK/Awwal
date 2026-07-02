@@ -16,6 +16,9 @@ import kotlinx.serialization.json.Json
  *
  * Uses `expectSuccess = true` so non-2xx responses throw per Ktor response validation:
  * https://ktor.io/docs/client-response-validation.html
+ *
+ * A per-request interceptor reads the current key from [GatewayAuthProvider.apiKeyFlow]
+ * so credential changes take effect immediately without rebuilding the client.
  */
 object GatewayHttpClientFactory {
     fun create(
@@ -26,7 +29,7 @@ object GatewayHttpClientFactory {
     ): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(DefaultRequest) {
-            val resolvedKey = authProvider?.apiKey?.takeIf { it.isNotBlank() } ?: gatewayApiKey
+            val resolvedKey = authProvider?.apiKeyFlow?.value?.takeIf { it.isNotBlank() } ?: gatewayApiKey
             if (resolvedKey.isNotBlank()) {
                 header(HttpHeaders.Authorization, "Bearer $resolvedKey")
             }

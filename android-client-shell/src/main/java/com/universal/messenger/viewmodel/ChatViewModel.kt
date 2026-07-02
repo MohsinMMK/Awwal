@@ -24,156 +24,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 
-// MVI UI State representing the Chat timeline and active states
-data class PendingActionApproval(
-    val action: String,
-    val payload: Map<String, String>,
-    val agentId: String,
-    val sessionId: String,
-    val requestedAt: Long
-)
-
-data class ChatUiState(
-    val messages: List<ChatMessage> = emptyList(),
-    val activeThoughts: List<ThoughtFramePayload> = emptyList(),
-    val activeGenerativeUi: JsonObject? = null,
-    val streamingText: String = "",
-    val streamingState: StreamingState = StreamingState.Idle,
-    val isLoading: Boolean = false,
-    val error: String? = null,
-    val activeAgentId: String = "hermes",
-    val activeSessionId: String = "default",
-    val availableAgents: List<AgentEntity> = emptyList(),
-    val inboxSummaries: List<AgentInboxSummary> = emptyList(),
-    val availableSessions: List<AgentSessionEntity> = emptyList(),
-    val vaultUnlocked: Boolean = false,
-    val vaultPairingTokens: List<VaultPairingTokenUi> = emptyList(),
-    val lastGeneratedPairingToken: String? = null,
-    val activeAgentCommands: List<InputCommandChip> = HermesCommandChips,
-    val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
-    val gatewayBaseUrl: String = "",
-    val defaultGatewayBaseUrl: String = "",
-    val gatewayApiKey: String = "",
-    val defaultGatewayApiKey: String = "",
-    val gatewayConnectionStatus: GatewayConnectionStatus = GatewayConnectionStatus.Unknown,
-    val usesMockStreamFallback: Boolean = false,
-    val showOnboarding: Boolean = false,
-    val onboardingCompleted: Boolean = false,
-    val setupHermesReady: Boolean = false,
-    val setupDiscover: SetupDiscoverResponse? = null,
-    val setupDiscoverError: String? = null,
-    val pendingActionApproval: PendingActionApproval? = null,
-    val auditEvents: List<AuditEventDto> = emptyList(),
-    val auditLogLoading: Boolean = false,
-    val auditLogError: String? = null,
-    val pendingShareText: String? = null,
-    val pendingShareAttachment: InputAttachment? = null,
-    val inboxSearchQuery: String = "",
-    val inboxFilter: com.universal.messenger.model.InboxFilter = com.universal.messenger.model.InboxFilter.All
-)
-
-enum class GatewayConnectionStatus {
-    Unknown,
-    Checking,
-    Online,
-    Offline
-}
-
-data class VaultPairingTokenUi(
-    val tokenId: String,
-    val label: String,
-    val token: String,
-    val agentType: String,
-    val capabilities: List<String>,
-    val createdAt: Long,
-    val claimedAt: Long? = null,
-    val revokedAt: Long? = null
-)
-
-// Represents cached chat messages in the timeline
-sealed interface ChatMessage {
-    data class User(
-        val text: String,
-        val messageId: Int = 0,
-        val deliveryStatus: String = "sent",
-        val retryCount: Int = 0
-    ) : ChatMessage
-    data class Command(val text: String) : ChatMessage
-    data class AgentText(val text: String) : ChatMessage
-    data class GenerativeUiCard(val cardId: String, val schema: JsonObject) : ChatMessage
-}
-
-// MVI Intents representing user actions
-sealed interface ChatIntent {
-    data class SendMessage(val prompt: String, val attachments: List<InputAttachment> = emptyList()) : ChatIntent
-    data class ExecuteSlashCommand(
-        val rawText: String,
-        val command: InputCommandChip,
-        val args: Map<String, String> = emptyMap()
-    ) : ChatIntent
-    data class RequestActionApproval(val action: String, val payload: Map<String, String>) : ChatIntent
-    data class ExecuteUiAction(val action: String, val payload: Map<String, String>) : ChatIntent
-    data object ApprovePendingAction : ChatIntent
-    data object RejectPendingAction : ChatIntent
-    data class SwitchAgent(val agentId: String) : ChatIntent
-    data class OpenChat(val agentId: String, val sessionId: String? = null) : ChatIntent
-    data class StartNewSession(val agentId: String) : ChatIntent
-    data class RenameSession(val agentId: String, val sessionId: String, val title: String) : ChatIntent
-    data class DeleteSession(val agentId: String, val sessionId: String) : ChatIntent
-    data class RetryMessage(val messageId: Int) : ChatIntent
-    data object RetryFailedMessages : ChatIntent
-    data class DeleteMessage(val messageId: Int) : ChatIntent
-    data class ApplySharedContent(
-        val text: String = "",
-        val attachment: InputAttachment? = null
-    ) : ChatIntent
-    data object ClearPendingShare : ChatIntent
-    data class SetInboxSearchQuery(val query: String) : ChatIntent
-    data class SetInboxFilter(val filter: com.universal.messenger.model.InboxFilter) : ChatIntent
-    data class SetSessionPinned(val agentId: String, val sessionId: String, val pinned: Boolean) : ChatIntent
-    data class SetSessionArchived(val agentId: String, val sessionId: String, val archived: Boolean) : ChatIntent
-    data class RegisterAgent(val name: String, val endpoint: String, val description: String) : ChatIntent
-    data class ConnectAgent(val name: String, val endpoint: String, val apiKey: String) : ChatIntent
-    data class RefreshAgentHealth(val agentId: String) : ChatIntent
-    data class RemoveAgent(val agentId: String) : ChatIntent
-    data object OpenAgents : ChatIntent
-    data class UpdateGatewayBaseUrl(val baseUrl: String) : ChatIntent
-    data class UpdateGatewayApiKey(val apiKey: String) : ChatIntent
-    data class UpdateGatewayCredentials(val baseUrl: String, val apiKey: String) : ChatIntent
-    data object ResetGatewayBaseUrl : ChatIntent
-    data object ResetGatewayApiKey : ChatIntent
-    data object RefreshGatewayConnectionStatus : ChatIntent
-    data object RefreshAuditEvents : ChatIntent
-    data object ConnectHermesOneTap : ChatIntent
-    data class ApplyConnectionBundle(
-        val gatewayUrl: String,
-        val gatewayApiKey: String,
-        val agentId: String = "hermes"
-    ) : ChatIntent
-    data class ApplyConnectionLink(val rawLink: String) : ChatIntent
-    data object CompleteOnboarding : ChatIntent
-    data object ShowOnboarding : ChatIntent
-    data object DismissOnboarding : ChatIntent
-    data object UnlockVault : ChatIntent
-    data object LockVault : ChatIntent
-    data class GeneratePairingToken(
-        val label: String,
-        val agentType: String,
-        val capabilities: List<String>
-    ) : ChatIntent
-    data class RevokePairingToken(val tokenId: String) : ChatIntent
-    data class UpdatePairingToken(
-        val tokenId: String,
-        val label: String,
-        val agentType: String,
-        val capabilities: List<String>
-    ) : ChatIntent
-    data class RegeneratePairingToken(val tokenId: String) : ChatIntent
-    data object ClearGeneratedPairingToken : ChatIntent
-    data object CancelStreaming : ChatIntent
-    data class SetThoughtDisplayMode(val mode: ThoughtDisplayMode) : ChatIntent
-}
-
 class ChatViewModel(
     private val streamProcessor: StreamProcessor,
     private val gatewayAuthProvider: com.universal.messenger.network.GatewayAuthProvider,
@@ -196,8 +46,91 @@ class ChatViewModel(
     private var streamingJob: kotlinx.coroutines.Job? = null
     private var streamingRunId: Long = 0L
 
+    private val streamInteractor by lazy {
+        ChatStreamInteractor(
+            onSendMessage = { startAgentTask(it.prompt, it.attachments) },
+            onExecuteSlashCommand = { executeSlashCommand(it.rawText, it.command, it.args) },
+            onRequestActionApproval = { requestActionApproval(it.action, it.payload) },
+            onExecuteUiAction = { dispatchAction(it.action, it.payload) },
+            onApprovePendingAction = { approvePendingAction() },
+            onRejectPendingAction = { rejectPendingAction() },
+            onRetryMessage = { retryMessage(it.messageId) },
+            onRetryFailedMessages = { retryFailedMessages() },
+            onDeleteMessage = { deleteMessage(it.messageId) },
+            onApplySharedContent = { applySharedContent(it.text, it.attachment) },
+            onClearPendingShare = { clearPendingShare() },
+            onCancelStreaming = { cancelStreaming() },
+            onSetThoughtDisplayMode = { intent -> _uiState.update { it.copy(thoughtDisplayMode = intent.mode) } }
+        )
+    }
+
+    private val sessionInteractor by lazy {
+        ChatSessionInteractor(
+            onOpenChat = { switchAgent(it.agentId, it.sessionId) },
+            onStartNewSession = { startNewSession(it.agentId) },
+            onRenameSession = { renameSession(it.agentId, it.sessionId, it.title) },
+            onDeleteSession = { deleteSession(it.agentId, it.sessionId) },
+            onSetInboxSearchQuery = { intent -> _uiState.update { it.copy(inboxSearchQuery = intent.query) } },
+            onSetInboxFilter = { intent -> _uiState.update { it.copy(inboxFilter = intent.filter) } },
+            onSetSessionPinned = { setSessionPinned(it.agentId, it.sessionId, it.pinned) },
+            onSetSessionArchived = { setSessionArchived(it.agentId, it.sessionId, it.archived) }
+        )
+    }
+
+    private val agentInteractor by lazy {
+        ChatAgentInteractor(
+            onSwitchAgent = { switchAgent(it.agentId) },
+            onRegisterAgent = { registerAgent(it.name, it.endpoint, it.description) },
+            onConnectAgent = { connectAgent(it.name, it.endpoint, it.apiKey) },
+            onRefreshAgentHealth = { refreshAgentHealth(it.agentId) },
+            onRemoveAgent = { removeAgent(it.agentId) },
+            onOpenAgents = { _uiState.update { it.copy() } },
+            onConnectHermesOneTap = { connectHermesOneTap() }
+        )
+    }
+
+    private val gatewayInteractor by lazy {
+        ChatGatewayInteractor(
+            onUpdateGatewayBaseUrl = { updateGatewayBaseUrl(it.baseUrl) },
+            onUpdateGatewayApiKey = { updateGatewayApiKey(it.apiKey) },
+            onUpdateGatewayCredentials = { updateGatewayCredentials(it.baseUrl, it.apiKey) },
+            onResetGatewayBaseUrl = { resetGatewayBaseUrl() },
+            onResetGatewayApiKey = { resetGatewayApiKey() },
+            onRefreshGatewayConnectionStatus = { refreshGatewayConnectionStatus() },
+            onRefreshAuditEvents = { refreshAuditEvents() },
+            onApplyConnectionBundle = { applyConnectionBundle(it.gatewayUrl, it.gatewayApiKey, it.agentId) },
+            onApplyConnectionLink = { applyConnectionLink(it.rawLink) },
+            onCompleteOnboarding = { completeOnboarding() },
+            onShowOnboarding = { _uiState.update { it.copy(showOnboarding = true) } },
+            onDismissOnboarding = { _uiState.update { it.copy(showOnboarding = false) } }
+        )
+    }
+
+    private val vaultInteractor by lazy {
+        ChatVaultInteractor(
+            onUnlockVault = {
+                _uiState.update { it.copy(vaultUnlocked = true, error = null) }
+                loadPairingTokens()
+            },
+            onLockVault = {
+                _uiState.update {
+                    it.copy(
+                        vaultUnlocked = false,
+                        vaultPairingTokens = emptyList(),
+                        lastGeneratedPairingToken = null
+                    )
+                }
+            },
+            onGeneratePairingToken = { generatePairingToken(it) },
+            onRevokePairingToken = { revokePairingToken(it.tokenId) },
+            onUpdatePairingToken = { updatePairingToken(it) },
+            onRegeneratePairingToken = { regeneratePairingToken(it.tokenId) },
+            onClearGeneratedPairingToken = { _uiState.update { it.copy(lastGeneratedPairingToken = null) } }
+        )
+    }
+
     init {
-        gatewayAuthProvider.apiKey = defaultGatewayApiKey
+        gatewayAuthProvider.setApiKey(defaultGatewayApiKey)
         _uiState.update {
             it.copy(
                 defaultGatewayBaseUrl = defaultGatewayBaseUrl,
@@ -228,7 +161,7 @@ class ChatViewModel(
                     }
                 preferences.gatewayApiKeyOverride.collect { override ->
                     val effectiveKey = override ?: defaultGatewayApiKey
-                    gatewayAuthProvider.apiKey = effectiveKey
+                    gatewayAuthProvider.setApiKey(effectiveKey)
                     _uiState.update { state ->
                         state.copy(gatewayApiKey = effectiveKey, error = null)
                     }
@@ -638,7 +571,7 @@ class ChatViewModel(
             try {
                 gatewayPreferences?.setGatewayApiKeyOverride(apiKey.trim())
                     ?: run {
-                        gatewayAuthProvider.apiKey = apiKey.trim()
+                        gatewayAuthProvider.setApiKey(apiKey.trim())
                         _uiState.update { it.copy(gatewayApiKey = apiKey.trim(), error = null) }
                         refreshGatewayConnectionStatus()
                     }
@@ -658,7 +591,7 @@ class ChatViewModel(
             try {
                 gatewayPreferences?.clearGatewayApiKeyOverride()
                     ?: run {
-                        gatewayAuthProvider.apiKey = defaultGatewayApiKey
+                        gatewayAuthProvider.setApiKey(defaultGatewayApiKey)
                         _uiState.update {
                             it.copy(gatewayApiKey = defaultGatewayApiKey, error = null)
                         }
@@ -728,7 +661,7 @@ class ChatViewModel(
                 }
                 if (gatewayApiKey.isNotBlank()) {
                     gatewayPreferences?.setGatewayApiKeyOverride(gatewayApiKey.trim())
-                    gatewayAuthProvider.apiKey = gatewayApiKey.trim()
+                    gatewayAuthProvider.setApiKey(gatewayApiKey.trim())
                 }
                 refreshGatewayConnectionStatus()
                 if (agentId == "hermes") {
@@ -788,66 +721,11 @@ class ChatViewModel(
 
     fun handleIntent(intent: ChatIntent) {
         when (intent) {
-            is ChatIntent.SendMessage -> startAgentTask(intent.prompt, intent.attachments)
-            is ChatIntent.ExecuteSlashCommand -> executeSlashCommand(intent.rawText, intent.command, intent.args)
-            is ChatIntent.SetInboxSearchQuery -> _uiState.update { it.copy(inboxSearchQuery = intent.query) }
-            is ChatIntent.SetInboxFilter -> _uiState.update { it.copy(inboxFilter = intent.filter) }
-            is ChatIntent.SetSessionPinned -> setSessionPinned(intent.agentId, intent.sessionId, intent.pinned)
-            is ChatIntent.SetSessionArchived -> setSessionArchived(intent.agentId, intent.sessionId, intent.archived)
-            is ChatIntent.RequestActionApproval -> requestActionApproval(intent.action, intent.payload)
-            is ChatIntent.ExecuteUiAction -> dispatchAction(intent.action, intent.payload)
-            ChatIntent.ApprovePendingAction -> approvePendingAction()
-            ChatIntent.RejectPendingAction -> rejectPendingAction()
-            is ChatIntent.SwitchAgent -> switchAgent(intent.agentId)
-            is ChatIntent.OpenChat -> switchAgent(intent.agentId, intent.sessionId)
-            is ChatIntent.StartNewSession -> startNewSession(intent.agentId)
-            is ChatIntent.RenameSession -> renameSession(intent.agentId, intent.sessionId, intent.title)
-            is ChatIntent.DeleteSession -> deleteSession(intent.agentId, intent.sessionId)
-            is ChatIntent.RetryMessage -> retryMessage(intent.messageId)
-            ChatIntent.RetryFailedMessages -> retryFailedMessages()
-            is ChatIntent.DeleteMessage -> deleteMessage(intent.messageId)
-            is ChatIntent.ApplySharedContent -> applySharedContent(intent.text, intent.attachment)
-            ChatIntent.ClearPendingShare -> clearPendingShare()
-            is ChatIntent.RegisterAgent -> registerAgent(intent.name, intent.endpoint, intent.description)
-            is ChatIntent.ConnectAgent -> connectAgent(intent.name, intent.endpoint, intent.apiKey)
-            is ChatIntent.RefreshAgentHealth -> refreshAgentHealth(intent.agentId)
-            is ChatIntent.RemoveAgent -> removeAgent(intent.agentId)
-            ChatIntent.OpenAgents -> _uiState.update { it.copy() }
-            is ChatIntent.UpdateGatewayBaseUrl -> updateGatewayBaseUrl(intent.baseUrl)
-            is ChatIntent.UpdateGatewayApiKey -> updateGatewayApiKey(intent.apiKey)
-            is ChatIntent.UpdateGatewayCredentials -> updateGatewayCredentials(intent.baseUrl, intent.apiKey)
-            ChatIntent.ResetGatewayBaseUrl -> resetGatewayBaseUrl()
-            ChatIntent.ResetGatewayApiKey -> resetGatewayApiKey()
-            ChatIntent.RefreshGatewayConnectionStatus -> refreshGatewayConnectionStatus()
-            ChatIntent.RefreshAuditEvents -> refreshAuditEvents()
-            ChatIntent.ConnectHermesOneTap -> connectHermesOneTap()
-            is ChatIntent.ApplyConnectionBundle -> applyConnectionBundle(
-                intent.gatewayUrl,
-                intent.gatewayApiKey,
-                intent.agentId
-            )
-            is ChatIntent.ApplyConnectionLink -> applyConnectionLink(intent.rawLink)
-            ChatIntent.CompleteOnboarding -> completeOnboarding()
-            ChatIntent.ShowOnboarding -> _uiState.update { it.copy(showOnboarding = true) }
-            ChatIntent.DismissOnboarding -> _uiState.update { it.copy(showOnboarding = false) }
-            ChatIntent.UnlockVault -> {
-                _uiState.update { it.copy(vaultUnlocked = true, error = null) }
-                loadPairingTokens()
-            }
-            ChatIntent.LockVault -> _uiState.update {
-                it.copy(
-                    vaultUnlocked = false,
-                    vaultPairingTokens = emptyList(),
-                    lastGeneratedPairingToken = null
-                )
-            }
-            is ChatIntent.GeneratePairingToken -> generatePairingToken(intent)
-            is ChatIntent.RevokePairingToken -> revokePairingToken(intent.tokenId)
-            is ChatIntent.UpdatePairingToken -> updatePairingToken(intent)
-            is ChatIntent.RegeneratePairingToken -> regeneratePairingToken(intent.tokenId)
-            ChatIntent.ClearGeneratedPairingToken -> _uiState.update { it.copy(lastGeneratedPairingToken = null) }
-            ChatIntent.CancelStreaming -> cancelStreaming()
-            is ChatIntent.SetThoughtDisplayMode -> _uiState.update { it.copy(thoughtDisplayMode = intent.mode) }
+            is ChatIntent.Stream -> streamInteractor.handle(intent)
+            is ChatIntent.Session -> sessionInteractor.handle(intent)
+            is ChatIntent.Agent -> agentInteractor.handle(intent)
+            is ChatIntent.Gateway -> gatewayInteractor.handle(intent)
+            is ChatIntent.Vault -> vaultInteractor.handle(intent)
         }
     }
 

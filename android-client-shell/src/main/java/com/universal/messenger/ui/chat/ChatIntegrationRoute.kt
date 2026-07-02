@@ -442,70 +442,30 @@ fun ChatIntegrationRoute(
                 }
             }
             uiState.pendingActionApproval?.let { pending ->
-                AlertDialog(
-                    onDismissRequest = { onIntent(ChatIntent.RejectPendingAction) },
-                    title = { Text("Approve action?") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
-                            Text("Agent requests permission before running this action.")
-                            Text(
-                                text = "Action: ${pending.action}",
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = pending.payload.toApprovalPreview(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        Button(onClick = { onIntent(ChatIntent.ApprovePendingAction) }) {
-                            Text("Approve")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { onIntent(ChatIntent.RejectPendingAction) }) {
-                            Text("Reject")
-                        }
-                    }
+                PendingActionApprovalDialog(
+                    pending = pending,
+                    onApprove = { onIntent(ChatIntent.ApprovePendingAction) },
+                    onReject = { onIntent(ChatIntent.RejectPendingAction) }
                 )
             }
             if (deleteSessionId != null) {
-                AlertDialog(
-                    onDismissRequest = {
+                DeleteSessionDialog(
+                    deleteSessionTitle = deleteSessionTitle,
+                    onDismiss = {
                         deleteAgentId = null
                         deleteSessionId = null
                         deleteSessionTitle = ""
                     },
-                    title = { Text("Delete conversation?") },
-                    text = {
-                        Text("Delete '$deleteSessionTitle' from this device. Messages and thoughts in this conversation will be removed.")
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            val targetAgentId = deleteAgentId
-                            val targetSessionId = deleteSessionId
-                            if (targetAgentId != null && targetSessionId != null) {
-                                onIntent(ChatIntent.DeleteSession(targetAgentId, targetSessionId))
-                            }
-                            deleteAgentId = null
-                            deleteSessionId = null
-                            deleteSessionTitle = ""
-                            detailsOpen = false
-                        }) {
-                            Text("Delete")
+                    onConfirm = {
+                        val targetAgentId = deleteAgentId
+                        val targetSessionId = deleteSessionId
+                        if (targetAgentId != null && targetSessionId != null) {
+                            onIntent(ChatIntent.DeleteSession(targetAgentId, targetSessionId))
                         }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = {
-                            deleteAgentId = null
-                            deleteSessionId = null
-                            deleteSessionTitle = ""
-                        }) {
-                            Text("Cancel")
-                        }
+                        deleteAgentId = null
+                        deleteSessionId = null
+                        deleteSessionTitle = ""
+                        detailsOpen = false
                     }
                 )
             }

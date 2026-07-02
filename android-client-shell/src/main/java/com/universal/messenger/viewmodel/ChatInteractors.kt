@@ -1,0 +1,135 @@
+package com.universal.messenger.viewmodel
+
+internal class ChatStreamInteractor(
+    private val onSendMessage: (ChatIntent.SendMessage) -> Unit,
+    private val onExecuteSlashCommand: (ChatIntent.ExecuteSlashCommand) -> Unit,
+    private val onRequestActionApproval: (ChatIntent.RequestActionApproval) -> Unit,
+    private val onExecuteUiAction: (ChatIntent.ExecuteUiAction) -> Unit,
+    private val onApprovePendingAction: () -> Unit,
+    private val onRejectPendingAction: () -> Unit,
+    private val onRetryMessage: (ChatIntent.RetryMessage) -> Unit,
+    private val onRetryFailedMessages: () -> Unit,
+    private val onDeleteMessage: (ChatIntent.DeleteMessage) -> Unit,
+    private val onApplySharedContent: (ChatIntent.ApplySharedContent) -> Unit,
+    private val onClearPendingShare: () -> Unit,
+    private val onCancelStreaming: () -> Unit,
+    private val onSetThoughtDisplayMode: (ChatIntent.SetThoughtDisplayMode) -> Unit
+) {
+    fun handle(intent: ChatIntent.Stream) {
+        when (intent) {
+            is ChatIntent.SendMessage -> onSendMessage(intent)
+            is ChatIntent.ExecuteSlashCommand -> onExecuteSlashCommand(intent)
+            is ChatIntent.RequestActionApproval -> onRequestActionApproval(intent)
+            is ChatIntent.ExecuteUiAction -> onExecuteUiAction(intent)
+            ChatIntent.ApprovePendingAction -> onApprovePendingAction()
+            ChatIntent.RejectPendingAction -> onRejectPendingAction()
+            is ChatIntent.RetryMessage -> onRetryMessage(intent)
+            ChatIntent.RetryFailedMessages -> onRetryFailedMessages()
+            is ChatIntent.DeleteMessage -> onDeleteMessage(intent)
+            is ChatIntent.ApplySharedContent -> onApplySharedContent(intent)
+            ChatIntent.ClearPendingShare -> onClearPendingShare()
+            ChatIntent.CancelStreaming -> onCancelStreaming()
+            is ChatIntent.SetThoughtDisplayMode -> onSetThoughtDisplayMode(intent)
+        }
+    }
+}
+
+internal class ChatSessionInteractor(
+    private val onOpenChat: (ChatIntent.OpenChat) -> Unit,
+    private val onStartNewSession: (ChatIntent.StartNewSession) -> Unit,
+    private val onRenameSession: (ChatIntent.RenameSession) -> Unit,
+    private val onDeleteSession: (ChatIntent.DeleteSession) -> Unit,
+    private val onSetInboxSearchQuery: (ChatIntent.SetInboxSearchQuery) -> Unit,
+    private val onSetInboxFilter: (ChatIntent.SetInboxFilter) -> Unit,
+    private val onSetSessionPinned: (ChatIntent.SetSessionPinned) -> Unit,
+    private val onSetSessionArchived: (ChatIntent.SetSessionArchived) -> Unit
+) {
+    fun handle(intent: ChatIntent.Session) {
+        when (intent) {
+            is ChatIntent.OpenChat -> onOpenChat(intent)
+            is ChatIntent.StartNewSession -> onStartNewSession(intent)
+            is ChatIntent.RenameSession -> onRenameSession(intent)
+            is ChatIntent.DeleteSession -> onDeleteSession(intent)
+            is ChatIntent.SetInboxSearchQuery -> onSetInboxSearchQuery(intent)
+            is ChatIntent.SetInboxFilter -> onSetInboxFilter(intent)
+            is ChatIntent.SetSessionPinned -> onSetSessionPinned(intent)
+            is ChatIntent.SetSessionArchived -> onSetSessionArchived(intent)
+        }
+    }
+}
+
+internal class ChatAgentInteractor(
+    private val onSwitchAgent: (ChatIntent.SwitchAgent) -> Unit,
+    private val onRegisterAgent: (ChatIntent.RegisterAgent) -> Unit,
+    private val onConnectAgent: (ChatIntent.ConnectAgent) -> Unit,
+    private val onRefreshAgentHealth: (ChatIntent.RefreshAgentHealth) -> Unit,
+    private val onRemoveAgent: (ChatIntent.RemoveAgent) -> Unit,
+    private val onOpenAgents: () -> Unit,
+    private val onConnectHermesOneTap: () -> Unit
+) {
+    fun handle(intent: ChatIntent.Agent) {
+        when (intent) {
+            is ChatIntent.SwitchAgent -> onSwitchAgent(intent)
+            is ChatIntent.RegisterAgent -> onRegisterAgent(intent)
+            is ChatIntent.ConnectAgent -> onConnectAgent(intent)
+            is ChatIntent.RefreshAgentHealth -> onRefreshAgentHealth(intent)
+            is ChatIntent.RemoveAgent -> onRemoveAgent(intent)
+            ChatIntent.OpenAgents -> onOpenAgents()
+            ChatIntent.ConnectHermesOneTap -> onConnectHermesOneTap()
+        }
+    }
+}
+
+internal class ChatGatewayInteractor(
+    private val onUpdateGatewayBaseUrl: (ChatIntent.UpdateGatewayBaseUrl) -> Unit,
+    private val onUpdateGatewayApiKey: (ChatIntent.UpdateGatewayApiKey) -> Unit,
+    private val onUpdateGatewayCredentials: (ChatIntent.UpdateGatewayCredentials) -> Unit,
+    private val onResetGatewayBaseUrl: () -> Unit,
+    private val onResetGatewayApiKey: () -> Unit,
+    private val onRefreshGatewayConnectionStatus: () -> Unit,
+    private val onRefreshAuditEvents: () -> Unit,
+    private val onApplyConnectionBundle: (ChatIntent.ApplyConnectionBundle) -> Unit,
+    private val onApplyConnectionLink: (ChatIntent.ApplyConnectionLink) -> Unit,
+    private val onCompleteOnboarding: () -> Unit,
+    private val onShowOnboarding: () -> Unit,
+    private val onDismissOnboarding: () -> Unit
+) {
+    fun handle(intent: ChatIntent.Gateway) {
+        when (intent) {
+            is ChatIntent.UpdateGatewayBaseUrl -> onUpdateGatewayBaseUrl(intent)
+            is ChatIntent.UpdateGatewayApiKey -> onUpdateGatewayApiKey(intent)
+            is ChatIntent.UpdateGatewayCredentials -> onUpdateGatewayCredentials(intent)
+            ChatIntent.ResetGatewayBaseUrl -> onResetGatewayBaseUrl()
+            ChatIntent.ResetGatewayApiKey -> onResetGatewayApiKey()
+            ChatIntent.RefreshGatewayConnectionStatus -> onRefreshGatewayConnectionStatus()
+            ChatIntent.RefreshAuditEvents -> onRefreshAuditEvents()
+            is ChatIntent.ApplyConnectionBundle -> onApplyConnectionBundle(intent)
+            is ChatIntent.ApplyConnectionLink -> onApplyConnectionLink(intent)
+            ChatIntent.CompleteOnboarding -> onCompleteOnboarding()
+            ChatIntent.ShowOnboarding -> onShowOnboarding()
+            ChatIntent.DismissOnboarding -> onDismissOnboarding()
+        }
+    }
+}
+
+internal class ChatVaultInteractor(
+    private val onUnlockVault: () -> Unit,
+    private val onLockVault: () -> Unit,
+    private val onGeneratePairingToken: (ChatIntent.GeneratePairingToken) -> Unit,
+    private val onRevokePairingToken: (ChatIntent.RevokePairingToken) -> Unit,
+    private val onUpdatePairingToken: (ChatIntent.UpdatePairingToken) -> Unit,
+    private val onRegeneratePairingToken: (ChatIntent.RegeneratePairingToken) -> Unit,
+    private val onClearGeneratedPairingToken: () -> Unit
+) {
+    fun handle(intent: ChatIntent.Vault) {
+        when (intent) {
+            ChatIntent.UnlockVault -> onUnlockVault()
+            ChatIntent.LockVault -> onLockVault()
+            is ChatIntent.GeneratePairingToken -> onGeneratePairingToken(intent)
+            is ChatIntent.RevokePairingToken -> onRevokePairingToken(intent)
+            is ChatIntent.UpdatePairingToken -> onUpdatePairingToken(intent)
+            is ChatIntent.RegeneratePairingToken -> onRegeneratePairingToken(intent)
+            ChatIntent.ClearGeneratedPairingToken -> onClearGeneratedPairingToken()
+        }
+    }
+}
