@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -260,14 +261,7 @@ fun HermesIconListRow(
     trailing: (@Composable () -> Unit)? = null
 ) {
     ListItem(
-        modifier = modifier,
-        headlineContent = {
-            Text(
-                text = headline,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
-            )
-        },
+        modifier = modifier.minimumInteractiveComponentSize(),
         supportingContent = {
             Text(
                 text = supporting,
@@ -286,7 +280,13 @@ fun HermesIconListRow(
         },
         trailingContent = trailing,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
+    ) {
+        Text(
+            text = headline,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium
+        )
+    }
 }
 
 @Composable
@@ -331,7 +331,7 @@ fun AwwalSearchField(
         placeholder = placeholder,
         supportingText = supportingText,
         singleLine = singleLine,
-        modifier = modifier,
+        modifier = modifier.minimumInteractiveComponentSize(),
         shape = LocalHermesTokens.current.radius.mediumShape,
         colors = awwalOutlinedFieldColors()
     )
@@ -354,7 +354,7 @@ fun AwwalSecureField(
         label = label,
         placeholder = placeholder,
         singleLine = singleLine,
-        modifier = modifier,
+        modifier = modifier.minimumInteractiveComponentSize(),
         keyboardOptions = keyboardOptions ?: KeyboardOptions(keyboardType = KeyboardType.Password),
         visualTransformation = visualTransformation ?: PasswordVisualTransformation(),
         shape = LocalHermesTokens.current.radius.mediumShape,
@@ -382,7 +382,7 @@ fun AwwalConnectedFilterChip(
         selected = selected,
         onClick = onClick,
         label = label,
-        modifier = modifier,
+        modifier = modifier.minimumInteractiveComponentSize(),
         enabled = enabled,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = containerColor ?: defaults.containerColor,
@@ -420,7 +420,7 @@ fun AwwalActionChip(
     AssistChip(
         onClick = onClick,
         label = label,
-        modifier = modifier,
+        modifier = modifier.minimumInteractiveComponentSize(),
         enabled = enabled,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
@@ -456,7 +456,7 @@ fun AwwalInputChip(
         selected = selected,
         onClick = onClick,
         label = label,
-        modifier = modifier,
+        modifier = modifier.minimumInteractiveComponentSize(),
         enabled = enabled,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
@@ -485,7 +485,7 @@ fun HermesRevealChip(
     AssistChip(
         onClick = onClick,
         label = { Text(if (expanded) collapseLabel else expandLabel) },
-        modifier = modifier,
+        modifier = modifier.minimumInteractiveComponentSize(),
         colors = AssistChipDefaults.assistChipColors(
             containerColor = defaults.containerColor,
             labelColor = defaults.labelColor
@@ -503,7 +503,9 @@ fun HermesPrimaryAction(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
     ) {
         Text(label)
     }
@@ -519,7 +521,7 @@ fun HermesTertiaryAction(
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier
+        modifier = modifier.minimumInteractiveComponentSize()
     ) {
         Text(label)
     }
