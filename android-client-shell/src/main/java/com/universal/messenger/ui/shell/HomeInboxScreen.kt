@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.DropdownMenu
@@ -97,7 +98,6 @@ import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
 import com.universal.messenger.ui.theme.HermesInsetDivider
-import com.universal.messenger.ui.theme.HermesPageHeader
 import com.universal.messenger.ui.theme.HermesRevealChip
 import com.universal.messenger.ui.theme.HermesSectionLabel
 import com.universal.messenger.ui.theme.HermesStatusPill
@@ -128,6 +128,7 @@ internal fun HomeInboxScreen(
     includeStatusBarsPadding: Boolean,
     modifier: Modifier = Modifier
 ) {
+    var searchVisible by rememberSaveable { mutableStateOf(inboxSearchQuery.isNotBlank()) }
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
@@ -136,79 +137,115 @@ internal fun HomeInboxScreen(
             contentPadding = HermesTabListPadding,
             verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
         ) {
-        item {
-            HermesPageHeader(
-                title = "Hi there",
-                subtitle = homeInboxActiveCountLabel(summaries.size)
-            )
-        }
-
-        item {
-            AwwalSearchField(
-                value = inboxSearchQuery,
-                onValueChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
-                label = { Text("Search chats") },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
-                items(InboxFilter.entries) { filter ->
-                    AwwalConnectedFilterChip(
-                        selected = inboxFilter == filter,
-                        onClick = { onIntent(ChatIntent.SetInboxFilter(filter)) },
-                        label = { Text(filter.name) }
-                    )
-                }
-            }
-        }
-
-        if (summaries.isEmpty()) {
             item {
-                HomeEmptyInboxCanvas(
-                    inboxSearchQuery = inboxSearchQuery,
-                    inboxFilter = inboxFilter,
-                    hasConnectedAgents = hasConnectedAgents,
-                    onPrimaryAction = if (hasConnectedAgents) onChooseAgent else onConnectAgent
+                HomeTopBar(
+                    onSearchClick = { searchVisible = !searchVisible },
+                    onMoreClick = onConnectAgent
                 )
             }
-        } else {
-            item { HermesSectionLabel(text = "Chats") }
-            item {
-                HermesGroupCard {
-                    Column(modifier = Modifier.padding(vertical = LocalHermesTokens.current.spacing.xs)) {
-                        summaries.forEachIndexed { index, summary ->
-                            SummaryRow(
-                                summary = summary,
-                                onOpenChat = onOpenChat,
-                                onPin = { pinned ->
-                                    onIntent(
-                                        ChatIntent.SetSessionPinned(
-                                            summary.agentId,
-                                            summary.sessionId,
-                                            pinned
-                                        )
-                                    )
-                                },
-                                onArchive = { archived ->
-                                    onIntent(
-                                        ChatIntent.SetSessionArchived(
-                                            summary.agentId,
-                                            summary.sessionId,
-                                            archived
-                                        )
-                                    )
-                                }
+
+            if (searchVisible) {
+                item {
+                    AwwalSearchField(
+                        value = inboxSearchQuery,
+                        onValueChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
+                        label = { Text("Search chats") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
+                        items(InboxFilter.entries) { filter ->
+                            AwwalConnectedFilterChip(
+                                selected = inboxFilter == filter,
+                                onClick = { onIntent(ChatIntent.SetInboxFilter(filter)) },
+                                label = { Text(filter.name) }
                             )
-                            if (index < summaries.lastIndex) {
-                                HermesInsetDivider()
+                        }
+                    }
+                }
+            } else if (inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All) {
+                item {
+                    LaunchedEffect(Unit) {
+                        onIntent(ChatIntent.SetInboxSearchQuery(""))
+                        onIntent(ChatIntent.SetInboxFilter(InboxFilter.All))
+                    }
+                }
+            }
+
+            if (summaries.isEmpty()) {
+                item {
+                    HomeEmptyInboxCanvas(
+                        inboxSearchQuery = inboxSearchQuery,
+                        inboxFilter = inboxFilter,
+                        hasConnectedAgents = hasConnectedAgents,
+                        onPrimaryAction = if (hasConnectedAgents) onChooseAgent else onConnectAgent
+                    )
+                }
+            } else {
+                item { HermesSectionLabel(text = "Chats") }
+                item {
+                    HermesGroupCard {
+                        Column(modifier = Modifier.padding(vertical = LocalHermesTokens.current.spacing.xs)) {
+                            summaries.forEachIndexed { index, summary ->
+                                SummaryRow(
+                                    summary = summary,
+                                    onOpenChat = onOpenChat,
+                                    onPin = { pinned ->
+                                        onIntent(
+                                            ChatIntent.SetSessionPinned(
+                                                summary.agentId,
+                                                summary.sessionId,
+                                                pinned
+                                            )
+                                        )
+                                    },
+                                    onArchive = { archived ->
+                                        onIntent(
+                                            ChatIntent.SetSessionArchived(
+                                                summary.agentId,
+                                                summary.sessionId,
+                                                archived
+                                            )
+                                        )
+                                    }
+                                )
+                                if (index < summaries.lastIndex) {
+                                    HermesInsetDivider()
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeTopBar(
+    onSearchClick: () -> Unit,
+    onMoreClick: () -> Unit
+) {
+    val tokens = LocalHermesTokens.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = tokens.spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Awwal",
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onSearchClick) {
+            Icon(Icons.Filled.Search, contentDescription = "Search chats")
+        }
+        IconButton(onClick = onMoreClick) {
+            Icon(Icons.Filled.MoreHoriz, contentDescription = "Open setup")
         }
     }
 }
