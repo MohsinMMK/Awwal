@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
@@ -44,6 +45,12 @@ internal fun AwwalExpressiveFloatingDock(
     HorizontalFloatingToolbar(
         expanded = true,
         modifier = modifier,
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+            toolbarContainerColor = Color.Transparent,
+            toolbarContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        ),
+        expandedShadowElevation = 0.dp,
+        collapsedShadowElevation = 0.dp,
         floatingActionButton = {
             FloatingToolbarDefaults.VibrantFloatingActionButton(
                 onClick = onPrimaryAction
