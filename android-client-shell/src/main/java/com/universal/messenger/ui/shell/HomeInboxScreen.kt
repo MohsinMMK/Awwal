@@ -129,94 +129,118 @@ internal fun HomeInboxScreen(
     modifier: Modifier = Modifier
 ) {
     var searchVisible by rememberSaveable { mutableStateOf(inboxSearchQuery.isNotBlank()) }
-    AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
-            contentPadding = HermesTabListPadding,
-            verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
-        ) {
-            item {
-                HomeTopBar(
-                    onSearchClick = { searchVisible = !searchVisible },
-                    onMoreClick = onConnectAgent
-                )
-            }
+    val tokens = LocalHermesTokens.current
+    val isFiltered = inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All
+    val showEmptyAction = summaries.isEmpty() && !isFiltered
 
-            if (searchVisible) {
+    Box(modifier = modifier.fillMaxSize()) {
+        AdaptiveContentWidth(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
+                contentPadding = HermesTabListPadding,
+                verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
+            ) {
                 item {
-                    AwwalSearchField(
-                        value = inboxSearchQuery,
-                        onValueChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
-                        label = { Text("Search chats") },
-                        modifier = Modifier.fillMaxWidth()
+                    HomeTopBar(
+                        onSearchClick = { searchVisible = !searchVisible },
+                        onMoreClick = onConnectAgent
                     )
                 }
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
-                        items(InboxFilter.entries) { filter ->
-                            AwwalConnectedFilterChip(
-                                selected = inboxFilter == filter,
-                                onClick = { onIntent(ChatIntent.SetInboxFilter(filter)) },
-                                label = { Text(filter.name) }
-                            )
+
+                if (searchVisible) {
+                    item {
+                        AwwalSearchField(
+                            value = inboxSearchQuery,
+                            onValueChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
+                            label = { Text("Search chats") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(tokens.spacing.xs)) {
+                            items(InboxFilter.entries) { filter ->
+                                AwwalConnectedFilterChip(
+                                    selected = inboxFilter == filter,
+                                    onClick = { onIntent(ChatIntent.SetInboxFilter(filter)) },
+                                    label = { Text(filter.name) }
+                                )
+                            }
+                        }
+                    }
+                } else if (isFiltered) {
+                    item {
+                        LaunchedEffect(Unit) {
+                            onIntent(ChatIntent.SetInboxSearchQuery(""))
+                            onIntent(ChatIntent.SetInboxFilter(InboxFilter.All))
                         }
                     }
                 }
-            } else if (inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All) {
-                item {
-                    LaunchedEffect(Unit) {
-                        onIntent(ChatIntent.SetInboxSearchQuery(""))
-                        onIntent(ChatIntent.SetInboxFilter(InboxFilter.All))
-                    }
-                }
-            }
 
-            if (summaries.isEmpty()) {
-                item {
-                    HomeEmptyInboxCanvas(
-                        inboxSearchQuery = inboxSearchQuery,
-                        inboxFilter = inboxFilter,
-                        hasConnectedAgents = hasConnectedAgents,
-                        onPrimaryAction = if (hasConnectedAgents) onChooseAgent else onConnectAgent
-                    )
-                }
-            } else {
-                item { HermesSectionLabel(text = "Chats") }
-                item {
-                    HermesGroupCard {
-                        Column(modifier = Modifier.padding(vertical = LocalHermesTokens.current.spacing.xs)) {
-                            summaries.forEachIndexed { index, summary ->
-                                SummaryRow(
-                                    summary = summary,
-                                    onOpenChat = onOpenChat,
-                                    onPin = { pinned ->
-                                        onIntent(
-                                            ChatIntent.SetSessionPinned(
-                                                summary.agentId,
-                                                summary.sessionId,
-                                                pinned
+                if (summaries.isEmpty()) {
+                    item {
+                        HomeEmptyInboxCanvas(
+                            inboxSearchQuery = inboxSearchQuery,
+                            inboxFilter = inboxFilter,
+                            hasConnectedAgents = hasConnectedAgents
+                        )
+                    }
+                } else {
+                    item { HermesSectionLabel(text = "Chats") }
+                    item {
+                        HermesGroupCard {
+                            Column(modifier = Modifier.padding(vertical = tokens.spacing.xs)) {
+                                summaries.forEachIndexed { index, summary ->
+                                    SummaryRow(
+                                        summary = summary,
+                                        onOpenChat = onOpenChat,
+                                        onPin = { pinned ->
+                                            onIntent(
+                                                ChatIntent.SetSessionPinned(
+                                                    summary.agentId,
+                                                    summary.sessionId,
+                                                    pinned
+                                                )
                                             )
-                                        )
-                                    },
-                                    onArchive = { archived ->
-                                        onIntent(
-                                            ChatIntent.SetSessionArchived(
-                                                summary.agentId,
-                                                summary.sessionId,
-                                                archived
+                                        },
+                                        onArchive = { archived ->
+                                            onIntent(
+                                                ChatIntent.SetSessionArchived(
+                                                    summary.agentId,
+                                                    summary.sessionId,
+                                                    archived
+                                                )
                                             )
-                                        )
+                                        }
+                                    )
+                                    if (index < summaries.lastIndex) {
+                                        HermesInsetDivider()
                                     }
-                                )
-                                if (index < summaries.lastIndex) {
-                                    HermesInsetDivider()
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+
+        if (showEmptyAction) {
+            SmallFloatingActionButton(
+                onClick = if (hasConnectedAgents) onChooseAgent else onConnectAgent,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = HermesTabLayout.horizontalPadding + tokens.spacing.sm,
+                        bottom = bottomPadding + tokens.spacing.xl
+                    ),
+                containerColor = MaterialTheme.colorScheme.onBackground,
+                contentColor = MaterialTheme.colorScheme.background
+            ) {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = if (hasConnectedAgents) "Choose agent" else "Connect agent"
+                )
             }
         }
     }
@@ -254,8 +278,7 @@ private fun HomeTopBar(
 private fun HomeEmptyInboxCanvas(
     inboxSearchQuery: String,
     inboxFilter: InboxFilter,
-    hasConnectedAgents: Boolean,
-    onPrimaryAction: () -> Unit
+    hasConnectedAgents: Boolean
 ) {
     val tokens = LocalHermesTokens.current
     val isFiltered = inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All
@@ -270,7 +293,6 @@ private fun HomeEmptyInboxCanvas(
         hasConnectedAgents -> "Pick an agent and start a focused thread from one gateway."
         else -> "Set up the gateway once, then add Hermes from the app."
     }
-    val actionDescription = if (hasConnectedAgents) "Choose agent" else "Connect agent"
 
     Box(
         modifier = Modifier
@@ -321,18 +343,6 @@ private fun HomeEmptyInboxCanvas(
                 maxLines = 3,
                 textAlign = TextAlign.Center
             )
-        }
-        if (!isFiltered) {
-            SmallFloatingActionButton(
-                onClick = onPrimaryAction,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = tokens.spacing.md, bottom = tokens.spacing.md),
-                containerColor = MaterialTheme.colorScheme.onBackground,
-                contentColor = MaterialTheme.colorScheme.background
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = actionDescription)
-            }
         }
     }
 }
