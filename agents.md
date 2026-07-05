@@ -16,6 +16,8 @@ Awwal is a premium AI agent messaging platform with:
 
 The Android app uses offline-first **MVI (Model-View-Intent)** with Room v6 caching, Server-Driven UI (SDUI) widgets, timeline motion, gateway-mediated multi-modal attachments (Photo Picker / SAF / share / voice), inbox search/pin/archive, a Production Readiness Hub, and Keystore-encrypted gateway credentials.
 
+Android UI is on the **Material 3 Expressive alpha path for all flavors**. Screen code should use Awwal/Hermes wrapper components from `ui/theme` instead of scattering raw Material alpha APIs directly through feature screens.
+
 **Day-to-day use is mobile-first.** After one-time VPS + provider setup, operators connect phones via the setup wizard; chat, agents, and settings live in the app.
 
 ---
@@ -176,7 +178,7 @@ Useful IDs/state:
             │   ├── MessageContextMenu.kt
             │   └── ConversationShare.kt
             ├── agents/                    # Agent picker + catalog
-            └── theme/                     # HermesTokens, Theme, AdaptiveContentWidth (tablet)
+            └── theme/                     # UniversalMessengerTheme, HermesTokens, Awwal wrappers, adaptive width
 ```
 
 ---
@@ -271,7 +273,16 @@ cd android-client-shell
 
 APK output: `build/outputs/apk/<flavor>/<type>/AwwalAndroidClient-<flavor>-<type>.apk`
 
-**Current local app version:** `1.0.6` (`versionCode=6`). Staging package: `com.universal.messenger.staging`.
+**Current local app version:** `1.0.7` (`versionCode=7`). Staging package: `com.universal.messenger.staging`.
+
+### UI system
+
+- Root theme entrypoint: `UniversalMessengerTheme`.
+- Current Compose baseline: `androidx.compose:compose-bom:2026.06.01`.
+- Current Material 3 alpha: `androidx.compose.material3:material3:1.5.0-alpha23`.
+- Adaptive navigation suite: `androidx.compose.material3:material3-adaptive-navigation-suite:1.4.0`.
+- Shared Awwal controls live in `ui/theme/HermesTabUi.kt` and token groups live in `ui/theme/HermesTokens.kt`.
+- Prefer `LocalHermesTokens.current` inside UI helpers and wrappers; avoid hardcoded `HermesAppTokens` in screen code unless building previews/defaults that intentionally need static fallback tokens.
 
 ### Navigation (bottom dock)
 
@@ -306,7 +317,15 @@ Phone never talks to Hermes directly. Flow is **Android app → Awwal Gateway �
 
 Setup QR scanning uses `QrScannerActivity` (CameraX + ML Kit). Paste and deep links remain supported fallbacks. Direct per-agent endpoint registration is treated as a server-admin/advanced path, not the primary mobile setup path.
 
-### Deep links (`AndroidManifest.xml`)
+### Permissions and deep links (`AndroidManifest.xml`)
+
+Permissions:
+
+- `android.permission.CAMERA` for setup QR scanning; camera feature is optional.
+- `android.permission.RECORD_AUDIO` for foreground voice attachments.
+- `android.permission.POST_NOTIFICATIONS` for queued-send retry notifications on Android 13+.
+
+Deep links:
 
 - `awwal://connect`
 - `https://awwal.khanect.com/setup`
@@ -319,7 +338,7 @@ Setup QR scanning uses `QrScannerActivity` (CameraX + ML Kit). Paste and deep li
 
 **Releases (phone-friendly):** [github.com/MohsinMMK/awwal/releases](https://github.com/MohsinMMK/awwal/releases)
 
-- Latest: **[v1.0.5-staging](https://github.com/MohsinMMK/awwal/releases/tag/v1.0.5-staging)** — download **`AwwalAndroidClient-staging-debug.apk`** (friendly name; versioned copy + `.sha256` also attached).
+- Latest after the release workflow completes: **[v1.0.7-staging](https://github.com/MohsinMMK/awwal/releases/tag/v1.0.7-staging)** — download **`AwwalAndroidClient-staging-debug.apk`** (friendly name; versioned copy + `.sha256` also attached).
 - Tag push `v*` triggers CI build + GitHub Release (`prerelease: false` so Latest tracks the newest tag).
 - The GitHub mobile app often cannot fetch **Actions artifacts**; use **Releases** or a mobile browser.
 
@@ -486,7 +505,8 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 ### 6. Production readiness (shipped)
 - **Production Readiness Hub** in Settings — 27-feature map (free-only profile) with guided actions
 - **Gateway health card** — discover bridge/upstream status (Settings + onboarding step 2)
-- Message delivery status (`sending` / `sent` / `failed` / `queued`) + WorkManager retry + local notifications
+- Message delivery status (`sending` / `sent` / `failed` / `queued` / `attachment_failed`) + WorkManager retry + local notifications
+- Attachment upload failures use `attachment_failed` and are not auto-retried because Android `content://` URIs and recorded voice files are not durably persisted for background resend.
 - Gateway media upload readiness reflects real request API support; dev mock fallback is shown as in-progress
 - Diagnostics export (redacted) and gateway audit event list (250-event cap)
 - QR setup scanner (CameraX + ML Kit)
@@ -505,6 +525,7 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 | `./test.sh` SSE/agents FAIL | Set `GATEWAY_API_KEY`; gateway must require auth in staging/prod |
 | Phone cannot chat | Settings → URL + key saved? Agents → Hermes connected? Readiness Hub for blockers |
 | Attachment upload fails | Check gateway auth, agent capabilities (`images`, `files`, `audio`), and `AWWAL_MAX_ATTACHMENT_BYTES` |
+| Attachment says `reattach to resend` | The original media bytes were not persisted for retry; attach the file or record voice again |
 | Voice attachment missing | Grant microphone permission, record on a real device, then verify the `.m4a` appears in the attachment strip |
 | Gateway `upstreamHealthy: false` | `HERMES_UPSTREAM_KEY`, Hermes container on `:8642` |
 | Hermes silent / errors | `docker exec hermes hermes status` — provider OAuth/API key |
@@ -519,7 +540,8 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 ## Current Status Notes
 
 - **Repo:** `MohsinMMK/awwal` on GitHub; CI runs gateway + Android tests on `main`.
-- **Local Android version:** `1.0.6` (`versionCode=6`) — inbox search/pin/archive, command palette, Production Readiness Hub, local notifications, Photo Picker/SAF/share/voice gateway upload, long-press message menu, Keystore key encryption.
+- **Release target:** `v1.0.7-staging` is the staging release tag for the Material 3 Expressive + gateway media upload branch. Push the tag to trigger `.github/workflows/android-release.yml`, then install from GitHub Releases.
+- **Local Android version:** `1.0.7` (`versionCode=7`) — Material 3 Expressive alpha wrappers, inbox search/pin/archive, command palette, Production Readiness Hub, local notifications, Photo Picker/SAF/share/voice gateway upload, long-press message menu, Keystore key encryption.
 - **Khanect VPS:** Gateway live at `https://awwal.khanect.com`; Hermes wired; provider configured per operator.
 - **Mobile onboarding:** Shipped in app + gateway setup APIs; wizard supports QR scan, paste, and deep links → **Add Hermes** or Settings manual fallback; onboarding step 2 shows gateway discover health. Phone setup stays gateway-first; bridge/upstream secrets remain server-side.
 - **Gateway media path:** Android encodes selected/recorded media with `GatewayAttachmentEncoder`, creates `/api/chat/requests`, then streams `/api/chat/stream?requestId=…`. Gateway forwards attachment context to bridge POST `/stream`.
