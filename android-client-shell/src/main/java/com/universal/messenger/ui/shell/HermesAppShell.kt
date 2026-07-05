@@ -225,7 +225,7 @@ fun HermesAppShell(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color.Transparent)
+                .background(tokens.surfaces.app)
         ) {
             content(standardTabBottomPadding)
         }
@@ -235,7 +235,7 @@ fun HermesAppShell(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Transparent)
+            .background(tokens.surfaces.app)
     ) {
         val useExpressivePhoneDock = maxWidth < 600.dp
 
@@ -277,7 +277,7 @@ fun HermesAppShell(
         } else {
             NavigationSuiteScaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = Color.Transparent,
+                containerColor = tokens.surfaces.app,
                 navigationSuiteItems = {
                     item(
                         selected = topLevelSection == HermesAppSection.Home,
