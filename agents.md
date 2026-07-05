@@ -284,6 +284,29 @@ APK output: `build/outputs/apk/<flavor>/<type>/AwwalAndroidClient-<flavor>-<type
 - Shared Awwal controls live in `ui/theme/HermesTabUi.kt` and token groups live in `ui/theme/HermesTokens.kt`.
 - Prefer `LocalHermesTokens.current` inside UI helpers and wrappers; avoid hardcoded `HermesAppTokens` in screen code unless building previews/defaults that intentionally need static fallback tokens.
 
+Official references:
+
+- Material 3 in Compose: https://developer.android.com/develop/ui/compose/designsystems/material3
+- Custom design systems in Compose: https://developer.android.com/develop/ui/compose/designsystems/custom
+- Compose Material 3 releases: https://developer.android.com/jetpack/androidx/releases/compose-material3
+- Material 3 components: https://m3.material.io/components
+- Adaptive navigation: https://developer.android.com/develop/adaptive-apps/guides/build-adaptive-navigation
+
+### Material 3 Expressive component contract
+
+Awwal uses custom product components, but they must behave like Material 3 components. The design rule is **custom Awwal appearance, official Material structure and behavior**.
+
+Required for custom UI:
+
+- Build wrappers from official Material/Compose primitives first: `Surface`, `Card`, `Button`, `IconButton`, `TextButton`, `OutlinedTextField`, `AssistChip`, `FilterChip`, `InputChip`, `ListItem`, `NavigationSuiteScaffold`, and `MaterialTheme`.
+- Keep color, typography, and shape changes flowing through `UniversalMessengerTheme`, `MaterialTheme`, and `LocalHermesTokens.current`; do not hardcode one-off colors, radii, or text ramps in feature screens.
+- Keep screen code consuming Awwal wrappers (`AwwalSearchField`, `AwwalSecureField`, `AwwalConnectedFilterChip`, `AwwalActionChip`, `AwwalInputChip`, `HermesGroupCard`, `HermesPrimaryAction`) instead of duplicating raw Material setup.
+- Preserve Material interaction states: enabled, disabled, selected, pressed, focused, error, loading, and content descriptions where an icon/action is not self-explanatory.
+- Preserve Android ergonomics: minimum practical touch targets, readable type scale, sufficient color contrast, clear focus order, keyboard/IME behavior for fields, and predictable back navigation.
+- Use `NavigationSuiteScaffold` for adaptive app-level navigation; keep the bottom dock on compact phone layouts and allow the Material adaptive suite to choose larger-screen patterns.
+- Custom AI-specific pieces such as chat bubbles, streaming/thought indicators, agent cards, gateway health cards, readiness rows, attachment previews, and vault rows are allowed because Material does not ship those product-specific components.
+- Do not introduce Material 2 components or mixed Material 2 theming. If a Material API is deprecated in the current alpha, prefer the official replacement once it is available and verified by local build/tests.
+
 ### Navigation (bottom dock)
 
 Visible on **Home**, **Agents**, and **Settings** — **hidden inside Chat** (tap ← back first).
