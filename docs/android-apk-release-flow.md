@@ -23,11 +23,11 @@ Manual inputs:
 
 Each run uploads one artifact containing:
 
-- `AwwalAndroidClient-<version>-<ref>-staging-debug.apk`
+- `Awwal-staging.apk`
 - matching `.sha256` checksum
 - `INSTALL.md` with install/setup steps
 
-Tag/manual publish attaches same files to GitHub Release and marks it as prerelease.
+Tag/manual publish attaches the same files to GitHub Release and marks it as Latest.
 
 ## Operator flow
 
@@ -37,7 +37,7 @@ Tag/manual publish attaches same files to GitHub Release and marks it as prerele
 4. Verify checksum:
 
    ```bash
-   shasum -a 256 -c AwwalAndroidClient-*.apk.sha256
+   shasum -a 256 -c Awwal-staging.apk.sha256
    ```
 
 5. Install APK.

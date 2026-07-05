@@ -85,29 +85,30 @@ jobs:
             echo "No staging debug APK produced." >&2
             exit 1
           fi
-          SAFE_REF=$(printf '%s' "${GITHUB_REF_NAME:-manual}" | tr -c 'A-Za-z0-9._-' '-')
-          VERSION_NAME=$(awk -F '"' '/versionName =/ { print $2; exit }' build.gradle.kts)
-          VERSION_NAME=${VERSION_NAME:-staging}
           OUT_DIR="build/release-assets"
           mkdir -p "${OUT_DIR}"
-          APK_NAME="AwwalAndroidClient-${VERSION_NAME}-${SAFE_REF}-staging-debug.apk"
-          FRIENDLY_APK_NAME="AwwalAndroidClient-staging-debug.apk"
+          APK_NAME="Awwal-staging.apk"
           cp "${RAW_APK}" "${OUT_DIR}/${APK_NAME}"
-          cp "${RAW_APK}" "${OUT_DIR}/${FRIENDLY_APK_NAME}"
           (cd "${OUT_DIR}" && shasum -a 256 "${APK_NAME}" > "${APK_NAME}.sha256")
-          (cd "${OUT_DIR}" && shasum -a 256 "${FRIENDLY_APK_NAME}" > "${FRIENDLY_APK_NAME}.sha256")
           cat > "${OUT_DIR}/INSTALL.md" <<EOF
-          # Awwal Android staging APK
+          # Download Awwal Android
 
           Gateway: ${AWWAL_GATEWAY_URL}
           API key baked into APK: ${INCLUDE_API_KEY}
 
-          ## Install
+          ## What To Download
 
-          1. Download \`${APK_NAME}\` from this workflow artifact or GitHub Release.
-          2. Install on Android device/emulator.
-          3. If API key is not baked in, open app setup wizard or Settings and enter GATEWAY_API_KEY.
-          4. Add/refresh Hermes from Agents, then send \`hi\`.
+          Download **\`${APK_NAME}\`** from the Assets section.
+
+          You can ignore \`${APK_NAME}.sha256\` unless you want to verify the checksum.
+
+          ## Install On Phone
+
+          1. Tap \`${APK_NAME}\`.
+          2. Allow install from your browser if Android asks.
+          3. Open Awwal.
+          4. Scan or paste your setup link from \`${AWWAL_GATEWAY_URL}/setup\`.
+          5. Tap **Add Hermes**, then send \`hi\`.
 
           ## Verify checksum
 

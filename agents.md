@@ -273,7 +273,7 @@ cd android-client-shell
 
 APK output: `build/outputs/apk/<flavor>/<type>/AwwalAndroidClient-<flavor>-<type>.apk`
 
-**Current local app version:** `1.0.7` (`versionCode=7`). Staging package: `com.universal.messenger.staging`.
+**Current local app version:** `1.0.8` (`versionCode=8`). Staging package: `com.universal.messenger.staging`.
 
 ### UI system
 
@@ -364,7 +364,7 @@ Deep links:
 
 **Releases (phone-friendly):** [github.com/MohsinMMK/awwal/releases](https://github.com/MohsinMMK/awwal/releases)
 
-- Latest: **[v1.0.7-staging](https://github.com/MohsinMMK/awwal/releases/tag/v1.0.7-staging)** — download **`AwwalAndroidClient-staging-debug.apk`** (friendly name; versioned copy + `.sha256` also attached).
+- Latest: **[v1.0.8-staging](https://github.com/MohsinMMK/awwal/releases/tag/v1.0.8-staging)** — download **`Awwal-staging.apk`**. Ignore `.sha256` unless verifying the checksum.
 - Tag push `v*` triggers CI build + GitHub Release (`prerelease: false` so Latest tracks the newest tag).
 - The GitHub mobile app often cannot fetch **Actions artifacts**; use **Releases** or a mobile browser.
 
@@ -566,8 +566,8 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 ## Current Status Notes
 
 - **Repo:** `MohsinMMK/awwal` on GitHub; CI runs gateway + Android tests on `main`.
-- **Latest GitHub release:** `v1.0.7-staging` is published and marked Latest. It was built from commit `8a06654` by `.github/workflows/android-release.yml`.
-- **Local Android version:** `1.0.7` (`versionCode=7`) — Material 3 Expressive alpha wrappers, inbox search/pin/archive, command palette, Production Readiness Hub, local notifications, Photo Picker/SAF/share/voice gateway upload, long-press message menu, Keystore key encryption.
+- **Latest GitHub release:** `v1.0.8-staging` is expected to be published and marked Latest by `.github/workflows/android-release.yml`.
+- **Local Android version:** `1.0.8` (`versionCode=8`) — Material 3 Expressive alpha wrappers, floating dock cleanup, inbox search/pin/archive, command palette, Production Readiness Hub, local notifications, Photo Picker/SAF/share/voice gateway upload, long-press message menu, Keystore key encryption.
 - **Khanect VPS:** Gateway live at `https://awwal.khanect.com`; Hermes wired; provider configured per operator.
 - **Mobile onboarding:** Shipped in app + gateway setup APIs; wizard supports QR scan, paste, and deep links → **Add Hermes** or Settings manual fallback; onboarding step 2 shows gateway discover health. Phone setup stays gateway-first; bridge/upstream secrets remain server-side.
 - **Gateway media path:** Android encodes selected/recorded media with `GatewayAttachmentEncoder`, creates `/api/chat/requests`, then streams `/api/chat/stream?requestId=…`. Gateway forwards attachment context to bridge POST `/stream`.
