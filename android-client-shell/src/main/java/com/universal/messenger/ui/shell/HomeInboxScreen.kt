@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.People
@@ -52,6 +54,7 @@ import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneSca
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -73,6 +76,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -94,7 +98,6 @@ import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
 import com.universal.messenger.ui.theme.HermesInsetDivider
 import com.universal.messenger.ui.theme.HermesPageHeader
-import com.universal.messenger.ui.theme.HermesPrimaryAction
 import com.universal.messenger.ui.theme.HermesRevealChip
 import com.universal.messenger.ui.theme.HermesSectionLabel
 import com.universal.messenger.ui.theme.HermesStatusPill
@@ -163,42 +166,12 @@ internal fun HomeInboxScreen(
 
         if (summaries.isEmpty()) {
             item {
-                HermesGroupCard {
-                    Column(
-                        modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)
-                    ) {
-                        Text(
-                            text = if (inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All) {
-                                "No matching chats"
-                            } else {
-                                "No chats yet"
-                            },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (hasConnectedAgents) "Start a chat" else "Connect an agent to begin",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (hasConnectedAgents) {
-                                "Choose a connected agent, then send the first message. Home only shows conversations after they have messages."
-                            } else {
-                                "Start with guided setup. Use one gateway for all agents, or switch to advanced per-agent endpoint/API key when each agent has its own VPS/domain."
-                            },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        HermesPrimaryAction(
-                            label = if (hasConnectedAgents) "Choose agent" else "Connect agent",
-                            onClick = if (hasConnectedAgents) onChooseAgent else onConnectAgent
-                        )
-                    }
-                }
+                HomeEmptyInboxCanvas(
+                    inboxSearchQuery = inboxSearchQuery,
+                    inboxFilter = inboxFilter,
+                    hasConnectedAgents = hasConnectedAgents,
+                    onPrimaryAction = if (hasConnectedAgents) onChooseAgent else onConnectAgent
+                )
             }
         } else {
             item { HermesSectionLabel(text = "Chats") }
@@ -236,6 +209,93 @@ internal fun HomeInboxScreen(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun HomeEmptyInboxCanvas(
+    inboxSearchQuery: String,
+    inboxFilter: InboxFilter,
+    hasConnectedAgents: Boolean,
+    onPrimaryAction: () -> Unit
+) {
+    val tokens = LocalHermesTokens.current
+    val isFiltered = inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All
+    val eyebrow = if (isFiltered) "No matches" else "No chats yet"
+    val title = when {
+        isFiltered -> "Nothing found"
+        hasConnectedAgents -> "Create your first chat"
+        else -> "Connect your first agent"
+    }
+    val message = when {
+        isFiltered -> "Try a different search or switch back to All."
+        hasConnectedAgents -> "Pick an agent and start a focused thread from one gateway."
+        else -> "Set up the gateway once, then add Hermes from the app."
+    }
+    val actionDescription = if (hasConnectedAgents) "Choose agent" else "Connect agent"
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 430.dp)
+            .padding(top = tokens.spacing.xl)
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = tokens.spacing.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+        ) {
+            Surface(
+                modifier = Modifier.size(88.dp),
+                shape = CircleShape,
+                color = tokens.containers.highest,
+                border = BorderStroke(1.dp, tokens.controls.border)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (hasConnectedAgents) Icons.Filled.People else Icons.Filled.VpnKey,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+            }
+            Text(
+                text = eyebrow,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth(0.72f),
+                maxLines = 3,
+                textAlign = TextAlign.Center
+            )
+        }
+        if (!isFiltered) {
+            SmallFloatingActionButton(
+                onClick = onPrimaryAction,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = tokens.spacing.md, bottom = tokens.spacing.md),
+                containerColor = MaterialTheme.colorScheme.onBackground,
+                contentColor = MaterialTheme.colorScheme.background
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = actionDescription)
+            }
         }
     }
 }
