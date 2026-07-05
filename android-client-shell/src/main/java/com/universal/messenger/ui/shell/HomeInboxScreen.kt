@@ -31,7 +31,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 
 import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.People
@@ -55,7 +54,6 @@ import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneSca
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -122,7 +120,6 @@ internal fun HomeInboxScreen(
     onIntent: (ChatIntent) -> Unit,
     onOpenChat: (agentId: String, sessionId: String) -> Unit,
     onConnectAgent: () -> Unit,
-    onChooseAgent: () -> Unit,
     hasConnectedAgents: Boolean,
     bottomPadding: Dp,
     includeStatusBarsPadding: Boolean,
@@ -131,7 +128,6 @@ internal fun HomeInboxScreen(
     var searchVisible by rememberSaveable { mutableStateOf(inboxSearchQuery.isNotBlank()) }
     val tokens = LocalHermesTokens.current
     val isFiltered = inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All
-    val showEmptyAction = summaries.isEmpty() && !isFiltered
 
     Box(modifier = modifier.fillMaxSize()) {
         AdaptiveContentWidth(modifier = Modifier.fillMaxSize()) {
@@ -222,25 +218,6 @@ internal fun HomeInboxScreen(
                         }
                     }
                 }
-            }
-        }
-
-        if (showEmptyAction) {
-            SmallFloatingActionButton(
-                onClick = if (hasConnectedAgents) onChooseAgent else onConnectAgent,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(
-                        end = HermesTabLayout.horizontalPadding + tokens.spacing.sm,
-                        bottom = bottomPadding + tokens.spacing.xl
-                    ),
-                containerColor = MaterialTheme.colorScheme.onBackground,
-                contentColor = MaterialTheme.colorScheme.background
-            ) {
-                Icon(
-                    Icons.Filled.Add,
-                    contentDescription = if (hasConnectedAgents) "Choose agent" else "Connect agent"
-                )
             }
         }
     }
