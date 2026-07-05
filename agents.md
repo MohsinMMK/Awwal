@@ -338,7 +338,7 @@ Deep links:
 
 **Releases (phone-friendly):** [github.com/MohsinMMK/awwal/releases](https://github.com/MohsinMMK/awwal/releases)
 
-- Latest after the release workflow completes: **[v1.0.7-staging](https://github.com/MohsinMMK/awwal/releases/tag/v1.0.7-staging)** — download **`AwwalAndroidClient-staging-debug.apk`** (friendly name; versioned copy + `.sha256` also attached).
+- Latest: **[v1.0.7-staging](https://github.com/MohsinMMK/awwal/releases/tag/v1.0.7-staging)** — download **`AwwalAndroidClient-staging-debug.apk`** (friendly name; versioned copy + `.sha256` also attached).
 - Tag push `v*` triggers CI build + GitHub Release (`prerelease: false` so Latest tracks the newest tag).
 - The GitHub mobile app often cannot fetch **Actions artifacts**; use **Releases** or a mobile browser.
 
@@ -540,7 +540,7 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 ## Current Status Notes
 
 - **Repo:** `MohsinMMK/awwal` on GitHub; CI runs gateway + Android tests on `main`.
-- **Release target:** `v1.0.7-staging` is the staging release tag for the Material 3 Expressive + gateway media upload branch. Push the tag to trigger `.github/workflows/android-release.yml`, then install from GitHub Releases.
+- **Latest GitHub release:** `v1.0.7-staging` is published and marked Latest. It was built from commit `8a06654` by `.github/workflows/android-release.yml`.
 - **Local Android version:** `1.0.7` (`versionCode=7`) — Material 3 Expressive alpha wrappers, inbox search/pin/archive, command palette, Production Readiness Hub, local notifications, Photo Picker/SAF/share/voice gateway upload, long-press message menu, Keystore key encryption.
 - **Khanect VPS:** Gateway live at `https://awwal.khanect.com`; Hermes wired; provider configured per operator.
 - **Mobile onboarding:** Shipped in app + gateway setup APIs; wizard supports QR scan, paste, and deep links → **Add Hermes** or Settings manual fallback; onboarding step 2 shows gateway discover health. Phone setup stays gateway-first; bridge/upstream secrets remain server-side.
