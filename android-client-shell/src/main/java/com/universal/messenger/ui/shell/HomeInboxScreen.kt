@@ -39,10 +39,8 @@ import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +52,6 @@ import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneSca
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -90,6 +87,8 @@ import com.universal.messenger.ui.agents.toAgentPickerModel
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
 import com.universal.messenger.ui.onboarding.OnboardingWizardDialog
 import com.universal.messenger.ui.settings.SettingsScreen
+import com.universal.messenger.ui.theme.AwwalConnectedFilterChip
+import com.universal.messenger.ui.theme.AwwalSearchField
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
@@ -102,7 +101,6 @@ import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesTabLayout
 import com.universal.messenger.ui.theme.HermesTabListPadding
 import com.universal.messenger.ui.theme.HermesTertiaryAction
-import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.ui.theme.hermesTabScreen
 import com.universal.messenger.ui.theme.agentVisualIdentityFor
 import com.universal.messenger.ui.theme.QuietWarning
@@ -143,11 +141,10 @@ internal fun HomeInboxScreen(
         }
 
         item {
-            OutlinedTextField(
+            AwwalSearchField(
                 value = inboxSearchQuery,
                 onValueChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
                 label = { Text("Search chats") },
-                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -155,7 +152,7 @@ internal fun HomeInboxScreen(
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                 items(InboxFilter.entries) { filter ->
-                    FilterChip(
+                    AwwalConnectedFilterChip(
                         selected = inboxFilter == filter,
                         onClick = { onIntent(ChatIntent.SetInboxFilter(filter)) },
                         label = { Text(filter.name) }

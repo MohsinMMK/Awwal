@@ -2,13 +2,13 @@ package com.universal.messenger.model
 
 import androidx.compose.ui.graphics.Color
 
-/** Mock-only attachment categories shown by prototype input surface. */
 enum class InputAttachmentType(
     val label: String,
     val badge: String,
     val accent: Color
 ) {
     Image("Image", "IMG", Color(0xFF38BDF8)),
+    Voice("Voice", "MIC", Color(0xFFF59E0B)),
     Pdf("PDF", "PDF", Color(0xFFF87171)),
     Sheet("Sheet", "XLS", Color(0xFF34D399)),
     File("File", "FILE", Color(0xFFA78BFA))

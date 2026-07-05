@@ -2,6 +2,7 @@ package com.universal.messenger.attachments
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 
 data class ParsedSharePayload(
     val text: String = "",
@@ -16,16 +17,11 @@ fun parseShareIntent(intent: Intent?): ParsedSharePayload? {
 
     val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
     val mimeType = intent.type
-    val streamUri = when (action) {
-        Intent.ACTION_SEND -> intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-            ?: @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
-        Intent.ACTION_SEND_MULTIPLE -> {
-            val streams = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                ?: @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
-            streams?.firstOrNull()
-        }
-        else -> null
-    }
+    val streamUri = firstShareStreamForAction(
+        action = action,
+        single = getParcelableExtraCompat(intent, Intent.EXTRA_STREAM),
+        multiple = getParcelableArrayListExtraCompat(intent, Intent.EXTRA_STREAM)
+    )
 
     if (sharedText.isBlank() && streamUri == null) return null
     return ParsedSharePayload(
@@ -34,3 +30,29 @@ fun parseShareIntent(intent: Intent?): ParsedSharePayload? {
         mimeType = mimeType
     )
 }
+
+internal fun firstShareStreamForAction(
+    action: String,
+    single: Uri?,
+    multiple: List<Uri>?
+): Uri? = when (action) {
+    Intent.ACTION_SEND -> single
+    Intent.ACTION_SEND_MULTIPLE -> multiple?.firstOrNull()
+    else -> null
+}
+
+private fun getParcelableExtraCompat(intent: Intent, name: String): Uri? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        intent.getParcelableExtra(name, Uri::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        intent.getParcelableExtra(name)
+    }
+
+private fun getParcelableArrayListExtraCompat(intent: Intent, name: String): ArrayList<Uri>? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        intent.getParcelableArrayListExtra(name, Uri::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        intent.getParcelableArrayListExtra(name)
+    }

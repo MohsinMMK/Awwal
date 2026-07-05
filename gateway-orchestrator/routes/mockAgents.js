@@ -9,14 +9,14 @@ const AGENT_PROFILES = {
     name: 'Hermes',
     type: 'hermes',
     description: 'Connected self-learning agent',
-    capabilities: ['chat', 'thoughts', 'tools', 'commands']
+    capabilities: ['chat', 'thoughts', 'tools', 'commands', 'files', 'images', 'audio']
   },
   openclaw: {
     agentId: 'openclaw',
     name: 'OpenClaw',
     type: 'openclaw',
     description: 'Connected systems and operations agent',
-    capabilities: ['chat', 'thoughts', 'systems']
+    capabilities: ['chat', 'thoughts', 'systems', 'files', 'images']
   },
   aether: {
     agentId: 'aether',
@@ -70,10 +70,9 @@ export function registerMockAgentRoutes(app) {
     res.status(local.status).json(local.body);
   });
 
-  app.get('/api/mock-agents/:agentId/stream', async (req, res) => {
+  const streamMockAgent = async (req, res, prompt) => {
     const profile = mockAgentForRequest(req, res);
     if (!profile) return;
-    const prompt = String(req.query.prompt || '');
     const lowPrompt = prompt.toLowerCase();
 
     res.writeHead(200, sseHeaders());
@@ -182,6 +181,22 @@ export function registerMockAgentRoutes(app) {
       text: `${agentName} received: "${prompt || 'empty prompt'}". This response came from the connected-agent contract, not a local model.`
     });
     res.end();
+  };
+
+  app.get('/api/mock-agents/:agentId/stream', async (req, res) => {
+    await streamMockAgent(req, res, String(req.query.prompt || ''));
+  });
+
+  app.post('/api/mock-agents/:agentId/stream', async (req, res) => {
+    const attachmentNames = Array.isArray(req.body?.attachments)
+      ? req.body.attachments.map((item) => item?.displayName).filter(Boolean).join(', ')
+      : '';
+    const prompt = String(req.body?.prompt || '');
+    await streamMockAgent(
+      req,
+      res,
+      attachmentNames ? `${prompt}\n\nAttached: ${attachmentNames}` : prompt
+    );
   });
 
   app.post('/api/mock-agents/:agentId/action', async (req, res) => {

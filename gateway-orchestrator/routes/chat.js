@@ -1,16 +1,73 @@
+import crypto from 'node:crypto';
 import { requireGatewayAuth } from '../middleware/requireGatewayAuth.js';
 import { chatStreamRateLimiter } from '../middleware/rateLimit.js';
+import { config } from '../config.js';
 import { db } from '../lib/sharedState.js';
 import { seedDevAgents, touchSession, proxyAgentStream } from '../lib/agentRegistry.js';
 import { sendSSE, sseHeaders } from '../adapters/awwalAgentContract.js';
 import { endTextStream, fetchWithTimeout } from '../lib/helpers.js';
 
 export function registerChatRoutes(app) {
+  app.post('/api/chat/requests', requireGatewayAuth, (req, res) => {
+    seedDevAgents();
+    const agentId = String(req.body?.agentId || 'hermes').trim() || 'hermes';
+    const sessionId = String(req.body?.sessionId || 'default').trim() || 'default';
+    const prompt = String(req.body?.prompt || '').trim();
+    const agent = db.agents.get(agentId);
+    if (!agent) {
+      return res.status(404).json({ error: `No connected agent exists for agentId "${agentId}".` });
+    }
+    if (!prompt) {
+      return res.status(400).json({ error: 'Prompt is required.' });
+    }
+
+    let attachments;
+    try {
+      attachments = sanitizeChatAttachments(req.body?.attachments || []);
+      validateAttachmentCapabilities(agent, attachments);
+    } catch (error) {
+      const status = error.statusCode || 400;
+      return res.status(status).json({ error: error.message });
+    }
+
+    const requestId = `chatreq_${crypto.randomBytes(12).toString('base64url')}`;
+    const createdAt = Date.now();
+    db.chatRequests.set(requestId, {
+      requestId,
+      agentId,
+      sessionId,
+      prompt,
+      attachments,
+      createdAt
+    });
+    pruneChatRequests();
+    touchSession({
+      agentId,
+      sessionId,
+      title: agent.name || agentId,
+      summary: prompt
+    });
+    res.status(201).json({
+      requestId,
+      agentId,
+      sessionId,
+      attachmentCount: attachments.length,
+      expiresAt: createdAt + CHAT_REQUEST_TTL_MS
+    });
+  });
+
   // Stream endpoint routes client prompts to the selected connected external agent.
   app.get('/api/chat/stream', chatStreamRateLimiter, requireGatewayAuth, async (req, res) => {
-    const prompt = req.query.prompt || 'book a flight';
-    const agentId = req.query.agentId || 'hermes';
-    const sessionId = req.query.sessionId || 'default';
+    pruneChatRequests();
+    const requestId = String(req.query.requestId || '').trim();
+    const storedRequest = requestId ? db.chatRequests.get(requestId) : null;
+    if (requestId && !storedRequest) {
+      return res.status(404).json({ error: 'Chat request is invalid or expired.' });
+    }
+    const prompt = storedRequest?.prompt || req.query.prompt || 'book a flight';
+    const agentId = storedRequest?.agentId || req.query.agentId || 'hermes';
+    const sessionId = storedRequest?.sessionId || req.query.sessionId || 'default';
+    const attachments = storedRequest?.attachments || [];
 
     res.writeHead(200, sseHeaders());
 
@@ -36,7 +93,8 @@ export function registerChatRoutes(app) {
     }
 
     try {
-      await proxyAgentStream({ agent, prompt, sessionId, res });
+      await proxyAgentStream({ agent, prompt, sessionId, attachments, res });
+      if (requestId) db.chatRequests.delete(requestId);
     } catch (error) {
       console.error('[Gateway] Agent stream proxy failed:', error);
       sendSSE(res, 'THOUGHT_FRAME', {
@@ -196,4 +254,93 @@ export function registerChatRoutes(app) {
 
     res.status(400).json({ error: "Unknown action" });
   });
+}
+
+const CHAT_REQUEST_TTL_MS = 10 * 60 * 1000;
+
+function pruneChatRequests() {
+  const now = Date.now();
+  for (const [requestId, request] of db.chatRequests.entries()) {
+    if (!request || now - request.createdAt > CHAT_REQUEST_TTL_MS) {
+      db.chatRequests.delete(requestId);
+    }
+  }
+}
+
+function sanitizeChatAttachments(rawAttachments) {
+  if (!Array.isArray(rawAttachments)) {
+    throw Object.assign(new Error('Attachments must be an array.'), { statusCode: 400 });
+  }
+  if (rawAttachments.length > config.maxAttachmentsPerRequest) {
+    throw Object.assign(
+      new Error(`A chat request can include at most ${config.maxAttachmentsPerRequest} attachments.`),
+      { statusCode: 413 }
+    );
+  }
+  return rawAttachments.map((attachment, index) => {
+    const displayName = String(attachment?.displayName || `attachment-${index + 1}`).trim().slice(0, 160);
+    const mimeType = String(attachment?.mimeType || 'application/octet-stream').trim().slice(0, 120);
+    const kind = normalizeAttachmentKind(attachment?.kind, mimeType);
+    const dataBase64 = String(attachment?.dataBase64 || '').trim();
+    if (!dataBase64) {
+      throw Object.assign(new Error(`${displayName} is missing upload data.`), { statusCode: 400 });
+    }
+    const sizeBytes = decodedBase64ByteLength(dataBase64, displayName);
+    if (sizeBytes > config.maxAttachmentBytes) {
+      throw Object.assign(
+        new Error(`${displayName} is too large. Max attachment size is ${config.maxAttachmentBytes} bytes.`),
+        { statusCode: 413 }
+      );
+    }
+    return {
+      id: String(attachment?.id || crypto.randomUUID()).trim().slice(0, 120),
+      displayName,
+      mimeType,
+      kind,
+      sizeBytes,
+      dataBase64
+    };
+  });
+}
+
+function decodedBase64ByteLength(dataBase64, displayName) {
+  const normalized = dataBase64.replace(/\s+/g, '');
+  const invalidBase64 =
+    normalized.length % 4 === 1 ||
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized);
+  if (invalidBase64) {
+    throw Object.assign(new Error(`${displayName} contains invalid upload data.`), { statusCode: 400 });
+  }
+  const decoded = Buffer.from(normalized, 'base64');
+  const canonical = decoded.toString('base64').replace(/=+$/, '');
+  const input = normalized.replace(/=+$/, '');
+  if (canonical !== input) {
+    throw Object.assign(new Error(`${displayName} contains invalid upload data.`), { statusCode: 400 });
+  }
+  return decoded.length;
+}
+
+function normalizeAttachmentKind(kind, mimeType) {
+  const normalized = String(kind || '').trim().toLowerCase();
+  if (['image', 'file', 'audio'].includes(normalized)) return normalized;
+  if (mimeType.startsWith('image/')) return 'image';
+  if (mimeType.startsWith('audio/')) return 'audio';
+  return 'file';
+}
+
+function validateAttachmentCapabilities(agent, attachments) {
+  const capabilities = new Set((agent.capabilities || []).map((capability) => String(capability).toLowerCase()));
+  for (const attachment of attachments) {
+    const required = attachment.kind === 'image'
+      ? 'images'
+      : attachment.kind === 'audio'
+        ? 'audio'
+        : 'files';
+    if (!capabilities.has(required)) {
+      throw Object.assign(
+        new Error(`${agent.name || agent.agentId} does not support ${attachment.kind} attachments.`),
+        { statusCode: 400 }
+      );
+    }
+  }
 }

@@ -26,10 +26,6 @@ object MockAgentCatalog {
         "openclaw" to AgentCatalogMetadata(
             taskTags = listOf("Systems", "Debug", "Automation"),
             accent = AgentAccent(label = "Operator", tone = AgentTone.Success)
-        ),
-        "aether" to AgentCatalogMetadata(
-            taskTags = listOf("Budget", "Analysis", "Planning"),
-            accent = AgentAccent(label = "Analyst", tone = AgentTone.Warning)
         )
     )
 
@@ -46,13 +42,6 @@ object MockAgentCatalog {
             name = "OpenClaw",
             avatarUrl = "",
             description = "System Specialist",
-            endpoint = ""
-        ),
-        AgentEntity(
-            agentId = "aether",
-            name = "Aether",
-            avatarUrl = "",
-            description = "Budget Analyst",
             endpoint = ""
         )
     ).map { it.toAgentPickerModel() }

@@ -10,4 +10,13 @@ class MaterialShapeTokensTest {
         assertEquals(HermesRadius.extraLargeShape, HermesShapes.extraLarge)
         assertNotEquals(HermesRadius.pillShape, HermesShapes.extraLarge)
     }
+
+    @Test
+    fun materialShapesRemainMappedToHermesRadiusDefaults() {
+        assertEquals(HermesRadius.smallShape, HermesShapes.extraSmall)
+        assertEquals(HermesRadius.smallShape, HermesShapes.small)
+        assertEquals(HermesRadius.mediumShape, HermesShapes.medium)
+        assertEquals(HermesRadius.largeShape, HermesShapes.large)
+        assertEquals(HermesRadius.extraLargeShape, HermesShapes.extraLarge)
+    }
 }

@@ -25,6 +25,35 @@ data class HermesBorderTokens(
 )
 
 @Immutable
+data class HermesContainerTokens(
+    val lowest: Color,
+    val low: Color,
+    val standard: Color,
+    val high: Color,
+    val highest: Color
+)
+
+@Immutable
+data class HermesControlTokens(
+    val container: Color,
+    val selectedContainer: Color,
+    val content: Color,
+    val selectedContent: Color,
+    val border: Color,
+    val divider: Color
+)
+
+@Immutable
+data class HermesComposerTokens(
+    val bar: Color,
+    val item: Color,
+    val itemActive: Color,
+    val itemDisabled: Color,
+    val icon: Color,
+    val iconActive: Color
+)
+
+@Immutable
 data class HermesSpacingTokens(
     val xxs: Dp,
     val xs: Dp,
@@ -62,6 +91,9 @@ data class HermesMotionTokens(
 data class HermesDesignTokens(
     val surfaces: HermesSurfaceTokens,
     val borders: HermesBorderTokens,
+    val containers: HermesContainerTokens,
+    val controls: HermesControlTokens,
+    val composer: HermesComposerTokens,
     val spacing: HermesSpacingTokens,
     val radius: HermesRadiusTokens,
     val motion: HermesMotionTokens
@@ -105,6 +137,29 @@ val HermesAppTokens = HermesDesignTokens(
         default = LightBorder,
         focus = LightAccentHighlight
     ),
+    containers = HermesContainerTokens(
+        lowest = LightBackground,
+        low = LightSurface,
+        standard = LightSurface,
+        high = LightSurfaceRaised,
+        highest = LightInputSurface
+    ),
+    controls = HermesControlTokens(
+        container = LightSurfaceRaised,
+        selectedContainer = LightTextPrimary,
+        content = LightTextPrimary,
+        selectedContent = LightSurface,
+        border = LightBorder,
+        divider = LightBorderSubtle
+    ),
+    composer = HermesComposerTokens(
+        bar = LightSurface,
+        item = LightSurfaceRaised,
+        itemActive = LightTextPrimary,
+        itemDisabled = LightTextTertiary,
+        icon = LightTextSecondary,
+        iconActive = LightSurface
+    ),
     spacing = HermesSpacing,
     radius = HermesRadius,
     motion = HermesMotion
@@ -122,6 +177,29 @@ val HermesDarkAppTokens = HermesDesignTokens(
         subtle = SlateBorderSubtle,
         default = MonochromeSlateBorder,
         focus = CoolSlateBlueAccent
+    ),
+    containers = HermesContainerTokens(
+        lowest = SoftObsidian,
+        low = DeepCharcoalSlate,
+        standard = DeepCharcoalSlate,
+        high = SlateSurfaceRaised,
+        highest = SlateInputSurface
+    ),
+    controls = HermesControlTokens(
+        container = SlateSurfaceRaised,
+        selectedContainer = WhitePrimary,
+        content = WhitePrimary,
+        selectedContent = SoftObsidian,
+        border = MonochromeSlateBorder,
+        divider = SlateBorderSubtle
+    ),
+    composer = HermesComposerTokens(
+        bar = DeepCharcoalSlate,
+        item = SlateSurfaceRaised,
+        itemActive = CoolSlateBlueAccent,
+        itemDisabled = MutedGrayTertiary,
+        icon = CoolGraySecondary,
+        iconActive = SoftObsidian
     ),
     spacing = HermesSpacing,
     radius = HermesRadius,

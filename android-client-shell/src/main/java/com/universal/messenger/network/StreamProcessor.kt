@@ -122,6 +122,33 @@ data class SetupCodeRedeemResponse(
 )
 
 @Serializable
+data class GatewayAttachmentUpload(
+    val id: String,
+    val displayName: String,
+    val mimeType: String,
+    val kind: String,
+    val sizeBytes: Long,
+    val dataBase64: String
+)
+
+@Serializable
+data class ChatRequestCreateRequest(
+    val agentId: String,
+    val sessionId: String,
+    val prompt: String,
+    val attachments: List<GatewayAttachmentUpload> = emptyList()
+)
+
+@Serializable
+data class ChatRequestCreateResponse(
+    val requestId: String,
+    val agentId: String = "",
+    val sessionId: String = "",
+    val attachmentCount: Int = 0,
+    val expiresAt: Long = 0L
+)
+
+@Serializable
 data class VaultPairingRequest(
     val label: String,
     val agentType: String,
@@ -177,12 +204,14 @@ class StreamProcessor(
     private val json: Json,
     private val streamMode: StreamSourceMode = StreamSourceMode.LOCAL_MOCK,
     gatewayUrl: String = DEFAULT_GATEWAY_STREAM_URL,
+    chatRequestsUrl: String = DEFAULT_GATEWAY_CHAT_REQUESTS_URL,
     agentsUrl: String = DEFAULT_GATEWAY_AGENTS_URL,
     actionUrl: String = DEFAULT_GATEWAY_ACTION_URL,
     vaultBaseUrl: String = DEFAULT_GATEWAY_VAULT_URL,
     private val fallbackSource: MockStreamSource = MockStreamSource()
 ) {
     private var gatewayUrl: String = gatewayUrl
+    private var chatRequestsUrl: String = chatRequestsUrl
     private var agentsUrl: String = agentsUrl
     private var actionUrl: String = actionUrl
     private var vaultBaseUrl: String = vaultBaseUrl
@@ -192,6 +221,7 @@ class StreamProcessor(
     fun updateGatewayBaseUrl(baseUrl: String) {
         val endpoints = gatewayEndpoints(baseUrl)
         gatewayUrl = endpoints.streamUrl
+        chatRequestsUrl = endpoints.chatRequestsUrl
         agentsUrl = endpoints.agentsUrl
         actionUrl = endpoints.actionUrl
         vaultBaseUrl = endpoints.vaultBaseUrl
@@ -276,7 +306,12 @@ class StreamProcessor(
      * Streams agent frames from deterministic local mock by default. Gateway SSE
      * remains optional and degrades to the same local frame contract when unavailable.
      */
-    fun streamAgentEvents(prompt: String, agentId: String = "hermes", sessionId: String = "default"): Flow<AgentFrame> {
+    fun streamAgentEvents(
+        prompt: String,
+        agentId: String = "hermes",
+        sessionId: String = "default",
+        requestId: String = ""
+    ): Flow<AgentFrame> {
         val source: StreamSource = when (selectedMode) {
             StreamSourceMode.LOCAL_MOCK -> fallbackSource
             StreamSourceMode.GATEWAY_WITH_FALLBACK -> GatewaySseStreamSource(
@@ -285,6 +320,7 @@ class StreamProcessor(
                 url = gatewayUrl,
                 agentId = agentId,
                 sessionId = sessionId,
+                requestId = requestId,
                 fallback = fallbackSource,
                 strict = false
             )
@@ -294,6 +330,7 @@ class StreamProcessor(
                 url = gatewayUrl,
                 agentId = agentId,
                 sessionId = sessionId,
+                requestId = requestId,
                 fallback = fallbackSource,
                 strict = true
             )
@@ -302,6 +339,26 @@ class StreamProcessor(
     }
 
     fun mockAgentEvents(prompt: String): Flow<AgentFrame> = fallbackSource.stream(prompt)
+
+    suspend fun createChatRequest(
+        agentId: String,
+        sessionId: String,
+        prompt: String,
+        attachments: List<GatewayAttachmentUpload>
+    ): ChatRequestCreateResponse =
+        retryGatewayUrls({ candidateGatewayUrls(chatRequestsUrl) }) { url ->
+            client.post(url) {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    ChatRequestCreateRequest(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        prompt = prompt,
+                        attachments = attachments
+                    )
+                )
+            }.body()
+        }
 
     suspend fun listConnectedAgents(): List<ConnectedAgentDto> =
         retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { url ->
@@ -548,6 +605,7 @@ class StreamProcessor(
     companion object {
         private const val DEFAULT_GATEWAY_BASE_URL = "http://10.0.2.2:3000"
         private const val DEFAULT_GATEWAY_STREAM_URL = "$DEFAULT_GATEWAY_BASE_URL/api/chat/stream"
+        private const val DEFAULT_GATEWAY_CHAT_REQUESTS_URL = "$DEFAULT_GATEWAY_BASE_URL/api/chat/requests"
         private const val DEFAULT_GATEWAY_ACTION_URL = "$DEFAULT_GATEWAY_BASE_URL/api/chat/action"
         private const val DEFAULT_GATEWAY_AGENTS_URL = "$DEFAULT_GATEWAY_BASE_URL/api/agents"
         private const val DEFAULT_GATEWAY_VAULT_URL = "$DEFAULT_GATEWAY_BASE_URL/api/vault"
@@ -556,6 +614,7 @@ class StreamProcessor(
             val normalizedBase = baseUrl.trim().trimEnd('/')
             return GatewayEndpoints(
                 streamUrl = "$normalizedBase/api/chat/stream",
+                chatRequestsUrl = "$normalizedBase/api/chat/requests",
                 actionUrl = "$normalizedBase/api/chat/action",
                 agentsUrl = "$normalizedBase/api/agents",
                 vaultBaseUrl = "$normalizedBase/api/vault"
@@ -565,6 +624,7 @@ class StreamProcessor(
 
     data class GatewayEndpoints(
         val streamUrl: String,
+        val chatRequestsUrl: String,
         val actionUrl: String,
         val agentsUrl: String,
         val vaultBaseUrl: String
@@ -577,6 +637,7 @@ internal class GatewaySseStreamSource(
     private val url: String,
     private val agentId: String,
     private val sessionId: String,
+    private val requestId: String = "",
     private val fallback: MockStreamSource,
     private val strict: Boolean
 ) : StreamSource {
@@ -585,9 +646,9 @@ internal class GatewaySseStreamSource(
             client.sse(
                 urlString = url,
                 request = {
-                    parameter("agentId", agentId)
-                    parameter("sessionId", sessionId)
-                    parameter("prompt", prompt)
+                    gatewayStreamParameters(prompt, agentId, sessionId, requestId).forEach { (key, value) ->
+                        parameter(key, value)
+                    }
                 }
             ) {
                 incoming.collect { sseEvent: ServerSentEvent ->
@@ -610,3 +671,19 @@ internal class GatewaySseStreamSource(
         }
     }
 }
+
+internal fun gatewayStreamParameters(
+    prompt: String,
+    agentId: String,
+    sessionId: String,
+    requestId: String
+): Map<String, String> =
+    if (requestId.isNotBlank()) {
+        mapOf("requestId" to requestId)
+    } else {
+        mapOf(
+            "agentId" to agentId,
+            "sessionId" to sessionId,
+            "prompt" to prompt
+        )
+    }

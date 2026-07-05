@@ -9,6 +9,7 @@ import com.universal.messenger.network.AgentCommandDto
 import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.network.ConnectedAgentDto
 import com.universal.messenger.network.ConnectionBundleParser
+import com.universal.messenger.network.GatewayAttachmentUpload
 import com.universal.messenger.network.SetupDiscoverResponse
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.prefs.GatewayPreferences
@@ -24,6 +25,33 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 
+internal data class FailedSendRecovery(
+    val deliveryStatus: String,
+    val retryIncrement: Int,
+    val scheduleRetry: Boolean,
+    val userMessage: String,
+    val notifyQueued: Boolean
+)
+
+internal fun failedSendRecoveryFor(hasAttachments: Boolean): FailedSendRecovery =
+    if (hasAttachments) {
+        FailedSendRecovery(
+            deliveryStatus = "attachment_failed",
+            retryIncrement = 0,
+            scheduleRetry = false,
+            userMessage = "Attachment upload failed. Reattach the media and send again.",
+            notifyQueued = false
+        )
+    } else {
+        FailedSendRecovery(
+            deliveryStatus = "queued",
+            retryIncrement = 1,
+            scheduleRetry = true,
+            userMessage = "Network stream connection failed.",
+            notifyQueued = true
+        )
+    }
+
 class ChatViewModel(
     private val streamProcessor: StreamProcessor,
     private val gatewayAuthProvider: com.universal.messenger.network.GatewayAuthProvider,
@@ -32,6 +60,7 @@ class ChatViewModel(
     private val defaultGatewayBaseUrl: String = "",
     private val defaultGatewayApiKey: String = "",
     private val usesMockStreamFallback: Boolean = false,
+    private val attachmentEncoder: suspend (List<InputAttachment>) -> List<GatewayAttachmentUpload> = { emptyList() },
     private val retryScheduler: ((Int) -> Unit)? = null,
     private val deliveryNotifier: ((agentName: String, preview: String, queued: Boolean) -> Unit)? = null
 ) : ViewModel() {
@@ -900,50 +929,22 @@ class ChatViewModel(
                 }
             }
 
-            if (attachments.isNotEmpty()) {
-                val ocrThoughts = HermesMockOcrThoughts
-                val ocrCard = HermesMockOcrSummaryPayload
-                if (chatDao !== NoOpChatDao) {
-                    ocrThoughts.forEach { thought ->
-                        chatDao.insertThought(
-                            ThoughtEntity(
-                                agentId = currentAgentId,
-                                sessionId = currentSessionId,
-                                state = thought.state,
-                                activity = thought.activity,
-                                thought = thought.thought,
-                                connector = thought.connector,
-                                timestamp = System.currentTimeMillis()
-                            )
-                        )
-                    }
-                    chatDao.insertMessage(
-                        ChatMessageEntity(
-                            agentId = currentAgentId,
-                            sessionId = currentSessionId,
-                            senderType = "UI",
-                            textContent = null,
-                            cardId = "mock_receipt_ocr",
-                            cardSchema = ocrCard.toString(),
-                            timestamp = System.currentTimeMillis()
-                        )
-                    )
-                } else {
-                    _uiState.update { state ->
-                        state.copy(
-                            activeThoughts = state.activeThoughts + ocrThoughts,
-                            activeGenerativeUi = ocrCard,
-                            messages = state.messages + ChatMessage.GenerativeUiCard(
-                                cardId = "mock_receipt_ocr",
-                                schema = ocrCard
-                            )
-                        )
-                    }
-                }
-            }
-
             try {
-                streamProcessor.streamAgentEvents(prompt, currentAgentId, currentSessionId).collect { frame ->
+                val requestId = if (attachments.isNotEmpty()) {
+                    val uploads = attachmentEncoder(attachments)
+                    if (uploads.isEmpty()) {
+                        throw IllegalStateException("Unable to prepare attachments for upload.")
+                    }
+                    streamProcessor.createChatRequest(
+                        agentId = currentAgentId,
+                        sessionId = currentSessionId,
+                        prompt = prompt.ifBlank { "Review attached file." },
+                        attachments = uploads
+                    ).requestId
+                } else {
+                    ""
+                }
+                streamProcessor.streamAgentEvents(prompt, currentAgentId, currentSessionId, requestId).collect { frame ->
                     when (frame.type) {
                         FrameType.TEXT_FRAME -> {
                             val textPayload = Json.decodeFromJsonElement<TextFramePayload>(frame.payload)
@@ -1026,25 +1027,36 @@ class ChatViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error streaming agent events: ${e.message}")
+                val failedSendRecovery = failedSendRecoveryFor(attachments.isNotEmpty())
                 deliveryMessageId?.let { messageId ->
                     chatDao.updateMessageDeliveryStatus(
                         messageId = messageId,
-                        status = "queued",
+                        status = failedSendRecovery.deliveryStatus,
                         timestamp = System.currentTimeMillis(),
-                        retryIncrement = 1
+                        retryIncrement = failedSendRecovery.retryIncrement
                     )
-                    retryScheduler?.invoke(messageId)
+                    if (failedSendRecovery.scheduleRetry) {
+                        retryScheduler?.invoke(messageId)
+                    }
                     val agentName = _uiState.value.availableAgents
                         .firstOrNull { it.agentId == currentAgentId }
                         ?.name
                         ?: currentAgentId
-                    deliveryNotifier?.invoke(agentName, prompt, true)
+                    if (failedSendRecovery.notifyQueued) {
+                        deliveryNotifier?.invoke(agentName, prompt, true)
+                    }
                 }
                 if (streamingRunId == runId) {
                     val partialText = streamBuffer.toString().trim()
+                    val recoveryMessage = if (failedSendRecovery.userMessage.endsWith(".")) {
+                        failedSendRecovery.userMessage
+                    } else {
+                        "${failedSendRecovery.userMessage}."
+                    }
+                    val errorDetail = e.message?.takeIf { it.isNotBlank() }
                     _uiState.update { state ->
                         state.copy(
-                            error = "Network stream connection failed: ${e.message}",
+                            error = if (errorDetail == null) recoveryMessage else "$recoveryMessage $errorDetail",
                             streamingState = StreamingState.Error(e.message ?: "Stream failed", partialText),
                             streamingText = partialText,
                             isLoading = false
@@ -1613,7 +1625,7 @@ class ChatViewModel(
                 description = "Connected self-learning agent",
                 endpoint = "http://10.0.2.2:3000/api/mock-agents/hermes",
                 type = "hermes",
-                capabilities = listOf("chat", "thoughts", "tools", "commands")
+                capabilities = listOf("chat", "thoughts", "tools", "commands", "files", "images", "audio")
             ),
             ConnectedAgentDto(
                 agentId = "openclaw",
@@ -1621,15 +1633,7 @@ class ChatViewModel(
                 description = "Connected systems and operations agent",
                 endpoint = "http://10.0.2.2:3000/api/mock-agents/openclaw",
                 type = "openclaw",
-                capabilities = listOf("chat", "thoughts", "systems")
-            ),
-            ConnectedAgentDto(
-                agentId = "aether",
-                name = "Aether",
-                description = "Connected budget and analytics agent",
-                endpoint = "http://10.0.2.2:3000/api/mock-agents/aether",
-                type = "aether",
-                capabilities = listOf("chat", "thoughts", "analytics", "genui")
+                capabilities = listOf("chat", "thoughts", "systems", "files", "images")
             )
         )
     }

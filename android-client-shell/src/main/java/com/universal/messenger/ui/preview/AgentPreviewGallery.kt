@@ -41,7 +41,7 @@ fun PreviewAgentProfileGallery() {
         Surface(color = MaterialTheme.colorScheme.background) {
             AgentProfileSelector(
                 agents = MockAgentCatalog.defaultAgents,
-                selectedAgentId = "aether",
+                selectedAgentId = "hermes",
                 onAgentSelected = {},
                 title = "Preview agents"
             )

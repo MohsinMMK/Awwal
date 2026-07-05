@@ -10,6 +10,7 @@ class AttachmentMapperTest {
         assertEquals(InputAttachmentType.Image, attachmentTypeFromMime("image/jpeg"))
         assertEquals(InputAttachmentType.Pdf, attachmentTypeFromMime("application/pdf"))
         assertEquals(InputAttachmentType.Sheet, attachmentTypeFromMime("application/vnd.ms-excel"))
+        assertEquals(InputAttachmentType.Voice, attachmentTypeFromMime("audio/mp4"))
         assertEquals(InputAttachmentType.File, attachmentTypeFromMime("text/plain"))
     }
 
@@ -18,6 +19,7 @@ class AttachmentMapperTest {
         assertEquals(InputAttachmentType.Image, attachmentTypeFromName("scan.PNG"))
         assertEquals(InputAttachmentType.Pdf, attachmentTypeFromName("briefing.pdf"))
         assertEquals(InputAttachmentType.Sheet, attachmentTypeFromName("budget.xlsx"))
+        assertEquals(InputAttachmentType.Voice, attachmentTypeFromName("note.m4a"))
         assertEquals(InputAttachmentType.File, attachmentTypeFromName("notes.txt"))
     }
 

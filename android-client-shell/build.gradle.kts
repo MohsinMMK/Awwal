@@ -211,20 +211,11 @@ kotlin {
 }
 
 dependencies {
-    val material3ExpressivePreview = providers
-        .gradleProperty("awwal.material3.expressivePreview")
-        .map(String::toBoolean)
-        .getOrElse(false)
-    val composeBomArtifact = if (material3ExpressivePreview) {
-        "androidx.compose:compose-bom-alpha:2026.05.00"
-    } else {
-        "androidx.compose:compose-bom:2026.05.00"
-    }
-    val material3Version = if (material3ExpressivePreview) {
-        "1.5.0-alpha19"
-    } else {
-        "1.4.0"
-    }
+    val composeBomArtifact = "androidx.compose:compose-bom:2026.06.01"
+    // Product decision: all flavors use Material 3 Expressive alpha while Awwal migrates
+    // its UI wrappers. Keep alpha use explicit so release builds do not silently drift.
+    val material3ExpressiveVersion = "1.5.0-alpha23"
+    val material3AdaptiveNavigationSuiteVersion = "1.4.0"
 
     // Platform Core
     implementation("androidx.core:core-ktx:1.19.0")
@@ -246,11 +237,11 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3:$material3Version")
+    implementation("androidx.compose.material3:material3:$material3ExpressiveVersion")
     implementation("androidx.compose.material3.adaptive:adaptive:1.2.0")
     implementation("androidx.compose.material3.adaptive:adaptive-layout:1.2.0")
     implementation("androidx.compose.material3.adaptive:adaptive-navigation:1.2.0")
-    implementation("androidx.compose.material3:material3-adaptive-navigation-suite:1.4.0")
+    implementation("androidx.compose.material3:material3-adaptive-navigation-suite:$material3AdaptiveNavigationSuiteVersion")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation-android")
 

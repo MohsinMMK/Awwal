@@ -5,13 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.universal.messenger.model.InputCommandChip
+import com.universal.messenger.ui.theme.AwwalActionChip
 import com.universal.messenger.ui.theme.LocalHermesTokens
 
 @Composable
@@ -28,7 +27,7 @@ fun CommandChipRow(
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
     ) {
         commands.forEach { command ->
-            AssistChip(
+            AwwalActionChip(
                 onClick = { onCommandSelected(command) },
                 enabled = enabled,
                 label = {
@@ -44,16 +43,7 @@ fun CommandChipRow(
                     } else {
                         Text(text = command.label)
                     }
-                },
-                colors = AssistChipDefaults.assistChipColors(
-                    containerColor = tokens.surfaces.panelRaised,
-                    labelColor = MaterialTheme.colorScheme.onSurface
-                ),
-                border = AssistChipDefaults.assistChipBorder(
-                    enabled = enabled,
-                    borderColor = tokens.borders.default,
-                    disabledBorderColor = tokens.borders.subtle
-                )
+                }
             )
         }
     }

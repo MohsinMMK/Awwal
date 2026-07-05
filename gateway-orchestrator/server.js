@@ -38,7 +38,7 @@ app.use(cors({
     callback(null, isTrustedOrigin(origin));
   }
 }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: process.env.AWWAL_JSON_BODY_LIMIT || '8mb' }));
 app.use('/api/', authRateLimiter);
 
 // Log requests (never print bearer tokens)

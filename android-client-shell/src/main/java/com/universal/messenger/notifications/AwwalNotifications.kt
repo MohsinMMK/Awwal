@@ -1,5 +1,6 @@
 package com.universal.messenger.notifications
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,11 +8,15 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.app.Notification
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.universal.messenger.MainActivity
+
+internal fun canPostNotificationForSdk(sdkInt: Int, permissionGranted: Boolean): Boolean =
+    sdkInt < Build.VERSION_CODES.TIRAMISU || permissionGranted
 
 object AwwalNotificationChannels {
     const val MESSAGE_DELIVERY = "awwal_message_delivery"
@@ -42,11 +47,11 @@ class AwwalNotificationCenter(private val context: Context) {
     }
 
     fun canPostNotifications(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-        return ContextCompat.checkSelfPermission(
+        val granted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
+        return canPostNotificationForSdk(Build.VERSION.SDK_INT, granted)
     }
 
     fun notifyMessageQueued(agentName: String, preview: String) {
@@ -60,7 +65,7 @@ class AwwalNotificationCenter(private val context: Context) {
             .setContentIntent(openAppIntent())
             .setAutoCancel(true)
             .build()
-        manager.notify(NOTIFY_QUEUED, notification)
+        notifySafely(NOTIFY_QUEUED, notification)
     }
 
     fun notifyMessageFailed(agentName: String, preview: String) {
@@ -74,7 +79,7 @@ class AwwalNotificationCenter(private val context: Context) {
             .setContentIntent(openAppIntent())
             .setAutoCancel(true)
             .build()
-        manager.notify(NOTIFY_FAILED, notification)
+        notifySafely(NOTIFY_FAILED, notification)
     }
 
     fun notifyRetryScheduled(count: Int) {
@@ -87,7 +92,13 @@ class AwwalNotificationCenter(private val context: Context) {
             .setContentIntent(openAppIntent())
             .setAutoCancel(true)
             .build()
-        manager.notify(NOTIFY_RETRY, notification)
+        notifySafely(NOTIFY_RETRY, notification)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun notifySafely(id: Int, notification: Notification) {
+        if (!canPostNotifications()) return
+        runCatching { manager.notify(id, notification) }
     }
 
     private fun openAppIntent(): PendingIntent {

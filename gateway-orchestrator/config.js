@@ -8,6 +8,8 @@ export const config = {
   nodeEnv,
   port: Number(process.env.PORT || 3000),
   requestTimeoutMs: Number(process.env.HERMES_REQUEST_TIMEOUT_MS || 15000),
+  maxAttachmentBytes: Number(process.env.AWWAL_MAX_ATTACHMENT_BYTES || 4 * 1024 * 1024),
+  maxAttachmentsPerRequest: Number(process.env.AWWAL_MAX_ATTACHMENTS_PER_REQUEST || 6),
   gatewayDataFile: process.env.AWWAL_GATEWAY_DATA_FILE || join(process.cwd(), '.awwal-gateway-store.json'),
   gatewayApiKey: String(process.env.GATEWAY_API_KEY || '').trim(),
   databaseUrl: String(process.env.DATABASE_URL || '').trim(),

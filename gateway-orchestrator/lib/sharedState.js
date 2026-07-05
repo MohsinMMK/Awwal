@@ -8,6 +8,7 @@ import { sanitizeCapabilities, redactAuditDetails } from './helpers.js';
 export const db = {
   agents: new Map(),
   sessions: new Map(),
+  chatRequests: new Map(),
   pairingTokens: new Map(),
   auditEvents: [],
   setupCodes: new Map()

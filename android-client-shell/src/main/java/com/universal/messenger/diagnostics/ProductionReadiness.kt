@@ -184,9 +184,13 @@ fun buildProductionReadinessReport(
         ),
         readinessItem(
             id = "photo-picker-share",
-            title = "Photo Picker and Sharesheet",
-            detail = "Photo Picker, SAF documents, share-into-Awwal, and share conversation export.",
-            status = ReadinessStatus.Ready
+            title = "Gateway media upload",
+            detail = if (usesMockStreamFallback) {
+                "Photos, files, and voice attach through the gateway request API; dev fallback may still show mock responses."
+            } else {
+                "Photos, files, shared content, and voice recordings upload to the gateway before SSE streaming."
+            },
+            status = if (usesMockStreamFallback) ReadinessStatus.InProgress else ReadinessStatus.Ready
         ),
         readinessItem(
             id = "long-press-menu",

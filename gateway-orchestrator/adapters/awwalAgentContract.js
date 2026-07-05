@@ -44,6 +44,7 @@ export const buildManifest = ({
   actionUrl: './action',
   commandUrl: './commands/execute',
   frameSchema: FRAME_TYPES,
+  maxUploadBytes: Number(process.env.AWWAL_MAX_ATTACHMENT_BYTES || 4 * 1024 * 1024),
   commands
 });
 

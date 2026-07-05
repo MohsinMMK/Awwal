@@ -20,10 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +45,8 @@ import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.toAgentPickerModel
+import com.universal.messenger.ui.theme.AwwalActionChip
+import com.universal.messenger.ui.theme.AwwalSearchField
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatMessage
@@ -292,7 +292,7 @@ fun ChatIntegrationRoute(
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleMedium
                         )
-                        AssistChip(
+                        AwwalActionChip(
                             enabled = uiState.activeAgentId.isNotBlank(),
                             onClick = {
                                 detailsOpen = false
@@ -300,7 +300,7 @@ fun ChatIntegrationRoute(
                             },
                             label = { Text("New chat") }
                         )
-                        AssistChip(
+                        AwwalActionChip(
                             enabled = uiState.messages.isNotEmpty(),
                             onClick = {
                                 detailsOpen = false
@@ -311,7 +311,7 @@ fun ChatIntegrationRoute(
                             label = { Text("Share conversation") }
                         )
                         if (failedUserMessageCount > 0) {
-                            AssistChip(
+                            AwwalActionChip(
                                 onClick = { onIntent(ChatIntent.RetryFailedMessages) },
                                 label = { Text("Retry $failedUserMessageCount failed message${if (failedUserMessageCount == 1) "" else "s"}") }
                             )
@@ -401,11 +401,10 @@ fun ChatIntegrationRoute(
                             }
                         }
                         if (renameDraft.isNotBlank()) {
-                            OutlinedTextField(
+                            AwwalSearchField(
                                 value = renameDraft,
                                 onValueChange = { renameDraft = it.take(80) },
                                 label = { Text("Session title") },
-                                singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)) {
@@ -554,4 +553,3 @@ private fun AgentEntity.dynamicSubtitle(): String {
         .joinToString(" • ") { capability -> capability.replaceFirstChar { it.uppercase() } }
     return capabilitySummary.ifBlank { "Connected agent" }
 }
-

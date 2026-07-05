@@ -131,6 +131,7 @@ fun ChatBubble(
                 text = deliveryFooter(message, isUser),
                 color = when (message.deliveryStatus) {
                     "failed" -> MaterialTheme.colorScheme.error
+                    "attachment_failed" -> MaterialTheme.colorScheme.error
                     "queued" -> MaterialTheme.colorScheme.tertiary
                     "sending" -> MaterialTheme.colorScheme.onSurfaceVariant
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -154,6 +155,7 @@ private fun deliveryFooter(message: ChatMessageUi, isUser: Boolean): String {
         "sending" -> "Sending…"
         "queued" -> "Queued for retry"
         "failed" -> "Failed${if (message.retryCount > 0) " · ${message.retryCount} retries" else ""}"
+        "attachment_failed" -> "Attachment failed · reattach to resend"
         else -> message.timestamp
     }
 }

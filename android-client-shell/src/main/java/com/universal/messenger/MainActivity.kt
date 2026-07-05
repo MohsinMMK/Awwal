@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.universal.messenger.attachments.buildInputAttachment
+import com.universal.messenger.attachments.GatewayAttachmentEncoder
 import com.universal.messenger.attachments.parseShareIntent
 import com.universal.messenger.diagnostics.buildDiagnosticsReport
 import com.universal.messenger.notifications.AwwalNotificationCenter
@@ -39,6 +42,8 @@ import com.universal.messenger.network.GatewayHttpClientFactory
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.StreamSourceMode
 import com.universal.messenger.scanner.QrScannerActivity
+import com.universal.messenger.model.InputAttachment
+import com.universal.messenger.model.InputAttachmentType
 import com.universal.messenger.ui.shell.HermesAppSection
 import com.universal.messenger.ui.shell.HermesAppShell
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
@@ -46,9 +51,16 @@ import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatViewModel
 import com.universal.messenger.work.AgentRetryWorker
 import kotlinx.serialization.json.Json
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : FragmentActivity() {
     private val chatViewModelFactory by lazy { ChatViewModelFactory(this) }
+    private var activeVoiceRecorder: MediaRecorder? = null
+    private var activeVoiceFile: File? = null
+    private var pendingVoiceStart: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,6 +120,9 @@ class MainActivity : FragmentActivity() {
                     onShareConversation = { text ->
                         shareConversationText(text)
                     },
+                    onRecordVoice = {
+                        toggleVoiceRecording(viewModel)
+                    },
                 )
             }
         }
@@ -126,6 +141,16 @@ class MainActivity : FragmentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { }
 
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val start = pendingVoiceStart
+        pendingVoiceStart = null
+        if (granted) {
+            start?.invoke()
+        }
+    }
+
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -133,6 +158,87 @@ class MainActivity : FragmentActivity() {
         }
         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+
+    private fun toggleVoiceRecording(viewModel: ChatViewModel) {
+        if (activeVoiceRecorder != null) {
+            stopVoiceRecording(viewModel)
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startVoiceRecording()
+        } else {
+            pendingVoiceStart = { startVoiceRecording() }
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun startVoiceRecording() {
+        val directory = File(cacheDir, "voice").apply { mkdirs() }
+        val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val output = File(directory, "awwal-voice-$timestamp.m4a")
+        val recorder = createMediaRecorder()
+        try {
+            recorder.apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setAudioEncodingBitRate(96_000)
+                setAudioSamplingRate(44_100)
+                setOutputFile(output.absolutePath)
+                prepare()
+                start()
+            }
+            activeVoiceFile = output
+            activeVoiceRecorder = recorder
+        } catch (error: Exception) {
+            runCatching { recorder.release() }
+            runCatching { output.delete() }
+            activeVoiceFile = null
+            activeVoiceRecorder = null
+            Toast.makeText(this, "Voice recording is unavailable on this device.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun stopVoiceRecording(viewModel: ChatViewModel) {
+        val recorder = activeVoiceRecorder ?: return
+        val output = activeVoiceFile
+        activeVoiceRecorder = null
+        activeVoiceFile = null
+        runCatching {
+            recorder.stop()
+        }
+        runCatching {
+            recorder.release()
+        }
+        if (output != null && output.exists() && output.length() > 0L) {
+            viewModel.handleIntent(
+                ChatIntent.ApplySharedContent(
+                    text = "",
+                    attachment = output.toVoiceAttachment()
+                )
+            )
+            viewModel.handleIntent(ChatIntent.OpenChat(agentId = "hermes"))
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun createMediaRecorder(): MediaRecorder =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            MediaRecorder(this)
+        } else {
+            MediaRecorder()
+        }
+
+    private fun File.toVoiceAttachment(): InputAttachment =
+        InputAttachment(
+            id = "voice_${nameWithoutExtension}_${length()}",
+            displayName = name,
+            type = InputAttachmentType.Voice,
+            sizeLabel = com.universal.messenger.attachments.formatSizeLabel(length()),
+            statusLabel = "Ready to upload",
+            contentUri = Uri.fromFile(this).toString(),
+            mimeType = "audio/mp4"
+        )
 
     private fun handleShareIntent(intent: Intent?, viewModel: ChatViewModel) {
         val payload = parseShareIntent(intent) ?: return
@@ -265,6 +371,7 @@ private class ChatViewModelFactory(
                         StreamSourceMode.GATEWAY_STRICT
                     },
                     gatewayUrl = gatewayEndpoints.streamUrl,
+                    chatRequestsUrl = gatewayEndpoints.chatRequestsUrl,
                     agentsUrl = gatewayEndpoints.agentsUrl,
                     actionUrl = gatewayEndpoints.actionUrl,
                     vaultBaseUrl = gatewayEndpoints.vaultBaseUrl
@@ -275,6 +382,9 @@ private class ChatViewModelFactory(
                 defaultGatewayBaseUrl = defaultGatewayBaseUrl,
                 defaultGatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
                 usesMockStreamFallback = BuildConfig.AWWAL_ALLOW_MOCK_STREAM_FALLBACK,
+                attachmentEncoder = { attachments ->
+                    GatewayAttachmentEncoder(activity.applicationContext).encode(attachments)
+                },
                 retryScheduler = { messageId -> AgentRetryWorker.enqueue(activity.applicationContext, messageId) },
                 deliveryNotifier = { agentName, preview, queued ->
                     val center = AwwalNotificationCenter.from(activity)

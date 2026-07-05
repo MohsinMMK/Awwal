@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,6 +21,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.ThoughtDisplayMode
+import com.universal.messenger.ui.theme.AwwalConnectedFilterChip
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 
@@ -56,7 +55,7 @@ fun ThoughtModeSelector(
                 horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
             ) {
                 ThoughtDisplayMode.entries.forEach { mode ->
-                    FilterChip(
+                    AwwalConnectedFilterChip(
                         selected = mode == selectedMode,
                         onClick = {
                             hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -64,18 +63,12 @@ fun ThoughtModeSelector(
                         },
                         label = { Text(mode.label) },
                         modifier = Modifier.height(34.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = tokens.surfaces.panelRaised,
-                            selectedContainerColor = tokens.borders.focus.copy(alpha = 0.16f),
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            selectedLabelColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = mode == selectedMode,
-                            borderColor = tokens.borders.subtle,
-                            selectedBorderColor = tokens.borders.focus
-                        )
+                        containerColor = tokens.surfaces.panelRaised,
+                        selectedContainerColor = tokens.borders.focus.copy(alpha = 0.16f),
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+                        borderColor = tokens.borders.subtle,
+                        selectedBorderColor = tokens.borders.focus
                     )
                 }
             }

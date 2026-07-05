@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.universal.messenger.ui.theme.AwwalActionChip
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesTabLayout
@@ -141,7 +140,7 @@ private fun AgentTaskTags(
         verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
     ) {
         tags.forEach { tag ->
-            AssistChip(
+            AwwalActionChip(
                 onClick = {},
                 label = {
                     Text(
@@ -149,14 +148,9 @@ private fun AgentTaskTags(
                         style = MaterialTheme.typography.labelSmall
                     )
                 },
-                colors = AssistChipDefaults.assistChipColors(
-                    containerColor = accentColor.copy(alpha = 0.10f),
-                    labelColor = accentColor
-                ),
-                border = AssistChipDefaults.assistChipBorder(
-                    enabled = true,
-                    borderColor = accentColor.copy(alpha = 0.24f)
-                )
+                containerColor = accentColor.copy(alpha = 0.10f),
+                labelColor = accentColor,
+                borderColor = accentColor.copy(alpha = 0.24f)
             )
         }
     }

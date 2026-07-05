@@ -69,7 +69,7 @@ export const seedDevAgents = () => {
       endpoint: `${base}/hermes`,
       apiKey: 'dev-hermes-key',
       type: 'hermes',
-      capabilities: ['chat', 'thoughts', 'tools', 'commands'],
+      capabilities: ['chat', 'thoughts', 'tools', 'commands', 'files', 'images', 'audio'],
       commands: defaultCommandsForAgent({ name: 'Hermes', type: 'hermes' })
     },
     {
@@ -79,7 +79,7 @@ export const seedDevAgents = () => {
       endpoint: `${base}/openclaw`,
       apiKey: 'dev-openclaw-key',
       type: 'openclaw',
-      capabilities: ['chat', 'thoughts', 'systems'],
+      capabilities: ['chat', 'thoughts', 'systems', 'files', 'images'],
       commands: defaultCommandsForAgent({ name: 'OpenClaw', type: 'openclaw' })
     },
     {
@@ -119,7 +119,7 @@ export const seedBridgeAgents = () => {
       name: 'Hermes',
       type: 'hermes',
       description: 'Self-learning Hermes agent via Awwal bridge',
-      capabilities: ['chat', 'thoughts', 'tools', 'commands']
+      capabilities: ['chat', 'thoughts', 'tools', 'commands', 'files', 'images', 'audio']
     },
     {
       enabled: config.openclawBridge.enabled,
@@ -129,7 +129,7 @@ export const seedBridgeAgents = () => {
       name: 'OpenClaw',
       type: 'openclaw',
       description: 'OpenClaw VPS agent via Awwal bridge',
-      capabilities: ['chat', 'thoughts', 'systems', 'tools']
+      capabilities: ['chat', 'thoughts', 'systems', 'tools', 'files', 'images']
     }
   ];
 
@@ -199,17 +199,32 @@ export const validateAgentManifest = async ({ endpoint, apiKey, displayName }) =
   };
 };
 
-export const proxyAgentStream = async ({ agent, prompt, sessionId, res }) => {
+export const proxyAgentStream = async ({ agent, prompt, sessionId, attachments = [], res }) => {
+  const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
   const target = new URL(agent.streamUrl);
-  target.searchParams.set('prompt', prompt);
-  target.searchParams.set('agentId', agent.agentId);
-  target.searchParams.set('sessionId', sessionId || 'default');
+  if (!hasAttachments) {
+    target.searchParams.set('prompt', prompt);
+    target.searchParams.set('agentId', agent.agentId);
+    target.searchParams.set('sessionId', sessionId || 'default');
+  }
 
   const response = await fetchWithTimeout(target, {
+    method: hasAttachments ? 'POST' : 'GET',
     headers: {
       Authorization: `Bearer ${agent.apiKey}`,
-      Accept: 'text/event-stream'
-    }
+      Accept: 'text/event-stream',
+      ...(hasAttachments ? { 'Content-Type': 'application/json' } : {})
+    },
+    ...(hasAttachments
+      ? {
+          body: JSON.stringify({
+            prompt,
+            agentId: agent.agentId,
+            sessionId: sessionId || 'default',
+            attachments
+          })
+        }
+      : {})
   });
   if (!response.ok || !response.body) {
     throw new Error(`Agent stream failed with HTTP ${response.status}.`);

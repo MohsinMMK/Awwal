@@ -56,10 +56,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     res.json(buildManifest({ agentId, name, type, description, capabilities, commands }));
   });
 
-  router.get('/stream', async (req, res) => {
-    const prompt = String(req.query.prompt || '');
-    const sessionId = String(req.query.sessionId || 'default');
-
+  const handleStream = async ({ prompt, sessionId, attachments = [], res }) => {
     res.writeHead(200, sseHeaders());
 
     if (isGreetingPrompt(prompt)) {
@@ -100,6 +97,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
             model,
             ...(includeSessionUser ? { user: sessionValue } : {}),
             messages: [{ role: 'user', content: prompt }],
+            ...(attachments.length > 0 ? { metadata: { awwal: { attachments } } } : {}),
             stream: true
           })
         },
@@ -184,6 +182,24 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       });
       res.end();
     }
+  };
+
+  router.get('/stream', async (req, res) => {
+    await handleStream({
+      prompt: String(req.query.prompt || ''),
+      sessionId: String(req.query.sessionId || 'default'),
+      attachments: [],
+      res
+    });
+  });
+
+  router.post('/stream', async (req, res) => {
+    await handleStream({
+      prompt: String(req.body?.prompt || ''),
+      sessionId: String(req.body?.sessionId || 'default'),
+      attachments: Array.isArray(req.body?.attachments) ? req.body.attachments : [],
+      res
+    });
   });
 
   router.post('/action', async (req, res) => {

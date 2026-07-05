@@ -14,7 +14,7 @@ Awwal is a premium AI agent messaging platform with:
 - An **Express + SSE** gateway orchestrator (`gateway-orchestrator`)
 - Optional **agent bridges** that proxy to upstream runtimes (Hermes on loopback `:8642`, OpenClaw on `:18789`)
 
-The Android app uses offline-first **MVI (Model-View-Intent)** with Room v6 caching, Server-Driven UI (SDUI) widgets, timeline motion, multi-modal attachments (Photo Picker / SAF / share), inbox search/pin/archive, a Production Readiness Hub, and Keystore-encrypted gateway credentials.
+The Android app uses offline-first **MVI (Model-View-Intent)** with Room v6 caching, Server-Driven UI (SDUI) widgets, timeline motion, gateway-mediated multi-modal attachments (Photo Picker / SAF / share / voice), inbox search/pin/archive, a Production Readiness Hub, and Keystore-encrypted gateway credentials.
 
 **Day-to-day use is mobile-first.** After one-time VPS + provider setup, operators connect phones via the setup wizard; chat, agents, and settings live in the app.
 
@@ -30,15 +30,16 @@ flowchart LR
   OpenClaw["OpenClaw\n127.0.0.1:18789"]
 
   Phone -->|"Bearer GATEWAY_API_KEY"| Gateway
-  Gateway -->|"/api/chat/stream"| Phone
+  Phone -->|"/api/chat/requests\nmedia upload"| Gateway
+  Gateway -->|"/api/chat/stream\nSSE frames"| Phone
   Gateway -->|"HERMES_BRIDGE_KEY + HERMES_UPSTREAM_KEY"| Hermes
   Gateway -.->|"optional"| OpenClaw
 ```
 
 | Layer | Role | Secrets on phone? |
 |-------|------|-------------------|
-| **Android app** | Chat UI, agent picker, settings, onboarding | `GATEWAY_API_KEY` only |
-| **Gateway** | Auth, agent registry, SSE routing, setup APIs, bridges | All bridge/upstream keys stay server-side |
+| **Android app** | Chat UI, agent picker, settings, onboarding, local media selection/recording | `GATEWAY_API_KEY` only |
+| **Gateway** | Auth, short-lived chat requests, media bounds, agent registry, SSE routing, setup APIs, bridges | All bridge/upstream keys stay server-side |
 | **Hermes (VPS)** | Inference + tools via OAuth or API keys | Never on phone |
 
 **Production example (Khanect VPS):**
@@ -123,7 +124,7 @@ Useful IDs/state:
 │   ├── ci.yml                         # Gateway tests, Android unit tests, test.sh
 │   └── android-release.yml            # Staging APK artifacts + tagged releases
 ├── gateway-orchestrator/              # Node.js SSE gateway
-│   ├── server.js                      # Express app, chat stream, agents, vault, web console
+│   ├── server.js                      # Express app, chat requests/stream, agents, vault, web console
 │   ├── config.js                      # Env-driven config (bridges, auth, store)
 │   ├── middleware/requireGatewayAuth.js
 │   ├── setup/
@@ -146,7 +147,7 @@ Useful IDs/state:
         │   ├── GatewayPreferences.kt
         │   └── KeystoreSecretStore.kt   # AES-GCM gateway key encryption (Android Keystore)
         ├── network/
-        │   ├── StreamProcessor.kt     # Ktor SSE + setup/discover/connect APIs
+        │   ├── StreamProcessor.kt     # Ktor chat request/SSE + setup/discover/connect APIs
         │   ├── GatewayHttpClientFactory.kt
         │   ├── GatewayAuthProvider.kt # Runtime API key override
         │   └── ConnectionBundle.kt    # Deep link + setup code parser
@@ -155,7 +156,9 @@ Useful IDs/state:
         ├── db/                        # Room v6: timeline, sessions, pin/archive, delivery status
         ├── scanner/QrScannerActivity.kt   # CameraX + ML Kit setup QR
         ├── notifications/AwwalNotifications.kt # Local channels (queued-send alerts)
-        ├── attachments/ShareIntentParser.kt    # Share-into-Awwal (ACTION_SEND)
+        ├── attachments/
+        │   ├── GatewayAttachmentEncoder.kt # Bounded content:// / file:// upload encoder
+        │   └── ShareIntentParser.kt        # Share-into-Awwal (ACTION_SEND)
         ├── diagnostics/
         │   ├── DiagnosticsReport.kt         # Redacted support export
         │   └── ProductionReadiness.kt       # 27-feature free-only readiness evaluator
@@ -200,7 +203,8 @@ HTTPS setup links: `https://<gateway>/setup?code=…`
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | `GET` | `/` | — | Web console (local dev / operator browser tests) |
-| `GET` | `/api/chat/stream` | Bearer `GATEWAY_API_KEY` | SSE chat stream |
+| `POST` | `/api/chat/requests` | Bearer `GATEWAY_API_KEY` | Create short-lived text/media chat request, returns `requestId` |
+| `GET` | `/api/chat/stream` | Bearer `GATEWAY_API_KEY` | SSE chat stream by `requestId` or legacy `prompt` query |
 | `POST` | `/api/chat/action` | Bearer `GATEWAY_API_KEY` | SDUI / card actions |
 | `GET` | `/api/agents` | Bearer `GATEWAY_API_KEY` | Connected agent list |
 | `POST` | `/api/agents/connect` | Bearer + trusted origin | Register custom agent endpoint |
@@ -219,10 +223,14 @@ HTTPS setup links: `https://<gateway>/setup?code=…`
 
 When `HERMES_BRIDGE_ENABLED=true`, the gateway mounts:
 
-- `GET/POST … /agents/hermes/manifest|stream|action|commands/execute`
+- `GET /agents/hermes/manifest`
+- `GET /agents/hermes/stream` for legacy text-only stream requests
+- `POST /agents/hermes/stream` for gateway-created requests with attachment context
+- `POST /agents/hermes/action`
+- `POST /agents/hermes/commands/execute`
 - Auth: `Authorization: Bearer HERMES_BRIDGE_KEY` (gateway ↔ bridge only; **not** on phone)
 
-Upstream Hermes uses `HERMES_UPSTREAM_URL` + `HERMES_UPSTREAM_KEY` from `/opt/hermes/data/.env` on the VPS.
+Upstream Hermes uses `HERMES_UPSTREAM_URL` + `HERMES_UPSTREAM_KEY` from `/opt/hermes/data/.env` on the VPS. Bridge POST streams forward attachment metadata/base64 under `metadata.awwal.attachments` to the OpenAI-compatible upstream request body.
 
 ### Key environment variables
 
@@ -234,8 +242,11 @@ Upstream Hermes uses `HERMES_UPSTREAM_URL` + `HERMES_UPSTREAM_KEY` from `/opt/he
 | `HERMES_BRIDGE_KEY` | Bridge auth (server-side) |
 | `HERMES_UPSTREAM_URL` | e.g. `http://127.0.0.1:8642` |
 | `HERMES_UPSTREAM_KEY` | Hermes `API_SERVER_KEY` |
+| `AWWAL_MAX_ATTACHMENT_BYTES` | Max bytes per uploaded attachment before gateway rejects request (default 4 MiB) |
+| `AWWAL_MAX_ATTACHMENTS_PER_REQUEST` | Max attachment count per chat request (default 6) |
+| `AWWAL_JSON_BODY_LIMIT` | Express JSON body limit for request upload payloads (default `8mb`) |
 | `DATABASE_URL` | Optional Postgres store (else JSON file) |
-| `ENABLE_MOCK_AGENTS` | Dev mock Hermes/OpenClaw/Aether streams |
+| `ENABLE_MOCK_AGENTS` | Dev mock Hermes/OpenClaw streams |
 
 Examples: `gateway-orchestrator/.env.staging.example`, `deploy/khanect/gateway.env.example`
 
@@ -260,7 +271,7 @@ cd android-client-shell
 
 APK output: `build/outputs/apk/<flavor>/<type>/AwwalAndroidClient-<flavor>-<type>.apk`
 
-**Current staging release:** `1.0.5-staging` (`versionCode=5`). Package: `com.universal.messenger.staging`.
+**Current local app version:** `1.0.6` (`versionCode=6`). Staging package: `com.universal.messenger.staging`.
 
 ### Navigation (bottom dock)
 
@@ -283,8 +294,8 @@ Phone never talks to Hermes directly. Flow is **Android app → Awwal Gateway �
 1. Operator opens `https://<gateway>/setup` on another device/browser.
 2. Operator enters `GATEWAY_API_KEY` and generates a 15-minute setup link/QR.
 3. Phone: Awwal setup wizard → **scan setup QR**, paste generated setup link, or open `awwal://connect?...` / `https://<gateway>/setup?code=...` deep link.
-4. App saves gateway URL + access key, checks gateway health, then offers **Add Hermes**.
-5. Tap **Add Hermes**. App calls `/api/setup/connect-hermes`; no Hermes bridge key is entered on phone.
+4. App saves gateway URL + access key, checks gateway health, then offers **Add Hermes** from the gateway.
+5. Tap **Add Hermes**. App calls `/api/setup/connect-hermes`; no Hermes bridge key or upstream key is entered on phone.
 6. Open Hermes chat and send `hi` to confirm streaming.
 
 **Manual fallback shown in Settings:**
@@ -293,12 +304,14 @@ Phone never talks to Hermes directly. Flow is **Android app → Awwal Gateway �
 2. **Agents** → **Add Hermes**.
 3. Open **Hermes** chat and send `hi`.
 
-Setup QR scanning uses `QrScannerActivity` (CameraX + ML Kit). Paste and deep links remain supported fallbacks.
+Setup QR scanning uses `QrScannerActivity` (CameraX + ML Kit). Paste and deep links remain supported fallbacks. Direct per-agent endpoint registration is treated as a server-admin/advanced path, not the primary mobile setup path.
 
 ### Deep links (`AndroidManifest.xml`)
 
 - `awwal://connect`
-- `https://<host>/setup` (path prefix `/setup`)
+- `https://awwal.khanect.com/setup`
+- `https://staging.awwal.example.com/setup`
+- `https://api.awwal.example.com/setup`
 
 ---
 
@@ -331,7 +344,7 @@ Optional repo secret: `AWWAL_GATEWAY_API_KEY` (only when `include_api_key=true`)
    cd gateway-orchestrator && npm start
    ```
 2. Open [http://localhost:3000/](http://localhost:3000/)
-3. Try attachments (`+`), keywords (`itinerary`, `email`, `budget`), and `help me find a flight`.
+3. Try keywords (`itinerary`, `email`, `budget`) and `help me find a flight`.
 
 In production (`NODE_ENV=production`), mock agents are off unless `ENABLE_MOCK_AGENTS=true`.
 
@@ -357,6 +370,12 @@ Android unit tests:
 
 ```bash
 cd android-client-shell && ./gradlew testDevDebug
+```
+
+Full Android verification used by the current refactor:
+
+```bash
+cd android-client-shell && ./gradlew testDevDebug lintDevDebug assembleStagingDebug --no-daemon
 ```
 
 ### C. Android emulator / device smoke
@@ -395,7 +414,9 @@ Visual checklist (do not claim pass without a real device/emulator):
 - Home inbox search, pin, archive; long-press message copy/retry/delete
 - Command palette (manifest slash commands); share-into-Awwal + conversation export
 - Agent switch clears transient state
-- Streaming, thoughts, attachments, SDUI prompts, action approval sheet
+- Streaming, thoughts, gateway media upload request, SDUI prompts, action approval sheet
+- Photo Picker / SAF / share attachments create `POST /api/chat/requests` before SSE
+- Voice recording attaches an `.m4a` file; do real-device QA for audio recording
 - Offline / error placeholders; local notification on queued retry
 
 ---
@@ -442,7 +463,9 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 ### 2. Multi-modal attachments & share
 - Animated preview strip above input
 - Photo Picker, SAF documents, share-into-Awwal (`ACTION_SEND`)
-- Share conversation export; mock OCR pipeline → `file_ocr_card`
+- Foreground-only voice recording to `.m4a`
+- Bounded gateway upload via `POST /api/chat/requests`; SSE response continues through `/api/chat/stream?requestId=…`
+- Share conversation export
 
 ### 3. SDUI widgets
 - `map_itinerary`, `gmail_list`, `expense_chart`
@@ -450,7 +473,7 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 - Action approval sheet before destructive card actions
 
 ### 4. Agent hub & persistence
-- Hermes / OpenClaw / Aether catalog
+- Hermes / OpenClaw catalog; future agents can still register through gateway manifests
 - Per-agent Room v6 timelines with session rename, pin, archive, delete
 - **Add Hermes** via gateway (no bridge key on phone)
 - Gateway access key encrypted with Android Keystore (`KeystoreSecretStore`)
@@ -464,6 +487,7 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 - **Production Readiness Hub** in Settings — 27-feature map (free-only profile) with guided actions
 - **Gateway health card** — discover bridge/upstream status (Settings + onboarding step 2)
 - Message delivery status (`sending` / `sent` / `failed` / `queued`) + WorkManager retry + local notifications
+- Gateway media upload readiness reflects real request API support; dev mock fallback is shown as in-progress
 - Diagnostics export (redacted) and gateway audit event list (250-event cap)
 - QR setup scanner (CameraX + ML Kit)
 
@@ -480,6 +504,8 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 |---------|--------|
 | `./test.sh` SSE/agents FAIL | Set `GATEWAY_API_KEY`; gateway must require auth in staging/prod |
 | Phone cannot chat | Settings → URL + key saved? Agents → Hermes connected? Readiness Hub for blockers |
+| Attachment upload fails | Check gateway auth, agent capabilities (`images`, `files`, `audio`), and `AWWAL_MAX_ATTACHMENT_BYTES` |
+| Voice attachment missing | Grant microphone permission, record on a real device, then verify the `.m4a` appears in the attachment strip |
 | Gateway `upstreamHealthy: false` | `HERMES_UPSTREAM_KEY`, Hermes container on `:8642` |
 | Hermes silent / errors | `docker exec hermes hermes status` — provider OAuth/API key |
 | No dock / no Settings | Exit chat with ← back; wizard may be overlaying |
@@ -493,9 +519,10 @@ HTTPS on Khanect uses **Caddy** → `127.0.0.1:3000`. Bootstrap may warn about n
 ## Current Status Notes
 
 - **Repo:** `MohsinMMK/awwal` on GitHub; CI runs gateway + Android tests on `main`.
-- **Latest Android release:** [v1.0.5-staging](https://github.com/MohsinMMK/awwal/releases/tag/v1.0.5-staging) (`versionCode=5`) — inbox search/pin/archive, command palette, Production Readiness Hub, local notifications, Photo Picker/SAF/share, long-press message menu, Keystore key encryption.
+- **Local Android version:** `1.0.6` (`versionCode=6`) — inbox search/pin/archive, command palette, Production Readiness Hub, local notifications, Photo Picker/SAF/share/voice gateway upload, long-press message menu, Keystore key encryption.
 - **Khanect VPS:** Gateway live at `https://awwal.khanect.com`; Hermes wired; provider configured per operator.
-- **Mobile onboarding:** Shipped in app + gateway setup APIs; wizard supports QR scan, paste, and deep links → **Add Hermes** or Settings manual fallback; onboarding step 2 shows gateway discover health.
+- **Mobile onboarding:** Shipped in app + gateway setup APIs; wizard supports QR scan, paste, and deep links → **Add Hermes** or Settings manual fallback; onboarding step 2 shows gateway discover health. Phone setup stays gateway-first; bridge/upstream secrets remain server-side.
+- **Gateway media path:** Android encodes selected/recorded media with `GatewayAttachmentEncoder`, creates `/api/chat/requests`, then streams `/api/chat/stream?requestId=…`. Gateway forwards attachment context to bridge POST `/stream`.
 - **Production roadmap:** Phase 0–2 largely complete on free-only profile; remaining: durable audit retention, release signing, agent health screen. FCM/Crashlytics/Play Store intentionally skipped — see `docs/production-readiness-plan.md`.
 - **Taskplane archive:** `taskplane-tasks/` holds completed MVP scaffolding history only; use `agents.md` for current guidance.
-- **QA:** Run `./test.sh` with `GATEWAY_API_KEY` for honest PASS/FAIL; human device smoke still required for visual sign-off. Verify release APK checksum with attached `.sha256` when installing from GitHub.
+- **QA:** Run `./test.sh` with `GATEWAY_API_KEY` for honest PASS/FAIL; run Android `testDevDebug lintDevDebug assembleStagingDebug`; human device smoke is still required for visual/audio sign-off. Verify release APK checksum with attached `.sha256` when installing from GitHub.

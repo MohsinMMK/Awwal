@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +31,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.ui.CognitivePipeline
+import com.universal.messenger.ui.theme.AwwalSearchField
+import com.universal.messenger.ui.theme.AwwalSecureField
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
@@ -43,7 +44,6 @@ import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesTabLayout
 import com.universal.messenger.ui.theme.HermesTabListPadding
 import com.universal.messenger.ui.theme.QuietSuccess
-import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.ui.theme.hermesTabScreen
 import com.universal.messenger.ui.thoughts.ThoughtModeSelector
 import com.universal.messenger.diagnostics.ReadinessAction
@@ -190,7 +190,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    OutlinedTextField(
+                    AwwalSearchField(
                         value = gatewayDraft,
                         onValueChange = { gatewayDraft = it },
                         label = { Text("Server address") },
@@ -198,18 +198,14 @@ fun SettingsScreen(
                         supportingText = {
                             Text("Build default: ${uiState.defaultGatewayBaseUrl}")
                         },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = hermesOutlinedFieldColors()
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    AwwalSecureField(
                         value = apiKeyDraft,
                         onValueChange = { apiKeyDraft = it },
                         label = { Text("Access key") },
                         visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = hermesOutlinedFieldColors()
+                        modifier = Modifier.fillMaxWidth()
                     )
                     HermesFormError(message = uiState.error)
                     Row(

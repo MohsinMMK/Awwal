@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +21,7 @@ import com.universal.messenger.diagnostics.ReadinessAction
 import com.universal.messenger.diagnostics.ReadinessItem
 import com.universal.messenger.diagnostics.ReadinessStatus
 import com.universal.messenger.diagnostics.buildProductionReadinessReport
+import com.universal.messenger.ui.theme.AwwalConnectedFilterChip
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesGroupCard
 import com.universal.messenger.ui.theme.HermesInsetDivider
@@ -91,7 +91,7 @@ fun ProductionReadinessHub(
                 verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)
             ) {
                 ReadinessFilter.entries.forEach { option ->
-                    FilterChip(
+                    AwwalConnectedFilterChip(
                         selected = filter == option,
                         onClick = { filter = option },
                         label = { Text(option.label) }

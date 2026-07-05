@@ -52,11 +52,20 @@ import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.HermesCommandChips
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
+import com.universal.messenger.ui.theme.HermesAppTokens
+import com.universal.messenger.ui.theme.HermesDesignTokens
 import com.universal.messenger.ui.theme.LocalHermesTokens
-import com.universal.messenger.ui.theme.HermesInk
 import com.universal.messenger.ui.theme.HermesStatusPill
 
 internal data class MessageComposerChrome(
+    val barColor: Color,
+    val pillContainerColor: Color,
+    val toolItemContainerColor: Color,
+    val activeItemContainerColor: Color,
+    val disabledItemContainerColor: Color,
+    val iconColor: Color,
+    val activeIconColor: Color,
+    val disabledIconColor: Color,
     val outerContainerAlpha: Float,
     val pillContainerAlpha: Float,
     val textFieldBorderAlpha: Float,
@@ -64,12 +73,20 @@ internal data class MessageComposerChrome(
     val actionButtonSizeDp: Int,
     val textFieldMinHeightDp: Int,
     val usesImePadding: Boolean,
-    val usesNavigationBarPadding: Boolean,
-    val sendUsesInkPrimary: Boolean
+    val usesNavigationBarPadding: Boolean
 )
 
-internal fun messageComposerChrome(): MessageComposerChrome {
+internal fun messageComposerChrome(tokens: HermesDesignTokens = HermesAppTokens): MessageComposerChrome {
+    val composer = tokens.composer
     return MessageComposerChrome(
+        barColor = composer.bar,
+        pillContainerColor = composer.bar,
+        toolItemContainerColor = composer.item,
+        activeItemContainerColor = composer.itemActive,
+        disabledItemContainerColor = composer.itemDisabled,
+        iconColor = composer.icon,
+        activeIconColor = composer.iconActive,
+        disabledIconColor = tokens.controls.content,
         outerContainerAlpha = 0f,
         pillContainerAlpha = 1f,
         textFieldBorderAlpha = 0f,
@@ -77,8 +94,7 @@ internal fun messageComposerChrome(): MessageComposerChrome {
         actionButtonSizeDp = 40,
         textFieldMinHeightDp = 40,
         usesImePadding = true,
-        usesNavigationBarPadding = true,
-        sendUsesInkPrimary = true
+        usesNavigationBarPadding = true
     )
 }
 
@@ -99,9 +115,9 @@ fun HermesInputBar(
     initialText: String = ""
 ) {
     val tokens = LocalHermesTokens.current
-    val chrome = messageComposerChrome()
-    val sendContainerColor = if (chrome.sendUsesInkPrimary) HermesInk else MaterialTheme.colorScheme.primary
-    val sendContentColor = if (chrome.sendUsesInkPrimary) Color.White else MaterialTheme.colorScheme.onPrimary
+    val chrome = messageComposerChrome(tokens)
+    val sendContainerColor = chrome.activeItemContainerColor
+    val sendContentColor = chrome.activeIconColor
     var text by rememberSaveable { mutableStateOf(initialText) }
     LaunchedEffect(initialText) {
         if (initialText.isNotBlank()) {
@@ -149,7 +165,7 @@ fun HermesInputBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding(),
-        color = tokens.surfaces.app.copy(alpha = chrome.outerContainerAlpha)
+        color = chrome.barColor.copy(alpha = chrome.outerContainerAlpha)
     ) {
         Column(
             modifier = Modifier
@@ -172,12 +188,12 @@ fun HermesInputBar(
                             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
                             modifier = Modifier
                                 .clip(tokens.radius.pillShape)
-                                .background(tokens.surfaces.panelRaised)
+                                .background(chrome.activeItemContainerColor)
                                 .padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.xs)
                         ) {
                             Text(
                                 text = selectedCommand.label,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = chrome.activeIconColor,
                                 style = MaterialTheme.typography.labelMedium
                             )
                             IconButton(
@@ -191,7 +207,7 @@ fun HermesInputBar(
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Clear selected action",
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = chrome.activeIconColor
                                 )
                             }
                         }
@@ -221,7 +237,7 @@ fun HermesInputBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = tokens.spacing.xxl * 32),
-                    color = tokens.surfaces.panel.copy(alpha = 0.98f),
+                    color = chrome.barColor.copy(alpha = 0.98f),
                     border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle),
                     shape = tokens.radius.largeShape
                 ) {
@@ -324,7 +340,7 @@ fun HermesInputBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = tokens.spacing.xxl * 32),
-                color = tokens.surfaces.app.copy(alpha = chrome.pillContainerAlpha),
+                color = chrome.pillContainerColor.copy(alpha = chrome.pillContainerAlpha),
                 shape = tokens.radius.pillShape,
                 tonalElevation = 0.dp
             ) {
@@ -343,16 +359,15 @@ fun HermesInputBar(
                         enabled = enabled,
                         modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
                         colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = tokens.surfaces.panel.copy(alpha = chrome.addButtonContainerAlpha),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            disabledContainerColor = Color.Transparent,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            containerColor = chrome.toolItemContainerColor.copy(alpha = chrome.addButtonContainerAlpha),
+                            contentColor = chrome.iconColor,
+                            disabledContainerColor = chrome.disabledItemContainerColor,
+                            disabledContentColor = chrome.disabledIconColor
                         )
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
-                            contentDescription = "Open tools and attachments",
-                            tint = MaterialTheme.colorScheme.primary
+                            contentDescription = "Open tools and attachments"
                         )
                     }
 
@@ -397,12 +412,15 @@ fun HermesInputBar(
                                 voiceClick()
                             },
                             enabled = enabled,
-                            modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
+                            modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
+                            colors = IconButtonDefaults.iconButtonColors(
+                                contentColor = chrome.iconColor,
+                                disabledContentColor = chrome.disabledIconColor
+                            )
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Mic,
-                                contentDescription = "Voice input",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                contentDescription = "Voice input"
                             )
                         }
                     }
@@ -414,8 +432,8 @@ fun HermesInputBar(
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = sendContainerColor,
                             contentColor = sendContentColor,
-                            disabledContainerColor = tokens.surfaces.panelRaised,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            disabledContainerColor = chrome.disabledItemContainerColor,
+                            disabledContentColor = chrome.disabledIconColor
                         )
                     ) {
                         Icon(
@@ -453,6 +471,7 @@ private fun SlashCommandList(
     enabled: Boolean
 ) {
     val tokens = LocalHermesTokens.current
+    val chrome = messageComposerChrome(tokens)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
@@ -463,7 +482,7 @@ private fun SlashCommandList(
                     .fillMaxWidth()
                     .clip(tokens.radius.mediumShape)
                     .clickable(enabled = enabled) { onCommandSelected(command) },
-                color = tokens.surfaces.panelRaised,
+                color = chrome.toolItemContainerColor,
                 border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle),
                 shape = tokens.radius.mediumShape
             ) {
@@ -476,7 +495,7 @@ private fun SlashCommandList(
                 ) {
                     Text(
                         text = command.label,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = chrome.iconColor,
                         style = MaterialTheme.typography.titleSmall
                     )
                     if (command.description.isNotBlank()) {

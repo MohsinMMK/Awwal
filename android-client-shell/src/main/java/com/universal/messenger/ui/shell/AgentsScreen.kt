@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 
 import androidx.compose.material.icons.filled.Archive
@@ -39,10 +38,8 @@ import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +51,6 @@ import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneSca
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -74,7 +70,6 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -90,6 +85,10 @@ import com.universal.messenger.ui.agents.toAgentPickerModel
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
 import com.universal.messenger.ui.onboarding.OnboardingWizardDialog
 import com.universal.messenger.ui.settings.SettingsScreen
+import com.universal.messenger.ui.theme.AwwalActionChip
+import com.universal.messenger.ui.theme.AwwalConnectedFilterChip
+import com.universal.messenger.ui.theme.AwwalSearchField
+import com.universal.messenger.ui.theme.AwwalSecureField
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
@@ -102,7 +101,6 @@ import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesTabLayout
 import com.universal.messenger.ui.theme.HermesTabListPadding
 import com.universal.messenger.ui.theme.HermesTertiaryAction
-import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.ui.theme.hermesTabScreen
 import com.universal.messenger.ui.theme.agentVisualIdentityFor
 import com.universal.messenger.ui.theme.QuietWarning
@@ -236,7 +234,7 @@ internal fun AgentsScreen(
                     if (showConnectForm) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                             items(agentConnectPresets) { (id, label) ->
-                                FilterChip(
+                                AwwalConnectedFilterChip(
                                     selected = connectEndpoint == defaultAgentEndpoint(id, gatewayBase),
                                     onClick = {
                                         connectName = label
@@ -247,36 +245,29 @@ internal fun AgentsScreen(
                                 )
                             }
                         }
-                        OutlinedTextField(
+                        AwwalSearchField(
                             value = connectName,
                             onValueChange = { connectName = it },
                             label = { Text("Agent name") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = hermesOutlinedFieldColors()
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             text = "Use this when an agent is not behind your main gateway. Example: https://agent.example.com/agents/hermes",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
-                        OutlinedTextField(
+                        AwwalSearchField(
                             value = connectEndpoint,
                             onValueChange = { connectEndpoint = it },
                             label = { Text("Agent endpoint URL") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = hermesOutlinedFieldColors()
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
+                        AwwalSecureField(
                             value = connectApiKey,
                             onValueChange = { connectApiKey = it },
                             label = { Text("Agent API key") },
-                            singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = hermesOutlinedFieldColors()
+                            modifier = Modifier.fillMaxWidth()
                         )
                         HermesFormError(message = uiState.error)
                         HermesPrimaryAction(
@@ -355,7 +346,7 @@ internal fun AgentHealthCard(
             if (capabilities.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                     items(capabilities) { capability ->
-                        AssistChip(onClick = {}, label = { Text(capability) })
+                        AwwalActionChip(onClick = {}, label = { Text(capability) })
                     }
                 }
             }

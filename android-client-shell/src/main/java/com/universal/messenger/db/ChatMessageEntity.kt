@@ -13,7 +13,7 @@ data class ChatMessageEntity(
     val cardId: String?,
     val cardSchema: String?, // for dynamic card JSON representations
     val timestamp: Long,
-    val deliveryStatus: String = "sent", // sending, sent, failed, queued
+    val deliveryStatus: String = "sent", // sending, sent, failed, queued, attachment_failed
     val retryCount: Int = 0,
     val clientRequestId: String = ""
 )

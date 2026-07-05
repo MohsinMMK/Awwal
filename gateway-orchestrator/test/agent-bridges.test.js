@@ -19,6 +19,7 @@ const startFakeUpstream = (handler) => new Promise((resolve) => {
 
 const mountBridgeApp = (bridge) => {
   const app = express();
+  app.use(express.json({ limit: '2mb' }));
   app.use('/agents/test', bridge);
   return new Promise((resolve) => {
     const server = app.listen(0, '127.0.0.1', () => {
@@ -44,10 +45,18 @@ let hermesUpstream;
 let openclawUpstream;
 let hermesBridgeApp;
 let openclawBridgeApp;
+let lastHermesBody = null;
 
 before(async () => {
   hermesUpstream = await startFakeUpstream((req, res) => {
     if (req.url === '/v1/chat/completions' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (chunk) => {
+        body += chunk;
+      });
+      req.on('end', () => {
+        lastHermesBody = body ? JSON.parse(body) : null;
+      });
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
@@ -126,6 +135,37 @@ test('hermes bridge streams mapped frames', async () => {
   const frames = await collectSseFrames(response);
   assert.ok(frames.some((frame) => frame.type === 'THOUGHT_FRAME' && frame.payload.activity === 'terminal'));
   assert.ok(frames.some((frame) => frame.type === 'TEXT_FRAME' && frame.payload.text.includes('Hello from Hermes')));
+});
+
+test('hermes bridge post stream forwards attachment context upstream', async () => {
+  lastHermesBody = null;
+  const response = await fetch(`${hermesBridgeApp.baseUrl}/stream`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${BRIDGE_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      prompt: 'inspect attached receipt',
+      sessionId: 's-upload',
+      attachments: [
+        {
+          id: 'receipt',
+          displayName: 'receipt.jpg',
+          mimeType: 'image/jpeg',
+          kind: 'image',
+          sizeBytes: 7,
+          dataBase64: 'cmVjZWlwdA=='
+        }
+      ]
+    })
+  });
+  assert.equal(response.status, 200);
+  const frames = await collectSseFrames(response);
+  assert.ok(frames.some((frame) => frame.type === 'TEXT_FRAME'));
+  assert.equal(lastHermesBody.messages[0].content, 'inspect attached receipt');
+  assert.equal(lastHermesBody.metadata.awwal.attachments[0].displayName, 'receipt.jpg');
+  assert.equal(lastHermesBody.metadata.awwal.attachments[0].dataBase64, 'cmVjZWlwdA==');
 });
 
 test('openclaw bridge streams mapped frames', async () => {

@@ -131,6 +131,7 @@ fun HermesAppShell(
     onScanSetupQr: () -> Unit = {},
     onExportDiagnostics: () -> Unit = {},
     onShareConversation: (String) -> Unit = {},
+    onRecordVoice: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val topLevelSection = when (currentSection) {
@@ -161,7 +162,8 @@ fun HermesAppShell(
                 currentSection = currentSection,
                 onIntent = onIntent,
                 onSectionChange = ::navigate,
-                onShareConversation = onShareConversation
+                onShareConversation = onShareConversation,
+                onRecordVoice = onRecordVoice
             )
             HermesAppSection.Agents -> AgentsScreen(
                 uiState = uiState,
@@ -265,6 +267,7 @@ private fun HomeAdaptiveScaffold(
     currentSection: HermesAppSection,
     onSectionChange: (HermesAppSection) -> Unit,
     onShareConversation: (String) -> Unit,
+    onRecordVoice: (() -> Unit)?,
 ) {
     val filteredSummaries = filterInboxSummaries(
         summaries = uiState.inboxSummaries,
@@ -334,6 +337,7 @@ private fun HomeAdaptiveScaffold(
                             onSectionChange(HermesAppSection.Home)
                         },
                         onShareConversation = onShareConversation,
+                        onVoiceMockClick = onRecordVoice,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {

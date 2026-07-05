@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 
 import androidx.compose.material.icons.filled.Archive
@@ -42,7 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +52,6 @@ import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneSca
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -74,8 +71,6 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -85,6 +80,8 @@ import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.model.InboxFilter
 import com.universal.messenger.model.filterInboxSummaries
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
+import com.universal.messenger.ui.theme.AwwalConnectedFilterChip
+import com.universal.messenger.ui.theme.AwwalSearchField
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.toAgentPickerModel
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
@@ -102,7 +99,6 @@ import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesTabLayout
 import com.universal.messenger.ui.theme.HermesTabListPadding
 import com.universal.messenger.ui.theme.HermesTertiaryAction
-import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.ui.theme.hermesTabScreen
 import com.universal.messenger.ui.theme.agentVisualIdentityFor
 import com.universal.messenger.ui.theme.QuietWarning
@@ -192,33 +188,29 @@ internal fun VaultScreen(
                                 onClick = { showMintForm = !showMintForm }
                             )
                             if (showMintForm) {
-                                OutlinedTextField(
+                                AwwalSearchField(
                                     value = label,
                                     onValueChange = { label = it },
                                     label = { Text("Label") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = hermesOutlinedFieldColors()
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                                OutlinedTextField(
+                                AwwalSearchField(
                                     value = agentType,
                                     onValueChange = { agentType = it },
                                     label = { Text("Agent type") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = hermesOutlinedFieldColors()
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                                OutlinedTextField(
+                                AwwalSearchField(
                                     value = capabilities,
                                     onValueChange = { capabilities = it },
                                     label = { Text("Capabilities") },
                                     placeholder = { Text("Optional, comma-separated") },
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = hermesOutlinedFieldColors()
+                                    singleLine = false
                                 )
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                                     items(capabilityOptions) { option ->
-                                        FilterChip(
+                                        AwwalConnectedFilterChip(
                                             selected = option in parseCapabilities(capabilities),
                                             onClick = {
                                                 capabilities = toggleCapability(capabilities, option)
@@ -459,33 +451,29 @@ internal fun TokenDetailCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            OutlinedTextField(
+            AwwalSearchField(
                 value = editLabel,
                 onValueChange = { editLabel = it },
                 label = { Text("Label") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                colors = hermesOutlinedFieldColors()
+                modifier = Modifier.fillMaxWidth()
             )
-            OutlinedTextField(
+            AwwalSearchField(
                 value = editAgentType,
                 onValueChange = { editAgentType = it },
                 label = { Text("Agent type") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                colors = hermesOutlinedFieldColors()
+                modifier = Modifier.fillMaxWidth()
             )
-            OutlinedTextField(
+            AwwalSearchField(
                 value = editCapabilities,
                 onValueChange = { editCapabilities = it },
                 label = { Text("Capabilities") },
                 placeholder = { Text("Optional custom scopes") },
                 modifier = Modifier.fillMaxWidth(),
-                colors = hermesOutlinedFieldColors()
+                singleLine = false
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                 items(capabilityOptions) { option ->
-                    FilterChip(
+                    AwwalConnectedFilterChip(
                         selected = option in parseCapabilities(editCapabilities),
                         onClick = {
                             editCapabilities = toggleCapability(editCapabilities, option)

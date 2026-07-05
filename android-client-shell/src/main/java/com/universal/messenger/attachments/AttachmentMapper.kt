@@ -13,6 +13,7 @@ fun attachmentTypeFromMime(mimeType: String?): InputAttachmentType {
     val mime = mimeType?.lowercase(Locale.US).orEmpty()
     return when {
         mime.startsWith("image/") -> InputAttachmentType.Image
+        mime.startsWith("audio/") -> InputAttachmentType.Voice
         mime == "application/pdf" -> InputAttachmentType.Pdf
         mime.contains("spreadsheet") ||
             mime.contains("excel") ||
@@ -25,6 +26,7 @@ fun attachmentTypeFromName(fileName: String): InputAttachmentType {
     val extension = fileName.substringAfterLast('.', "").lowercase(Locale.US)
     return when (extension) {
         "jpg", "jpeg", "png", "webp", "gif", "heic", "heif" -> InputAttachmentType.Image
+        "m4a", "mp3", "wav", "aac", "ogg", "opus" -> InputAttachmentType.Voice
         "pdf" -> InputAttachmentType.Pdf
         "xls", "xlsx", "csv", "ods" -> InputAttachmentType.Sheet
         else -> InputAttachmentType.File

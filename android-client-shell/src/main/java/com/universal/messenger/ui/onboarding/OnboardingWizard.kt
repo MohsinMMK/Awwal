@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,11 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.universal.messenger.network.SetupDiscoverHermesDto
+import com.universal.messenger.ui.theme.AwwalSearchField
+import com.universal.messenger.ui.theme.AwwalSecureField
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.QuietSuccess
 import com.universal.messenger.ui.theme.HermesPrimaryAction
-import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
@@ -102,7 +102,7 @@ fun OnboardingWizardDialog(
                 when (step) {
                     0 -> {
                         Text(
-                            "Guided setup connects the phone to an Awwal gateway first. If all agents live behind one VPS/domain, use the setup link. If each agent has its own VPS/domain, use Advanced per-agent setup after gateway setup.",
+                            "Guided setup connects this phone to your Awwal gateway. Agent runtimes stay on the VPS behind that gateway; bridge and upstream keys never go on the phone.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -111,12 +111,11 @@ fun OnboardingWizardDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelMedium
                         )
-                        OutlinedTextField(
+                        AwwalSearchField(
                             value = pasteDraft,
                             onValueChange = { pasteDraft = it },
                             label = { Text("Paste setup link") },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = hermesOutlinedFieldColors()
+                            modifier = Modifier.fillMaxWidth()
                         )
                         HermesPrimaryAction(
                             label = "Scan setup QR",
@@ -137,12 +136,6 @@ fun OnboardingWizardDialog(
                         TextButton(onClick = { step = 1 }) {
                             Text("Enter gateway manually")
                         }
-                        TextButton(onClick = {
-                            onIntent(ChatIntent.OpenAgents)
-                            onDismiss()
-                        }) {
-                            Text("Use per-agent endpoint instead")
-                        }
                     }
                     1 -> {
                         Text(
@@ -150,22 +143,20 @@ fun OnboardingWizardDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        OutlinedTextField(
+                        AwwalSearchField(
                             value = gatewayDraft,
                             onValueChange = { gatewayDraft = it },
                             label = { Text("Gateway URL") },
                             placeholder = { Text(uiState.defaultGatewayBaseUrl) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = hermesOutlinedFieldColors()
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
+                        AwwalSecureField(
                             value = apiKeyDraft,
                             onValueChange = { apiKeyDraft = it },
                             label = { Text("Gateway access key") },
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = hermesOutlinedFieldColors()
+                            modifier = Modifier.fillMaxWidth()
                         )
                         HermesPrimaryAction(
                             label = "Save gateway and discover agents",
@@ -196,7 +187,7 @@ fun OnboardingWizardDialog(
                             if (hasHermes) {
                                 "Hermes is connected. You can test chat now."
                             } else {
-                                "Add Hermes from this gateway. If Hermes is on a separate domain/VPS, use the advanced per-agent endpoint form."
+                                "Add Hermes from this gateway. Server admins can still register custom bridge endpoints from the Agents tab."
                             },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium
@@ -226,7 +217,7 @@ fun OnboardingWizardDialog(
                             onIntent(ChatIntent.OpenAgents)
                             onDismiss()
                         }) {
-                            Text("Advanced per-agent setup")
+                            Text("Server-admin agent setup")
                         }
                     }
                     else -> {
