@@ -197,6 +197,20 @@ ssh -i ~/.ssh/codex-hostinger-admin root@194.164.149.3 \
   'hostname; uptime; systemctl is-active awwal-gateway nginx; ss -tlnp | grep -E ":80|:443|:3000|:8642"'
 ```
 
+Fetch current gateway API key for setup pairing (do not commit the value):
+
+```bash
+ssh -i ~/.ssh/codex-hostinger-admin -o StrictHostKeyChecking=accept-new root@194.164.149.3 \
+  'sudo sed -n "s/^GATEWAY_API_KEY=//p" /etc/awwal/gateway.env | head -n1'
+```
+
+Copy key to local clipboard for QR/setup website:
+
+```bash
+ssh -i ~/.ssh/codex-hostinger-admin -o StrictHostKeyChecking=accept-new root@194.164.149.3 \
+  'sudo sed -n "s/^GATEWAY_API_KEY=//p" /etc/awwal/gateway.env | head -n1' | tr -d '\r\n' | pbcopy
+```
+
 Deploy gateway:
 
 ```bash
