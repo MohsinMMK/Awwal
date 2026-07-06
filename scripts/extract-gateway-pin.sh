@@ -3,8 +3,8 @@
 # Official pinning format: https://developer.android.com/privacy-and-security/security-config
 #
 # Usage:
-#   ./scripts/extract-gateway-pin.sh staging.awwal.example.com
-#   ./scripts/extract-gateway-pin.sh api.awwal.example.com 443
+#   ./scripts/extract-gateway-pin.sh awwal.khanect.com
+#   ./scripts/extract-gateway-pin.sh example.com 443
 
 set -euo pipefail
 
@@ -31,8 +31,5 @@ PIN="$(
 
 echo "Host: $HOST"
 echo "SHA-256 pin: $PIN"
-echo
-echo "Gradle usage:"
-echo "  ./gradlew assembleStagingRelease -Pawwal.gateway.pins=$PIN"
-echo
-echo "Always include a backup pin in production (see gateway-pins.properties.example)."
+echo "Use this value only when adding a Network Security Configuration pin-set."
+echo "Always include a backup pin before enabling certificate pinning."

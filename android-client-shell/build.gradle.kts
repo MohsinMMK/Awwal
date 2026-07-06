@@ -19,74 +19,7 @@ val keystoreProperties = Properties().apply {
 }
 val gatewayApiKey = providers.gradleProperty("awwal.gateway.apiKey").getOrElse("")
 val gatewayUrlOverride = providers.gradleProperty("awwal.gateway.url").getOrElse("")
-val gatewayPinsProvider = providers.gradleProperty("awwal.gateway.pins")
-val gatewayPinExpirationProvider = providers.gradleProperty("awwal.gateway.pinExpiration")
-
-val stagingGatewayUrl = gatewayUrlOverride.ifBlank { "https://staging.awwal.example.com" }
-val prodGatewayUrl = gatewayUrlOverride.ifBlank { "https://api.awwal.example.com" }
-val stagingGatewayHost = stagingGatewayUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
-val prodGatewayHost = prodGatewayUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
-val letsEncryptBackupPin = "C5+lpZ7tcVwmwQIMcRtPjsQtLWUGXQrzpeacP8+CBkc="
-
-fun resolvedGatewayPins(rawPins: String): List<String> {
-    val cleaned = rawPins.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-    if (cleaned.isEmpty()) return emptyList()
-    return if (cleaned.contains(letsEncryptBackupPin)) cleaned else cleaned + letsEncryptBackupPin
-}
-
-fun networkSecurityConfigXml(
-    domain: String,
-    rawPins: String,
-    pinExpiration: String
-): String {
-    val pins = resolvedGatewayPins(rawPins)
-    if (pins.isEmpty()) {
-        return """
-            <?xml version="1.0" encoding="utf-8"?>
-            <network-security-config>
-                <base-config cleartextTrafficPermitted="false" />
-            </network-security-config>
-        """.trimIndent()
-    }
-    val pinElements = pins.joinToString(separator = "\n            ") { pin ->
-        """<pin digest="SHA-256">$pin</pin>"""
-    }
-    return """
-        <?xml version="1.0" encoding="utf-8"?>
-        <!-- Pin-set per https://developer.android.com/privacy-and-security/security-config -->
-        <network-security-config>
-            <base-config cleartextTrafficPermitted="false" />
-            <domain-config cleartextTrafficPermitted="false">
-                <domain includeSubdomains="true">$domain</domain>
-                <pin-set expiration="$pinExpiration">
-                    $pinElements
-                </pin-set>
-                <trust-anchors>
-                    <certificates src="system" />
-                </trust-anchors>
-            </domain-config>
-        </network-security-config>
-    """.trimIndent()
-}
-
-val generateNetworkSecurityConfig by tasks.registering {
-    val stagingOutputDir = layout.buildDirectory.dir("generated/networkSecurity/staging/xml")
-    val prodOutputDir = layout.buildDirectory.dir("generated/networkSecurity/prod/xml")
-
-    outputs.dir(stagingOutputDir)
-    outputs.dir(prodOutputDir)
-
-    doLast {
-        val pins = gatewayPinsProvider.orElse("").get()
-        val expiration = gatewayPinExpirationProvider.orElse("2027-12-31").get()
-        val stagingFile = stagingOutputDir.get().file("network_security_config.xml").asFile
-        val prodFile = prodOutputDir.get().file("network_security_config.xml").asFile
-        stagingFile.parentFile.mkdirs()
-        prodFile.parentFile.mkdirs()
-        stagingFile.writeText(networkSecurityConfigXml(stagingGatewayHost, pins, expiration))
-        prodFile.writeText(networkSecurityConfigXml(prodGatewayHost, pins, expiration))
-    }
-}
+val defaultGatewayUrl = gatewayUrlOverride.ifBlank { "http://10.0.2.2:3000" }
 
 android {
     namespace = "com.universal.messenger"
@@ -98,36 +31,13 @@ android {
         targetSdk = 37
         versionCode = 6
         versionName = "1.0.6"
+        buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$defaultGatewayUrl\"")
+        buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", "true")
+        buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
-        }
-    }
-
-    flavorDimensions += "environment"
-    productFlavors {
-        create("dev") {
-            dimension = "environment"
-            applicationIdSuffix = ".dev"
-            versionNameSuffix = "-dev"
-            buildConfigField("String", "AWWAL_GATEWAY_URL", "\"http://10.0.2.2:3000\"")
-            buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", "true")
-            buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"\"")
-        }
-        create("staging") {
-            dimension = "environment"
-            applicationIdSuffix = ".staging"
-            versionNameSuffix = "-staging"
-            buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$stagingGatewayUrl\"")
-            buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", "false")
-            buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
-        }
-        create("prod") {
-            dimension = "environment"
-            buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$prodGatewayUrl\"")
-            buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", "false")
-            buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
         }
     }
 
@@ -166,38 +76,26 @@ android {
         buildConfig = true
     }
     sourceSets {
-        getByName("staging") {
-            res.directories.add(layout.buildDirectory.dir("generated/networkSecurity/staging").get().asFile.path)
-        }
-        getByName("prod") {
-            res.directories.add(layout.buildDirectory.dir("generated/networkSecurity/prod").get().asFile.path)
-        }
         getByName("androidTest") {
             assets.directories.add("$projectDir/schemas")
         }
     }
     packaging {
+        jniLibs {
+            keepDebugSymbols += setOf(
+                "**/libandroidx.graphics.path.so",
+                "**/libbarhopper_v3.so",
+                "**/libdatastore_shared_counter.so",
+                "**/libimage_processing_util_jni.so",
+                "**/libsurface_util_jni.so"
+            )
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
-    }
-}
-
-tasks.named("preBuild") {
-    dependsOn(generateNetworkSecurityConfig)
-}
-
-tasks.matching { it.name == "assembleProdRelease" }.configureEach {
-    doFirst {
-        if (!keystorePropertiesFile.exists()) {
-            error(
-                "Prod release requires android-client-shell/keystore.properties and a release keystore. " +
-                    "Refusing to build a debug-signed production APK."
-            )
-        }
     }
 }
 
@@ -211,20 +109,11 @@ kotlin {
 }
 
 dependencies {
-    val material3ExpressivePreview = providers
-        .gradleProperty("awwal.material3.expressivePreview")
-        .map(String::toBoolean)
-        .getOrElse(false)
-    val composeBomArtifact = if (material3ExpressivePreview) {
-        "androidx.compose:compose-bom-alpha:2026.05.00"
-    } else {
-        "androidx.compose:compose-bom:2026.05.00"
-    }
-    val material3Version = if (material3ExpressivePreview) {
-        "1.5.0-alpha19"
-    } else {
-        "1.4.0"
-    }
+    val composeBomArtifact = "androidx.compose:compose-bom:2026.06.01"
+    // Product decision: Awwal uses Material 3 Expressive alpha wrappers while
+    // the app shell migrates to the official expressive toolbar APIs.
+    val material3ExpressiveVersion = "1.5.0-alpha23"
+    val material3AdaptiveNavigationSuiteVersion = "1.4.0"
 
     // Platform Core
     implementation("androidx.core:core-ktx:1.19.0")
@@ -246,13 +135,13 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3:$material3Version")
+    implementation("androidx.compose.material3:material3:$material3ExpressiveVersion")
     implementation("androidx.compose.material3.adaptive:adaptive:1.2.0")
     implementation("androidx.compose.material3.adaptive:adaptive-layout:1.2.0")
     implementation("androidx.compose.material3.adaptive:adaptive-navigation:1.2.0")
-    implementation("androidx.compose.material3:material3-adaptive-navigation-suite:1.4.0")
+    implementation("androidx.compose.material3:material3-adaptive-navigation-suite:$material3AdaptiveNavigationSuiteVersion")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.animation:animation-android")
+    implementation("androidx.compose.animation:animation")
 
     // Ktor Client 3.0+ (Server-Sent Events streaming client)
     implementation("io.ktor:ktor-client-core:3.5.1")

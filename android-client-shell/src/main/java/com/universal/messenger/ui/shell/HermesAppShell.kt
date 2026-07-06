@@ -90,6 +90,9 @@ import com.universal.messenger.ui.agents.toAgentPickerModel
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
 import com.universal.messenger.ui.onboarding.OnboardingWizardDialog
 import com.universal.messenger.ui.settings.SettingsScreen
+import com.universal.messenger.ui.theme.AwwalExpressiveFloatingDock
+import com.universal.messenger.ui.theme.AwwalExpressiveFloatingDockDefaults
+import com.universal.messenger.ui.theme.AwwalFloatingDockAction
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
@@ -153,7 +156,9 @@ fun HermesAppShell(
         onScanSetupQr = onScanSetupQr
     )
 
-    val content: @Composable () -> Unit = {
+    val tokens = LocalHermesTokens.current
+    val standardTabBottomPadding = tokens.spacing.lg
+    val content: @Composable (bottomPadding: Dp) -> Unit = { bottomPadding ->
         when (currentSection) {
             HermesAppSection.Home,
             HermesAppSection.Chat -> HomeAdaptiveScaffold(
@@ -161,7 +166,8 @@ fun HermesAppShell(
                 currentSection = currentSection,
                 onIntent = onIntent,
                 onSectionChange = ::navigate,
-                onShareConversation = onShareConversation
+                onShareConversation = onShareConversation,
+                bottomPadding = bottomPadding
             )
             HermesAppSection.Agents -> AgentsScreen(
                 uiState = uiState,
@@ -170,7 +176,7 @@ fun HermesAppShell(
                     onIntent(ChatIntent.OpenChat(agentId))
                     navigate(HermesAppSection.Chat)
                 },
-                bottomPadding = LocalHermesTokens.current.spacing.lg,
+                bottomPadding = bottomPadding,
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
             )
@@ -193,7 +199,7 @@ fun HermesAppShell(
                 onRegenerate = { onIntent(ChatIntent.RegeneratePairingToken(it)) },
                 onLockVault = { onIntent(ChatIntent.LockVault) },
                 onDismissGeneratedToken = { onIntent(ChatIntent.ClearGeneratedPairingToken) },
-                bottomPadding = LocalHermesTokens.current.spacing.lg,
+                bottomPadding = bottomPadding,
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
             )
@@ -206,7 +212,7 @@ fun HermesAppShell(
                     onIntent(ChatIntent.ShowOnboarding)
                 },
                 onExportDiagnostics = onExportDiagnostics,
-                bottomPadding = LocalHermesTokens.current.spacing.lg,
+                bottomPadding = bottomPadding,
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
             )
@@ -217,40 +223,81 @@ fun HermesAppShell(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(LocalHermesTokens.current.surfaces.app)
+                .background(tokens.surfaces.app)
         ) {
-            content()
+            content(standardTabBottomPadding)
         }
         return
     }
 
-    NavigationSuiteScaffold(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(LocalHermesTokens.current.surfaces.app),
-        containerColor = LocalHermesTokens.current.surfaces.app,
-        navigationSuiteItems = {
-            item(
-                selected = topLevelSection == HermesAppSection.Home,
-                onClick = { navigate(HermesAppSection.Home) },
-                icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
-                label = { Text("Home") }
-            )
-            item(
-                selected = topLevelSection == HermesAppSection.Agents,
-                onClick = { navigate(HermesAppSection.Agents) },
-                icon = { Icon(Icons.Filled.People, contentDescription = "Agents") },
-                label = { Text("Agents") }
-            )
-            item(
-                selected = topLevelSection == HermesAppSection.Settings,
-                onClick = { navigate(HermesAppSection.Settings) },
-                icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
-                label = { Text("Settings") }
-            )
-        }
+            .background(tokens.surfaces.app)
     ) {
-        content()
+        if (maxWidth < 600.dp) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                content(AwwalExpressiveFloatingDockDefaults.ContentBottomPadding)
+                AwwalExpressiveFloatingDock(
+                    actions = listOf(
+                        AwwalFloatingDockAction(
+                            icon = Icons.Filled.Home,
+                            contentDescription = "Home",
+                            selected = topLevelSection == HermesAppSection.Home,
+                            onClick = { navigate(HermesAppSection.Home) }
+                        ),
+                        AwwalFloatingDockAction(
+                            icon = Icons.Filled.People,
+                            contentDescription = "Agents",
+                            selected = topLevelSection == HermesAppSection.Agents,
+                            onClick = { navigate(HermesAppSection.Agents) }
+                        ),
+                        AwwalFloatingDockAction(
+                            icon = Icons.Filled.Settings,
+                            contentDescription = "Settings",
+                            selected = topLevelSection == HermesAppSection.Settings,
+                            onClick = { navigate(HermesAppSection.Settings) }
+                        )
+                    ),
+                    onPrimaryAction = {
+                        hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onIntent(ChatIntent.ShowOnboarding)
+                    },
+                    primaryActionContentDescription = "Open setup",
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = AwwalExpressiveFloatingDockDefaults.BottomOffset)
+                )
+            }
+        } else {
+            NavigationSuiteScaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = tokens.surfaces.app,
+                navigationSuiteItems = {
+                    item(
+                        selected = topLevelSection == HermesAppSection.Home,
+                        onClick = { navigate(HermesAppSection.Home) },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                        label = { Text("Home") }
+                    )
+                    item(
+                        selected = topLevelSection == HermesAppSection.Agents,
+                        onClick = { navigate(HermesAppSection.Agents) },
+                        icon = { Icon(Icons.Filled.People, contentDescription = "Agents") },
+                        label = { Text("Agents") }
+                    )
+                    item(
+                        selected = topLevelSection == HermesAppSection.Settings,
+                        onClick = { navigate(HermesAppSection.Settings) },
+                        icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
+                        label = { Text("Settings") }
+                    )
+                }
+            ) {
+                content(standardTabBottomPadding)
+            }
+        }
     }
 }
 
@@ -265,6 +312,7 @@ private fun HomeAdaptiveScaffold(
     currentSection: HermesAppSection,
     onSectionChange: (HermesAppSection) -> Unit,
     onShareConversation: (String) -> Unit,
+    bottomPadding: Dp = LocalHermesTokens.current.spacing.lg
 ) {
     val filteredSummaries = filterInboxSummaries(
         summaries = uiState.inboxSummaries,
@@ -285,7 +333,7 @@ private fun HomeAdaptiveScaffold(
             onConnectAgent = { onIntent(ChatIntent.ShowOnboarding) },
             onChooseAgent = { onSectionChange(HermesAppSection.Agents) },
             hasConnectedAgents = uiState.availableAgents.isNotEmpty(),
-            bottomPadding = LocalHermesTokens.current.spacing.lg,
+            bottomPadding = bottomPadding,
             includeStatusBarsPadding = true,
             modifier = Modifier.fillMaxSize()
         )
@@ -317,7 +365,7 @@ private fun HomeAdaptiveScaffold(
                     onConnectAgent = { onIntent(ChatIntent.ShowOnboarding) },
                     onChooseAgent = { onSectionChange(HermesAppSection.Agents) },
                     hasConnectedAgents = uiState.availableAgents.isNotEmpty(),
-                    bottomPadding = LocalHermesTokens.current.spacing.lg,
+                    bottomPadding = bottomPadding,
                     includeStatusBarsPadding = true,
                     modifier = Modifier.fillMaxSize()
                 )

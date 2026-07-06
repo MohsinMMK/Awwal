@@ -102,10 +102,10 @@ else
   record FAIL "gateway unit tests"
 fi
 
-if (cd "$ROOT/android-client-shell" && ./gradlew testDevDebug assembleDevDebug assembleProdRelease >/dev/null 2>&1); then
-  record PASS "Android unit tests + dev debug + prod release"
+if (cd "$ROOT/android-client-shell" && ./gradlew testDebug assembleDebug assembleRelease >/dev/null 2>&1); then
+  record PASS "Android unit tests + debug + release"
 else
-  record FAIL "Android unit tests + dev debug + prod release"
+  record FAIL "Android unit tests + debug + release"
 fi
 
 probe_sse "budget" "UI_FRAME" || true
@@ -130,16 +130,16 @@ else
 fi
 
 if [ -n "$SERIAL" ]; then
-  if adb -s "$SERIAL" install -r "$ROOT/android-client-shell/build/outputs/apk/dev/debug/AwwalAndroidClient-dev-debug.apk" | grep -q Success; then
+  if adb -s "$SERIAL" install -r "$ROOT/android-client-shell/build/outputs/apk/debug/AwwalAndroidClient-debug.apk" | grep -q Success; then
     record PASS "APK install"
   else
     record FAIL "APK install"
   fi
 
-  adb -s "$SERIAL" shell am start -n com.universal.messenger.dev/com.universal.messenger.MainActivity >/dev/null
+  adb -s "$SERIAL" shell am start -n com.universal.messenger/com.universal.messenger.MainActivity >/dev/null
   sleep 6
 
-  if adb -s "$SERIAL" shell pidof com.universal.messenger.dev | grep -q '[0-9]'; then
+  if adb -s "$SERIAL" shell pidof com.universal.messenger | grep -q '[0-9]'; then
     record PASS "app process running"
   else
     record FAIL "app process not running"

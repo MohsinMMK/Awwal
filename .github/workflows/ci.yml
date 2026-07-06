@@ -38,7 +38,7 @@ jobs:
         run: npm test
 
   android:
-    name: Android unit tests + release build
+    name: Android unit tests + debug build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -58,10 +58,10 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Run unit tests
-        run: ./gradlew testDevDebug --no-daemon
+        run: ./gradlew testDebug --no-daemon
 
-      - name: Verify staging release build
-        run: ./gradlew assembleStagingDebug --no-daemon
+      - name: Verify debug build
+        run: ./gradlew assembleDebug --no-daemon
 
   integration:
     name: Gateway smoke (test.sh)

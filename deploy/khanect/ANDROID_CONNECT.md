@@ -1,39 +1,38 @@
-# Connect Android app to Khanect VPS Hermes
+# Connect Awwal Android To Khanect
 
-## Your infrastructure
+Current gateway:
 
-| Item | Value |
-|------|--------|
-| VPS IP | `194.164.149.3` |
-| Domain | `khanect.com` |
-| Gateway URL | `https://awwal.khanect.com` |
-| Hermes bridge | `https://awwal.khanect.com/agents/hermes` |
+```text
+https://awwal.khanect.com
+```
 
-DNS `awwal.khanect.com` → `194.164.149.3` (added via Hostinger MCP).
+The Android app package is:
 
-## 1. Finish VPS bootstrap (requires SSH)
+```text
+com.universal.messenger
+```
+
+## VPS
 
 ```bash
 SKIP_DNS=1 DEPLOY_HOST=root@194.164.149.3 ./scripts/bootstrap-khanect-vps.sh
 ```
 
-After bootstrap, on the VPS:
+Gateway service:
 
 ```bash
-sudo nano /etc/awwal/gateway.env
-# Set HERMES_UPSTREAM_KEY to your Hermes API key on :8642
-sudo systemctl restart awwal-gateway
+ssh -i ~/.ssh/codex-hostinger-admin root@194.164.149.3 \
+  'systemctl status awwal-gateway --no-pager; systemctl status caddy --no-pager'
 ```
 
-Ensure Hermes is running on loopback:
+Gateway secrets:
 
 ```bash
-curl -s http://127.0.0.1:8642/
+ssh -i ~/.ssh/codex-hostinger-admin root@194.164.149.3 \
+  'sudo grep -E "^(GATEWAY_API_KEY|HERMES_BRIDGE_KEY|HERMES_UPSTREAM_URL|HERMES_UPSTREAM_KEY)=" /etc/awwal/gateway.env'
 ```
 
-## 2. Verify gateway
-
-Mobile and setup APIs use `GATEWAY_API_KEY` (stored on the phone). Bridge keys stay server-side.
+## Verify Gateway
 
 ```bash
 curl -s https://awwal.khanect.com/
@@ -41,37 +40,40 @@ curl -s -H "Authorization: Bearer YOUR_GATEWAY_API_KEY" \
   https://awwal.khanect.com/api/setup/discover
 ```
 
-Optional server-side bridge check (VPS only, not on phone):
-
-```bash
-curl -s -H "Authorization: Bearer YOUR_HERMES_BRIDGE_KEY" \
-  https://awwal.khanect.com/agents/hermes/manifest
-```
-
-Read secrets from VPS:
-
-```bash
-ssh root@194.164.149.3 'sudo grep -E "^(GATEWAY_API_KEY|HERMES_BRIDGE_KEY)=" /etc/awwal/gateway.env'
-```
-
-## 3. Build Android staging APK
+## Build Android APK
 
 ```bash
 cd android-client-shell
-./gradlew assembleStagingDebug \
-  -Pawwal.gateway.url=https://awwal.khanect.com \
-  -Pawwal.gateway.apiKey=YOUR_GATEWAY_API_KEY
+./gradlew assembleDebug -Pawwal.gateway.url=https://awwal.khanect.com
 ```
 
-## 4. Phone setup (friendly path)
+APK:
 
-1. On VPS, open **`https://awwal.khanect.com/setup`** and generate a 15-minute QR code (requires `GATEWAY_API_KEY`).
-2. In the Android app, complete the **setup wizard** (paste link or scan QR).
-3. Tap **Add Hermes** in the wizard or **Agents → Add Hermes**.
-4. Send `hi` to confirm streaming.
+```text
+android-client-shell/build/outputs/apk/debug/AwwalAndroidClient-debug.apk
+```
 
-### Manual fallback
+## Install
 
-1. **Settings** → Server address `https://awwal.khanect.com` + **Access key** (`GATEWAY_API_KEY`) → Save
-2. **Agents** → **Add Hermes** (no bridge key needed on the phone)
-3. Open **Hermes** chat and send a test message.
+```bash
+adb uninstall com.universal.messenger || true
+adb install android-client-shell/build/outputs/apk/debug/AwwalAndroidClient-debug.apk
+adb shell am start -n com.universal.messenger/com.universal.messenger.MainActivity
+```
+
+## Phone Setup
+
+1. Open `https://awwal.khanect.com/setup`.
+2. Enter `GATEWAY_API_KEY`.
+3. Generate a 15-minute setup QR/link.
+4. In the Android app, scan or paste the setup link.
+5. Tap Add Hermes.
+6. Open Hermes chat and send `hi`.
+
+Manual fallback:
+
+1. Settings -> Server address: `https://awwal.khanect.com`
+2. Settings -> Access key: `GATEWAY_API_KEY`
+3. Save.
+4. Agents -> Add Hermes.
+5. Open Hermes chat and send `hi`.

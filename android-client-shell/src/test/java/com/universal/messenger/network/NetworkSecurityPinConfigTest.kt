@@ -9,8 +9,8 @@ class NetworkSecurityPinConfigTest {
     @Test
     fun hostFromGatewayUrl_stripsSchemePathAndPort() {
         assertEquals(
-            "staging.awwal.example.com",
-            NetworkSecurityPinConfig.hostFromGatewayUrl("https://staging.awwal.example.com/api")
+            "awwal.khanect.com",
+            NetworkSecurityPinConfig.hostFromGatewayUrl("https://awwal.khanect.com/api")
         )
     }
 
@@ -26,12 +26,12 @@ class NetworkSecurityPinConfigTest {
     @Test
     fun pinnedDomainXml_includesPinSetAndExpiration() {
         val xml = NetworkSecurityPinConfig.pinnedDomainXml(
-            domain = "api.awwal.example.com",
+            domain = "awwal.khanect.com",
             primaryPins = listOf("abc123="),
             pinExpiration = "2027-12-31"
         )
 
-        assertTrue(xml.contains("<domain includeSubdomains=\"true\">api.awwal.example.com</domain>"))
+        assertTrue(xml.contains("<domain includeSubdomains=\"true\">awwal.khanect.com</domain>"))
         assertTrue(xml.contains("<pin-set expiration=\"2027-12-31\">"))
         assertTrue(xml.contains("<pin digest=\"SHA-256\">abc123=</pin>"))
         assertTrue(xml.contains(NetworkSecurityPinConfig.LETS_ENCRYPT_ISRG_ROOT_X1_PIN))
@@ -41,7 +41,7 @@ class NetworkSecurityPinConfigTest {
     @Test
     fun pinnedDomainXml_withoutPins_fallsBackToHttpsOnly() {
         val xml = NetworkSecurityPinConfig.pinnedDomainXml(
-            domain = "api.awwal.example.com",
+            domain = "example.com",
             primaryPins = emptyList(),
             pinExpiration = "2027-12-31"
         )

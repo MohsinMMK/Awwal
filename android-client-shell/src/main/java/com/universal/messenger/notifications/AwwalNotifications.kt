@@ -1,6 +1,7 @@
 package com.universal.messenger.notifications
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -60,7 +61,7 @@ class AwwalNotificationCenter(private val context: Context) {
             .setContentIntent(openAppIntent())
             .setAutoCancel(true)
             .build()
-        manager.notify(NOTIFY_QUEUED, notification)
+        postNotification(NOTIFY_QUEUED, notification)
     }
 
     fun notifyMessageFailed(agentName: String, preview: String) {
@@ -74,7 +75,7 @@ class AwwalNotificationCenter(private val context: Context) {
             .setContentIntent(openAppIntent())
             .setAutoCancel(true)
             .build()
-        manager.notify(NOTIFY_FAILED, notification)
+        postNotification(NOTIFY_FAILED, notification)
     }
 
     fun notifyRetryScheduled(count: Int) {
@@ -87,7 +88,16 @@ class AwwalNotificationCenter(private val context: Context) {
             .setContentIntent(openAppIntent())
             .setAutoCancel(true)
             .build()
-        manager.notify(NOTIFY_RETRY, notification)
+        postNotification(NOTIFY_RETRY, notification)
+    }
+
+    private fun postNotification(id: Int, notification: Notification) {
+        if (!canPostNotifications()) return
+        try {
+            manager.notify(id, notification)
+        } catch (_: SecurityException) {
+            // Notification permission can be revoked between the preflight check and notify().
+        }
     }
 
     private fun openAppIntent(): PendingIntent {

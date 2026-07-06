@@ -172,7 +172,7 @@ fun buildProductionReadinessReport(
             detail = if (usesMockStreamFallback) {
                 "Dev build allows local mock stream fallback."
             } else {
-                "Staging/prod builds require a live gateway SSE stream."
+                "Release defaults should use a live gateway SSE stream."
             },
             status = if (usesMockStreamFallback) ReadinessStatus.InProgress else ReadinessStatus.Ready
         ),
@@ -220,7 +220,7 @@ fun buildProductionReadinessReport(
         readinessItem(
             id = "github-apk",
             title = "Free APK distribution",
-            detail = "Install staging APK from GitHub Actions artifacts or Releases. No Play Store required.",
+            detail = "Install the Awwal APK from GitHub Actions artifacts or Releases. No Play Store required.",
             status = ReadinessStatus.Ready
         ),
         readinessItem(

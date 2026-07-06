@@ -1,49 +1,73 @@
-# Android APK release flow
+# Android APK Release Flow
 
-Awwal uses a free-first GitHub Actions workflow to build a staging debug APK for Android devices. Do not publish a Release unless an operator explicitly chooses to do so.
+Awwal builds one Android app package:
 
-## Workflow
+```text
+com.universal.messenger
+```
 
-File: `.github/workflows/android-release.yml`
+There are no Android product flavors. The same app is used for local, Khanect, and any other gateway by changing the gateway URL/key through setup or Settings.
+
+## GitHub Workflow
+
+Workflow file:
+
+```text
+.github/workflows/android-release.yml
+```
 
 Triggers:
 
-- Manual `workflow_dispatch` run from GitHub Actions.
-- `v*` tag push for versioned staging releases.
+- Manual `workflow_dispatch`
+- `v*` tag push
 
-Manual inputs:
+Inputs:
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| `gateway_url` | `https://awwal.khanect.com` | Baked default gateway URL. User can still override in Settings. |
-| `include_api_key` | `false` | If true, uses `AWWAL_GATEWAY_API_KEY` secret and bakes it into `BuildConfig`. Prefer false for shared APKs. |
-| `publish_release` | `false` | If true, creates a prerelease with APK assets. Otherwise artifact only. |
+| `gateway_url` | `https://awwal.khanect.com` | Default gateway URL baked into `BuildConfig` |
+| `include_api_key` | `false` | Bake `AWWAL_GATEWAY_API_KEY` into trusted APKs only |
+| `publish_release` | `false` | Publish a GitHub Release instead of artifact-only output |
 
-## Outputs
+## Output
 
-Each run uploads one artifact containing:
+Each run builds:
 
-- `AwwalAndroidClient-<version>-<ref>-staging-debug.apk`
-- matching `.sha256` checksum
-- `INSTALL.md` with install/setup steps
+```bash
+cd android-client-shell
+./gradlew testDebug --no-daemon
+./gradlew assembleDebug --no-daemon -Pawwal.gateway.url=<gateway_url>
+```
 
-Tag/manual publish attaches same files to GitHub Release and marks it as prerelease.
+Uploaded files:
 
-## Operator flow
+```text
+AwwalAndroidClient-<version>-<ref>-debug.apk
+AwwalAndroidClient-debug.apk
+*.sha256
+INSTALL.md
+```
 
-1. Run **Android release** workflow manually.
-2. Keep `include_api_key=false` unless APK is only for a trusted operator/device.
-3. Download workflow artifact.
-4. Verify checksum:
+## Operator Install
 
-   ```bash
-   shasum -a 256 -c AwwalAndroidClient-*.apk.sha256
-   ```
+1. Download `AwwalAndroidClient-debug.apk` from the workflow artifact or GitHub Release.
+2. Install it on Android.
+3. Open Awwal.
+4. Use setup QR/link or Settings to save gateway URL and `GATEWAY_API_KEY`.
+5. Add Hermes.
+6. Send `hi` in Hermes chat.
 
-5. Install APK.
-6. Use setup QR/link or Settings to enter `GATEWAY_API_KEY`.
-7. Add/refresh Hermes from Agents and send `hi`.
+## Local Build
 
-## Publishing rule
+```bash
+cd android-client-shell
+./gradlew assembleDebug
+adb install -r build/outputs/apk/debug/AwwalAndroidClient-debug.apk
+adb shell am start -n com.universal.messenger/com.universal.messenger.MainActivity
+```
 
-Artifact-only is default. Publish Release only when requested by operator.
+For Khanect default URL:
+
+```bash
+./gradlew assembleDebug -Pawwal.gateway.url=https://awwal.khanect.com
+```

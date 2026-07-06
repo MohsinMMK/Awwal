@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -76,6 +77,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -166,42 +168,21 @@ internal fun HomeInboxScreen(
 
         if (summaries.isEmpty()) {
             item {
-                HermesGroupCard {
-                    Column(
-                        modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)
-                    ) {
-                        Text(
-                            text = if (inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All) {
-                                "No matching chats"
-                            } else {
-                                "No chats yet"
-                            },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (hasConnectedAgents) "Start a chat" else "Connect an agent to begin",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (hasConnectedAgents) {
-                                "Choose a connected agent, then send the first message. Home only shows conversations after they have messages."
-                            } else {
-                                "Start with guided setup. Use one gateway for all agents, or switch to advanced per-agent endpoint/API key when each agent has its own VPS/domain."
-                            },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        HermesPrimaryAction(
-                            label = if (hasConnectedAgents) "Choose agent" else "Connect agent",
-                            onClick = if (hasConnectedAgents) onChooseAgent else onConnectAgent
-                        )
+                HomeEmptyInboxCanvas(
+                    inboxSearchQuery = inboxSearchQuery,
+                    inboxFilter = inboxFilter,
+                    hasConnectedAgents = hasConnectedAgents,
+                    onPrimaryAction = {
+                        if (inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All) {
+                            onIntent(ChatIntent.SetInboxSearchQuery(""))
+                            onIntent(ChatIntent.SetInboxFilter(InboxFilter.All))
+                        } else if (hasConnectedAgents) {
+                            onChooseAgent()
+                        } else {
+                            onConnectAgent()
+                        }
                     }
-                }
+                )
             }
         } else {
             item { HermesSectionLabel(text = "Chats") }
@@ -239,6 +220,88 @@ internal fun HomeInboxScreen(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun HomeEmptyInboxCanvas(
+    inboxSearchQuery: String,
+    inboxFilter: InboxFilter,
+    hasConnectedAgents: Boolean,
+    onPrimaryAction: () -> Unit
+) {
+    val tokens = LocalHermesTokens.current
+    val isFiltered = inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All
+    val eyebrow = if (isFiltered) "No matches" else "No chats yet"
+    val title = when {
+        isFiltered -> "Nothing found"
+        hasConnectedAgents -> "Create your first chat"
+        else -> "Connect your first agent"
+    }
+    val message = when {
+        isFiltered -> "Try a different search or switch back to All."
+        hasConnectedAgents -> "Pick an agent and send the first message. Home becomes your conversation inbox after a thread exists."
+        else -> "Start with guided setup. Use one gateway for all agents, then add Hermes without exposing server keys."
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 430.dp)
+            .padding(top = tokens.spacing.lg)
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = tokens.spacing.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+        ) {
+            Surface(
+                modifier = Modifier.size(88.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (hasConnectedAgents) Icons.Filled.People else Icons.Filled.VpnKey,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+            }
+            Text(
+                text = eyebrow,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth(0.78f),
+                textAlign = TextAlign.Center
+            )
+            HermesPrimaryAction(
+                label = when {
+                    isFiltered -> "Show all chats"
+                    hasConnectedAgents -> "Choose agent"
+                    else -> "Connect agent"
+                },
+                onClick = onPrimaryAction,
+                modifier = Modifier.fillMaxWidth(0.78f)
+            )
         }
     }
 }

@@ -74,17 +74,17 @@ Prerequisites:
   adb version
   avdmanager list avd
   emulator -list-avds
-  cd android-client-shell && ./gradlew assembleDevDebug
-  ls -la build/outputs/apk/dev/debug/AwwalAndroidClient-dev-debug.apk
+  cd android-client-shell && ./gradlew assembleDebug
+  ls -la build/outputs/apk/debug/AwwalAndroidClient-debug.apk
 
 Run/install:
   adb devices
-  cd android-client-shell && ./gradlew installDevDebug
-  adb shell monkey -p com.universal.messenger.dev 1
+  cd android-client-shell && ./gradlew installDebug
+  adb shell monkey -p com.universal.messenger 1
 
 Direct APK install fallback:
-  adb install -r android-client-shell/build/outputs/apk/dev/debug/AwwalAndroidClient-dev-debug.apk
-  adb shell monkey -p com.universal.messenger.dev 1
+  adb install -r android-client-shell/build/outputs/apk/debug/AwwalAndroidClient-debug.apk
+  adb shell monkey -p com.universal.messenger 1
 
 Checklist:
   - Launcher/chat shell opens with stable header, timeline, and input anchor.
@@ -321,18 +321,18 @@ check_android() {
 
     if [ -x "$app_gradlew" ]; then
         if [ -n "$app_settings" ] || [ -n "$root_settings" ]; then
-            record PASS "Android build" "wrapper found at $app_gradlew; run: cd android-client-shell && ./gradlew assembleDevDebug"
+            record PASS "Android build" "wrapper found at $app_gradlew; run: cd android-client-shell && ./gradlew assembleDebug"
         else
-            record WARN "Android build" "$app_gradlew exists, but settings.gradle(.kts) missing; restore scaffold before assembleDevDebug"
+            record WARN "Android build" "$app_gradlew exists, but settings.gradle(.kts) missing; restore scaffold before assembleDebug"
         fi
         return 0
     fi
 
     if [ -x "$root_gradlew" ]; then
         if [ -n "$root_settings" ]; then
-            record PASS "Android build" "root wrapper/settings found; run: ./gradlew :android-client-shell:assembleDevDebug"
+            record PASS "Android build" "root wrapper/settings found; run: ./gradlew :android-client-shell:assembleDebug"
         else
-            record WARN "Android build" "root gradlew exists, but settings.gradle(.kts) missing; restore scaffold before assembleDevDebug"
+            record WARN "Android build" "root gradlew exists, but settings.gradle(.kts) missing; restore scaffold before assembleDebug"
         fi
         return 0
     fi
