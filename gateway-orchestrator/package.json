@@ -1,7 +1,7 @@
 {
   "name": "gateway-orchestrator",
   "version": "1.0.0",
-  "description": "Mock Gateway Orchestrator for streaming AI Agent actions, thinking frames, and generative UI to the Android client.",
+  "description": "Awwal Gateway — auth, setup, agent registry, SSE streaming, and bridge adapters for Hermes/OpenClaw to the Android client. Mock agents are opt-in via ENABLE_MOCK_AGENTS.",
   "main": "server.js",
   "type": "module",
   "scripts": {

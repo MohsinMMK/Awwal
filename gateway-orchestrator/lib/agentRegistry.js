@@ -245,10 +245,10 @@ export const createPairingToken = ({ label, agentType, capabilities = [] }) => {
   return token;
 };
 
-export const publicPairingToken = (token) => ({
+export const publicPairingToken = (token, { includeSecret = false } = {}) => ({
   tokenId: token.tokenId,
   label: token.label,
-  secret: token.secret,
+  ...(includeSecret ? { secret: token.secret } : {}),
   agentType: token.agentType,
   capabilities: token.capabilities,
   createdAt: token.createdAt,

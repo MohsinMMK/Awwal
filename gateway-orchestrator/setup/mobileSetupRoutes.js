@@ -111,7 +111,7 @@ export function registerMobileSetupRoutes(app, deps) {
       expiresAt
     });
     persistSetupCodes();
-    const deepLink = `awwal://connect?code=${code}`;
+    const deepLink = `awwal://connect?code=${code}&gw=${encodeURIComponent(gatewayUrl)}`;
     res.status(201).json({
       code,
       expiresAt,

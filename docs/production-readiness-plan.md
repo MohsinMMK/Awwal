@@ -8,24 +8,24 @@ Current status for the Android app and gateway.
 | --- | --- |
 | Single Android package | `com.universal.messenger` |
 | Gateway setup | QR, paste link, deep link, manual Settings fallback |
-| Gateway secrets | `GATEWAY_API_KEY` stored with Android Keystore |
+| Gateway secrets | User-entered `GATEWAY_API_KEY` stored with Android Keystore; baked keys are trusted-operator APKs only |
 | Hermes connection | Gateway-managed Add Hermes flow |
 | Home | Search, filters, pin/archive rows, centered empty state |
 | Navigation | Material 3 Expressive floating dock on Home/Agents/Settings; hidden in Chat |
 | Chat | SSE streaming, command palette, long-press message actions |
-| Attachments | Photo Picker, SAF, Sharesheet, voice UI, gateway request path |
+| Attachments | Photo Picker, SAF, Sharesheet, voice UI; OCR/file previews are local/mock only and no backend upload route exists yet |
 | Persistence | Room timelines, sessions, delivery status, inbox summaries |
 | Retry | WorkManager retry for failed messages |
 | Notifications | Local notification channels |
 | QR scanner | CameraX + ML Kit |
 | Settings | Gateway health, diagnostics export, audit events, Production Readiness Hub |
-| Gateway | Setup APIs, audit API, admin console, agent registry, Hermes bridge |
+| Gateway | Setup APIs, audit API, admin console, agent registry, Hermes bridge; setup codes are in-memory only in staging/production |
 
 ## Not Present Yet
 
 | Area | Required before shipping broadly |
 | --- | --- |
-| Release signing | Real keystore and CI secrets |
+| Release signing | Real keystore, CI secrets, and signed release APK output |
 | Durable audit retention | Database-backed retention policy |
 | Push notifications | FCM project, device token store, backend send policy |
 | Crash reporting | Firebase/Crashlytics config and secrets |

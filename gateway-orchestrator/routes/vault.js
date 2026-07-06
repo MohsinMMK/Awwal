@@ -21,7 +21,7 @@ export function registerVaultRoutes(app) {
       agentType: token.agentType,
       capabilities: token.capabilities
     }, req);
-    res.status(201).json(publicPairingToken(token));
+    res.status(201).json(publicPairingToken(token, { includeSecret: true }));
   });
 
   app.get('/api/vault/pairing-tokens', requireVaultAccess, (_req, res) => {
@@ -70,7 +70,7 @@ export function registerVaultRoutes(app) {
       agentType: token.agentType
     }, req);
     savePersistentStore();
-    res.json({ success: true, token: publicPairingToken(token) });
+    res.json({ success: true, token: publicPairingToken(token, { includeSecret: true }) });
   });
 
   app.post('/api/vault/revoke', requireVaultAccess, (req, res) => {

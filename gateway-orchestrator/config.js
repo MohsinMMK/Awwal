@@ -4,6 +4,15 @@ const nodeEnv = process.env.NODE_ENV || 'development';
 const isStagingOrProd = nodeEnv === 'staging' || nodeEnv === 'production';
 const mockAgentsFlag = process.env.ENABLE_MOCK_AGENTS;
 
+const missingGatewayKeyValues = new Set(['', 'REPLACE_WITH_GATEWAY_API_KEY', 'your-local-or-vps-key']);
+
+export const validateRuntimeConfig = (runtimeConfig = config) => {
+  const strictEnv = runtimeConfig.nodeEnv === 'staging' || runtimeConfig.nodeEnv === 'production';
+  if (strictEnv && missingGatewayKeyValues.has(String(runtimeConfig.gatewayApiKey || '').trim())) {
+    throw new Error('GATEWAY_API_KEY must be set in staging/production. Refusing to start with open gateway auth.');
+  }
+};
+
 export const config = {
   nodeEnv,
   port: Number(process.env.PORT || 3000),
@@ -18,6 +27,7 @@ export const config = {
   enableDevSeed: process.env.ENABLE_DEV_SEED !== 'false' && (
     mockAgentsFlag === 'true' || (!isStagingOrProd && mockAgentsFlag !== 'false')
   ),
+  persistSetupCodes: !isStagingOrProd,
   allowedOrigins: String(process.env.HERMES_ALLOWED_ORIGINS || '')
     .split(',')
     .map((origin) => origin.trim())

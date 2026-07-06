@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import https from 'node:https';
-import { config } from './config.js';
+import { config, validateRuntimeConfig } from './config.js';
 import { loadTlsOptions } from './lib/tls.js';
 import { requireGatewayAuth } from './middleware/requireGatewayAuth.js';
 import { authRateLimiter, setupCodeRateLimiter } from './middleware/rateLimit.js';
@@ -88,6 +88,7 @@ const mountedBridges = mountAgentBridges(app, {
 });
 
 const startGateway = async () => {
+  validateRuntimeConfig();
   await loadPersistentStore();
   seedDevAgents();
   seedBridgeAgents();

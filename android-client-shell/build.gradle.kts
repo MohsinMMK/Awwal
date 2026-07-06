@@ -20,6 +20,9 @@ val keystoreProperties = Properties().apply {
 val gatewayApiKey = providers.gradleProperty("awwal.gateway.apiKey").getOrElse("")
 val gatewayUrlOverride = providers.gradleProperty("awwal.gateway.url").getOrElse("")
 val defaultGatewayUrl = gatewayUrlOverride.ifBlank { "http://10.0.2.2:3000" }
+val mockStreamFallbackOverride = providers.gradleProperty("awwal.allowMockStreamFallback").orNull
+fun mockStreamFallbackValue(defaultValue: Boolean): String =
+    (mockStreamFallbackOverride?.toBooleanStrictOrNull() ?: defaultValue).toString()
 
 android {
     namespace = "com.universal.messenger"
@@ -32,7 +35,6 @@ android {
         versionCode = 6
         versionName = "1.0.6"
         buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$defaultGatewayUrl\"")
-        buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", "true")
         buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -53,7 +55,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", mockStreamFallbackValue(defaultValue = true))
+        }
         release {
+            buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", mockStreamFallbackValue(defaultValue = false))
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

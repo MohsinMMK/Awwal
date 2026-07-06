@@ -82,3 +82,38 @@ test('staging requires gateway auth on chat stream', async () => {
   assert.equal(authorized.status, 200);
   await authorized.body?.cancel();
 });
+
+test('production refuses to start without gateway api key', async () => {
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: new URL('..', import.meta.url),
+    env: {
+      ...process.env,
+      PORT: '3319',
+      NODE_ENV: 'production',
+      GATEWAY_API_KEY: '',
+      ENABLE_MOCK_AGENTS: 'false',
+      ENABLE_DEV_SEED: 'false',
+      AWWAL_GATEWAY_DATA_FILE: '/tmp/awwal-missing-key-test-store.json'
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+
+  let stderr = '';
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk.toString();
+  });
+
+  const exitCode = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      child.kill();
+      reject(new Error('Gateway without API key did not exit in time.'));
+    }, 5000);
+    child.once('exit', (code) => {
+      clearTimeout(timeout);
+      resolve(code);
+    });
+  });
+
+  assert.equal(exitCode, 1);
+  assert.match(stderr, /GATEWAY_API_KEY must be set/);
+});

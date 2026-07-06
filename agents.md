@@ -11,6 +11,14 @@ Awwal is a mobile-first AI agent messaging system:
 
 This file describes the current project state only.
 
+## Agent Operating Mode
+
+- Treat user requests as orchestratable goals: clarify only when blocked; plan, edit, test, report.
+- In cmux, launch other CLIs, subagents, and agents to gather context or execute parallel work.
+- This pi session mainly has opencode/OpenAI Codex models and opencode Go models.
+- Paid Grok access is separate; use Grok Composer 2.5 when its model/context is better for task.
+- One lead agent owns final changes. Report concise: outcome, files, tests, blockers.
+
 ## Architecture
 
 ```mermaid
@@ -21,7 +29,7 @@ flowchart LR
   OpenClaw["OpenClaw\n127.0.0.1:18789"]
 
   Phone -->|"Bearer GATEWAY_API_KEY"| Gateway
-  Phone -->|"/api/chat/requests + /api/chat/stream"| Gateway
+  Phone -->|"/api/chat/stream + /api/chat/action"| Gateway
   Gateway -->|"server-side bridge keys"| Hermes
   Gateway -.->|"optional bridge"| OpenClaw
 ```
@@ -29,7 +37,7 @@ flowchart LR
 | Layer | Role | Secrets on phone |
 | --- | --- | --- |
 | Android app | Chat UI, Home inbox, agent picker, setup, settings, diagnostics | `GATEWAY_API_KEY` only |
-| Gateway | Auth, setup QR/codes, short-lived chat requests, SSE, media bounds, agent registry, bridges | All bridge/upstream keys |
+| Gateway | Auth, setup QR/codes, SSE chat stream, SDUI action routing, agent registry, bridges | All bridge/upstream keys |
 | Hermes | Inference and tools behind gateway bridge | Never on phone |
 
 ## Repository Layout
@@ -37,10 +45,12 @@ flowchart LR
 ```text
 android-client-shell/         Single Android app package: com.universal.messenger
 gateway-orchestrator/         Express gateway, setup/admin pages, SSE, bridge adapters
-deploy/khanect/               Khanect VPS operator snippets
+deploy/                       Systemd units + reverse-proxy snippets (awwal, hermes, openclaw)
+deploy/khanect/               Khanect VPS nginx site, gateway.env template, connect guide
 docs/                         Current release/readiness docs
 scripts/                      VPS, release, smoke, and helper scripts
 test.sh                       Local gateway + Android scaffold verification
+.github/workflows/            CI (gateway + android) and android-release.yml
 ```
 
 ## Android App
@@ -93,7 +103,6 @@ versionCode = 6
 - Gateway setup QR/link parsing
 - CameraX + ML Kit QR scanning
 - Ktor SSE streaming
-- Gateway chat request path for attachment metadata/media upload
 - Photo Picker, SAF, Sharesheet, and voice attachment UI
 - Local notifications for queued retry
 - WorkManager retry for failed messages
@@ -102,38 +111,67 @@ versionCode = 6
 
 ## Gateway
 
-Important routes:
+Routes used by the Android client (phone contract):
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/` | none | Website landing page |
-| `GET` | `/setup` | none | Operator setup page and QR generator |
-| `GET` | `/admin` | in-page key | Operator health/audit console |
 | `GET` | `/api/setup/discover` | Bearer gateway key | Gateway + agent health |
 | `POST` | `/api/setup/codes` | Bearer gateway key | 15-minute single-use setup code |
 | `GET` | `/api/setup/codes/:code` | none | Redeem setup code |
 | `POST` | `/api/setup/connect-hermes` | Bearer gateway key | Register Hermes through gateway |
-| `POST` | `/api/chat/requests` | Bearer gateway key | Create bounded chat/media request |
 | `GET` | `/api/chat/stream` | Bearer gateway key | SSE chat stream |
-| `GET` | `/api/agents` | Bearer gateway key | Connected agents |
+| `POST` | `/api/chat/action` | Bearer gateway key | SDUI action routing |
+| `GET` | `/api/agents` | Bearer gateway key | List connected agents |
+| `POST` | `/api/agents/connect` | Bearer gateway key + trusted origin | Register a non-Hermes agent |
+| `DELETE` | `/api/agents/:agentId` | Bearer gateway key + trusted origin | Disconnect an agent |
+| `GET` | `/api/agents/:agentId/commands` | Bearer gateway key | List slash commands |
+| `POST` | `/api/agents/:agentId/commands/execute` | Bearer gateway key + trusted origin | Execute a slash command |
+| `POST` | `/api/vault/pairing-tokens` | Bearer gateway key + vault access | Create pairing token |
+| `GET` | `/api/vault/pairing-tokens` | Bearer gateway key + vault access | List pairing tokens |
+| `PATCH` | `/api/vault/pairing-tokens/:tokenId` | Bearer gateway key + vault access | Update pairing token |
+| `POST` | `/api/vault/pairing-tokens/:tokenId/regenerate` | Bearer gateway key + vault access | Rotate pairing token secret |
+| `POST` | `/api/vault/revoke` | Bearer gateway key + vault access | Revoke pairing token |
 | `GET` | `/api/audit/events` | Bearer gateway key | Recent audit events |
 
-Hermes bridge routes are mounted under `/agents/hermes` when `HERMES_BRIDGE_ENABLED=true`. Bridge and upstream keys stay server-side.
+Operator/setup surface only (not in the phone contract):
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/` | Website landing page |
+| `GET` | `/setup` | Operator setup wizard |
+| `GET` | `/admin` | Operator health/audit console (in-page key) |
+| `GET` | `/api/setup/mobile-bundle` | Single-call gateway URL + key + deep link for QR generators |
+| `POST` | `/api/agents/claim` | Claim a pre-registered agent |
+| `GET` | `/api/agents/:agentId/sessions` | List agent sessions |
+| `GET` | `/api/agents/:agentId/capabilities` | List agent capabilities |
+| `GET`/`POST` | `/api/mock-agents/:agentId/...` | Local mock-agent surfaces (when `ENABLE_MOCK_AGENTS=true`) |
+
+Hermes bridge routes are mounted under `/agents/hermes` (path configurable via `HERMES_BRIDGE_BASE_PATH`) when `HERMES_BRIDGE_ENABLED=true`. OpenClaw bridge is mounted under `/agents/openclaw` when `OPENCLAW_BRIDGE_ENABLED=true`. All bridge and upstream keys stay server-side.
 
 Key environment variables:
 
 | Variable | Purpose |
 | --- | --- |
-| `GATEWAY_API_KEY` | Android and operator API auth |
-| `PUBLIC_GATEWAY_BASE_URL` | Canonical HTTPS gateway URL |
-| `HERMES_BRIDGE_ENABLED` | Enable Hermes bridge routes |
-| `HERMES_BRIDGE_KEY` | Gateway-to-bridge auth |
-| `HERMES_UPSTREAM_URL` | Hermes loopback URL, usually `http://127.0.0.1:8642` |
-| `HERMES_UPSTREAM_KEY` | Hermes upstream API key |
-| `DATABASE_URL` | Optional Postgres store |
-| `ENABLE_MOCK_AGENTS` | Local mock agents |
-| `AWWAL_MAX_ATTACHMENT_BYTES` | Max bytes per attachment |
-| `AWWAL_MAX_ATTACHMENTS_PER_REQUEST` | Max attachments per chat request |
+| `NODE_ENV` | `development` (default) / `staging` / `production`. Staging and production disable mock/seed defaults. |
+| `PORT` | Gateway HTTP port (default `3000`). |
+| `GATEWAY_API_KEY` | Android and operator API auth. |
+| `PUBLIC_GATEWAY_BASE_URL` | Canonical HTTPS gateway URL (used in setup responses). |
+| `TRUST_PROXY` | `1`/`true` to honor `X-Forwarded-*` (enable behind nginx). |
+| `AWWAL_GATEWAY_DATA_FILE` | JSON store path (default `./.awwal-gateway-store.json`). |
+| `DATABASE_URL` | Optional Postgres store; falls back to JSON file. |
+| `TLS_KEY_PATH` / `TLS_CERT_PATH` | Optional built-in TLS (otherwise terminate at nginx). |
+| `HERMES_ALLOWED_ORIGINS` | Comma-separated CORS allowlist (production only). |
+| `HERMES_BRIDGE_ENABLED` | Mount `/agents/hermes` bridge routes. |
+| `HERMES_BRIDGE_KEY` | Gateway-to-bridge auth. |
+| `HERMES_BRIDGE_BASE_PATH` | Public bridge path (default `/agents/hermes`). |
+| `HERMES_UPSTREAM_URL` | Hermes loopback URL (default `http://127.0.0.1:8642`). |
+| `HERMES_UPSTREAM_KEY` | Hermes upstream API key. |
+| `HERMES_REQUEST_TIMEOUT_MS` | Upstream request timeout (default `15000`). |
+| `OPENCLAW_BRIDGE_ENABLED` | Mount `/agents/openclaw` bridge routes. |
+| `OPENCLAW_BRIDGE_KEY` / `OPENCLAW_UPSTREAM_URL` / `OPENCLAW_UPSTREAM_KEY` / `OPENCLAW_BRIDGE_BASE_PATH` | OpenClaw bridge wiring (default upstream `http://127.0.0.1:18789`). |
+| `ENABLE_MOCK_AGENTS` | Local mock agents (off by default in staging/prod). |
+| `ENABLE_DEV_SEED` | Seed dev agents (off by default in staging/prod). |
+| `ENABLE_BRIDGE_SEED` | Auto-register bridge agents on first boot. |
 
 ## Khanect VPS
 
@@ -153,7 +191,7 @@ Health check:
 
 ```bash
 ssh -i ~/.ssh/codex-hostinger-admin root@194.164.149.3 \
-  'hostname; uptime; systemctl is-active awwal-gateway caddy docker; docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"'
+  'hostname; uptime; systemctl is-active awwal-gateway nginx; ss -tlnp | grep -E ":80|:443|:3000|:8642"'
 ```
 
 Deploy gateway:

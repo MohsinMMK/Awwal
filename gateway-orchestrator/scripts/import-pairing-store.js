@@ -22,7 +22,7 @@ for (const token of store.pairingTokens || []) {
   pairingTokens.set(token.tokenId, {
     tokenId: token.tokenId,
     label: String(token.label || token.tokenId),
-    secret: token.secret || '',
+    secret: '',
     secretHash: token.secretHash,
     agentType: String(token.agentType || 'hermes'),
     capabilities: Array.isArray(token.capabilities) ? token.capabilities : [],

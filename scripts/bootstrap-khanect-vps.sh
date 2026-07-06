@@ -106,16 +106,42 @@ npm ci --omit=dev
 sudo systemctl restart awwal-gateway
 sudo systemctl --no-pager --full status awwal-gateway || true
 
-sudo cp /opt/awwal/deploy/khanect/nginx-awwal.khanect.com.conf /etc/nginx/sites-available/awwal.khanect.com
-sudo ln -sf /etc/nginx/sites-available/awwal.khanect.com /etc/nginx/sites-enabled/awwal.khanect.com
-if [[ ! -f /etc/letsencrypt/live/awwal.khanect.com/fullchain.pem ]]; then
+if [[ ! -f /etc/letsencrypt/live/\${DOMAIN}/fullchain.pem ]]; then
+  echo "Installing temporary HTTP-only nginx site for first certificate request..."
+  sudo tee /etc/nginx/sites-available/\${DOMAIN} >/dev/null <<NGINX_BOOTSTRAP
+server {
+    listen 80;
+    server_name \${DOMAIN};
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \\\$host;
+        proxy_set_header X-Real-IP \\\$remote_addr;
+        proxy_set_header X-Forwarded-For \\\$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \\\$scheme;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+}
+NGINX_BOOTSTRAP
+  sudo ln -sf /etc/nginx/sites-available/\${DOMAIN} /etc/nginx/sites-enabled/\${DOMAIN}
+  sudo nginx -t && sudo systemctl reload nginx
   echo "Requesting TLS certificate for \${DOMAIN}..."
-  sudo certbot --nginx -d awwal.khanect.com --non-interactive --agree-tos -m admin@\${DOMAIN#*.} || {
+  sudo certbot --nginx -d \${DOMAIN} --non-interactive --agree-tos -m admin@\${DOMAIN#*.} || {
     echo "WARN: certbot failed — run manually after DNS propagates:"
-    echo "  sudo certbot --nginx -d awwal.khanect.com"
+    echo "  sudo certbot --nginx -d \${DOMAIN}"
   }
 fi
-sudo nginx -t && sudo systemctl reload nginx
+
+if [[ -f /etc/letsencrypt/live/\${DOMAIN}/fullchain.pem ]]; then
+  sed "s/awwal.khanect.com/\${DOMAIN}/g" /opt/awwal/deploy/khanect/nginx-awwal.khanect.com.conf | sudo tee /etc/nginx/sites-available/\${DOMAIN} >/dev/null
+  sudo ln -sf /etc/nginx/sites-available/\${DOMAIN} /etc/nginx/sites-enabled/\${DOMAIN}
+  sudo nginx -t && sudo systemctl reload nginx
+else
+  echo "WARN: TLS certificate missing; leaving HTTP-only nginx site in place until certbot succeeds."
+fi
 
 echo ""
 echo "=== Hermes upstream check (127.0.0.1:8642) ==="

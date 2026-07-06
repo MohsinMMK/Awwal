@@ -1,6 +1,7 @@
 package com.universal.messenger.network
 
 import android.net.Uri
+import java.net.URI
 
 data class ConnectionBundle(
     val gatewayUrl: String,
@@ -47,29 +48,30 @@ object ConnectionBundleParser {
         agentId: String?
     ): ConnectionBundle? {
         val normalizedCode = code?.trim().orEmpty()
+        val normalizedGateway = gatewayUrl?.trim().orEmpty().trimEnd('/')
         if (normalizedCode.isNotBlank()) {
             return ConnectionBundle(
-                gatewayUrl = "",
+                gatewayUrl = normalizedGateway,
                 setupCode = normalizedCode,
                 agentId = agentId?.trim().orEmpty().ifBlank { "hermes" }
             )
         }
-        val normalizedGateway = gatewayUrl?.trim().orEmpty()
         if (normalizedGateway.isBlank()) return null
         return ConnectionBundle(
-            gatewayUrl = normalizedGateway.trimEnd('/'),
+            gatewayUrl = normalizedGateway,
             gatewayApiKey = gatewayApiKey?.trim().orEmpty(),
             agentId = agentId?.trim().orEmpty().ifBlank { "hermes" }
         )
     }
 
     private fun parseHttpsSetupLink(text: String): ConnectionBundle? {
-        val uri = runCatching { Uri.parse(text) }.getOrNull() ?: return null
+        val uri = runCatching { URI(text) }.getOrNull() ?: return null
         if (uri.scheme != "https" && uri.scheme != "http") return null
         if (!uri.path.orEmpty().startsWith("/setup")) return null
-        val code = uri.getQueryParameter("code")?.trim().orEmpty()
+        val code = queryParam(uri.rawQuery.orEmpty(), "code")?.trim().orEmpty()
         if (code.isBlank()) return null
-        val gatewayUrl = "${uri.scheme}://${uri.host}".trimEnd('/')
+        val authority = uri.rawAuthority ?: return null
+        val gatewayUrl = "${uri.scheme}://$authority".trimEnd('/')
         return ConnectionBundle(
             gatewayUrl = gatewayUrl,
             setupCode = code

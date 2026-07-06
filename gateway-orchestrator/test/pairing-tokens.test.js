@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -83,7 +83,10 @@ test('pairing keys are permanent until revoked', async () => {
   const listed = await listResponse.json();
   assert.equal(listed.tokens.length, 1);
   assert.equal(listed.tokens[0].tokenId, created.tokenId);
+  assert.equal(Object.hasOwn(listed.tokens[0], 'secret'), false);
   assert.equal(Object.hasOwn(listed.tokens[0], 'expiresAt'), false);
+  const persistedStore = await readFile(dataFile, 'utf8');
+  assert.equal(persistedStore.includes(created.secret), false);
   assert.equal(listed.tokens[0].revokedAt, null);
 });
 
@@ -120,7 +123,7 @@ test('pairing keys survive gateway restart until revoked', async () => {
   const restored = persisted.tokens.find((token) => token.tokenId === created.tokenId);
   assert.ok(restored);
   assert.equal(restored.label, 'Restart Durable Key');
-  assert.equal(restored.secret, created.secret);
+  assert.equal(Object.hasOwn(restored, 'secret'), false);
   assert.equal(restored.revokedAt, null);
 
   const revokeResponse = await fetch(`${BASE_URL}/api/vault/revoke`, {
@@ -164,7 +167,7 @@ test('pairing keys can be renamed, rescoped, and regenerated', async () => {
   const updated = await updateResponse.json();
   assert.equal(updated.token.label, 'Edited Key');
   assert.deepEqual(updated.token.capabilities, ['calendar', 'files']);
-  assert.equal(updated.token.secret, created.secret);
+  assert.equal(Object.hasOwn(updated.token, 'secret'), false);
 
   const regenerateResponse = await fetch(`${BASE_URL}/api/vault/pairing-tokens/${created.tokenId}/regenerate`, {
     method: 'POST',

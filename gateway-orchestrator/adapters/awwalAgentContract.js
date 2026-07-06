@@ -4,7 +4,7 @@ export const sseHeaders = () => ({
   'Content-Type': 'text/event-stream',
   'Cache-Control': 'no-cache',
   Connection: 'keep-alive',
-  'Access-Control-Allow-Origin': '*'
+  'X-Accel-Buffering': 'no'
 });
 
 export const sendSSE = (res, type, data) => {

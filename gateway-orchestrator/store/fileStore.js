@@ -4,7 +4,6 @@ import { dirname } from 'node:path';
 const serializePairingToken = (token) => ({
   tokenId: token.tokenId,
   label: token.label,
-  secret: token.secret,
   secretHash: token.secretHash,
   agentType: token.agentType,
   capabilities: token.capabilities || [],
@@ -58,7 +57,7 @@ export function createFileStore(filePath) {
             pairingTokens.set(token.tokenId, {
               tokenId: token.tokenId,
               label: String(token.label || token.tokenId),
-              secret: token.secret || '',
+              secret: '',
               secretHash: token.secretHash,
               agentType: String(token.agentType || 'hermes'),
               capabilities: sanitizeCapabilities(token.capabilities),

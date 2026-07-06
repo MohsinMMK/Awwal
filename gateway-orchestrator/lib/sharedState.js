@@ -21,7 +21,7 @@ export const savePersistentStore = () => {
     pairingTokens: db.pairingTokens,
     agents: db.agents,
     auditEvents: db.auditEvents,
-    setupCodes: db.setupCodes
+    setupCodes: config.persistSetupCodes ? db.setupCodes : null
   }).catch((error) => {
     console.error(`[store] Persist failed: ${error.message}`);
   });
@@ -33,7 +33,7 @@ export const loadPersistentStore = async () => {
     pairingTokens: db.pairingTokens,
     agents: db.agents,
     auditEvents: db.auditEvents,
-    setupCodes: db.setupCodes
+    setupCodes: config.persistSetupCodes ? db.setupCodes : null
   }, { sanitizeCapabilities });
   console.log(`[store] Loaded pairing tokens and agents via ${pairingStore.kind}`);
 };

@@ -11,7 +11,7 @@ const rowToAuditEvent = (row) => ({
 const rowToToken = (row, sanitizeCapabilities) => ({
   tokenId: row.token_id,
   label: row.label,
-  secret: row.secret || '',
+  secret: '',
   secretHash: row.secret_hash,
   agentType: row.agent_type,
   capabilities: sanitizeCapabilities(row.capabilities),
@@ -39,6 +39,7 @@ export function createPostgresStore(databaseUrl) {
           revoked_at BIGINT
         )
       `);
+      await pool.query("UPDATE pairing_tokens SET secret = '' WHERE secret <> ''");
       await pool.query(`
         CREATE TABLE IF NOT EXISTS audit_events (
           event_id TEXT PRIMARY KEY,
@@ -142,10 +143,10 @@ export function createPostgresStore(databaseUrl) {
             `INSERT INTO pairing_tokens (
               token_id, label, secret, secret_hash, agent_type, capabilities,
               created_at, claimed_at, revoked_at
-            ) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,NULL)
+            ) VALUES ($1,$2,'',$3,$4,$5::jsonb,$6,$7,NULL)
             ON CONFLICT (token_id) DO UPDATE SET
               label = EXCLUDED.label,
-              secret = EXCLUDED.secret,
+              secret = '',
               secret_hash = EXCLUDED.secret_hash,
               agent_type = EXCLUDED.agent_type,
               capabilities = EXCLUDED.capabilities,
@@ -155,7 +156,6 @@ export function createPostgresStore(databaseUrl) {
             [
               token.tokenId,
               token.label,
-              token.secret || '',
               token.secretHash,
               token.agentType,
               JSON.stringify(token.capabilities || []),

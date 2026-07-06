@@ -76,6 +76,8 @@ test('chat stream returns TEXT_FRAME greeting for "hi"', async () => {
   );
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('content-type'), 'text/event-stream');
+  assert.equal(response.headers.get('x-accel-buffering'), 'no');
+  assert.notEqual(response.headers.get('access-control-allow-origin'), '*');
 
   const frames = await parseSseFrames(response);
   assert.ok(frames.length >= 1, 'expected at least one SSE frame');

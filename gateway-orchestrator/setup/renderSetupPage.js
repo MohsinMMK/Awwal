@@ -114,8 +114,12 @@ export function renderSetupPage({ gatewayUrl, setupCode = '' }) {
       return res.json();
     }
 
+    function setupDeepLink(code) {
+      return "awwal://connect?code=" + encodeURIComponent(code) + "&gw=" + encodeURIComponent(gatewayUrl || "");
+    }
+
     function renderLink(payload) {
-      currentLink = payload.deepLink || ("awwal://connect?code=" + payload.code);
+      currentLink = payload.deepLink || setupDeepLink(payload.code);
       document.getElementById("link").textContent = currentLink;
       document.getElementById("status").textContent = "Code expires in 15 minutes. Single use.";
       QRCode.toCanvas(document.getElementById("qr"), currentLink, { width: 220, margin: 1 });
@@ -125,7 +129,7 @@ export function renderSetupPage({ gatewayUrl, setupCode = '' }) {
       const status = document.getElementById("status");
       try {
         if (initialCode) {
-          currentLink = "awwal://connect?code=" + initialCode;
+          currentLink = setupDeepLink(initialCode);
           document.getElementById("link").textContent = currentLink;
           status.textContent = "Open this link on your phone to finish setup.";
           QRCode.toCanvas(document.getElementById("qr"), currentLink, { width: 220, margin: 1 });
