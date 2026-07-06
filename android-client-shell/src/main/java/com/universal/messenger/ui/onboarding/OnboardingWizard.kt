@@ -1,10 +1,15 @@
 package com.universal.messenger.ui.onboarding
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +61,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -331,23 +337,43 @@ private fun StepRail(activeStep: Int) {
         steps.forEachIndexed { index, step ->
             val complete = index < activeStep
             val active = index == activeStep
+            val chipWeight by animateFloatAsState(
+                targetValue = if (active) 1.7f else 0.68f,
+                label = "stepWeight"
+            )
+            val chipAlpha by animateFloatAsState(
+                targetValue = if (active) 1f else 0.54f,
+                label = "stepAlpha"
+            )
+            val iconSize by animateDpAsState(
+                targetValue = if (active) 22.dp else 18.dp,
+                label = "stepIconSize"
+            )
             FilterChip(
-                selected = active || complete,
+                selected = active,
                 onClick = {},
-                enabled = false,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(chipWeight)
+                    .alpha(chipAlpha)
+                    .animateContentSize(),
                 label = {
-                    Text(
-                        text = step.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    AnimatedVisibility(
+                        visible = active,
+                        enter = fadeIn() + expandHorizontally(),
+                        exit = fadeOut() + shrinkHorizontally()
+                    ) {
+                        Text(
+                            text = step.label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 },
                 leadingIcon = {
                     Icon(
                         imageVector = if (complete) Icons.Filled.CheckCircle else step.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        contentDescription = step.label,
+                        modifier = Modifier.size(iconSize)
                     )
                 }
             )
