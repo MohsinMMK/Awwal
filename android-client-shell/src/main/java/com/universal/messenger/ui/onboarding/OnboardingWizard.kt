@@ -251,7 +251,7 @@ private fun WizardHeader(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Awwal connects your phone to the gateway first, then gateway adds Hermes without exposing server keys.",
+                    text = "Phone → Gateway → Hermes",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -356,18 +356,18 @@ private fun AgentChoiceStep(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         InstructionCard(
             icon = Icons.Filled.SmartToy,
-            title = "Hermes is the first agent",
-            body = "Start with Hermes, then Awwal will guide you through the gateway website and the one-time setup QR."
+            title = "Start with Hermes",
+            body = "One secure QR connects phone and gateway."
         ) {
             HermesStatusPill(text = "Selected", accent = QuietSuccess)
         }
         PathPreview(setupPage = setupPage)
         HermesPrimaryAction(
-            label = "Start secure setup",
+            label = "Start setup",
             onClick = onStart
         )
         TextButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) {
-            Text("I already have a gateway URL and key")
+            Text("Use URL + key")
         }
     }
 }
@@ -392,8 +392,8 @@ private fun GatewayPairingStep(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         InstructionCard(
             icon = Icons.Filled.OpenInBrowser,
-            title = "Generate a 15-minute setup code",
-            body = "Open the setup page on another device, enter the gateway API key there, then generate the QR code. The phone only scans the final setup code."
+            title = "Scan setup QR",
+            body = "Open setup page, generate code, scan."
         ) {
             HermesStatusPill(text = "Gateway-first", accent = MaterialTheme.colorScheme.primary)
         }
@@ -408,7 +408,7 @@ private fun GatewayPairingStep(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "Setup website",
+                    text = "Setup page",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -449,16 +449,16 @@ private fun GatewayPairingStep(
         OutlinedTextField(
             value = pasteDraft,
             onValueChange = onPasteChange,
-            label = { Text("Paste setup link or code") },
+            label = { Text("Paste link or code") },
             supportingText = {
-                Text("Accepts awwal://connect?... or https://<gateway>/setup?code=...")
+                Text("Setup QR link or code")
             },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             colors = hermesOutlinedFieldColors()
         )
         HermesPrimaryAction(
-            label = if (isLoading) "Applying setup link..." else "Apply setup link",
+            label = if (isLoading) "Applying..." else "Apply",
             onClick = onApplyLink,
             enabled = pasteDraft.isNotBlank() && !isLoading
         )
@@ -501,12 +501,12 @@ private fun ManualGatewayFields(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Manual gateway fallback",
+                text = "Manual setup",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Use this when you cannot scan the generated QR. The access key is the gateway key, not the Hermes bridge or upstream key.",
+                text = "Use gateway URL and access key.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -530,7 +530,7 @@ private fun ManualGatewayFields(
                 colors = hermesOutlinedFieldColors()
             )
             HermesPrimaryAction(
-                label = if (isLoading) "Saving..." else "Save and verify gateway",
+                label = if (isLoading) "Saving..." else "Save + verify",
                 onClick = onSaveGateway,
                 enabled = gatewayDraft.isNotBlank() && !isLoading
             )
@@ -550,11 +550,11 @@ private fun VerifyGatewayStep(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         InstructionCard(
             icon = Icons.Filled.Verified,
-            title = if (isGatewayOnline) "Gateway is reachable" else "Verify the gateway",
+            title = if (isGatewayOnline) "Gateway online" else "Verify gateway",
             body = if (isGatewayOnline) {
-                "Now Awwal can ask the gateway to register Hermes. Bridge and upstream keys stay on the server."
+                "Ready to add Hermes."
             } else {
-                "If this stays offline, check the gateway URL, access key, and that the setup QR was freshly generated."
+                "Check URL, key, or fresh QR."
             }
         ) {
             HermesStatusPill(
@@ -576,9 +576,9 @@ private fun VerifyGatewayStep(
         }
         HermesPrimaryAction(
             label = when {
-                hasHermes -> "Continue to test chat"
-                uiState.isLoading -> "Adding Hermes..."
-                else -> "Add Hermes from gateway"
+                hasHermes -> "Test chat"
+                uiState.isLoading -> "Adding..."
+                else -> "Add Hermes"
             },
             onClick = onAddHermes,
             enabled = hasHermes || (isGatewayOnline && !uiState.isLoading)
@@ -611,8 +611,8 @@ private fun ReadyToChatStep(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         InstructionCard(
             icon = Icons.Filled.DoneAll,
-            title = "Hermes is connected",
-            body = "Send one test message to confirm the gateway, Hermes bridge, and streaming response path are working end to end."
+            title = "Hermes connected",
+            body = "Send “hi” to confirm streaming."
         ) {
             HermesStatusPill(text = "Complete", accent = QuietSuccess)
         }
@@ -623,18 +623,18 @@ private fun ReadyToChatStep(
             border = BorderStroke(1.dp, QuietSuccess.copy(alpha = 0.64f))
         ) {
             Text(
-                text = "Next: open Hermes chat and send \"hi\". If you see a streaming response, setup is done.",
+                text = "Next: send “hi”. Streaming reply = done.",
                 modifier = Modifier.padding(14.dp),
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium
             )
         }
         HermesPrimaryAction(
-            label = "Send test hello",
+            label = "Send hi",
             onClick = onSendTest
         )
         TextButton(onClick = onFinish, modifier = Modifier.fillMaxWidth()) {
-            Text("Finish without test")
+            Text("Finish")
         }
     }
 }
@@ -694,10 +694,10 @@ private fun InstructionCard(
 @Composable
 private fun PathPreview(setupPage: String) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRowLine(icon = Icons.Filled.SmartToy, label = "Choose Hermes")
-        FlowRowLine(icon = Icons.Filled.OpenInBrowser, label = "Open $setupPage")
-        FlowRowLine(icon = Icons.Filled.Key, label = "Generate a one-time QR with the gateway API key")
-        FlowRowLine(icon = Icons.Filled.QrCodeScanner, label = "Scan QR and add Hermes")
+        FlowRowLine(icon = Icons.Filled.SmartToy, label = "Hermes")
+        FlowRowLine(icon = Icons.Filled.OpenInBrowser, label = setupPage)
+        FlowRowLine(icon = Icons.Filled.Key, label = "Generate QR")
+        FlowRowLine(icon = Icons.Filled.QrCodeScanner, label = "Scan + add")
     }
 }
 
@@ -761,28 +761,28 @@ private fun DiscoverHealthLines(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DiscoverHealthLine(
             label = "Gateway",
-            detail = if (gatewayOnline) "Authenticated and reachable" else "Waiting for URL + key",
+            detail = if (gatewayOnline) "Online" else "Needs URL + key",
             ok = gatewayOnline
         )
         DiscoverHealthLine(
             label = "Bridge",
             detail = when {
-                !gatewayOnline -> "Waiting for gateway"
-                hermes == null -> "Loading discover..."
-                !hermes.bridgeEnabled -> "Disabled on gateway"
+                !gatewayOnline -> "Waiting"
+                hermes == null -> "Loading..."
+                !hermes.bridgeEnabled -> "Disabled"
                 hermes.bridgeReady -> "Configured"
-                else -> "Needs VPS keys"
+                else -> "Needs keys"
             },
             ok = gatewayOnline && hermes?.bridgeEnabled == true && hermes.bridgeReady
         )
         DiscoverHealthLine(
             label = "Hermes",
             detail = when {
-                !gatewayOnline -> "Waiting for gateway"
-                hermes == null -> "Loading discover..."
+                !gatewayOnline -> "Waiting"
+                hermes == null -> "Loading..."
                 hermes.registered -> "Connected"
-                hermes.upstreamHealthy -> "Ready to add"
-                else -> "Upstream unreachable"
+                hermes.upstreamHealthy -> "Ready"
+                else -> "Offline"
             },
             ok = hermes?.registered == true
         )
