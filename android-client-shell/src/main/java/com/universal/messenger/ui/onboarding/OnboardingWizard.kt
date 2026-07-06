@@ -357,24 +357,29 @@ private fun StepRail(activeStep: Int) {
                     .alpha(chipAlpha)
                     .animateContentSize(),
                 label = {
-                    AnimatedVisibility(
-                        visible = active,
-                        enter = fadeIn() + expandHorizontally(),
-                        exit = fadeOut() + shrinkHorizontally()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = step.label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Icon(
+                            imageVector = if (complete) Icons.Filled.CheckCircle else step.icon,
+                            contentDescription = step.label,
+                            modifier = Modifier.size(iconSize)
                         )
+                        AnimatedVisibility(
+                            visible = active,
+                            enter = fadeIn() + expandHorizontally(),
+                            exit = fadeOut() + shrinkHorizontally()
+                        ) {
+                            Text(
+                                text = step.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
                     }
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (complete) Icons.Filled.CheckCircle else step.icon,
-                        contentDescription = step.label,
-                        modifier = Modifier.size(iconSize)
-                    )
                 }
             )
         }
