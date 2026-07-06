@@ -21,8 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentPaste
@@ -820,7 +818,6 @@ private fun WizardFooter(
     ) {
         if (step > 0 && step < 3) {
             OutlinedButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                 Text("Back")
             }
         } else {
@@ -829,7 +826,6 @@ private fun WizardFooter(
         if (step == 0) {
             Button(onClick = onNext, enabled = canNext) {
                 Text("Next")
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.padding(start = 6.dp))
             }
         } else {
             OutlinedButton(onClick = onDismiss) {
