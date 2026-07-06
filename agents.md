@@ -82,8 +82,8 @@ android-client-shell/build/outputs/apk/release/AwwalAndroidClient-release.apk
 Current local app version:
 
 ```text
-versionName = 1.0.6
-versionCode = 6
+versionName = 1.0.24
+versionCode = 24
 ```
 
 ### Current Mobile UI
@@ -94,7 +94,10 @@ versionCode = 6
 - Dock `+` opens the guided Connect Hermes setup sheet.
 - Chat hides the app-level dock until the user taps back.
 - Vault is not in the dock; open it from Settings -> Advanced.
-- Setup uses a guided bottom sheet: Agent -> QR -> Verify -> Chat.
+- Setup uses a Material 3 Expressive guided bottom sheet: Agent -> QR -> Verify -> Chat.
+- Setup header is dynamic (`Connect Hermes` / `Connect OpenClaw`) with a compact copy-brief icon for AI-assisted VPS setup instructions.
+- Setup step rail shows icon + label only for the active step; completed/future steps collapse to faded icon-only chips.
+- QR setup step separates VPS key retrieval from website QR generation, shows Website + Scan QR in one row, and includes a paste area for setup code/link fallback.
 
 ### Current Android Capabilities
 
