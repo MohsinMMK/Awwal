@@ -387,6 +387,7 @@ private fun GatewayPairingStep(
             icon = Icons.Filled.OpenInBrowser,
             title = "Scan setup QR"
         )
+        SetupKeyHint()
         OutlinedButton(
             onClick = { uriHandler.openUri(websiteUrl) },
             modifier = Modifier.fillMaxWidth()
@@ -445,6 +446,32 @@ private fun GatewayPairingStep(
                 defaultGatewayBaseUrl = defaultGatewayBaseUrl,
                 isLoading = isLoading,
                 onSaveGateway = onSaveGateway
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetupKeyHint() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = LocalHermesTokens.current.radius.largeShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Need gateway key",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "SSH/VPN → copy key → Website → QR",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
