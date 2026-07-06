@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Link
@@ -136,7 +135,6 @@ fun OnboardingWizardDialog(
             WizardHeader(
                 step = progressStep,
                 selectedAgentName = selectedAgentName,
-                gatewayOnline = isGatewayOnline,
                 websiteUrl = setupPage.removeSuffix("/setup")
             )
 
@@ -247,7 +245,6 @@ fun OnboardingWizardDialog(
 private fun WizardHeader(
     step: Int,
     selectedAgentName: String,
-    gatewayOnline: Boolean,
     websiteUrl: String
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -267,22 +264,7 @@ private fun WizardHeader(
                 )
 
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AssistChip(
-                    onClick = {},
-                    label = { Text(if (gatewayOnline) "Online" else selectedAgentName) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (gatewayOnline) Icons.Filled.Verified else Icons.Filled.Cloud,
-                            contentDescription = null
-                        )
-                    }
-                )
-                CopySetupBriefButton(agentName = selectedAgentName, websiteUrl = websiteUrl)
-            }
+            CopySetupBriefButton(agentName = selectedAgentName, websiteUrl = websiteUrl)
         }
         LinearProgressIndicator(
             progress = { (step + 1) / 4f },
