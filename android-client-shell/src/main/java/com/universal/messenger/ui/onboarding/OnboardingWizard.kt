@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -150,7 +149,8 @@ fun OnboardingWizardDialog(
             WizardHeader(
                 step = progressStep,
                 selectedAgentName = selectedAgentName,
-                gatewayOnline = isGatewayOnline
+                gatewayOnline = isGatewayOnline,
+                websiteUrl = setupPage.removeSuffix("/setup")
             )
 
             Column(
@@ -175,7 +175,6 @@ fun OnboardingWizardDialog(
                         pasteDraft = pasteDraft,
                         onPasteChange = { pasteDraft = it },
                         showManualGateway = showManualGateway,
-                        onToggleManual = { showManualGateway = !showManualGateway },
                         gatewayDraft = gatewayDraft,
                         onGatewayDraftChange = { gatewayDraft = it },
                         apiKeyDraft = apiKeyDraft,
@@ -186,10 +185,7 @@ fun OnboardingWizardDialog(
                             linkApplied = true
                             onScanSetupQr()
                         },
-                        onApplyLink = {
-                            linkApplied = true
-                            onIntent(ChatIntent.ApplyConnectionLink(pasteDraft))
-                        },
+
                         onSaveGateway = {
                             onIntent(ChatIntent.UpdateGatewayCredentials(gatewayDraft, apiKeyDraft))
                             onIntent(ChatIntent.RefreshGatewayConnectionStatus)
@@ -238,10 +234,20 @@ fun OnboardingWizardDialog(
 
             WizardFooter(
                 step = step,
-                canNext = step != 0 || selectedAgentId.isNotBlank(),
+                canNext = when (step) {
+                    0 -> selectedAgentId.isNotBlank()
+                    1 -> pasteDraft.isNotBlank() && !uiState.isLoading
+                    else -> true
+                },
                 onBack = { step = (step - 1).coerceAtLeast(0) },
                 onNext = {
-                    if (step == 0 && selectedAgentId.isNotBlank()) step = 1
+                    when {
+                        step == 0 && selectedAgentId.isNotBlank() -> step = 1
+                        step == 1 && pasteDraft.isNotBlank() -> {
+                            linkApplied = true
+                            onIntent(ChatIntent.ApplyConnectionLink(pasteDraft))
+                        }
+                    }
                 },
                 onDismiss = onDismiss
             )
@@ -253,7 +259,8 @@ fun OnboardingWizardDialog(
 private fun WizardHeader(
     step: Int,
     selectedAgentName: String,
-    gatewayOnline: Boolean
+    gatewayOnline: Boolean,
+    websiteUrl: String
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(
@@ -292,6 +299,7 @@ private fun WizardHeader(
                 )
             )
         }
+        CopySetupBriefButton(agentName = selectedAgentName, websiteUrl = websiteUrl)
         LinearProgressIndicator(
             progress = { (step + 1) / 4f },
             modifier = Modifier.fillMaxWidth()
@@ -299,6 +307,78 @@ private fun WizardHeader(
         StepRail(activeStep = step)
     }
 }
+
+@Composable
+private fun CopySetupBriefButton(
+    agentName: String,
+    websiteUrl: String
+) {
+    val clipboard = LocalClipboardManager.current
+    val markdown = setupMarkdownBrief(agentName = agentName, websiteUrl = websiteUrl)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { clipboard.setText(AnnotatedString(markdown)) },
+        shape = LocalHermesTokens.current.radius.largeShape,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.44f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ContentPaste,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Copy AI setup brief",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Give it to your VPS agent",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = "COPY",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+private fun setupMarkdownBrief(agentName: String, websiteUrl: String): String = """
+# Awwal mobile setup help
+
+I am connecting $agentName to Awwal mobile.
+
+Please do this on my VPS:
+
+1. SSH into the VPS.
+   ```bash
+   ssh root@YOUR_VPS_IP
+   ```
+
+2. Print the gateway API key.
+   ```bash
+   sudo awk -F= '/^GATEWAY_API_KEY=/{print ${'$'}2}' /etc/awwal/gateway.env
+   ```
+
+3. Open this website:
+   $websiteUrl
+
+4. Paste the gateway API key on the website and generate the setup QR/code.
+
+5. Give me the setup code/link, or show me the QR so I can scan it in the Awwal app.
+""".trimIndent()
 
 @Composable
 private fun StepRail(activeStep: Int) {
@@ -431,7 +511,6 @@ private fun GatewayPairingStep(
     pasteDraft: String,
     onPasteChange: (String) -> Unit,
     showManualGateway: Boolean,
-    onToggleManual: () -> Unit,
     gatewayDraft: String,
     onGatewayDraftChange: (String) -> Unit,
     apiKeyDraft: String,
@@ -439,7 +518,6 @@ private fun GatewayPairingStep(
     defaultGatewayBaseUrl: String,
     isLoading: Boolean,
     onScanSetupQr: () -> Unit,
-    onApplyLink: () -> Unit,
     onSaveGateway: () -> Unit
 ) {
     val websiteUrl = setupPage.removeSuffix("/setup")
@@ -458,43 +536,26 @@ private fun GatewayPairingStep(
             Icon(Icons.Filled.OpenInBrowser, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
             Text("Website")
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = onScanSetupQr,
-                enabled = !isLoading,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.QrCodeScanner,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-                Text("Scan")
-            }
-            OutlinedButton(
-                onClick = onToggleManual,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = if (showManualGateway) Icons.Filled.Key else Icons.Filled.ContentPaste,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-                Text(if (showManualGateway) "Key" else "Paste")
-            }
+        OutlinedButton(
+            onClick = onScanSetupQr,
+            enabled = !isLoading,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Filled.QrCodeScanner,
+                contentDescription = null,
+                modifier = Modifier.padding(end = 8.dp)
+            )
+            Text("Scan QR")
         }
         OutlinedTextField(
             value = pasteDraft,
             onValueChange = onPasteChange,
-            label = { Text("Link or code") },
-            singleLine = true,
+            label = { Text("Paste code or link") },
+            minLines = 3,
+            maxLines = 4,
             modifier = Modifier.fillMaxWidth(),
             colors = hermesOutlinedFieldColors()
-        )
-        HermesPrimaryAction(
-            label = if (isLoading) "Applying..." else "Apply",
-            onClick = onApplyLink,
-            enabled = pasteDraft.isNotBlank() && !isLoading
         )
         AnimatedVisibility(
             visible = showManualGateway,
@@ -823,12 +884,14 @@ private fun WizardFooter(
         } else {
             Box(modifier = Modifier)
         }
-        if (step == 0) {
-            Button(onClick = onNext, enabled = canNext) {
+        when (step) {
+            0 -> Button(onClick = onNext, enabled = canNext) {
                 Text("Next")
             }
-        } else {
-            OutlinedButton(onClick = onDismiss) {
+            1 -> Button(onClick = onNext, enabled = canNext) {
+                Text("Apply")
+            }
+            else -> OutlinedButton(onClick = onDismiss) {
                 Text("Later")
             }
         }
