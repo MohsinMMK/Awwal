@@ -449,24 +449,26 @@ private fun GatewayPairingStep(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SetupKeyHint(websiteUrl = websiteUrl)
-        OutlinedButton(
-            onClick = { uriHandler.openUri(websiteUrl) },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Filled.OpenInBrowser, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-            Text("Website")
-        }
-        OutlinedButton(
-            onClick = onScanSetupQr,
-            enabled = !isLoading,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(
-                imageVector = Icons.Filled.QrCodeScanner,
-                contentDescription = null,
-                modifier = Modifier.padding(end = 8.dp)
-            )
-            Text("Scan QR")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = { uriHandler.openUri(websiteUrl) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Filled.OpenInBrowser, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                Text("Website")
+            }
+            OutlinedButton(
+                onClick = onScanSetupQr,
+                enabled = !isLoading,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.QrCodeScanner,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+                Text("Scan QR")
+            }
         }
         OutlinedTextField(
             value = pasteDraft,
