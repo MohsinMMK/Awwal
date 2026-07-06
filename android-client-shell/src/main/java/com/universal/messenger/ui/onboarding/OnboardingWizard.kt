@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -818,7 +819,7 @@ private fun WizardFooter(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (step > 0 && step < 3) {
-            TextButton(onClick = onBack) {
+            OutlinedButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                 Text("Back")
             }
@@ -826,12 +827,12 @@ private fun WizardFooter(
             Box(modifier = Modifier)
         }
         if (step == 0) {
-            TextButton(onClick = onNext, enabled = canNext) {
+            Button(onClick = onNext, enabled = canNext) {
                 Text("Next")
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.padding(start = 6.dp))
             }
         } else {
-            TextButton(onClick = onDismiss) {
+            OutlinedButton(onClick = onDismiss) {
                 Text("Later")
             }
         }
