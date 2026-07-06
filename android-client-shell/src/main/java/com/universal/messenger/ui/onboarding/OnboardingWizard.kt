@@ -34,7 +34,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -261,24 +261,29 @@ private fun WizardHeader(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "Connect Hermes",
+                    text = "Connect $selectedAgentName",
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.headlineSmall,
                 )
 
             }
-            AssistChip(
-                onClick = {},
-                label = { Text(if (gatewayOnline) "Online" else selectedAgentName) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (gatewayOnline) Icons.Filled.Verified else Icons.Filled.Cloud,
-                        contentDescription = null
-                    )
-                }
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AssistChip(
+                    onClick = {},
+                    label = { Text(if (gatewayOnline) "Online" else selectedAgentName) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (gatewayOnline) Icons.Filled.Verified else Icons.Filled.Cloud,
+                            contentDescription = null
+                        )
+                    }
+                )
+                CopySetupBriefButton(agentName = selectedAgentName, websiteUrl = websiteUrl)
+            }
         }
-        CopySetupBriefButton(agentName = selectedAgentName, websiteUrl = websiteUrl)
         LinearProgressIndicator(
             progress = { (step + 1) / 4f },
             modifier = Modifier.fillMaxWidth()
@@ -294,16 +299,13 @@ private fun CopySetupBriefButton(
 ) {
     val clipboard = LocalClipboardManager.current
     val markdown = setupMarkdownBrief(agentName = agentName, websiteUrl = websiteUrl)
-    FilledTonalButton(
-        onClick = { clipboard.setText(AnnotatedString(markdown)) },
-        modifier = Modifier.fillMaxWidth()
+    FilledTonalIconButton(
+        onClick = { clipboard.setText(AnnotatedString(markdown)) }
     ) {
         Icon(
             imageVector = Icons.Filled.ContentPaste,
-            contentDescription = null,
-            modifier = Modifier.padding(end = 8.dp)
+            contentDescription = "Copy AI setup brief"
         )
-        Text("Copy AI setup brief")
     }
 }
 
