@@ -5,7 +5,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +31,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
@@ -40,11 +40,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -61,16 +61,12 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.network.SetupDiscoverHermesDto
 import com.universal.messenger.ui.theme.HermesFormError
-import com.universal.messenger.ui.theme.HermesStatusPill
-import com.universal.messenger.ui.theme.LocalHermesTokens
-import com.universal.messenger.ui.theme.QuietSuccess
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
@@ -122,21 +118,12 @@ fun OnboardingWizardDialog(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        dragHandle = {
-            Surface(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 4.dp)
-                    .size(width = 42.dp, height = 4.dp),
-                shape = LocalHermesTokens.current.radius.pillShape,
-                color = MaterialTheme.colorScheme.outlineVariant
-            ) {}
-        }
-    ) {
+    MaterialExpressiveTheme {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            dragHandle = { BottomSheetDefaults.DragHandle() }
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -253,6 +240,7 @@ fun OnboardingWizardDialog(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -276,7 +264,6 @@ private fun WizardHeader(
                     text = "Connect Hermes",
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
                 )
 
             }
@@ -598,7 +585,6 @@ private fun ManualGatewayFields(
             Text(
                 text = "URL + key",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
             )
 
             OutlinedTextField(
@@ -645,14 +631,18 @@ private fun VerifyGatewayStep(
             title = if (isGatewayOnline) "Gateway online" else "Check gateway",
             body = if (isGatewayOnline) "Ready" else "URL, key, QR"
         ) {
-            HermesStatusPill(
-                text = when (uiState.gatewayConnectionStatus) {
-                    GatewayConnectionStatus.Online -> "Online"
-                    GatewayConnectionStatus.Checking -> "Checking"
-                    GatewayConnectionStatus.Offline -> "Offline"
-                    GatewayConnectionStatus.Unknown -> "Not checked"
-                },
-                accent = if (isGatewayOnline) QuietSuccess else MaterialTheme.colorScheme.onSurfaceVariant
+            AssistChip(
+                onClick = onRefresh,
+                label = {
+                    Text(
+                        when (uiState.gatewayConnectionStatus) {
+                            GatewayConnectionStatus.Online -> "Online"
+                            GatewayConnectionStatus.Checking -> "Checking"
+                            GatewayConnectionStatus.Offline -> "Offline"
+                            GatewayConnectionStatus.Unknown -> "Not checked"
+                        }
+                    )
+                }
             )
         }
         DiscoverHealthLines(
@@ -821,48 +811,23 @@ private fun DiscoverHealthLine(
     detail: String,
     ok: Boolean
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = LocalHermesTokens.current.radius.largeShape,
-        color = if (ok) {
-            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.1f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (ok) QuietSuccess.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
-        )
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        ListItem(
+            supportingContent = { Text(detail) },
+            leadingContent = {
                 Icon(
                     imageVector = if (ok) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                    contentDescription = null,
-                    tint = if (ok) QuietSuccess else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    contentDescription = null
                 )
-                Column {
-                    Text(label, style = MaterialTheme.typography.labelMedium)
-                    Text(
-                        detail,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+            },
+            trailingContent = {
+                AssistChip(
+                    onClick = {},
+                    label = { Text(if (ok) "OK" else "Check") }
+                )
             }
-            HermesStatusPill(
-                text = if (ok) "OK" else "Check",
-                accent = if (ok) QuietSuccess else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        ) {
+            Text(label)
         }
     }
 }
