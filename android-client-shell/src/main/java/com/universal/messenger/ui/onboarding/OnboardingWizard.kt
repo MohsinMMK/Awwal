@@ -151,7 +151,6 @@ fun OnboardingWizardDialog(
 
             when (step) {
                 0 -> AgentChoiceStep(
-                    setupPage = setupPage,
                     onStart = { step = 1 },
                     onManual = {
                         showManualGateway = true
@@ -250,17 +249,13 @@ private fun WizardHeader(
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = "Phone → Gateway → Hermes",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+
             }
             AssistChip(
                 onClick = {},
                 enabled = false,
                 label = {
-                    Text(if (hasHermes) "Ready" else if (gatewayOnline) "Gateway OK" else "Setup")
+                    Text(if (hasHermes) "Done" else if (gatewayOnline) "Online" else "Setup")
                 },
                 leadingIcon = {
                     Icon(
@@ -349,19 +344,14 @@ private fun StepRail(activeStep: Int) {
 
 @Composable
 private fun AgentChoiceStep(
-    setupPage: String,
     onStart: () -> Unit,
     onManual: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         InstructionCard(
             icon = Icons.Filled.SmartToy,
-            title = "Start with Hermes",
-            body = "One secure QR connects phone and gateway."
-        ) {
-            HermesStatusPill(text = "Selected", accent = QuietSuccess)
-        }
-        PathPreview(setupPage = setupPage)
+            title = "Start with Hermes"
+        )
         HermesPrimaryAction(
             label = "Start setup",
             onClick = onStart
@@ -392,11 +382,8 @@ private fun GatewayPairingStep(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         InstructionCard(
             icon = Icons.Filled.OpenInBrowser,
-            title = "Scan setup QR",
-            body = "Open setup page, generate code, scan."
-        ) {
-            HermesStatusPill(text = "Gateway-first", accent = MaterialTheme.colorScheme.primary)
-        }
+            title = "Scan setup QR"
+        )
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = LocalHermesTokens.current.radius.largeShape,
@@ -432,7 +419,7 @@ private fun GatewayPairingStep(
                     contentDescription = null,
                     modifier = Modifier.padding(end = 8.dp)
                 )
-                Text("Scan QR")
+                Text("Scan")
             }
             OutlinedButton(
                 onClick = onToggleManual,
@@ -443,16 +430,13 @@ private fun GatewayPairingStep(
                     contentDescription = null,
                     modifier = Modifier.padding(end = 8.dp)
                 )
-                Text(if (showManualGateway) "Manual" else "Paste")
+                Text(if (showManualGateway) "Key" else "Paste")
             }
         }
         OutlinedTextField(
             value = pasteDraft,
             onValueChange = onPasteChange,
-            label = { Text("Paste link or code") },
-            supportingText = {
-                Text("Setup QR link or code")
-            },
+            label = { Text("Link or code") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             colors = hermesOutlinedFieldColors()
@@ -501,19 +485,15 @@ private fun ManualGatewayFields(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Manual setup",
+                text = "URL + key",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
-            Text(
-                text = "Use gateway URL and access key.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
+
             OutlinedTextField(
                 value = gatewayDraft,
                 onValueChange = onGatewayDraftChange,
-                label = { Text("Gateway URL") },
+                label = { Text("URL") },
                 placeholder = { Text(defaultGatewayBaseUrl) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -522,7 +502,7 @@ private fun ManualGatewayFields(
             OutlinedTextField(
                 value = apiKeyDraft,
                 onValueChange = onApiKeyDraftChange,
-                label = { Text("Gateway access key") },
+                label = { Text("Access key") },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 singleLine = true,
@@ -530,7 +510,7 @@ private fun ManualGatewayFields(
                 colors = hermesOutlinedFieldColors()
             )
             HermesPrimaryAction(
-                label = if (isLoading) "Saving..." else "Save + verify",
+                label = if (isLoading) "Saving..." else "Save",
                 onClick = onSaveGateway,
                 enabled = gatewayDraft.isNotBlank() && !isLoading
             )
@@ -550,12 +530,8 @@ private fun VerifyGatewayStep(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         InstructionCard(
             icon = Icons.Filled.Verified,
-            title = if (isGatewayOnline) "Gateway online" else "Verify gateway",
-            body = if (isGatewayOnline) {
-                "Ready to add Hermes."
-            } else {
-                "Check URL, key, or fresh QR."
-            }
+            title = if (isGatewayOnline) "Gateway online" else "Check gateway",
+            body = if (isGatewayOnline) "Ready" else "URL, key, QR"
         ) {
             HermesStatusPill(
                 text = when (uiState.gatewayConnectionStatus) {
@@ -576,9 +552,9 @@ private fun VerifyGatewayStep(
         }
         HermesPrimaryAction(
             label = when {
-                hasHermes -> "Test chat"
+                hasHermes -> "Test"
                 uiState.isLoading -> "Adding..."
-                else -> "Add Hermes"
+                else -> "Add"
             },
             onClick = onAddHermes,
             enabled = hasHermes || (isGatewayOnline && !uiState.isLoading)
@@ -590,14 +566,14 @@ private fun VerifyGatewayStep(
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                Text("Recheck")
+                Text("Check")
             }
             OutlinedButton(
                 onClick = onAdvanced,
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                Text("Advanced")
+                Text("More")
             }
         }
     }
@@ -612,23 +588,8 @@ private fun ReadyToChatStep(
         InstructionCard(
             icon = Icons.Filled.DoneAll,
             title = "Hermes connected",
-            body = "Send “hi” to confirm streaming."
-        ) {
-            HermesStatusPill(text = "Complete", accent = QuietSuccess)
-        }
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = LocalHermesTokens.current.radius.largeShape,
-            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f),
-            border = BorderStroke(1.dp, QuietSuccess.copy(alpha = 0.64f))
-        ) {
-            Text(
-                text = "Next: send “hi”. Streaming reply = done.",
-                modifier = Modifier.padding(14.dp),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
+            body = "Send “hi”."
+        )
         HermesPrimaryAction(
             label = "Send hi",
             onClick = onSendTest
@@ -643,7 +604,7 @@ private fun ReadyToChatStep(
 private fun InstructionCard(
     icon: ImageVector,
     title: String,
-    body: String,
+    body: String = "",
     trailing: @Composable (() -> Unit)? = null
 ) {
     Surface(
@@ -680,50 +641,19 @@ private fun InstructionCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = body,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                if (body.isNotBlank()) {
+                    Text(
+                        text = body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
             trailing?.invoke()
         }
     }
 }
 
-@Composable
-private fun PathPreview(setupPage: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRowLine(icon = Icons.Filled.SmartToy, label = "Hermes")
-        FlowRowLine(icon = Icons.Filled.OpenInBrowser, label = setupPage)
-        FlowRowLine(icon = Icons.Filled.Key, label = "Generate QR")
-        FlowRowLine(icon = Icons.Filled.QrCodeScanner, label = "Scan + add")
-    }
-}
-
-@Composable
-private fun FlowRowLine(
-    icon: ImageVector,
-    label: String
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = label,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
-        )
-    }
-}
 
 @Composable
 private fun WizardFooter(
