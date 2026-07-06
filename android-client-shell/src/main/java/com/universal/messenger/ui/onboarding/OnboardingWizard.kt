@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -57,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -379,34 +379,20 @@ private fun GatewayPairingStep(
     onApplyLink: () -> Unit,
     onSaveGateway: () -> Unit
 ) {
+    val websiteUrl = setupPage.removeSuffix("/setup")
+    val uriHandler = LocalUriHandler.current
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         InstructionCard(
             icon = Icons.Filled.OpenInBrowser,
             title = "Scan setup QR"
         )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = LocalHermesTokens.current.radius.largeShape,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        OutlinedButton(
+            onClick = { uriHandler.openUri(websiteUrl) },
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "Setup page",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                SelectionContainer {
-                    Text(
-                        text = setupPage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
+            Icon(Icons.Filled.OpenInBrowser, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+            Text("Website")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
