@@ -96,10 +96,13 @@ fun OnboardingWizardDialog(
     val hasHermes = uiState.availableAgents.any { it.agentId == "hermes" }
     val isGatewayOnline = uiState.gatewayConnectionStatus == GatewayConnectionStatus.Online
     val canDiscoverHermes = isGatewayOnline || uiState.setupHermesReady
-    val progressStep = when {
-        hasHermes -> 3
-        canDiscoverHermes && step > 1 -> 2
-        else -> step.coerceIn(0, 3)
+    val progressStep = step.coerceIn(0, 3)
+
+    LaunchedEffect(Unit) {
+        step = 0
+        pasteDraft = ""
+        linkApplied = false
+        showManualGateway = false
     }
 
     LaunchedEffect(step) {
@@ -112,12 +115,6 @@ fun OnboardingWizardDialog(
         if (linkApplied && !uiState.isLoading && uiState.error == null && (hasHermes || canDiscoverHermes)) {
             step = if (hasHermes) 3 else 2
             linkApplied = false
-        }
-    }
-
-    LaunchedEffect(hasHermes) {
-        if (hasHermes && step < 3) {
-            step = 3
         }
     }
 
