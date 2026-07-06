@@ -518,6 +518,41 @@ private fun GatewayPairingStep(
 @Composable
 private fun SetupKeyHint(websiteUrl: String) {
     val clipboard = LocalClipboardManager.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SetupSection(
+            title = "1. Get gateway key",
+            body = "SSH into VPS, then run key command."
+        ) {
+            CopyLine(
+                label = "SSH",
+                value = "ssh root@YOUR_VPS_IP",
+                onCopy = { clipboard.setText(AnnotatedString("ssh root@YOUR_VPS_IP")) }
+            )
+            CopyLine(
+                label = "Command",
+                value = "sudo awk -F= '/^GATEWAY_API_KEY=/{print $2}' /etc/awwal/gateway.env",
+                onCopy = { clipboard.setText(AnnotatedString("sudo awk -F= '/^GATEWAY_API_KEY=/{print $2}' /etc/awwal/gateway.env")) }
+            )
+        }
+        SetupSection(
+            title = "2. Generate QR",
+            body = "Open Website, paste key, generate QR, scan here."
+        ) {
+            CopyLine(
+                label = "Website",
+                value = websiteUrl,
+                onCopy = { clipboard.setText(AnnotatedString(websiteUrl)) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetupSection(
+    title: String,
+    body: String,
+    content: @Composable () -> Unit
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = LocalHermesTokens.current.radius.largeShape,
@@ -529,30 +564,16 @@ private fun SetupKeyHint(websiteUrl: String) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Before Website",
+                text = title,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "SSH/VPN → get key → paste on Website → QR",
+                text = body,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            CopyLine(
-                label = "SSH",
-                value = "ssh root@YOUR_VPS_IP",
-                onCopy = { clipboard.setText(AnnotatedString("ssh root@YOUR_VPS_IP")) }
-            )
-            CopyLine(
-                label = "Key",
-                value = "sudo grep '^GATEWAY_API_KEY=' /etc/awwal/gateway.env",
-                onCopy = { clipboard.setText(AnnotatedString("sudo grep '^GATEWAY_API_KEY=' /etc/awwal/gateway.env")) }
-            )
-            CopyLine(
-                label = "Site",
-                value = websiteUrl,
-                onCopy = { clipboard.setText(AnnotatedString(websiteUrl)) }
-            )
+            content()
         }
     }
 }
