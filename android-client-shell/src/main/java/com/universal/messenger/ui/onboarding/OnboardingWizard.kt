@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,10 +33,13 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -66,11 +68,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.network.SetupDiscoverHermesDto
 import com.universal.messenger.ui.theme.HermesFormError
-import com.universal.messenger.ui.theme.HermesPrimaryAction
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.QuietSuccess
-import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
@@ -282,21 +282,13 @@ private fun WizardHeader(
             }
             AssistChip(
                 onClick = {},
-                enabled = false,
-                label = {
-                    Text(if (gatewayOnline) "Online" else selectedAgentName)
-                },
+                label = { Text(if (gatewayOnline) "Online" else selectedAgentName) },
                 leadingIcon = {
                     Icon(
                         imageVector = if (gatewayOnline) Icons.Filled.Verified else Icons.Filled.Cloud,
                         contentDescription = null
                     )
-                },
-                colors = AssistChipDefaults.assistChipColors(
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    disabledLeadingIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                }
             )
         }
         CopySetupBriefButton(agentName = selectedAgentName, websiteUrl = websiteUrl)
@@ -315,43 +307,16 @@ private fun CopySetupBriefButton(
 ) {
     val clipboard = LocalClipboardManager.current
     val markdown = setupMarkdownBrief(agentName = agentName, websiteUrl = websiteUrl)
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { clipboard.setText(AnnotatedString(markdown)) },
-        shape = LocalHermesTokens.current.radius.largeShape,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.44f))
+    FilledTonalButton(
+        onClick = { clipboard.setText(AnnotatedString(markdown)) },
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Filled.ContentPaste,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Copy AI setup brief",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Give it to your VPS agent",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                text = "COPY",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        Icon(
+            imageVector = Icons.Filled.ContentPaste,
+            contentDescription = null,
+            modifier = Modifier.padding(end = 8.dp)
+        )
+        Text("Copy AI setup brief")
     }
 }
 
@@ -395,51 +360,26 @@ private fun StepRail(activeStep: Int) {
         steps.forEachIndexed { index, step ->
             val complete = index < activeStep
             val active = index == activeStep
-            Surface(
+            FilterChip(
+                selected = active || complete,
+                onClick = {},
+                enabled = false,
                 modifier = Modifier.weight(1f),
-                shape = LocalHermesTokens.current.radius.largeShape,
-                color = when {
-                    active -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                    complete -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
-                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f)
-                },
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = when {
-                        active -> MaterialTheme.colorScheme.primary
-                        complete -> QuietSuccess
-                        else -> MaterialTheme.colorScheme.outlineVariant
-                    }
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = if (complete) Icons.Filled.CheckCircle else step.icon,
-                        contentDescription = null,
-                        tint = when {
-                            active -> MaterialTheme.colorScheme.primary
-                            complete -> QuietSuccess
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp)
-                    )
+                label = {
                     Text(
                         text = step.label,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (active) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (complete) Icons.Filled.CheckCircle else step.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-            }
+            )
         }
     }
 }
@@ -477,32 +417,18 @@ private fun AgentChoiceRow(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = LocalHermesTokens.current.radius.largeShape,
-        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.44f),
-        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        leadingIcon = {
             Icon(
                 imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                contentDescription = null
             )
         }
-    }
+    )
 }
 
 @Composable
@@ -554,8 +480,7 @@ private fun GatewayPairingStep(
             label = { Text("Paste code or link") },
             minLines = 3,
             maxLines = 4,
-            modifier = Modifier.fillMaxWidth(),
-            colors = hermesOutlinedFieldColors()
+            modifier = Modifier.fillMaxWidth()
         )
         AnimatedVisibility(
             visible = showManualGateway,
@@ -613,25 +538,18 @@ private fun SetupSection(
     body: String,
     content: @Composable () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = LocalHermesTokens.current.radius.largeShape,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.titleSmall
             )
             Text(
                 text = body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodyMedium
             )
             content()
         }
@@ -644,28 +562,21 @@ private fun CopyLine(
     value: String,
     onCopy: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    ListItem(
+        supportingContent = {
             Text(
                 text = value,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface
+                overflow = TextOverflow.Ellipsis
             )
+        },
+        trailingContent = {
+            TextButton(onClick = onCopy) {
+                Text("Copy")
+            }
         }
-        TextButton(onClick = onCopy) {
-            Text("Copy")
-        }
+    ) {
+        Text(label)
     }
 }
 
@@ -679,14 +590,9 @@ private fun ManualGatewayFields(
     isLoading: Boolean,
     onSaveGateway: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = LocalHermesTokens.current.radius.largeShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
@@ -701,8 +607,7 @@ private fun ManualGatewayFields(
                 label = { Text("URL") },
                 placeholder = { Text(defaultGatewayBaseUrl) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                colors = hermesOutlinedFieldColors()
+                modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = apiKeyDraft,
@@ -711,14 +616,15 @@ private fun ManualGatewayFields(
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                colors = hermesOutlinedFieldColors()
+                modifier = Modifier.fillMaxWidth()
             )
-            HermesPrimaryAction(
-                label = if (isLoading) "Saving..." else "Save",
+            Button(
                 onClick = onSaveGateway,
-                enabled = gatewayDraft.isNotBlank() && !isLoading
-            )
+                enabled = gatewayDraft.isNotBlank() && !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isLoading) "Saving..." else "Save")
+            }
         }
     }
 }
@@ -756,15 +662,19 @@ private fun VerifyGatewayStep(
         uiState.setupDiscoverError?.let { error ->
             HermesFormError("Discover unavailable: $error")
         }
-        HermesPrimaryAction(
-            label = when {
-                hasAgent -> "Test"
-                uiState.isLoading -> "Adding..."
-                else -> "Add $agentName"
-            },
+        Button(
             onClick = onAddAgent,
-            enabled = hasAgent || (isGatewayOnline && !uiState.isLoading)
-        )
+            enabled = hasAgent || (isGatewayOnline && !uiState.isLoading),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                when {
+                    hasAgent -> "Test"
+                    uiState.isLoading -> "Adding..."
+                    else -> "Add $agentName"
+                }
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = onRefresh,
@@ -797,10 +707,12 @@ private fun ReadyToChatStep(
             title = "$agentName connected",
             body = "Send “hi”."
         )
-        HermesPrimaryAction(
-            label = "Send hi",
-            onClick = onSendTest
-        )
+        Button(
+            onClick = onSendTest,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Send hi")
+        }
         TextButton(onClick = onFinish, modifier = Modifier.fillMaxWidth()) {
             Text("Finish")
         }
@@ -814,49 +726,18 @@ private fun InstructionCard(
     body: String = "",
     trailing: @Composable (() -> Unit)? = null
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = LocalHermesTokens.current.radius.largeShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        tonalElevation = 1.dp,
-        shadowElevation = 0.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Surface(
-                shape = LocalHermesTokens.current.radius.mediumShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-            ) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        ListItem(
+            supportingContent = if (body.isNotBlank()) ({ Text(body) }) else null,
+            leadingContent = {
                 Icon(
                     imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(10.dp).size(20.dp)
+                    contentDescription = null
                 )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (body.isNotBlank()) {
-                    Text(
-                        text = body,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-            trailing?.invoke()
+            },
+            trailingContent = trailing
+        ) {
+            Text(title)
         }
     }
 }
