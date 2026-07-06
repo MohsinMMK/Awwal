@@ -393,10 +393,6 @@ private fun AgentChoiceStep(
     onManual: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        InstructionCard(
-            icon = Icons.Filled.SmartToy,
-            title = "Choose agent"
-        )
         AgentChoiceRow(
             label = "Hermes",
             selected = selectedAgentId == "hermes",
@@ -452,10 +448,6 @@ private fun GatewayPairingStep(
     val uriHandler = LocalUriHandler.current
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        InstructionCard(
-            icon = Icons.Filled.OpenInBrowser,
-            title = "Scan setup QR"
-        )
         SetupKeyHint(websiteUrl = websiteUrl)
         OutlinedButton(
             onClick = { uriHandler.openUri(websiteUrl) },
@@ -641,25 +633,6 @@ private fun VerifyGatewayStep(
     onAdvanced: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        InstructionCard(
-            icon = Icons.Filled.Verified,
-            title = if (isGatewayOnline) "Gateway online" else "Check gateway",
-            body = if (isGatewayOnline) "Ready" else "URL, key, QR"
-        ) {
-            AssistChip(
-                onClick = onRefresh,
-                label = {
-                    Text(
-                        when (uiState.gatewayConnectionStatus) {
-                            GatewayConnectionStatus.Online -> "Online"
-                            GatewayConnectionStatus.Checking -> "Checking"
-                            GatewayConnectionStatus.Offline -> "Offline"
-                            GatewayConnectionStatus.Unknown -> "Not checked"
-                        }
-                    )
-                }
-            )
-        }
         DiscoverHealthLines(
             hermes = uiState.setupDiscover?.hermes,
             gatewayOnline = isGatewayOnline
@@ -707,11 +680,6 @@ private fun ReadyToChatStep(
     onFinish: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        InstructionCard(
-            icon = Icons.Filled.DoneAll,
-            title = "$agentName connected",
-            body = "Send “hi”."
-        )
         Button(
             onClick = onSendTest,
             modifier = Modifier.fillMaxWidth()
@@ -723,30 +691,6 @@ private fun ReadyToChatStep(
         }
     }
 }
-
-@Composable
-private fun InstructionCard(
-    icon: ImageVector,
-    title: String,
-    body: String = "",
-    trailing: @Composable (() -> Unit)? = null
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        ListItem(
-            supportingContent = if (body.isNotBlank()) ({ Text(body) }) else null,
-            leadingContent = {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null
-                )
-            },
-            trailingContent = trailing
-        ) {
-            Text(title)
-        }
-    }
-}
-
 
 @Composable
 private fun WizardFooter(
