@@ -1,5 +1,8 @@
 package com.universal.messenger.ui.chat
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -13,15 +16,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,23 +51,73 @@ internal fun polishedChatText(text: String): String = text
     .replace(Regex("\\n{3,}"), "\n\n")
     .trimEnd()
 
+internal sealed interface MessageTextSegment {
+    data class Plain(val text: String) : MessageTextSegment
+    data class Code(val language: String?, val code: String, val closed: Boolean) : MessageTextSegment
+}
+
+internal fun splitFencedCodeBlocks(text: String): List<MessageTextSegment> {
+    val lines = polishedChatText(text).lines()
+    if (lines.none { it.trimStart().startsWith("```") }) return listOf(MessageTextSegment.Plain(polishedChatText(text)))
+    val segments = mutableListOf<MessageTextSegment>()
+    val plain = StringBuilder()
+    val code = StringBuilder()
+    var inCode = false
+    var language: String? = null
+
+    fun flushPlain() {
+        val value = plain.toString().trimEnd('\n')
+        if (value.isNotBlank()) segments += MessageTextSegment.Plain(value)
+        plain.clear()
+    }
+
+    lines.forEach { line ->
+        val marker = line.trimStart()
+        if (marker.startsWith("```")) {
+            if (inCode) {
+                segments += MessageTextSegment.Code(language, code.toString().trimEnd('\n'), closed = true)
+                code.clear()
+                language = null
+                inCode = false
+            } else {
+                flushPlain()
+                language = marker.removePrefix("```").trim().takeIf { it.isNotBlank() }
+                inCode = true
+            }
+        } else if (inCode) {
+            code.append(line).append('\n')
+        } else {
+            plain.append(line).append('\n')
+        }
+    }
+    if (inCode) {
+        segments += MessageTextSegment.Code(language, code.toString().trimEnd('\n'), closed = false)
+    } else {
+        flushPlain()
+    }
+    return segments.ifEmpty { listOf(MessageTextSegment.Plain(polishedChatText(text))) }
+}
+
 @Composable
 fun ChatBubble(
     message: ChatMessageUi,
     modifier: Modifier = Modifier,
     onRetryMessage: ((Int) -> Unit)? = null,
-    onDeleteMessage: ((Int) -> Unit)? = null
+    onDeleteMessage: ((Int) -> Unit)? = null,
+    onCopied: (() -> Unit)? = null
 ) {
     val tokens = LocalHermesTokens.current
     val isUser = message.author == ChatMessageAuthor.User
     val bubbleStyle = chatBubbleSurfaceStyle(isUser = isUser, tokens = tokens)
     val bubbleWidth = if (isUser) 0.78f else 0.86f
     val textLayoutPolicy = chatBubbleTextLayoutPolicy()
+    val context = LocalContext.current
 
     MessageContextMenuHost(
         message = message,
         onRetry = onRetryMessage,
         onDelete = onDeleteMessage,
+        onCopied = onCopied,
         modifier = modifier.fillMaxWidth()
     ) {
     Row(
@@ -69,20 +128,22 @@ fun ChatBubble(
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             modifier = Modifier.fillMaxWidth(bubbleWidth)
         ) {
-            Text(
-                text = when {
-                    isUser -> "You"
-                    !message.authorLabel.isNullOrBlank() -> message.authorLabel
-                    else -> "Assistant"
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(
-                    start = if (isUser) 0.dp else tokens.spacing.xs,
-                    bottom = tokens.spacing.xxs
+            if (message.showAuthorLabel) {
+                Text(
+                    text = when {
+                        isUser -> "You"
+                        !message.authorLabel.isNullOrBlank() -> message.authorLabel
+                        else -> "Assistant"
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(
+                        start = if (isUser) 0.dp else tokens.spacing.xs,
+                        bottom = tokens.spacing.xxs
+                    )
                 )
-            )
+            }
 
             Surface(
                 color = bubbleStyle.containerColor,
@@ -92,7 +153,15 @@ fun ChatBubble(
                     null
                 },
                 shape = bubbleShape(isUser, tokens),
-                modifier = Modifier.animateContentSize(animationSpec = tween(tokens.motion.quick))
+                modifier = Modifier
+                    .animateContentSize(animationSpec = tween(tokens.motion.quick))
+                    .semantics {
+                        stateDescription = if (message.isStreaming) {
+                            "Streaming response"
+                        } else {
+                            deliveryFooter(message, isUser)
+                        }
+                    }
             ) {
                 if (message.isStreaming && message.text.isBlank()) {
                     Box(
@@ -104,26 +173,21 @@ fun ChatBubble(
                         StreamingProgressDots()
                     }
                 } else {
-                    Row(
-                        modifier = Modifier.padding(tokens.spacing.md),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Text(
-                            text = polishedChatText(message.text),
-                            color = if (bubbleStyle.contentColor == Color.Unspecified) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                bubbleStyle.contentColor
-                            },
-                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
-                            softWrap = true,
-                            modifier = Modifier.weight(1f, fill = textLayoutPolicy.fillWeightedText)
-                        )
-                        if (message.isStreaming) {
-                            Spacer(modifier = Modifier.width(tokens.spacing.xs))
-                            StreamingCursor()
-                        }
-                    }
+                    MessageTextBody(
+                        text = message.text,
+                        isStreaming = message.isStreaming,
+                        contentColor = if (bubbleStyle.contentColor == Color.Unspecified) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            bubbleStyle.contentColor
+                        },
+                        textLayoutPolicy = textLayoutPolicy,
+                        onCopyCode = { code ->
+                            copyText(context, "Awwal code block", code)
+                            onCopied?.invoke()
+                        },
+                        modifier = Modifier.padding(tokens.spacing.md)
+                    )
                 }
             }
 
@@ -146,6 +210,125 @@ fun ChatBubble(
         }
     }
     }
+}
+
+@Composable
+private fun MessageTextBody(
+    text: String,
+    isStreaming: Boolean,
+    contentColor: Color,
+    textLayoutPolicy: ChatBubbleTextLayoutPolicy,
+    onCopyCode: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalHermesTokens.current
+    val segments = splitFencedCodeBlocks(text)
+    if (segments.size == 1 && segments.first() is MessageTextSegment.Plain) {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Text(
+                text = (segments.first() as MessageTextSegment.Plain).text,
+                color = contentColor,
+                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                softWrap = true,
+                modifier = Modifier.weight(1f, fill = textLayoutPolicy.fillWeightedText)
+            )
+            if (isStreaming) {
+                Spacer(modifier = Modifier.width(tokens.spacing.xs))
+                StreamingCursor()
+            }
+        }
+        return
+    }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+    ) {
+        segments.forEach { segment ->
+            when (segment) {
+                is MessageTextSegment.Plain -> Text(
+                    text = segment.text,
+                    color = contentColor,
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                    softWrap = true
+                )
+                is MessageTextSegment.Code -> CodeBlock(
+                    segment = segment,
+                    canCopy = segment.closed && !isStreaming,
+                    onCopyCode = onCopyCode
+                )
+            }
+        }
+        if (isStreaming) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StreamingCursor()
+                Text(
+                    text = "Streaming…",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(start = tokens.spacing.xs)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CodeBlock(
+    segment: MessageTextSegment.Code,
+    canCopy: Boolean,
+    onCopyCode: (String) -> Unit
+) {
+    val tokens = LocalHermesTokens.current
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = tokens.radius.mediumShape,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(tokens.spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = segment.language?.uppercase() ?: "CODE",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (canCopy) {
+                    TextButton(onClick = { onCopyCode(segment.code) }) {
+                        Text("Copy code")
+                    }
+                } else if (!segment.closed) {
+                    Text(
+                        text = "Streaming code",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+            Text(
+                text = segment.code,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, lineHeight = 20.sp),
+                modifier = Modifier.widthIn(min = 1.dp)
+            )
+        }
+    }
+}
+
+private fun copyText(context: Context, label: String, text: String) {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
 private fun deliveryFooter(message: ChatMessageUi, isUser: Boolean): String {

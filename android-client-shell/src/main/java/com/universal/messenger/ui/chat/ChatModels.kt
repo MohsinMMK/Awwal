@@ -14,6 +14,7 @@ data class ChatMessageUi(
     val timestamp: String,
     val isStreaming: Boolean = false,
     val authorLabel: String? = null,
+    val showAuthorLabel: Boolean = true,
     val deliveryStatus: String = "sent",
     val retryCount: Int = 0,
     val messageId: Int = 0

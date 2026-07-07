@@ -5,14 +5,27 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.plugins.sse.SSE
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewaySseStreamSourceTest {
     private val json = Json { ignoreUnknownKeys = true }
+
+    @Test
+    fun streamDecodesNamedSseEventsWithOptionalPayloadFields() = runTest {
+        val frame = decodeAgentFrameEvent(
+            json = json,
+            eventName = "TEXT_FRAME",
+            eventData = "{\"text\":\"Hello\",\"runId\":\"run-1\",\"final\":false}"
+        )
+
+        assertEquals(FrameType.TEXT_FRAME, frame?.type)
+        assertEquals("Hello", frame?.payload?.get("text")?.toString()?.trim('"'))
+        assertTrue(frame?.payload?.containsKey("runId") == true)
+    }
 
     @Test
     fun streamFallsBackToMockWhenGatewayFailsAndStrictIsFalse() = runTest {

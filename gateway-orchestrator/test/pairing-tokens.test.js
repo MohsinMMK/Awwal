@@ -180,6 +180,21 @@ test('pairing keys can be renamed, rescoped, and regenerated', async () => {
   assert.equal(regenerated.token.claimedAt, null);
 });
 
+test('connected agents expose rich runtime capabilities only to gateway callers', async () => {
+  const unauthorized = await fetch(`${BASE_URL}/api/agents/hermes/capabilities`);
+  assert.equal(unauthorized.status, 401);
+
+  const response = await fetch(`${BASE_URL}/api/agents/hermes/capabilities`, { headers: authHeaders });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+
+  assert.equal(payload.agentId, 'hermes');
+  assert.ok(Array.isArray(payload.capabilities));
+  assert.equal(payload.runtimeCapabilities.streaming, true);
+  assert.equal(payload.runtimeCapabilities.commands, true);
+  assert.equal(typeof payload.runtimeCapabilities.attachments.files, 'boolean');
+});
+
 test('connected agents expose slash commands only to gateway callers', async () => {
   const unauthorized = await fetch(`${BASE_URL}/api/agents/hermes/commands`);
   assert.equal(unauthorized.status, 401);

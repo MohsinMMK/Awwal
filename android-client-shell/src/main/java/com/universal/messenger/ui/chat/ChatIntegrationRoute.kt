@@ -73,36 +73,45 @@ fun ChatUiState.toChatShellState(
 ): ChatShellState {
     val agents = availableAgents
     val activeAgent = agents.firstOrNull { it.agentId == activeAgentId }
+    var previousBubbleAuthor: ChatMessageAuthor? = null
     val timelineItems = messages.mapIndexed { index, message ->
         when (message) {
-            is ChatMessage.User -> ChatTimelineItem.Bubble(
-                ChatMessageUi(
-                    id = "user-${message.messageId}-$index-${message.text.stableUiSuffix()}",
-                    author = ChatMessageAuthor.User,
-                    text = message.text,
-                    timestamp = "now",
-                    deliveryStatus = message.deliveryStatus,
-                    retryCount = message.retryCount,
-                    messageId = message.messageId
-                )
-            )
+            is ChatMessage.User -> {
+                val author = ChatMessageAuthor.User
+                ChatTimelineItem.Bubble(
+                    ChatMessageUi(
+                        id = "user-${message.messageId}-$index-${message.text.stableUiSuffix()}",
+                        author = author,
+                        text = message.text,
+                        timestamp = "now",
+                        showAuthorLabel = previousBubbleAuthor != author,
+                        deliveryStatus = message.deliveryStatus,
+                        retryCount = message.retryCount,
+                        messageId = message.messageId
+                    )
+                ).also { previousBubbleAuthor = author }
+            }
             is ChatMessage.Command -> ChatTimelineItem.CommandEvent(
                 id = "command-$index-${message.text.stableUiSuffix()}",
                 text = message.text
-            )
-            is ChatMessage.AgentText -> ChatTimelineItem.Bubble(
-                ChatMessageUi(
-                    id = "agent-$index-${message.text.stableUiSuffix()}",
-                    author = ChatMessageAuthor.Assistant,
-                    text = message.text,
-                    timestamp = "now",
-                    authorLabel = activeAgent?.name
-                )
-            )
+            ).also { previousBubbleAuthor = null }
+            is ChatMessage.AgentText -> {
+                val author = ChatMessageAuthor.Assistant
+                ChatTimelineItem.Bubble(
+                    ChatMessageUi(
+                        id = "agent-$index-${message.text.stableUiSuffix()}",
+                        author = author,
+                        text = message.text,
+                        timestamp = "now",
+                        authorLabel = activeAgent?.name,
+                        showAuthorLabel = previousBubbleAuthor != author
+                    )
+                ).also { previousBubbleAuthor = author }
+            }
             is ChatMessage.GenerativeUiCard -> ChatTimelineItem.SduiCard(
                 id = "sdui-$index-${message.cardId.ifBlank { message.schema.hashCode().toString() }}",
                 schema = message.schema
-            )
+            ).also { previousBubbleAuthor = null }
         }
     }
     val activeCardItem = activeGenerativeUi
@@ -139,7 +148,7 @@ fun ChatIntegrationRoute(
     offlineModeState: OfflineModeState = OfflineModeState(
         enabled = false,
         label = "Agent gateway",
-        detail = "Streams, cards, file/OCR, and actions route through the selected connected agent."
+        detail = "Streams, cards, and actions route through the selected connected agent. Attachments stay local until gateway upload support lands."
     )
 ) {
     var pickerOpen by remember { mutableStateOf(false) }
@@ -205,9 +214,13 @@ fun ChatIntegrationRoute(
             onIntent(ChatIntent.ClearPendingShare)
         }
     }
-    val failedUserMessageCount = uiState.messages.count {
-        it is ChatMessage.User && it.deliveryStatus in setOf("failed", "queued")
+    val queuedUserMessageCount = uiState.messages.count {
+        it is ChatMessage.User && it.deliveryStatus == "queued"
     }
+    val failedUserMessageCount = uiState.messages.count {
+        it is ChatMessage.User && it.deliveryStatus == "failed"
+    }
+    val retryableUserMessageCount = queuedUserMessageCount + failedUserMessageCount
 
     ChatShell(
         activeAgentName = shellState.activeAgentName,
@@ -231,10 +244,10 @@ fun ChatIntegrationRoute(
         onBackClick = onBackClick,
         onAgentClick = { pickerOpen = true },
         onOverflowClick = { detailsOpen = true },
-        onCommandPaletteClick = {
-            if (uiState.activeAgentCommands.isNotEmpty()) {
-                commandPaletteOpen = true
-            }
+        onCommandPaletteClick = if (uiState.activeAgentCommands.isNotEmpty()) {
+            { commandPaletteOpen = true }
+        } else {
+            null
         },
         onPickPhoto = {
             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -246,7 +259,11 @@ fun ChatIntegrationRoute(
         },
         composerInitialText = composerInitialText,
         onRetryMessage = { messageId -> onIntent(ChatIntent.RetryMessage(messageId)) },
+        onRetryFailedMessages = { onIntent(ChatIntent.RetryFailedMessages) },
+        queuedRetryCount = queuedUserMessageCount,
+        failedRetryCount = failedUserMessageCount,
         onDeleteMessage = { messageId -> onIntent(ChatIntent.DeleteMessage(messageId)) },
+        onStopStreaming = { onIntent(ChatIntent.CancelStreaming) },
         onRemoveAttachment = { attachment ->
             localAttachments.removeAll { it.id == attachment.id }
             onRemoveAttachment(attachment)
@@ -310,10 +327,10 @@ fun ChatIntegrationRoute(
                             },
                             label = { Text("Share conversation") }
                         )
-                        if (failedUserMessageCount > 0) {
+                        if (retryableUserMessageCount > 0) {
                             AssistChip(
                                 onClick = { onIntent(ChatIntent.RetryFailedMessages) },
-                                label = { Text("Retry $failedUserMessageCount failed message${if (failedUserMessageCount == 1) "" else "s"}") }
+                                label = { Text("Retry $retryableUserMessageCount queued/failed message${if (retryableUserMessageCount == 1) "" else "s"}") }
                             )
                         }
                         Text(

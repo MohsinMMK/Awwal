@@ -33,6 +33,7 @@ export const buildManifest = ({
   type,
   description,
   capabilities,
+  runtimeCapabilities = {},
   commands = []
 }) => ({
   agentId,
@@ -40,6 +41,7 @@ export const buildManifest = ({
   type,
   description,
   capabilities,
+  runtimeCapabilities,
   streamUrl: './stream',
   actionUrl: './action',
   commandUrl: './commands/execute',

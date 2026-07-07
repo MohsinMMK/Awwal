@@ -36,7 +36,8 @@ class StreamProcessorActionVaultTest {
         )
 
         assertEquals("https://gateway.test/api/chat/action", requestedUrl)
-        assertEquals("Booked", result)
+        assertEquals("Booked", result.text)
+        assertEquals(null, result.updatedUi)
     }
 
     @Test
@@ -91,7 +92,7 @@ class StreamProcessorActionVaultTest {
             payload = emptyMap()
         )
 
-        assertEquals("Confirmed", result)
+        assertEquals("Confirmed", result.text)
         assertEquals(
             listOf(
                 "http://10.0.2.2:3000/api/chat/action",
@@ -99,6 +100,33 @@ class StreamProcessorActionVaultTest {
             ),
             requestedUrls
         )
+    }
+
+    @Test
+    fun sendUiActionPreservesUpdatedUi() = runTest {
+        val endpoints = StreamProcessor.gatewayEndpoints("https://gateway.test")
+        val json = createGatewayTestJson()
+        val processor = StreamProcessor(
+            client = createGatewayTestClient {
+                respond(
+                    content = """{"success":true,"text":"Updated","updatedUi":{"id":"approval-card","type":"status"}}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            },
+            json = json,
+            actionUrl = endpoints.actionUrl
+        )
+
+        val result = processor.sendUiAction(
+            agentId = "hermes",
+            sessionId = "default",
+            action = "approve",
+            payload = emptyMap()
+        )
+
+        assertEquals("Updated", result.text)
+        assertEquals("approval-card", result.updatedUi?.get("id")?.toString()?.trim('"'))
     }
 
     @Test

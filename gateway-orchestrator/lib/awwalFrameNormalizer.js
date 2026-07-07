@@ -1,0 +1,160 @@
+import { FRAME_TYPES, sendSSE } from '../adapters/awwalAgentContract.js';
+
+const FRAME_TYPE_SET = new Set(FRAME_TYPES);
+const SECRET_KEY_PATTERN = /secret|token|key|authorization|password|credential/i;
+const MAX_STRING_LENGTH = 8000;
+
+export function redactSecrets(value) {
+  if (Array.isArray(value)) return value.slice(0, 100).map(redactSecrets);
+  if (!value || typeof value !== 'object') {
+    if (typeof value === 'string') return value.slice(0, MAX_STRING_LENGTH);
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      SECRET_KEY_PATTERN.test(key) ? '[redacted]' : redactSecrets(item)
+    ])
+  );
+}
+
+function parseSseRecord(record) {
+  let eventName = 'message';
+  const dataLines = [];
+  for (const rawLine of record.split(/\r?\n/)) {
+    const line = rawLine.trimEnd();
+    if (!line || line.startsWith(':')) continue;
+    if (line.startsWith('event:')) {
+      eventName = line.slice(6).trim() || 'message';
+      continue;
+    }
+    if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trimStart());
+    }
+  }
+  return { eventName, data: dataLines.join('\n').trim() };
+}
+
+function framePayloadFromNamedEvent(eventName, parsed) {
+  if (!FRAME_TYPE_SET.has(eventName)) return null;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  return {
+    type: eventName,
+    timestamp: new Date().toISOString(),
+    payload: parsed
+  };
+}
+
+function normalizeFrameShape(parsed, eventName = 'message') {
+  const namedFrame = framePayloadFromNamedEvent(eventName, parsed);
+  const eventFieldFrame = parsed && typeof parsed === 'object' && FRAME_TYPE_SET.has(parsed.event)
+    ? { type: parsed.event, timestamp: parsed.timestamp, payload: parsed.payload }
+    : null;
+  const frame = namedFrame || eventFieldFrame || parsed;
+  if (!frame || typeof frame !== 'object' || Array.isArray(frame)) {
+    throw new Error('Frame is not a JSON object.');
+  }
+  if (!FRAME_TYPE_SET.has(frame.type)) {
+    throw new Error('Unsupported frame type.');
+  }
+  if (!frame.payload || typeof frame.payload !== 'object' || Array.isArray(frame.payload)) {
+    throw new Error('Frame payload must be a JSON object.');
+  }
+  const payload = redactSecrets(frame.payload);
+  switch (frame.type) {
+    case 'TEXT_FRAME':
+      if (typeof payload.text !== 'string') throw new Error('TEXT_FRAME payload.text must be a string.');
+      break;
+    case 'THOUGHT_FRAME':
+      if (typeof payload.state !== 'string') throw new Error('THOUGHT_FRAME payload.state must be a string.');
+      if (typeof payload.activity !== 'string') throw new Error('THOUGHT_FRAME payload.activity must be a string.');
+      break;
+    case 'UI_FRAME':
+      if (typeof payload.cardId !== 'string') throw new Error('UI_FRAME payload.cardId must be a string.');
+      if (!payload.schema || typeof payload.schema !== 'object' || Array.isArray(payload.schema)) {
+        throw new Error('UI_FRAME payload.schema must be a JSON object.');
+      }
+      break;
+    case 'ACTION_FRAME':
+      if (typeof payload.actionId !== 'string') throw new Error('ACTION_FRAME payload.actionId must be a string.');
+      if (typeof payload.status !== 'string') throw new Error('ACTION_FRAME payload.status must be a string.');
+      break;
+    default:
+      throw new Error('Unsupported frame type.');
+  }
+  return {
+    type: frame.type,
+    timestamp: typeof frame.timestamp === 'string' ? frame.timestamp : new Date().toISOString(),
+    payload
+  };
+}
+
+export function normalizeAwwalFrameData(data, eventName = 'message') {
+  if (!data || data === '[DONE]') return null;
+  const parsed = JSON.parse(data);
+  return normalizeFrameShape(parsed, eventName);
+}
+
+export function emitFrame(res, frame) {
+  sendSSE(res, frame.type, frame.payload);
+}
+
+export function emitMalformedFrame(res, error, connector = 'agent_stream') {
+  const detail = String(error?.message || error || 'Malformed agent stream frame.').slice(0, 280);
+  sendSSE(res, 'THOUGHT_FRAME', {
+    state: 'FAILED',
+    activity: 'Malformed agent stream frame',
+    thought: detail,
+    connector
+  });
+  sendSSE(res, 'TEXT_FRAME', {
+    text: 'The connected agent sent a malformed stream frame. Awwal blocked it instead of forwarding unsafe data.'
+  });
+}
+
+export async function proxyNormalizedAwwalSse({ responseBody, res, connector = 'agent_stream' }) {
+  const reader = responseBody.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let emittedMalformed = false;
+
+  async function processBuffer(final = false) {
+    while (true) {
+      const separator = buffer.search(/\r?\n\r?\n/);
+      if (separator < 0) break;
+      const record = buffer.slice(0, separator);
+      const match = buffer.match(/\r?\n\r?\n/);
+      buffer = buffer.slice(separator + (match?.[0]?.length || 2));
+      const { eventName, data } = parseSseRecord(record);
+      if (!data || data === '[DONE]') continue;
+      try {
+        const frame = normalizeAwwalFrameData(data, eventName);
+        if (frame) emitFrame(res, frame);
+      } catch (error) {
+        if (!emittedMalformed) {
+          emitMalformedFrame(res, error, connector);
+          emittedMalformed = true;
+        }
+      }
+    }
+    if (final && buffer.trim()) {
+      try {
+        const { eventName, data } = parseSseRecord(buffer);
+        const frame = normalizeAwwalFrameData(data, eventName);
+        if (frame) emitFrame(res, frame);
+      } catch (error) {
+        if (!emittedMalformed) emitMalformedFrame(res, error, connector);
+      }
+      buffer = '';
+    }
+  }
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    await processBuffer(false);
+  }
+  buffer += decoder.decode();
+  await processBuffer(true);
+}

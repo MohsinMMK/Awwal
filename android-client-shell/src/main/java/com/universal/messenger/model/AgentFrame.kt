@@ -21,25 +21,50 @@ data class AgentFrame(
 
 @Serializable
 data class TextFramePayload(
-    val text: String
+    val text: String,
+    val runId: String? = null,
+    val sessionId: String? = null,
+    val messageId: String? = null,
+    val delta: Boolean = true,
+    val final: Boolean = false
 )
 
 @Serializable
 data class ThoughtFramePayload(
-    val state: String, // RUNNING, SUCCESS, FAILED
+    val state: String, // RUNNING, SUCCESS, FAILED; additive values are tolerated by UI state.
     val activity: String, // E.g., "Querying calendar..."
-    val thought: String? = null, // Mock activity details
-    val connector: String? = null // E.g., "google_workspace", "meta_business"
+    val thought: String? = null, // Observable activity details, not hidden chain-of-thought.
+    val connector: String? = null, // E.g., "google_workspace", "meta_business"
+    val category: String? = null,
+    val runId: String? = null,
+    val eventId: String? = null,
+    val toolName: String? = null,
+    val status: String? = null,
+    val metadata: JsonObject? = null
 )
 
 @Serializable
 data class UiFramePayload(
     val cardId: String,
-    val schema: JsonObject
+    val schema: JsonObject,
+    val runId: String? = null,
+    val source: String? = null,
+    val capability: String? = null,
+    val requiresApproval: Boolean = false
 )
 
 @Serializable
 data class ActionFramePayload(
     val actionId: String,
-    val status: String
+    val status: String,
+    val kind: String? = null,
+    val runId: String? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val prompt: String? = null,
+    val approvalId: String? = null,
+    val choices: List<JsonObject> = emptyList(),
+    val redactedCommand: String? = null,
+    val payload: JsonObject? = null,
+    val metadata: JsonObject? = null
 )

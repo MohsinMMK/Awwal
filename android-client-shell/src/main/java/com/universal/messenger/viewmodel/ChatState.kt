@@ -3,7 +3,7 @@ package com.universal.messenger.viewmodel
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.db.AgentSessionEntity
-import com.universal.messenger.model.HermesCommandChips
+import com.universal.messenger.model.AgentRuntimeCapabilities
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.StreamingState
@@ -18,7 +18,10 @@ data class PendingActionApproval(
     val payload: Map<String, String>,
     val agentId: String,
     val sessionId: String,
-    val requestedAt: Long
+    val requestedAt: Long,
+    val title: String = "Approve action?",
+    val description: String = "Agent requests permission before running this action.",
+    val rejectPayload: Map<String, String> = payload
 )
 
 data class ChatStreamState(
@@ -32,7 +35,8 @@ data class ChatStreamState(
     val pendingActionApproval: PendingActionApproval? = null,
     val pendingShareText: String? = null,
     val pendingShareAttachment: InputAttachment? = null,
-    val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline
+    val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
+    val activeRunId: String? = null
 )
 
 data class SessionState(
@@ -46,7 +50,8 @@ data class SessionState(
 data class AgentState(
     val activeAgentId: String = "hermes",
     val availableAgents: List<AgentEntity> = emptyList(),
-    val activeAgentCommands: List<InputCommandChip> = HermesCommandChips,
+    val activeAgentCommands: List<InputCommandChip> = emptyList(),
+    val activeAgentRuntimeCapabilities: AgentRuntimeCapabilities = AgentRuntimeCapabilities(),
     val usesMockStreamFallback: Boolean = false,
     val setupHermesReady: Boolean = false,
     val setupDiscover: SetupDiscoverResponse? = null,
@@ -88,7 +93,8 @@ data class ChatUiState(
     val vaultUnlocked: Boolean = false,
     val vaultPairingTokens: List<VaultPairingTokenUi> = emptyList(),
     val lastGeneratedPairingToken: String? = null,
-    val activeAgentCommands: List<InputCommandChip> = HermesCommandChips,
+    val activeAgentCommands: List<InputCommandChip> = emptyList(),
+    val activeAgentRuntimeCapabilities: AgentRuntimeCapabilities = AgentRuntimeCapabilities(),
     val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     val gatewayBaseUrl: String = "",
     val defaultGatewayBaseUrl: String = "",
@@ -108,6 +114,7 @@ data class ChatUiState(
     val pendingShareText: String? = null,
     val pendingShareAttachment: InputAttachment? = null,
     val inboxSearchQuery: String = "",
+    val activeRunId: String? = null,
     val inboxFilter: com.universal.messenger.model.InboxFilter = com.universal.messenger.model.InboxFilter.All
 ) {
     val chatStreamState: ChatStreamState
@@ -122,7 +129,8 @@ data class ChatUiState(
             pendingActionApproval = pendingActionApproval,
             pendingShareText = pendingShareText,
             pendingShareAttachment = pendingShareAttachment,
-            thoughtDisplayMode = thoughtDisplayMode
+            thoughtDisplayMode = thoughtDisplayMode,
+            activeRunId = activeRunId
         )
 
     val sessionState: SessionState
@@ -139,6 +147,7 @@ data class ChatUiState(
             activeAgentId = activeAgentId,
             availableAgents = availableAgents,
             activeAgentCommands = activeAgentCommands,
+            activeAgentRuntimeCapabilities = activeAgentRuntimeCapabilities,
             usesMockStreamFallback = usesMockStreamFallback,
             setupHermesReady = setupHermesReady,
             setupDiscover = setupDiscover,

@@ -17,10 +17,12 @@ fun ChatInputAnchor(
     onPickDocument: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onSendClick: (String, List<InputAttachment>, InputCommandChip?) -> Unit = { _, _, _ -> },
+    onStopClick: () -> Unit = {},
     onVoiceMockClick: (() -> Unit)? = null,
     commands: List<InputCommandChip> = emptyList(),
     statusText: String? = null,
-    initialText: String = ""
+    initialText: String = "",
+    agentName: String = "connected agent"
 ) {
     HermesInputBar(
         placeholder = placeholder,
@@ -31,10 +33,12 @@ fun ChatInputAnchor(
         onPickDocument = onPickDocument,
         onRemoveAttachment = onRemoveAttachment,
         onSend = onSendClick,
+        onStop = onStopClick,
         commands = commands,
         statusText = statusText,
         onVoiceMockClick = onVoiceMockClick,
         initialText = initialText,
+        agentName = agentName,
         modifier = modifier
     )
 }

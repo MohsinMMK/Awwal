@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { requireGatewayAuth } from '../middleware/requireGatewayAuth.js';
 import { requireTrustedOrigin } from '../middleware/requireTrustedOrigin.js';
 import { db, recordAuditEvent, savePersistentStore } from '../lib/sharedState.js';
+import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
 import {
   seedDevAgents,
   validateAgentManifest,
@@ -16,6 +17,8 @@ import {
   sanitizeAgent,
   sanitizeCapabilities,
   sanitizeCommandName,
+  sanitizeRuntimeCapabilities,
+  runtimeCapabilitiesForAgent,
   commandsForAgent,
   fetchWithTimeout
 } from '../lib/helpers.js';
@@ -68,10 +71,39 @@ export function registerAgentRoutes(app) {
     res.json({ success: deleted });
   });
 
-  app.get('/api/agents/:agentId/sessions', requireGatewayAuth, (req, res) => {
+  app.get('/api/agents/:agentId/sessions', requireGatewayAuth, async (req, res) => {
     seedDevAgents();
-    const sessions = Array.from(db.sessions.values()).filter((session) => session.agentId === req.params.agentId);
-    res.json({ sessions });
+    const agent = db.agents.get(req.params.agentId);
+    const localSessions = Array.from(db.sessions.values()).filter((session) => session.agentId === req.params.agentId);
+    if (agent?.endpoint && agent?.apiKey) {
+      try {
+        const response = await fetchWithTimeout(`${String(agent.endpoint).replace(/\/+$/, '')}/sessions`, {
+          headers: {
+            Authorization: `Bearer ${agent.apiKey}`,
+            Accept: 'application/json'
+          }
+        });
+        if (response.ok) {
+          const payload = await response.json();
+          const liveSessions = Array.isArray(payload?.sessions) ? payload.sessions : [];
+          return res.json({
+            sessions: liveSessions.map((session) => ({
+              agentId: agent.agentId,
+              sessionId: String(session.sessionId || session.session_id || session.id || 'default'),
+              title: String(session.title || session.name || agent.name),
+              summary: String(session.summary || session.description || ''),
+              status: String(session.status || 'active'),
+              createdAt: session.createdAt || session.created_at || null,
+              lastActivityAt: session.lastActivityAt || session.updated_at || session.last_activity_at || null,
+              metadata: redactSecrets(session.metadata || {})
+            }))
+          });
+        }
+      } catch (_) {
+        // Fall back to local session cache when agent session sync is unavailable.
+      }
+    }
+    res.json({ sessions: localSessions });
   });
 
   app.get('/api/agents/:agentId/capabilities', requireGatewayAuth, (req, res) => {
@@ -83,6 +115,7 @@ export function registerAgentRoutes(app) {
     res.json({
       agentId: agent.agentId,
       capabilities: agent.capabilities || [],
+      runtimeCapabilities: sanitizeRuntimeCapabilities(agent.runtimeCapabilities || runtimeCapabilitiesForAgent(agent)),
       status: agent.status || 'connected',
       type: agent.type || 'hermes'
     });
@@ -147,7 +180,11 @@ export function registerAgentRoutes(app) {
         res.status(response.status).type(response.headers.get('content-type') || 'application/json').send(text);
         return;
       } catch (error) {
-        console.warn(`[Gateway] Agent command proxy failed; using local command handler: ${error.message}`);
+        console.warn(`[Gateway] Agent command proxy failed: ${error.message}`);
+        return res.status(502).json({
+          success: false,
+          error: `Unable to reach ${agent.name} command endpoint for /${command}.`
+        });
       }
     }
 
@@ -198,6 +235,7 @@ export function registerAgentRoutes(app) {
       type: type || token.agentType,
       description: description || agent.description,
       capabilities: scopedCapabilities,
+      runtimeCapabilities: runtimeCapabilitiesForAgent({ ...agent, capabilities: scopedCapabilities }),
       status: 'connected',
       validatedAt: new Date().toISOString()
     });

@@ -24,8 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +40,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,21 @@ import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.ui.theme.HermesConnectorPill
 import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.QuietWarning
+import com.universal.messenger.ui.theme.SlateSurfaceRaised
+
+internal fun thoughtA11yDescription(thought: ThoughtFramePayload): String {
+    val activity = thought.activity.ifBlank { "Agent activity" }
+    val state = when (thought.state) {
+        "RUNNING" -> "running"
+        "SUCCESS" -> "complete"
+        "FAILED" -> "failed"
+        "WAITING_APPROVAL" -> "waiting for approval"
+        "CANCELLED" -> "cancelled"
+        else -> thought.state.lowercase().ifBlank { "updated" }
+    }
+    return "$activity, $state"
+}
 
 @Composable
 fun CognitivePipeline(
@@ -121,6 +138,7 @@ private fun LivePipelineCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                CategoryChip(category = latestThought.category)
                 ConnectorChip(connector = latestThought.connector)
                 androidx.compose.material3.Icon(
                     imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -195,6 +213,12 @@ private fun PipelineSurface(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
+            .semantics {
+                stateDescription = thoughtA11yDescription(latestThought)
+                if (latestThought.state == "RUNNING") {
+                    liveRegion = LiveRegionMode.Polite
+                }
+            }
             .drawWithContent {
                 drawContent()
                 if (latestThought.state == "RUNNING") {
@@ -249,6 +273,8 @@ private fun ActivityStatusIndicator(state: String) {
                         color = when (state) {
                             "SUCCESS" -> AccentSuccess
                             "FAILED" -> Color.Red
+                            "WAITING_APPROVAL" -> QuietWarning
+                            "CANCELLED" -> SlateTextSecondary
                             else -> SlateTextSecondary
                         }
                     )
@@ -261,6 +287,32 @@ private fun ActivityStatusIndicator(state: String) {
 private fun ConnectorChip(connector: String?) {
     connector?.let {
         HermesConnectorPill(text = it)
+    }
+}
+
+@Composable
+private fun CategoryChip(category: String?) {
+    val label = when (category?.lowercase()) {
+        "tool" -> "Tool"
+        "reasoning" -> "Thinking"
+        "memory" -> "Memory"
+        "approval" -> "Approval"
+        "run" -> "Run"
+        "session" -> "Session"
+        else -> null
+    } ?: return
+    Surface(
+        color = SlateSurfaceRaised,
+        contentColor = SlateTextSecondary,
+        shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, SlateBorder)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
     }
 }
 
@@ -288,6 +340,8 @@ private fun ActivityTimelineRow(
                                 "SUCCESS" -> AccentSuccess
                                 "RUNNING" -> SlateTextPrimary
                                 "FAILED" -> Color.Red
+                                "WAITING_APPROVAL" -> QuietWarning
+                                "CANCELLED" -> SlateTextSecondary
                                 else -> SlateTextSecondary
                             }
                         )
@@ -319,7 +373,10 @@ private fun ActivityTimelineRow(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
                 )
-                ConnectorChip(connector = thought.connector)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CategoryChip(category = thought.category)
+                    ConnectorChip(connector = thought.connector)
+                }
             }
 
             thought.thought?.let { detail ->

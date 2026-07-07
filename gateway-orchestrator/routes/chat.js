@@ -1,7 +1,9 @@
 import { requireGatewayAuth } from '../middleware/requireGatewayAuth.js';
 import { chatStreamRateLimiter } from '../middleware/rateLimit.js';
 import { db } from '../lib/sharedState.js';
+import { config } from '../config.js';
 import { seedDevAgents, touchSession, proxyAgentStream } from '../lib/agentRegistry.js';
+import { attachmentStore } from '../lib/attachmentStore.js';
 import { sendSSE, sseHeaders } from '../adapters/awwalAgentContract.js';
 import { endTextStream, fetchWithTimeout } from '../lib/helpers.js';
 
@@ -39,6 +41,58 @@ export function registerChatRoutes(app) {
       await proxyAgentStream({ agent, prompt, sessionId, res });
     } catch (error) {
       console.error('[Gateway] Agent stream proxy failed:', error);
+      sendSSE(res, 'THOUGHT_FRAME', {
+        state: 'FAILED',
+        activity: 'Agent stream failed',
+        thought: error.message || 'The selected connected agent could not stream a response.',
+        connector: 'hermes_gateway'
+      });
+      endTextStream(res, `The selected agent could not respond: ${error.message}`);
+    }
+  });
+
+  app.post('/api/chat/stream', chatStreamRateLimiter, requireGatewayAuth, async (req, res) => {
+    const { prompt = '', agentId = 'hermes', sessionId = 'default', attachments = [] } = req.body || {};
+    res.writeHead(200, sseHeaders());
+    seedDevAgents();
+    const agent = db.agents.get(agentId);
+    if (!agent) {
+      sendSSE(res, 'THOUGHT_FRAME', {
+        state: 'FAILED',
+        activity: 'Agent connection missing',
+        thought: `No connected agent exists for agentId "${agentId}".`,
+        connector: 'hermes_gateway'
+      });
+      endTextStream(res, 'No connected agent is available for this chat.');
+      return;
+    }
+    const attachmentIds = Array.isArray(attachments) ? attachments.map(String) : [];
+    const resolved = attachmentStore.resolveFor({ ids: attachmentIds, agentId, sessionId, ttlMs: config.attachmentUpload.ttlMs });
+    if (attachmentIds.length !== resolved.length) {
+      sendSSE(res, 'THOUGHT_FRAME', {
+        state: 'FAILED',
+        activity: 'Attachment reference rejected',
+        thought: 'One or more attachment references were not found or expired.',
+        connector: 'hermes_gateway'
+      });
+      endTextStream(res, 'Attachment upload reference is missing or expired. Re-upload and try again.');
+      return;
+    }
+    if (resolved.length > 0) {
+      sendSSE(res, 'THOUGHT_FRAME', {
+        state: 'FAILED',
+        activity: 'Attachment streaming unsupported',
+        thought: 'Gateway upload exists, but live Hermes attachment streaming is not enabled for this build.',
+        connector: 'hermes_gateway',
+        category: 'attachment'
+      });
+      endTextStream(res, 'Awwal uploaded the file but cannot pass it to the connected agent yet. Text-only chat is still available.');
+      return;
+    }
+    touchSession({ agentId, sessionId, title: agent.name || agentId, summary: prompt });
+    try {
+      await proxyAgentStream({ agent, prompt, sessionId, res });
+    } catch (error) {
       sendSSE(res, 'THOUGHT_FRAME', {
         state: 'FAILED',
         activity: 'Agent stream failed',

@@ -162,10 +162,37 @@ class UniversalMessengerDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration6To7AddsRuntimeCapabilitiesJsonDefault() {
+        helper.createDatabase(TEST_DB_6_TO_7, 6).apply {
+            execSQL(
+                """
+                INSERT INTO agents (agentId, name, avatarUrl, description, endpoint, agentType, status, capabilities, validatedAt)
+                VALUES ('hermes', 'Hermes', '', 'Runtime agent', 'http://localhost/hermes', 'hermes', 'connected', 'chat,tools', 400)
+                """.trimIndent()
+            )
+
+            UniversalMessengerDatabase.MIGRATION_6_7.migrate(this)
+
+            query(
+                """
+                SELECT runtimeCapabilitiesJson
+                FROM agents
+                WHERE agentId = 'hermes'
+                """.trimIndent()
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("", cursor.getString(0))
+            }
+            close()
+        }
+    }
+
     companion object {
         private const val TEST_DB_2_TO_3 = "migration-test-2-3.db"
         private const val TEST_DB_3_TO_4 = "migration-test-3-4.db"
         private const val TEST_DB_4_TO_5 = "migration-test-4-5.db"
         private const val TEST_DB_5_TO_6 = "migration-test-5-6.db"
+        private const val TEST_DB_6_TO_7 = "migration-test-6-7.db"
     }
 }

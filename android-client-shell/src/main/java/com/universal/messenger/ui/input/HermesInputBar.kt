@@ -26,11 +26,14 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -47,9 +50,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.universal.messenger.model.HermesCommandChips
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.ui.theme.LocalHermesTokens
@@ -74,14 +78,15 @@ internal fun messageComposerChrome(): MessageComposerChrome {
         pillContainerAlpha = 1f,
         textFieldBorderAlpha = 0f,
         addButtonContainerAlpha = 1f,
-        actionButtonSizeDp = 40,
-        textFieldMinHeightDp = 40,
+        actionButtonSizeDp = 48,
+        textFieldMinHeightDp = 48,
         usesImePadding = true,
         usesNavigationBarPadding = true,
         sendUsesInkPrimary = true
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HermesInputBar(
     placeholder: String,
@@ -93,10 +98,12 @@ fun HermesInputBar(
     onSend: (text: String, attachments: List<InputAttachment>, command: InputCommandChip?) -> Unit,
     modifier: Modifier = Modifier,
     isStreaming: Boolean = false,
-    commands: List<InputCommandChip> = HermesCommandChips,
+    onStop: () -> Unit = {},
+    commands: List<InputCommandChip> = emptyList(),
     statusText: String? = null,
     onVoiceMockClick: (() -> Unit)? = null,
-    initialText: String = ""
+    initialText: String = "",
+    agentName: String = "connected agent"
 ) {
     val tokens = LocalHermesTokens.current
     val chrome = messageComposerChrome()
@@ -110,8 +117,9 @@ fun HermesInputBar(
     }
     var selectedCommandId by rememberSaveable { mutableStateOf<String?>(null) }
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
-    val effectiveCommands = commands.ifEmpty { HermesCommandChips }
+    val effectiveCommands = commands
     val selectedCommand = effectiveCommands.firstOrNull { it.id == selectedCommandId }
+    val agentLabel = agentName.trim().takeIf { it.isNotBlank() } ?: "connected agent"
     val slashQuery = text.trimStart().takeIf { it.startsWith("/") }
         ?.removePrefix("/")
         ?.substringBefore(" ")
@@ -124,7 +132,10 @@ fun HermesInputBar(
             slashName.startsWith(slashQuery) || command.label.removePrefix("/").startsWith(slashQuery)
         }
     }
+    val exactSlashCommand = resolveSlashCommand(text.trim(), effectiveCommands)
+    val unresolvedSlashCommand = slashQuery != null && selectedCommand == null && exactSlashCommand == null
     val enabled = !isStreaming
+    val canSend = (text.trim().isNotEmpty() || attachments.isNotEmpty()) && !unresolvedSlashCommand
     val hapticView = LocalView.current
 
     fun tapHaptic() {
@@ -137,10 +148,9 @@ fun HermesInputBar(
 
     fun submit() {
         val trimmed = text.trim()
-        if (!enabled || (trimmed.isEmpty() && attachments.isEmpty())) return
-        val resolvedSlashCommand = resolveSlashCommand(trimmed, effectiveCommands)
+        if (!enabled || !canSend) return
         confirmHaptic()
-        onSend(trimmed, attachments, selectedCommand ?: resolvedSlashCommand)
+        onSend(trimmed, attachments, selectedCommand ?: exactSlashCommand)
         text = ""
         selectedCommandId = null
     }
@@ -212,74 +222,35 @@ fun HermesInputBar(
                 }
             }
 
-            AnimatedVisibility(
-                visible = toolsOpen,
-                enter = fadeIn(tween(tokens.motion.quick)) + expandVertically(tween(tokens.motion.standard)),
-                exit = fadeOut(tween(tokens.motion.quick)) + shrinkVertically(tween(tokens.motion.quick))
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = tokens.spacing.xxl * 32),
-                    color = tokens.surfaces.panel.copy(alpha = 0.98f),
-                    border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.subtle),
-                    shape = tokens.radius.largeShape
+            if (toolsOpen) {
+                ModalBottomSheet(
+                    onDismissRequest = { toolsOpen = false },
+                    containerColor = tokens.surfaces.panel,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { paneTitle = "Chat tools and attachments" }
                 ) {
-                    Column(
-                        modifier = Modifier.padding(tokens.spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
-                    ) {
-                    Text(
-                        text = "Quick actions",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    CommandChipRow(
+                    AttachmentTraySheetContent(
                         commands = effectiveCommands,
                         enabled = enabled,
+                        agentLabel = agentLabel,
                         onCommandSelected = { command ->
                             tapHaptic()
                             selectedCommandId = command.id
                             text = command.prompt
                             toolsOpen = false
+                        },
+                        onPickPhoto = {
+                            tapHaptic()
+                            onPickPhoto()
+                            toolsOpen = false
+                        },
+                        onPickDocument = {
+                            tapHaptic()
+                            onPickDocument()
+                            toolsOpen = false
                         }
-                    )
-                    Text(
-                        text = "Attachments",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                tapHaptic()
-                                onPickPhoto()
-                                toolsOpen = false
-                            },
-                            enabled = enabled
-                        ) {
-                            Text("Add photo")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                tapHaptic()
-                                onPickDocument()
-                                toolsOpen = false
-                            },
-                            enabled = enabled
-                        ) {
-                            Text("Add document")
-                        }
-                    }
-                    Text(
-                        text = "Photo Picker and system documents stay attached only to this chat.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
                     )
                 }
-            }
             }
 
             AnimatedVisibility(
@@ -294,7 +265,7 @@ fun HermesInputBar(
                     verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
                 ) {
                     Text(
-                        text = "Commands",
+                        text = "$agentLabel commands",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium
                     )
@@ -308,6 +279,21 @@ fun HermesInputBar(
                         }
                     )
                 }
+            }
+
+            AnimatedVisibility(
+                visible = unresolvedSlashCommand && slashCommands.isEmpty() && !toolsOpen,
+                enter = fadeIn(tween(tokens.motion.quick)) + expandVertically(tween(tokens.motion.standard)),
+                exit = fadeOut(tween(tokens.motion.quick)) + shrinkVertically(tween(tokens.motion.quick))
+            ) {
+                Text(
+                    text = "No matching command from $agentLabel.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = tokens.spacing.xxl * 32)
+                )
             }
 
             AttachmentPreviewStrip(
@@ -366,7 +352,7 @@ fun HermesInputBar(
                         },
                         enabled = enabled,
                         placeholder = {
-                            Text(text = if (isStreaming) "Hermes is responding..." else placeholder)
+                            Text(text = if (isStreaming) "$agentLabel is responding..." else placeholder)
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -408,8 +394,15 @@ fun HermesInputBar(
                     }
 
                     FilledIconButton(
-                        onClick = { submit() },
-                        enabled = enabled && (text.trim().isNotEmpty() || attachments.isNotEmpty()),
+                        onClick = {
+                            if (isStreaming) {
+                                confirmHaptic()
+                                onStop()
+                            } else {
+                                submit()
+                            }
+                        },
+                        enabled = isStreaming || (enabled && canSend),
                         modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = sendContainerColor,
@@ -419,13 +412,80 @@ fun HermesInputBar(
                         )
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Send message"
+                            imageVector = if (isStreaming) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                            contentDescription = if (isStreaming) "Stop response" else "Send message"
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AttachmentTraySheetContent(
+    commands: List<InputCommandChip>,
+    enabled: Boolean,
+    agentLabel: String,
+    onCommandSelected: (InputCommandChip) -> Unit,
+    onPickPhoto: () -> Unit,
+    onPickDocument: () -> Unit
+) {
+    val tokens = LocalHermesTokens.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = tokens.spacing.lg, vertical = tokens.spacing.md),
+        verticalArrangement = Arrangement.spacedBy(tokens.spacing.md)
+    ) {
+        Text(
+            text = "Chat tools",
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            text = "Use commands exposed by $agentLabel or stage local files for this chat.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (commands.isNotEmpty()) {
+            Text(
+                text = "$agentLabel commands",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium
+            )
+            CommandChipRow(
+                commands = commands,
+                enabled = enabled,
+                onCommandSelected = onCommandSelected
+            )
+        }
+        Text(
+            text = "Attachments",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+        ) {
+            OutlinedButton(
+                onClick = onPickPhoto,
+                enabled = enabled
+            ) {
+                Text("Add photo")
+            }
+            OutlinedButton(
+                onClick = onPickDocument,
+                enabled = enabled
+            ) {
+                Text("Add document")
+            }
+        }
+        Text(
+            text = "Photo Picker and system documents stay attached only to this chat.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 
@@ -441,8 +501,6 @@ internal fun resolveSlashCommand(
     if (token.isBlank()) return null
     return commands.firstOrNull { command ->
         command.slashName != null && command.slashName == token
-    } ?: commands.firstOrNull { command ->
-        command.slashName != null && command.slashName.startsWith(token)
     }
 }
 

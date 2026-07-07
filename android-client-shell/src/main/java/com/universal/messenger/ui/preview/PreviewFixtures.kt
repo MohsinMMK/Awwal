@@ -46,6 +46,44 @@ object HermesPreviewFixtures {
         )
     )
 
+    val codeBlockMessages: List<ChatMessageUi> = listOf(
+        ChatMessageUi(
+            id = "user-code-preview",
+            author = ChatMessageAuthor.User,
+            text = "Show me the Kotlin send handler.",
+            timestamp = "14:02"
+        ),
+        ChatMessageUi(
+            id = "assistant-code-preview",
+            author = ChatMessageAuthor.Assistant,
+            text = "Use a closed code fence so copy appears:\n```kotlin\nfun send(prompt: String) {\n    check(prompt.isNotBlank())\n}\n```\nThen keep normal explanation below it.",
+            timestamp = "14:03",
+            authorLabel = "Hermes"
+        )
+    )
+
+    val retryQueueMessages: List<ChatMessageUi> = listOf(
+        ChatMessageUi(
+            id = "queued-user-preview",
+            author = ChatMessageAuthor.User,
+            text = "Send when the gateway returns.",
+            timestamp = "10:25",
+            deliveryStatus = "queued",
+            retryCount = 1,
+            messageId = 101
+        ),
+        ChatMessageUi(
+            id = "failed-user-preview",
+            author = ChatMessageAuthor.User,
+            text = "Retry this failed command.",
+            timestamp = "10:26",
+            showAuthorLabel = false,
+            deliveryStatus = "failed",
+            retryCount = 2,
+            messageId = 102
+        )
+    )
+
     val errorMessages: List<ChatMessageUi> = listOf(
         ChatMessageUi(
             id = "user-error-preview",
@@ -124,7 +162,9 @@ fun HermesPreviewChatShell(
     fileOcrPayload: JsonObject? = null,
     thoughts: List<ThoughtFramePayload> = HermesPreviewFixtures.baseThoughts,
     offlineModeState: OfflineModeState = HermesPreviewFixtures.mockOfflineState,
-    noAgentSelectedState: NoAgentSelectedState? = null
+    noAgentSelectedState: NoAgentSelectedState? = null,
+    queuedRetryCount: Int = 0,
+    failedRetryCount: Int = 0
 ) {
     ChatShell(
         activeAgentName = if (noAgentSelectedState == null) "Hermes" else "No agent",
@@ -138,6 +178,9 @@ fun HermesPreviewChatShell(
         fileOcrPayload = fileOcrPayload,
         thoughts = thoughts,
         offlineModeState = offlineModeState,
-        noAgentSelectedState = noAgentSelectedState
+        noAgentSelectedState = noAgentSelectedState,
+        queuedRetryCount = queuedRetryCount,
+        failedRetryCount = failedRetryCount,
+        onRetryFailedMessages = {}
     )
 }

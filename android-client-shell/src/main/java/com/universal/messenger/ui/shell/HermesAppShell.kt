@@ -160,14 +160,20 @@ fun HermesAppShell(
     val standardTabBottomPadding = tokens.spacing.lg
     val content: @Composable (bottomPadding: Dp) -> Unit = { bottomPadding ->
         when (currentSection) {
-            HermesAppSection.Home,
-            HermesAppSection.Chat -> HomeAdaptiveScaffold(
+            HermesAppSection.Home -> HomeAdaptiveScaffold(
                 uiState = uiState,
                 currentSection = currentSection,
                 onIntent = onIntent,
                 onSectionChange = ::navigate,
                 onShareConversation = onShareConversation,
                 bottomPadding = bottomPadding
+            )
+            HermesAppSection.Chat -> ChatIntegrationRoute(
+                uiState = uiState,
+                onIntent = onIntent,
+                onBackClick = { navigate(HermesAppSection.Home) },
+                onShareConversation = onShareConversation,
+                modifier = Modifier.fillMaxSize()
             )
             HermesAppSection.Agents -> AgentsScreen(
                 uiState = uiState,

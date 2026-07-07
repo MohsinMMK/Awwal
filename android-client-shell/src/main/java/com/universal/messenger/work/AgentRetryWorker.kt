@@ -66,7 +66,6 @@ class AgentRetryWorker(
                 when (frame.type) {
                     FrameType.TEXT_FRAME -> {
                         val payload = json.decodeFromJsonElement<TextFramePayload>(frame.payload)
-                        if (streamBuffer.isNotEmpty()) streamBuffer.append(' ')
                         streamBuffer.append(payload.text)
                     }
                     FrameType.THOUGHT_FRAME -> {

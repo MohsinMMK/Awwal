@@ -119,6 +119,43 @@ test('chat stream requires gateway auth', async () => {
   assert.equal(unauthorized.status, 401);
 });
 
+test('attachment upload requires auth and rejects unsupported agent capabilities', async () => {
+  const unauthorized = await fetch(`${BASE_URL}/api/chat/attachments?agentId=hermes&sessionId=default&clientAttachmentId=local-1&displayName=receipt.jpg`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/jpeg' },
+    body: 'fake-image'
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const response = await fetch(`${BASE_URL}/api/chat/attachments?agentId=hermes&sessionId=default&clientAttachmentId=local-1&displayName=receipt.jpg`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${API_KEY}`,
+      'Content-Type': 'image/jpeg'
+    },
+    body: 'fake-image'
+  });
+  assert.equal(response.status, 415);
+  const body = await response.json();
+  assert.equal(body.success, false);
+  assert.match(body.error, /attachment support/i);
+});
+
+test('post chat stream rejects expired attachment references without pretending success', async () => {
+  const response = await fetch(`${BASE_URL}/api/chat/stream`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ agentId: 'hermes', sessionId: 'default', prompt: 'read file', attachments: ['att_missing'] })
+  });
+  assert.equal(response.status, 200);
+  const frames = await parseSseFrames(response);
+  assert.ok(frames.some((frame) => frame.type === 'THOUGHT_FRAME' && frame.payload.state === 'FAILED'));
+  assert.ok(frames.some((frame) => frame.type === 'TEXT_FRAME' && /missing|expired/i.test(frame.payload.text)));
+});
+
 // ---------------------------------------------------------------------------
 // /api/chat/action — SDUI action routing
 // ---------------------------------------------------------------------------

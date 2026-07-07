@@ -47,5 +47,13 @@ export const config = {
     publicBasePath: String(process.env.OPENCLAW_BRIDGE_BASE_PATH || '/agents/openclaw').trim()
   },
   enableBridgeSeed: process.env.ENABLE_BRIDGE_SEED === 'true',
+  attachmentUpload: {
+    maxBytes: Number(process.env.AWWAL_ATTACHMENT_MAX_BYTES || 10 * 1024 * 1024),
+    ttlMs: Number(process.env.AWWAL_ATTACHMENT_TTL_MS || 15 * 60 * 1000),
+    allowedMimeTypes: String(process.env.AWWAL_ATTACHMENT_MIME_ALLOWLIST || 'image/jpeg,image/png,image/webp,application/pdf,text/plain')
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean)
+  },
   publicGatewayBaseUrl: String(process.env.PUBLIC_GATEWAY_BASE_URL || '').trim().replace(/\/+$/, '')
 };

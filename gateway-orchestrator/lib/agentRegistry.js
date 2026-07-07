@@ -6,6 +6,8 @@ import {
   sanitizeCapabilities,
   sanitizeAgentCommands,
   sanitizeCommandName,
+  sanitizeRuntimeCapabilities,
+  runtimeCapabilitiesForAgent,
   defaultCommandsForAgent,
   commandsForAgent,
   normalizeBaseUrl,
@@ -13,6 +15,7 @@ import {
   buildAbsoluteAgentUrl,
   fetchWithTimeout
 } from './helpers.js';
+import { proxyNormalizedAwwalSse } from './awwalFrameNormalizer.js';
 
 export const upsertAgent = (agent) => {
   db.agents.set(agent.agentId, agent);
@@ -70,6 +73,7 @@ export const seedDevAgents = () => {
       apiKey: 'dev-hermes-key',
       type: 'hermes',
       capabilities: ['chat', 'thoughts', 'tools', 'commands'],
+      runtimeCapabilities: runtimeCapabilitiesForAgent({ type: 'hermes', capabilities: ['chat', 'thoughts', 'tools', 'commands'] }),
       commands: defaultCommandsForAgent({ name: 'Hermes', type: 'hermes' })
     },
     {
@@ -80,6 +84,7 @@ export const seedDevAgents = () => {
       apiKey: 'dev-openclaw-key',
       type: 'openclaw',
       capabilities: ['chat', 'thoughts', 'systems'],
+      runtimeCapabilities: runtimeCapabilitiesForAgent({ type: 'openclaw', capabilities: ['chat', 'thoughts', 'systems'] }),
       commands: defaultCommandsForAgent({ name: 'OpenClaw', type: 'openclaw' })
     },
     {
@@ -90,6 +95,7 @@ export const seedDevAgents = () => {
       apiKey: 'dev-aether-key',
       type: 'aether',
       capabilities: ['chat', 'thoughts', 'analytics', 'genui'],
+      runtimeCapabilities: runtimeCapabilitiesForAgent({ type: 'aether', capabilities: ['chat', 'thoughts', 'analytics', 'genui'] }),
       commands: defaultCommandsForAgent({ name: 'Aether', type: 'aether' })
     }
   ].forEach((agent) => {
@@ -144,6 +150,7 @@ export const seedBridgeAgents = () => {
       apiKey: bridge.bridgeKey,
       type: bridge.type,
       capabilities: bridge.capabilities,
+      runtimeCapabilities: runtimeCapabilitiesForAgent(bridge),
       commands: defaultCommandsForAgent({ name: bridge.name, type: bridge.type }),
       avatarUrl: '',
       streamUrl: `${endpoint}/stream`,
@@ -191,6 +198,7 @@ export const validateAgentManifest = async ({ endpoint, apiKey, displayName }) =
     type: manifest.type || 'hermes',
     status: 'connected',
     capabilities: sanitizeCapabilities(manifest.capabilities),
+    runtimeCapabilities: sanitizeRuntimeCapabilities(manifest.runtimeCapabilities || runtimeCapabilitiesForAgent({ type: manifest.type || 'hermes', capabilities: sanitizeCapabilities(manifest.capabilities) })),
     commands: sanitizeAgentCommands(manifest.commands),
     streamUrl: buildAbsoluteAgentUrl(baseUrl, manifest.streamUrl || '/stream'),
     actionUrl: buildAbsoluteAgentUrl(baseUrl, manifest.actionUrl || '/action'),
@@ -215,13 +223,11 @@ export const proxyAgentStream = async ({ agent, prompt, sessionId, res }) => {
     throw new Error(`Agent stream failed with HTTP ${response.status}.`);
   }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    res.write(decoder.decode(value, { stream: true }));
-  }
+  await proxyNormalizedAwwalSse({
+    responseBody: response.body,
+    res,
+    connector: agent.agentId || 'agent_stream'
+  });
   res.end();
 };
 

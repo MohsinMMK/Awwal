@@ -42,6 +42,72 @@ export const sanitizeCommandArgs = (args) => {
   })).filter((arg) => arg.name);
 };
 
+const booleanCapabilityKeys = [
+  'streaming',
+  'chatCompletions',
+  'responses',
+  'runs',
+  'runEventsSse',
+  'runStop',
+  'commands',
+  'actions',
+  'approvals',
+  'sessions',
+  'toolProgress',
+  'tools',
+  'skills',
+  'toolsets',
+  'memory',
+  'sdui'
+];
+
+export const runtimeCapabilitiesForAgent = (agent = {}) => {
+  const capabilities = sanitizeCapabilities(agent.capabilities);
+  const has = (name) => capabilities.includes(name);
+  return sanitizeRuntimeCapabilities({
+    streaming: has('chat'),
+    chatCompletions: has('chat'),
+    responses: has('responses'),
+    runs: has('runs'),
+    runEventsSse: has('runs'),
+    runStop: has('runs'),
+    commands: has('commands'),
+    actions: has('actions') || has('tools') || has('genui'),
+    approvals: has('approvals'),
+    sessions: has('sessions'),
+    toolProgress: has('thoughts') || has('tools'),
+    tools: has('tools'),
+    skills: has('skills'),
+    toolsets: has('toolsets') || has('tools'),
+    memory: has('memory'),
+    sdui: has('genui') || has('sdui'),
+    attachments: {
+      files: has('files'),
+      images: has('images') || has('vision'),
+      vision: has('vision')
+    }
+  });
+};
+
+export const sanitizeRuntimeCapabilities = (runtimeCapabilities = {}) => {
+  const source = runtimeCapabilities && typeof runtimeCapabilities === 'object' && !Array.isArray(runtimeCapabilities)
+    ? runtimeCapabilities
+    : {};
+  const sanitized = Object.fromEntries(
+    booleanCapabilityKeys.map((key) => [key, Boolean(source[key])])
+  );
+  const attachments = source.attachments && typeof source.attachments === 'object' && !Array.isArray(source.attachments)
+    ? source.attachments
+    : {};
+  sanitized.attachments = {
+    files: Boolean(attachments.files),
+    images: Boolean(attachments.images),
+    vision: Boolean(attachments.vision)
+  };
+  sanitized.source = String(source.source || 'manifest').slice(0, 40);
+  return sanitized;
+};
+
 export const sanitizeAgentCommands = (commands) => {
   if (!Array.isArray(commands)) return [];
   const seen = new Set();
@@ -66,10 +132,11 @@ export const defaultCommandsForAgent = (agent) => {
   ];
   const byType = {
     hermes: [
-      { name: 'status', description: 'Show current agent status', args: [], scope: ['chat', 'tools'] },
-      { name: 'tools', description: 'List available Hermes tools', args: [], scope: ['chat', 'tools'] },
-      { name: 'memory', description: 'Summarize learned context for this chat', args: [], scope: ['chat', 'memory'] },
-      { name: 'summarize', description: 'Summarize the current chat or file', args: [{ name: 'target', type: 'string', required: false }], scope: ['chat'] }
+      { name: 'status', description: 'Show live Hermes API health', args: [], scope: ['chat', 'tools'] },
+      { name: 'tools', description: 'List live Hermes API toolsets', args: [], scope: ['chat', 'tools'] },
+      { name: 'skills', description: 'List live Hermes API skills', args: [], scope: ['chat', 'skills'] },
+      { name: 'memory', description: 'Show Hermes memory availability', args: [], scope: ['chat', 'memory'] },
+      { name: 'summarize', description: 'Ask Hermes to summarize chat context', args: [{ name: 'target', type: 'string', required: false }], scope: ['chat'] }
     ],
     openclaw: [
       { name: 'repo', description: 'Inspect a repository', args: [{ name: 'name', type: 'string', required: false }], scope: ['chat', 'systems'] },
@@ -119,6 +186,7 @@ export const sanitizeAgent = (agent) => ({
   type: agent.type || 'hermes',
   status: agent.status || 'connected',
   capabilities: agent.capabilities || [],
+  runtimeCapabilities: sanitizeRuntimeCapabilities(agent.runtimeCapabilities || runtimeCapabilitiesForAgent(agent)),
   commands: commandsForAgent(agent),
   streamUrl: agent.streamUrl,
   actionUrl: agent.actionUrl,

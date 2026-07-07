@@ -1,6 +1,6 @@
 package com.universal.messenger.viewmodel
 
-import com.universal.messenger.model.HermesCommandChips
+import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.network.StreamProcessor
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -12,7 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -23,7 +23,7 @@ class SlashCommandViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
-    fun helpCommandFallsBackToLocalCatalogWhenGatewayFails() = runTest {
+    fun partialSlashCommandIntentIsRejectedBeforeGatewayExecution() = runTest {
         val viewModel = ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = HttpClient(
@@ -43,19 +43,23 @@ class SlashCommandViewModelTest {
         viewModel.handleIntent(
             ChatIntent.ExecuteSlashCommand(
                 rawText = "/h",
-                command = HermesCommandChips.first { it.slashName == "help" }
+                command = InputCommandChip(
+                    id = "slash_help",
+                    label = "/help",
+                    prompt = "/help",
+                    description = "Show this agent's commands",
+                    slashName = "help"
+                )
             )
         )
         waitForCondition {
-            viewModel.uiState.value.messages.any {
-                it is ChatMessage.AgentText && it.text.contains("commands:")
-            }
+            viewModel.uiState.value.error?.contains("Command must match /help exactly") == true
         }
 
         val state = viewModel.uiState.value
-        assertEquals(null, state.error)
-        assertTrue(state.messages.any { it == ChatMessage.Command("/help") })
-        assertTrue(state.messages.any { it is ChatMessage.AgentText && it.text.contains("/summarize") })
+        assertFalse(state.messages.any { it == ChatMessage.Command("/help") })
+        assertTrue(state.error?.contains("Command must match /help exactly") == true)
+        assertFalse(state.messages.any { it is ChatMessage.AgentText && it.text.contains("/summarize") })
     }
 
     private suspend fun waitForCondition(

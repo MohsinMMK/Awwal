@@ -430,7 +430,7 @@ class ChatViewModelSessionTest {
     }
 }
 
-private class FakeChatDao(
+internal class FakeChatDao(
     initialAgents: List<AgentEntity> = emptyList(),
     initialSessions: List<AgentSessionEntity> = emptyList(),
     initialMessages: List<ChatMessageEntity> = emptyList(),

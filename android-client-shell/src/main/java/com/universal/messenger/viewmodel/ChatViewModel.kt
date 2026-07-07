@@ -20,9 +20,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 class ChatViewModel(
     private val streamProcessor: StreamProcessor,
@@ -45,6 +49,7 @@ class ChatViewModel(
     private var inboxCollectionJob: kotlinx.coroutines.Job? = null
     private var streamingJob: kotlinx.coroutines.Job? = null
     private var streamingRunId: Long = 0L
+    private var activeDeliveryMessageId: Int? = null
 
     private val streamInteractor by lazy {
         ChatStreamInteractor(
@@ -206,7 +211,12 @@ class ChatViewModel(
                         } else {
                             agents
                         }
-                        _uiState.update { it.copy(availableAgents = resolvedAgents) }
+                        _uiState.update {
+                            it.copy(
+                                availableAgents = resolvedAgents,
+                                activeAgentRuntimeCapabilities = resolvedAgents.runtimeCapabilitiesFor(it.activeAgentId)
+                            )
+                        }
                         refreshAgentCommands(_uiState.value.activeAgentId)
                     }
                 }
@@ -315,7 +325,8 @@ class ChatViewModel(
                 streamingText = "",
                 streamingState = StreamingState.Idle,
                 isLoading = false,
-                error = null
+                error = null,
+                activeAgentRuntimeCapabilities = it.availableAgents.runtimeCapabilitiesFor(agentId)
             )
         }
         observeSessions(agentId)
@@ -328,7 +339,6 @@ class ChatViewModel(
             val commands = runCatching { streamProcessor.listAgentCommands(agentId) }
                 .getOrDefault(emptyList())
                 .toInputCommandChips()
-                .ifEmpty { HermesCommandChips }
             if (_uiState.value.activeAgentId == agentId) {
                 _uiState.update { it.copy(activeAgentCommands = commands) }
             }
@@ -344,8 +354,10 @@ class ChatViewModel(
                 val entities = agents.map { it.toAgentEntity() }
                 dao.let { database -> entities.forEach { database.insertAgent(it) } }
                 _uiState.update { state ->
+                    val nextAgents = if (entities.isNotEmpty()) entities.sortedBy { it.agentId } else state.availableAgents
                     state.copy(
-                        availableAgents = if (entities.isNotEmpty()) entities.sortedBy { it.agentId } else state.availableAgents,
+                        availableAgents = nextAgents,
+                        activeAgentRuntimeCapabilities = nextAgents.runtimeCapabilitiesFor(state.activeAgentId),
                         isLoading = false,
                         error = null
                     )
@@ -850,6 +862,38 @@ class ChatViewModel(
             val currentSessionId = _uiState.value.activeSessionId
             val streamBuffer = StringBuilder()
             var deliveryMessageId: Int? = retryMessageId
+            activeDeliveryMessageId = retryMessageId
+            if (!usesMockStreamFallback && attachments.isNotEmpty() && prompt.isBlank()) {
+                val attachmentNotice = "Attachments are not uploaded to the connected agent yet. Add message text or wait for gateway upload support."
+                if (chatDao !== NoOpChatDao) {
+                    val timestamp = System.currentTimeMillis()
+                    chatDao.insertMessage(
+                        ChatMessageEntity(
+                            agentId = currentAgentId,
+                            sessionId = currentSessionId,
+                            senderType = "AGENT",
+                            textContent = attachmentNotice,
+                            cardId = null,
+                            cardSchema = null,
+                            timestamp = timestamp
+                        )
+                    )
+                    touchSession(currentAgentId, currentSessionId, attachmentNotice, timestamp)
+                } else {
+                    _uiState.update { state ->
+                        state.copy(messages = state.messages + ChatMessage.AgentText(attachmentNotice))
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        streamingText = "",
+                        streamingState = StreamingState.Done(attachmentNotice),
+                        error = null
+                    )
+                }
+                return@launch
+            }
             if (chatDao !== NoOpChatDao) {
                 val userMessageTimestamp = System.currentTimeMillis()
                 // Clear any thoughts before starting new agent run for this agent
@@ -867,6 +911,7 @@ class ChatViewModel(
                         clientRequestId = "${currentAgentId}_${currentSessionId}_$userMessageTimestamp"
                     )
                 ).toInt()
+                activeDeliveryMessageId = deliveryMessageId
                 if (retryMessageId != null) {
                     chatDao.updateMessageDeliveryStatus(
                         messageId = retryMessageId,
@@ -879,6 +924,7 @@ class ChatViewModel(
                     state.copy(
                         activeThoughts = emptyList(),
                         activeGenerativeUi = null,
+                        activeRunId = null,
                         streamingText = "",
                         streamingState = StreamingState.Loading,
                         isLoading = true,
@@ -892,6 +938,7 @@ class ChatViewModel(
                         messages = state.messages + ChatMessage.User(prompt),
                         activeThoughts = emptyList(),
                         activeGenerativeUi = null,
+                        activeRunId = null,
                         streamingText = "",
                         streamingState = StreamingState.Loading,
                         isLoading = true,
@@ -901,44 +948,83 @@ class ChatViewModel(
             }
 
             if (attachments.isNotEmpty()) {
-                val ocrThoughts = HermesMockOcrThoughts
-                val ocrCard = HermesMockOcrSummaryPayload
-                if (chatDao !== NoOpChatDao) {
-                    ocrThoughts.forEach { thought ->
-                        chatDao.insertThought(
-                            ThoughtEntity(
+                if (usesMockStreamFallback) {
+                    val ocrThoughts = HermesMockOcrThoughts
+                    val ocrCard = HermesMockOcrSummaryPayload
+                    if (chatDao !== NoOpChatDao) {
+                        ocrThoughts.forEach { thought ->
+                            chatDao.insertThought(
+                                ThoughtEntity(
+                                    agentId = currentAgentId,
+                                    sessionId = currentSessionId,
+                                    state = thought.state,
+                                    activity = thought.activity,
+                                    thought = thought.thought,
+                                    connector = thought.connector,
+                                    timestamp = System.currentTimeMillis()
+                                )
+                            )
+                        }
+                        chatDao.insertMessage(
+                            ChatMessageEntity(
                                 agentId = currentAgentId,
                                 sessionId = currentSessionId,
-                                state = thought.state,
-                                activity = thought.activity,
-                                thought = thought.thought,
-                                connector = thought.connector,
+                                senderType = "UI",
+                                textContent = null,
+                                cardId = "mock_receipt_ocr",
+                                cardSchema = ocrCard.toString(),
                                 timestamp = System.currentTimeMillis()
                             )
                         )
+                    } else {
+                        _uiState.update { state ->
+                            state.copy(
+                                activeThoughts = state.activeThoughts + ocrThoughts,
+                                activeGenerativeUi = ocrCard,
+                                messages = state.messages + ChatMessage.GenerativeUiCard(
+                                    cardId = "mock_receipt_ocr",
+                                    schema = ocrCard
+                                )
+                            )
+                        }
                     }
-                    chatDao.insertMessage(
-                        ChatMessageEntity(
-                            agentId = currentAgentId,
-                            sessionId = currentSessionId,
-                            senderType = "UI",
-                            textContent = null,
-                            cardId = "mock_receipt_ocr",
-                            cardSchema = ocrCard.toString(),
-                            timestamp = System.currentTimeMillis()
-                        )
-                    )
                 } else {
-                    _uiState.update { state ->
-                        state.copy(
-                            activeThoughts = state.activeThoughts + ocrThoughts,
-                            activeGenerativeUi = ocrCard,
-                            messages = state.messages + ChatMessage.GenerativeUiCard(
-                                cardId = "mock_receipt_ocr",
-                                schema = ocrCard
+                    val attachmentNotice = "Attachments are not supported by this connected agent yet. Remove attachments or switch to an agent that advertises file/image support."
+                    if (chatDao !== NoOpChatDao) {
+                        val timestamp = System.currentTimeMillis()
+                        deliveryMessageId?.let { messageId ->
+                            chatDao.updateMessageDeliveryStatus(
+                                messageId = messageId,
+                                status = "failed",
+                                timestamp = timestamp
+                            )
+                        }
+                        chatDao.insertMessage(
+                            ChatMessageEntity(
+                                agentId = currentAgentId,
+                                sessionId = currentSessionId,
+                                senderType = "AGENT",
+                                textContent = attachmentNotice,
+                                cardId = null,
+                                cardSchema = null,
+                                timestamp = timestamp
                             )
                         )
+                        touchSession(currentAgentId, currentSessionId, attachmentNotice, timestamp)
+                    } else {
+                        _uiState.update { state ->
+                            state.copy(messages = state.messages + ChatMessage.AgentText(attachmentNotice))
+                        }
                     }
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            streamingText = "",
+                            streamingState = StreamingState.Done(attachmentNotice),
+                            error = attachmentNotice
+                        )
+                    }
+                    return@launch
                 }
             }
 
@@ -948,13 +1034,12 @@ class ChatViewModel(
                         FrameType.TEXT_FRAME -> {
                             val textPayload = Json.decodeFromJsonElement<TextFramePayload>(frame.payload)
                             if (streamingRunId == runId) {
-                                if (streamBuffer.isNotEmpty()) streamBuffer.append(' ')
-                                streamBuffer.append(textPayload.text)
-                                val nextText = streamBuffer.toString()
+                                val nextText = appendTextFrameChunk(streamBuffer, textPayload.text)
                                 _uiState.update { state ->
                                     state.copy(
                                         streamingText = nextText,
                                         streamingState = StreamingState.Streaming(nextText),
+                                        activeRunId = textPayload.runId ?: state.activeRunId,
                                         isLoading = false
                                     )
                                 }
@@ -962,6 +1047,7 @@ class ChatViewModel(
                         }
                         FrameType.THOUGHT_FRAME -> {
                             val thoughtPayload = Json.decodeFromJsonElement<ThoughtFramePayload>(frame.payload)
+                            val isTerminalThought = thoughtPayload.state in setOf("SUCCESS", "FAILED", "CANCELLED")
                             if (chatDao !== NoOpChatDao) {
                                 chatDao.insertThought(
                                     ThoughtEntity(
@@ -975,7 +1061,10 @@ class ChatViewModel(
                                     )
                                 )
                                 _uiState.update { state ->
-                                    state.copy(isLoading = thoughtPayload.state == "RUNNING")
+                                    state.copy(
+                                        activeRunId = if (isTerminalThought) null else thoughtPayload.runId ?: state.activeRunId,
+                                        isLoading = thoughtPayload.state == "RUNNING"
+                                    )
                                 }
                             } else {
                                 _uiState.update { state ->
@@ -983,6 +1072,7 @@ class ChatViewModel(
                                     val updatedThoughts = state.activeThoughts.filter { it.activity != thoughtPayload.activity } + thoughtPayload
                                     state.copy(
                                         activeThoughts = updatedThoughts,
+                                        activeRunId = if (isTerminalThought) null else thoughtPayload.runId ?: state.activeRunId,
                                         isLoading = thoughtPayload.state == "RUNNING"
                                     )
                                 }
@@ -1018,7 +1108,43 @@ class ChatViewModel(
                             }
                         }
                         FrameType.ACTION_FRAME -> {
-                            // Handled dynamically if agents push direct system actions
+                            val actionPayload = Json.decodeFromJsonElement<ActionFramePayload>(frame.payload)
+                            if (actionPayload.kind == "approval_request" || actionPayload.status == "PENDING") {
+                                val pendingApproval = actionFrameToPendingApproval(
+                                    actionPayload = actionPayload,
+                                    agentId = currentAgentId,
+                                    sessionId = currentSessionId,
+                                    requestedAt = System.currentTimeMillis()
+                                )
+                                _uiState.update { state ->
+                                    state.copy(
+                                        activeRunId = actionPayload.runId ?: state.activeRunId,
+                                        pendingActionApproval = pendingApproval,
+                                        isLoading = false
+                                    )
+                                }
+                            } else {
+                                val actionText = "Action ${actionPayload.actionId}: ${actionPayload.status}"
+                                if (chatDao !== NoOpChatDao) {
+                                    val timestamp = System.currentTimeMillis()
+                                    chatDao.insertMessage(
+                                        ChatMessageEntity(
+                                            agentId = currentAgentId,
+                                            sessionId = currentSessionId,
+                                            senderType = "AGENT",
+                                            textContent = actionText,
+                                            cardId = null,
+                                            cardSchema = null,
+                                            timestamp = timestamp
+                                        )
+                                    )
+                                    touchSession(currentAgentId, currentSessionId, actionText, timestamp)
+                                } else {
+                                    _uiState.update { state ->
+                                        state.copy(messages = state.messages + ChatMessage.AgentText(actionText))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1051,10 +1177,14 @@ class ChatViewModel(
                         )
                     }
                 }
+                activeDeliveryMessageId = null
                 return@launch
             }
 
-            if (streamingRunId != runId) return@launch
+            if (streamingRunId != runId) {
+                activeDeliveryMessageId = null
+                return@launch
+            }
 
             // Flush finished stream text to the timeline cache
             val finalStreamingText = streamBuffer.toString().trim()
@@ -1085,6 +1215,7 @@ class ChatViewModel(
                     state.copy(
                         streamingText = "",
                         streamingState = StreamingState.Done(finalStreamingText),
+                        activeRunId = null,
                         isLoading = false
                     )
                 }
@@ -1099,22 +1230,75 @@ class ChatViewModel(
                         messages = finalMessages,
                         streamingText = "",
                         streamingState = StreamingState.Done(finalStreamingText),
+                        activeRunId = null,
                         isLoading = false
                     )
                 }
             }
+            activeDeliveryMessageId = null
         }
     }
 
     private fun cancelStreaming() {
+        val state = _uiState.value
+        val partialText = state.streamingState.visibleText().ifBlank { state.streamingText }.trim()
+        val agentId = state.activeAgentId
+        val sessionId = state.activeSessionId
+        val deliveryMessageId = activeDeliveryMessageId
+        val runId = state.activeRunId
         streamingJob?.cancel()
         streamingRunId++
-        _uiState.update { state ->
-            state.copy(
-                streamingText = "",
-                streamingState = StreamingState.Idle,
-                isLoading = false
-            )
+        activeDeliveryMessageId = null
+        viewModelScope.launch {
+            if (!runId.isNullOrBlank() && state.activeAgentRuntimeCapabilities.runStop) {
+                runCatching {
+                    streamProcessor.sendUiAction(agentId, sessionId, "run.stop", mapOf("runId" to runId))
+                }.onFailure { error ->
+                    Log.w("ChatViewModel", "Unable to stop upstream run $runId: ${error.message}")
+                }
+            }
+            if (chatDao !== NoOpChatDao) {
+                deliveryMessageId?.let { messageId ->
+                    chatDao.updateMessageDeliveryStatus(
+                        messageId = messageId,
+                        status = "sent",
+                        timestamp = System.currentTimeMillis()
+                    )
+                }
+                if (partialText.isNotEmpty()) {
+                    val finalMessageTimestamp = System.currentTimeMillis()
+                    chatDao.insertMessage(
+                        ChatMessageEntity(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            senderType = "AGENT",
+                            textContent = partialText,
+                            cardId = null,
+                            cardSchema = null,
+                            timestamp = finalMessageTimestamp
+                        )
+                    )
+                    touchSession(agentId, sessionId, partialText, finalMessageTimestamp)
+                }
+                _uiState.update {
+                    it.copy(
+                        streamingText = "",
+                        streamingState = if (partialText.isNotEmpty()) StreamingState.Done(partialText) else StreamingState.Idle,
+                        activeRunId = null,
+                        isLoading = false
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        messages = if (partialText.isNotEmpty()) it.messages + ChatMessage.AgentText(partialText) else it.messages,
+                        streamingText = "",
+                        streamingState = if (partialText.isNotEmpty()) StreamingState.Done(partialText) else StreamingState.Idle,
+                        activeRunId = null,
+                        isLoading = false
+                    )
+                }
+            }
         }
     }
 
@@ -1151,6 +1335,15 @@ class ChatViewModel(
     private fun rejectPendingAction() {
         val pending = _uiState.value.pendingActionApproval ?: return
         _uiState.update { it.copy(pendingActionApproval = null, error = null) }
+        if (pending.action == "approval.respond") {
+            dispatchAction(
+                action = pending.action,
+                payload = pending.rejectPayload,
+                targetAgentId = pending.agentId,
+                targetSessionId = pending.sessionId
+            )
+            return
+        }
         viewModelScope.launch {
             val text = "Rejected action: ${pending.action}"
             if (chatDao !== NoOpChatDao) {
@@ -1184,35 +1377,76 @@ class ChatViewModel(
             val currentAgentId = targetAgentId ?: _uiState.value.activeAgentId
             val currentSessionId = targetSessionId ?: _uiState.value.activeSessionId
             try {
-                // Call Ktor Client REST endpoint to process interactive widget button clicks
-                val resultText = streamProcessor.sendUiAction(currentAgentId, currentSessionId, action, payload)
-                
-                // Mocks receiving booking confirmation details back and updating state
+                val result = streamProcessor.sendUiAction(currentAgentId, currentSessionId, action, payload)
+                val resultText = result.text.ifBlank { "Action '$action' completed." }
+                val updatedUi = result.updatedUi
+                val updatedUiSchema = updatedUi?.get("schema") as? JsonObject ?: updatedUi
+                val updatedUiCardId = updatedUi
+                    ?.get("cardId")
+                    ?.toString()
+                    ?.trim('"')
+                    ?.takeIf { it.isNotBlank() }
+                    ?: updatedUiSchema
+                        ?.get("id")
+                        ?.toString()
+                        ?.trim('"')
+                        ?.takeIf { it.isNotBlank() }
+                    ?: "action_${action}_${System.currentTimeMillis()}"
+
                 if (chatDao !== NoOpChatDao) {
                     val actionTimestamp = System.currentTimeMillis()
-                    chatDao.insertMessage(
-                        ChatMessageEntity(
-                            agentId = currentAgentId,
-                            sessionId = currentSessionId,
-                            senderType = "AGENT",
-                            textContent = resultText,
-                            cardId = null,
-                            cardSchema = null,
-                            timestamp = actionTimestamp
+                    if (result.text.isNotBlank()) {
+                        chatDao.insertMessage(
+                            ChatMessageEntity(
+                                agentId = currentAgentId,
+                                sessionId = currentSessionId,
+                                senderType = "AGENT",
+                                textContent = result.text,
+                                cardId = null,
+                                cardSchema = null,
+                                timestamp = actionTimestamp
+                            )
                         )
-                    )
+                    }
+                    if (updatedUiSchema != null) {
+                        chatDao.insertMessage(
+                            ChatMessageEntity(
+                                agentId = currentAgentId,
+                                sessionId = currentSessionId,
+                                senderType = "UI",
+                                textContent = null,
+                                cardId = updatedUiCardId,
+                                cardSchema = updatedUiSchema.toString(),
+                                timestamp = actionTimestamp + 1
+                            )
+                        )
+                    }
                     touchSession(currentAgentId, currentSessionId, resultText, actionTimestamp)
-                    _uiState.update { it.copy(isLoading = false) }
-                } else {
                     _uiState.update { state ->
                         state.copy(
                             isLoading = false,
-                            messages = state.messages + ChatMessage.AgentText(resultText)
+                            activeGenerativeUi = updatedUiSchema ?: state.activeGenerativeUi
+                        )
+                    }
+                } else {
+                    _uiState.update { state ->
+                        val actionMessages = buildList {
+                            if (result.text.isNotBlank()) add(ChatMessage.AgentText(result.text))
+                            if (updatedUiSchema != null) add(ChatMessage.GenerativeUiCard(updatedUiCardId, updatedUiSchema))
+                        }
+                        state.copy(
+                            isLoading = false,
+                            activeGenerativeUi = updatedUiSchema ?: state.activeGenerativeUi,
+                            messages = state.messages + actionMessages
                         )
                     }
                 }
             } catch (e: Exception) {
-                val fallbackText = "Action '$action' queued in local mock mode. Gateway unavailable: ${e.message}"
+                val fallbackText = if (usesMockStreamFallback) {
+                    "Action '$action' queued in local mock mode. Gateway unavailable: ${e.message}"
+                } else {
+                    "Connected agent action '$action' failed: ${e.message}"
+                }
                 if (chatDao !== NoOpChatDao) {
                     val fallbackTimestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
@@ -1230,14 +1464,14 @@ class ChatViewModel(
                     _uiState.update { state ->
                         state.copy(
                             isLoading = false,
-                            error = "Gateway action fallback used: ${e.message}"
+                            error = if (usesMockStreamFallback) "Gateway action fallback used: ${e.message}" else "Connected agent action failed: ${e.message}"
                         )
                     }
                 } else {
                     _uiState.update { state ->
                         state.copy(
                             isLoading = false,
-                            error = "Gateway action fallback used: ${e.message}",
+                            error = if (usesMockStreamFallback) "Gateway action fallback used: ${e.message}" else "Connected agent action failed: ${e.message}",
                             messages = state.messages + ChatMessage.AgentText(fallbackText)
                         )
                     }
@@ -1285,11 +1519,20 @@ class ChatViewModel(
             val currentSessionId = _uiState.value.activeSessionId
             val commandName = command.slashName ?: command.id.removePrefix("slash_")
             val canonicalCommand = "/$commandName"
-            val displayText = if (rawText.trim().substringBefore(" ") == canonicalCommand) {
-                rawText.ifBlank { canonicalCommand }
-            } else {
-                canonicalCommand
+            val trimmedRawText = rawText.trim()
+            val rawCommandToken = trimmedRawText.substringBefore(" ")
+            if (trimmedRawText.startsWith("/") && rawCommandToken != canonicalCommand) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        streamingText = "",
+                        streamingState = StreamingState.Error("Command must match $canonicalCommand exactly."),
+                        error = "Command must match $canonicalCommand exactly."
+                    )
+                }
+                return@launch
             }
+            val displayText = trimmedRawText.ifBlank { canonicalCommand }
             _uiState.update {
                 it.copy(
                     isLoading = true,
@@ -1363,39 +1606,14 @@ class ChatViewModel(
                 throw e
             } catch (e: Exception) {
                 if (streamingRunId != runId) return@launch
-                val fallbackText = localSlashCommandFallback(command, currentAgentId)
-                if (chatDao !== NoOpChatDao) {
-                    val timestamp = System.currentTimeMillis()
-                    chatDao.insertMessage(
-                        ChatMessageEntity(
-                            agentId = currentAgentId,
-                            sessionId = currentSessionId,
-                            senderType = "AGENT",
-                            textContent = fallbackText,
-                            cardId = null,
-                            cardSchema = null,
-                            timestamp = timestamp
-                        )
+                val errorText = "Unable to execute /$commandName: ${e.message ?: "Gateway unavailable"}"
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        streamingText = "",
+                        streamingState = StreamingState.Error(errorText),
+                        error = errorText
                     )
-                    touchSession(currentAgentId, currentSessionId, fallbackText, timestamp)
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            streamingText = "",
-                            streamingState = StreamingState.Done(fallbackText),
-                            error = null
-                        )
-                    }
-                } else {
-                    _uiState.update { state ->
-                        state.copy(
-                            messages = state.messages + ChatMessage.AgentText(fallbackText),
-                            isLoading = false,
-                            streamingText = "",
-                            streamingState = StreamingState.Done(fallbackText),
-                            error = null
-                        )
-                    }
                 }
             }
         }
@@ -1407,20 +1625,6 @@ class ChatViewModel(
         if (usesMockStreamFallback || chatDao === NoOpChatDao) return true
         _uiState.update { it.copy(error = "Connect an agent before sending a message.") }
         return false
-    }
-
-    private fun localSlashCommandFallback(command: InputCommandChip, agentId: String): String {
-        val agentName = _uiState.value.availableAgents.firstOrNull { it.agentId == agentId }?.name
-            ?: agentId.replaceFirstChar { it.uppercase() }
-        val slashName = command.slashName ?: command.id.removePrefix("slash_")
-        if (slashName == "help") {
-            return "$agentName commands:\n" + _uiState.value.activeAgentCommands
-                .filter { it.slashName != null }
-                .joinToString("\n") { item ->
-                    "${item.label} - ${item.description.ifBlank { "Run ${item.label}" }}"
-                }
-        }
-        return "$agentName queued ${command.label}. Gateway execution is unavailable, so this command was handled locally."
     }
 
     private fun loadPairingTokens() {
@@ -1635,6 +1839,21 @@ class ChatViewModel(
     }
 }
 
+private val RuntimeCapabilityJson = kotlinx.serialization.json.Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+}
+
+private fun List<AgentEntity>.runtimeCapabilitiesFor(agentId: String): AgentRuntimeCapabilities =
+    firstOrNull { it.agentId == agentId }?.toRuntimeCapabilities() ?: AgentRuntimeCapabilities()
+
+private fun AgentEntity.toRuntimeCapabilities(): AgentRuntimeCapabilities =
+    AgentRuntimeCapabilities.decodeOrLegacy(
+        rawJson = runtimeCapabilitiesJson,
+        capabilities = capabilities.split(',').map { it.trim() }.filter { it.isNotBlank() },
+        json = RuntimeCapabilityJson
+    )
+
 private fun ConnectedAgentDto.toAgentEntity(): AgentEntity = AgentEntity(
     agentId = agentId,
     name = name,
@@ -1644,6 +1863,8 @@ private fun ConnectedAgentDto.toAgentEntity(): AgentEntity = AgentEntity(
     agentType = type,
     status = status,
     capabilities = capabilities.joinToString(","),
+    runtimeCapabilitiesJson = RuntimeCapabilityJson.encodeToString(runtimeCapabilities.takeIf { it != AgentRuntimeCapabilities() }
+        ?: AgentRuntimeCapabilities.fromCapabilities(capabilities, source = "legacy")),
     validatedAt = System.currentTimeMillis()
 )
 
@@ -1665,5 +1886,45 @@ private fun List<AgentCommandDto>.toInputCommandChips(): List<InputCommandChip> 
             }
         )
     }
+
+internal fun appendTextFrameChunk(buffer: StringBuilder, chunk: String): String {
+    buffer.append(chunk)
+    return buffer.toString()
+}
+
+private fun JsonObject.stringValue(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
+
+private fun JsonObject.toStringMap(): Map<String, String> = entries.associate { (key, value) ->
+    key to value.safeStringValue()
+}
+
+private fun JsonElement.safeStringValue(): String = runCatching { jsonPrimitive.contentOrNull }.getOrNull()
+    ?: toString().trim().take(240)
+
+internal fun actionFrameToPendingApproval(
+    actionPayload: ActionFramePayload,
+    agentId: String,
+    sessionId: String,
+    requestedAt: Long
+): PendingActionApproval {
+    val approvalId = actionPayload.approvalId ?: actionPayload.actionId
+    val basePayload = buildMap {
+        actionPayload.runId?.let { put("runId", it) }
+        put("approvalId", approvalId)
+        put("actionId", actionPayload.actionId)
+        put("decision", "approve")
+        actionPayload.payload?.toStringMap()?.forEach { (key, value) -> putIfAbsent(key, value) }
+    }
+    return PendingActionApproval(
+        action = "approval.respond",
+        payload = basePayload,
+        rejectPayload = basePayload + ("decision" to "deny"),
+        agentId = agentId,
+        sessionId = sessionId,
+        requestedAt = requestedAt,
+        title = actionPayload.title ?: "Approval needed",
+        description = actionPayload.prompt ?: actionPayload.description ?: "Hermes requests approval before continuing."
+    )
+}
 
 private fun defaultSessionId(agentId: String): String = "default"

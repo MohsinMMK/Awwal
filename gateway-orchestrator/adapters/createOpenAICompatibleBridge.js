@@ -2,13 +2,13 @@ import express from 'express';
 import {
   buildManifest,
   fetchWithTimeout,
-  isGreetingPrompt,
   parseSseLines,
   requireBridgeAuth,
   sendSSE,
   sseHeaders
 } from './awwalAgentContract.js';
 import { getOrCreateSessionKey } from './sessionStore.js';
+import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
 
 /**
  * Unified factory for OpenAI-compatible agent bridges (Hermes, OpenClaw, future agents).
@@ -17,6 +17,10 @@ import { getOrCreateSessionKey } from './sessionStore.js';
  *  - parseUpstreamEvent(eventName, data, emit): optional hook for agent-specific SSE
  *    events. `emit` exposes { thought(state, activity, thought), text(content) }.
  *    Return true to suppress default delta parsing for this event.
+ *  - customStreamHandler(ctx): optional hook that can fully handle /stream and return true.
+ *  - executeAction(ctx): optional hook for bridge /action.
+ *  - listSessions(ctx): optional hook for bridge /sessions.
+ *  - getLiveManifest(ctx): optional hook for capability-probed manifest fields.
  *  - sessionHeaderName / sessionValuePrefix: per-agent session header.
  *  - includeSessionUser: whether to add `user` to the upstream request body.
  *
@@ -30,6 +34,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     type,
     description,
     capabilities,
+    runtimeCapabilities = {},
     commands,
     bridgeKey,
     upstreamUrl,
@@ -41,6 +46,11 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     sessionValuePrefix = '',
     includeSessionUser = false,
     parseUpstreamEvent = null,
+    customStreamHandler = null,
+    executeCommand = null,
+    executeAction = null,
+    listSessions = null,
+    getLiveManifest = null,
     runningThought = { activity: `${name} is working`, thought: `Streaming from the ${name} API server.` },
     successThought = { activity: `${name} finished`, thought: `Response streamed from the VPS ${name} agent.` },
     emptyText = `${name} completed the request without text output.`
@@ -51,9 +61,21 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
   const connector = agentId;
 
   router.use(requireBridgeAuth(bridgeKey));
+  router.use(express.json({ limit: '1mb' }));
 
-  router.get('/manifest', (_req, res) => {
-    res.json(buildManifest({ agentId, name, type, description, capabilities, commands }));
+  const baseManifest = () => buildManifest({ agentId, name, type, description, capabilities, runtimeCapabilities, commands });
+
+  router.get('/manifest', async (_req, res) => {
+    try {
+      const live = getLiveManifest ? await getLiveManifest({ baseManifest: baseManifest() }) : null;
+      res.json({ ...baseManifest(), ...(live || {}) });
+    } catch (error) {
+      res.json({
+        ...baseManifest(),
+        runtimeCapabilities: { ...runtimeCapabilities, source: 'bridge-fallback' },
+        statusDetail: error.message || 'Live manifest probe failed.'
+      });
+    }
   });
 
   router.get('/stream', async (req, res) => {
@@ -61,14 +83,6 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     const sessionId = String(req.query.sessionId || 'default');
 
     res.writeHead(200, sseHeaders());
-
-    if (isGreetingPrompt(prompt)) {
-      sendSSE(res, 'TEXT_FRAME', {
-        text: `Hi, I'm ${name}. I'm connected through the Awwal bridge and ready for this chat.`
-      });
-      res.end();
-      return;
-    }
 
     if (!normalizedUpstream || !upstreamKey) {
       sendSSE(res, 'THOUGHT_FRAME', {
@@ -85,7 +99,40 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     const session = getOrCreateSessionKey(agentId, sessionId);
     const sessionValue = `${sessionValuePrefix}${session.sessionId}`;
 
+    const emit = {
+      thought(state, activity, thought, extra = {}) {
+        sendSSE(res, 'THOUGHT_FRAME', { state, activity, thought, connector, ...extra });
+      },
+      text(content, extra = {}) {
+        sendSSE(res, 'TEXT_FRAME', { text: content, ...extra });
+      },
+      action(payload) {
+        sendSSE(res, 'ACTION_FRAME', redactSecrets(payload));
+      },
+      ui(cardId, schema, extra = {}) {
+        sendSSE(res, 'UI_FRAME', { cardId, schema, ...extra });
+      }
+    };
+
     try {
+      if (customStreamHandler) {
+        const handled = await customStreamHandler({
+          req,
+          res,
+          prompt,
+          sessionId,
+          session,
+          sessionValue,
+          emit,
+          normalizedUpstream,
+          upstreamKey,
+          requestTimeoutMs,
+          connector,
+          name
+        });
+        if (handled) return;
+      }
+
       const response = await fetchWithTimeout(
         `${normalizedUpstream}/v1/chat/completions`,
         {
@@ -111,21 +158,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
         throw new Error(`${name} upstream returned HTTP ${response.status}. ${errorText}`.trim());
       }
 
-      sendSSE(res, 'THOUGHT_FRAME', {
-        state: 'RUNNING',
-        activity: runningThought.activity,
-        thought: runningThought.thought,
-        connector
-      });
-
-      const emit = {
-        thought(state, activity, thought) {
-          sendSSE(res, 'THOUGHT_FRAME', { state, activity, thought, connector });
-        },
-        text(content) {
-          sendSSE(res, 'TEXT_FRAME', { text: content });
-        }
-      };
+      emit.thought('RUNNING', runningThought.activity, runningThought.thought);
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -148,7 +181,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
               const toolCalls = delta?.tool_calls;
               if (toolCalls?.length) {
                 const toolName = toolCalls[0]?.function?.name || 'tool';
-                emit.thought('RUNNING', `Running ${toolName}`, `${name} requested a tool call.`);
+                emit.thought('RUNNING', `Running ${toolName}`, `${name} requested a tool call.`, { category: 'tool', toolName });
               }
               if (delta?.content) {
                 emit.text(delta.content);
@@ -165,12 +198,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
         sendSSE(res, 'TEXT_FRAME', { text: emptyText });
       }
 
-      sendSSE(res, 'THOUGHT_FRAME', {
-        state: 'SUCCESS',
-        activity: successThought.activity,
-        thought: successThought.thought,
-        connector
-      });
+      emit.thought('SUCCESS', successThought.activity, successThought.thought);
       res.end();
     } catch (error) {
       sendSSE(res, 'THOUGHT_FRAME', {
@@ -187,7 +215,15 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
   });
 
   router.post('/action', async (req, res) => {
-    const { action, payload = {} } = req.body || {};
+    const { action, payload = {}, sessionId = 'default' } = req.body || {};
+    if (executeAction) {
+      try {
+        const result = await executeAction({ action, payload, sessionId, body: req.body || {} });
+        return res.status(result.status || 200).json(result.body || result);
+      } catch (error) {
+        return res.status(502).json({ success: false, error: `${name} action ${action || 'unknown'} failed: ${error.message || 'unknown error'}` });
+      }
+    }
     res.json({
       success: true,
       text: `${name} received action "${action}" for ${payload.subject || payload.total || 'this chat'}.`
@@ -197,14 +233,33 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
   router.post('/commands/execute', async (req, res) => {
     const command = String(req.body?.command || '').replace(/^\/+/, '').toLowerCase();
     const rawText = String(req.body?.rawText || '');
+    const knownCommand = commands.some((item) => item.name === command);
+    if (!knownCommand) {
+      return res.status(404).json({ success: false, error: `${name} does not expose /${command || 'command'} through this bridge.` });
+    }
+    if (executeCommand) {
+      try {
+        const result = await executeCommand({ command, rawText, body: req.body || {} });
+        return res.status(result.status || 200).json(result.body || result);
+      } catch (error) {
+        return res.status(502).json({ success: false, error: `${name} command /${command} failed: ${error.message || 'unknown error'}` });
+      }
+    }
     const helpText = commands.map((item) => `/${item.name} - ${item.description}`).join('\n');
     if (command === 'help') {
       return res.json({ success: true, text: helpText });
     }
-    if (command === 'start') {
-      return res.json({ success: true, text: `${name} session reset through the Awwal bridge.`, prompt: 'Hello' });
+    return res.json({ success: true, text: `${name} accepted /${command}.`, prompt: rawText || `/${command}` });
+  });
+
+  router.get('/sessions', async (req, res) => {
+    if (!listSessions) return res.json({ sessions: [] });
+    try {
+      const result = await listSessions({ query: req.query || {} });
+      return res.json(result);
+    } catch (error) {
+      return res.status(502).json({ success: false, error: `${name} sessions failed: ${error.message || 'unknown error'}` });
     }
-    return res.json({ success: true, text: `${name} accepted /${command || 'command'}.`, prompt: rawText || `/${command}` });
   });
 
   router.get('/', (_req, res) => {

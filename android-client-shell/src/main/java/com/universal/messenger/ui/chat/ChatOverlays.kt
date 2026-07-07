@@ -19,10 +19,10 @@ internal fun PendingActionApprovalDialog(
 ) {
     AlertDialog(
         onDismissRequest = onReject,
-        title = { Text("Approve action?") },
+        title = { Text(pending.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
-                Text("Agent requests permission before running this action.")
+                Text(pending.description)
                 Text(
                     text = "Action: ${pending.action}",
                     color = MaterialTheme.colorScheme.onSurface,

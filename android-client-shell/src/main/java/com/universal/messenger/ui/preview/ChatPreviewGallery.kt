@@ -60,6 +60,48 @@ fun PreviewChatLoadingInput() {
     }
 }
 
+@Preview(name = "Chat / code block", showBackground = true, backgroundColor = 0xFF0B0D10)
+@Composable
+fun PreviewChatCodeBlock() {
+    UniversalMessengerTheme(darkTheme = false) {
+        HermesPreviewChatShell(
+            listState = rememberLazyListState(),
+            messages = HermesPreviewFixtures.codeBlockMessages,
+            thoughts = emptyList(),
+            offlineModeState = HermesPreviewFixtures.onlineState
+        )
+    }
+}
+
+@Preview(name = "Chat / retry queue", showBackground = true, backgroundColor = 0xFF0B0D10)
+@Composable
+fun PreviewChatRetryQueue() {
+    UniversalMessengerTheme(darkTheme = false) {
+        HermesPreviewChatShell(
+            listState = rememberLazyListState(),
+            messages = HermesPreviewFixtures.retryQueueMessages,
+            thoughts = emptyList(),
+            offlineModeState = HermesPreviewFixtures.onlineState,
+            queuedRetryCount = 1,
+            failedRetryCount = 1
+        )
+    }
+}
+
+@Preview(name = "Chat / attachment previews", showBackground = true, backgroundColor = 0xFF0B0D10)
+@Composable
+fun PreviewChatAttachmentPreviews() {
+    UniversalMessengerTheme(darkTheme = false) {
+        HermesPreviewChatShell(
+            listState = rememberLazyListState(),
+            messages = HermesPreviewFixtures.ocrMessages,
+            fileOcrPayload = HermesPreviewFixtures.ocrPayload,
+            thoughts = emptyList(),
+            offlineModeState = HermesPreviewFixtures.onlineState
+        )
+    }
+}
+
 @Preview(name = "Chat / file OCR", showBackground = true, backgroundColor = 0xFF0B0D10)
 @Composable
 fun PreviewChatFileOcr() {

@@ -2,6 +2,8 @@ package com.universal.messenger.network
 import android.util.Log
 
 import com.universal.messenger.model.AgentFrame
+import com.universal.messenger.model.AgentRuntimeCapabilities
+import com.universal.messenger.model.FrameType
 import io.ktor.client.*
 import io.ktor.client.call.body
 import io.ktor.client.plugins.sse.*
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -35,6 +38,7 @@ data class ConnectedAgentDto(
     val type: String = "hermes",
     val status: String = "connected",
     val capabilities: List<String> = emptyList(),
+    val runtimeCapabilities: AgentRuntimeCapabilities = AgentRuntimeCapabilities(),
     val validatedAt: String = ""
 )
 
@@ -66,6 +70,15 @@ data class AgentCommandListResponse(
 )
 
 @Serializable
+data class AgentCapabilitiesResponse(
+    val agentId: String,
+    val capabilities: List<String> = emptyList(),
+    val runtimeCapabilities: AgentRuntimeCapabilities = AgentRuntimeCapabilities(),
+    val status: String = "connected",
+    val type: String = "hermes"
+)
+
+@Serializable
 data class SlashCommandRequest(
     val sessionId: String,
     val command: String,
@@ -86,6 +99,11 @@ data class ConnectAgentResponse(
     val success: Boolean,
     val agent: ConnectedAgentDto? = null,
     val error: String? = null
+)
+
+data class UiActionResult(
+    val text: String = "",
+    val updatedUi: JsonObject? = null
 )
 
 @Serializable
@@ -308,6 +326,11 @@ class StreamProcessor(
             client.get(url).body<AgentListResponse>().agents
         }
 
+    suspend fun getAgentCapabilities(agentId: String): AgentCapabilitiesResponse =
+        retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
+            client.get("$baseUrl/$agentId/capabilities").body()
+        }
+
     suspend fun listAgentCommands(agentId: String): List<AgentCommandDto> =
         retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
             client.get("$baseUrl/$agentId/commands").body<AgentCommandListResponse>().commands
@@ -389,7 +412,7 @@ class StreamProcessor(
         throw lastError ?: IllegalStateException("Unable to connect agent.")
     }
 
-    suspend fun sendUiAction(agentId: String, sessionId: String, action: String, payload: Map<String, String>): String {
+    suspend fun sendUiAction(agentId: String, sessionId: String, action: String, payload: Map<String, String>): UiActionResult {
         var lastError: Throwable? = null
         for (url in candidateGatewayUrls(actionUrl)) {
             try {
@@ -406,18 +429,25 @@ class StreamProcessor(
                         }
                     })
                 }.bodyAsText()
-                return runCatching {
-                    json.parseToJsonElement(response)
-                        .jsonObject["text"]
-                        ?.jsonPrimitive
-                        ?.contentOrNull
-                }.getOrNull() ?: response
+                return parseUiActionResult(response)
             } catch (error: Throwable) {
                 lastError = error
                 Log.w("StreamProcessor", "Network error sending UI action to $url: ${error.message}")
             }
         }
         throw lastError ?: IllegalStateException("Unable to send UI action.")
+    }
+
+    private fun parseUiActionResult(response: String): UiActionResult = runCatching {
+        val body = json.parseToJsonElement(response).jsonObject
+        UiActionResult(
+            text = body["text"]?.jsonPrimitive?.contentOrNull
+                ?: body["error"]?.jsonPrimitive?.contentOrNull
+                ?: "",
+            updatedUi = body["updatedUi"] as? JsonObject
+        )
+    }.getOrElse {
+        UiActionResult(text = response)
     }
 
     suspend fun listAuditEvents(limit: Int = 50): List<AuditEventDto> {
@@ -571,6 +601,23 @@ class StreamProcessor(
     )
 }
 
+internal fun decodeAgentFrameEvent(json: Json, eventName: String?, eventData: String?): AgentFrame? {
+    val data = eventData?.takeIf { it.isNotBlank() && it != "[DONE]" } ?: return null
+    return runCatching { json.decodeFromString<AgentFrame>(data) }
+        .getOrElse {
+            val eventType = eventName?.takeIf { it.isNotBlank() } ?: return null
+            val frameType = runCatching { FrameType.valueOf(eventType) }.getOrNull() ?: return null
+            val payload = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return null
+            AgentFrame(
+                type = frameType,
+                timestamp = "",
+                payload = payload
+            )
+        }
+}
+
+private fun ServerSentEvent.toAgentFrame(json: Json): AgentFrame? = decodeAgentFrameEvent(json, event, data)
+
 internal class GatewaySseStreamSource(
     private val client: HttpClient,
     private val json: Json,
@@ -591,9 +638,8 @@ internal class GatewaySseStreamSource(
                 }
             ) {
                 incoming.collect { sseEvent: ServerSentEvent ->
-                    val eventData = sseEvent.data
-                    if (!eventData.isNullOrBlank()) {
-                        val frame = json.decodeFromString<AgentFrame>(eventData)
+                    val frame = sseEvent.toAgentFrame(json)
+                    if (frame != null) {
                         emit(frame)
                     }
                 }

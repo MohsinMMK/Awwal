@@ -19,6 +19,39 @@ This file describes the current project state only.
 - Paid Grok access is separate; use Grok Composer 2.5 when its model/context is better for task.
 - One lead agent owns final changes. Report concise: outcome, files, tests, blockers.
 
+### cmux / Grok Composer Delegation
+
+Use this workflow when the user asks to use Grok Composer, c-max/cmux, another terminal tab, or another running AI session for research/review.
+
+1. Discover the target session:
+   ```bash
+   cmux tree --all --id-format both
+   cmux read-screen --surface <surface-ref> --scrollback --lines 80
+   ```
+   Current common target: workspace `Grok composer`, surface title `grok`, model line `Composer 2.5`.
+2. Send the task prompt to that surface instead of doing the work locally:
+   ```bash
+   cmux send --surface <surface-ref> "<full task prompt>"
+   cmux send-key --surface <surface-ref> Enter
+   ```
+   If `cmux paste-buffer` says `Surface is not a terminal`, use `cmux send` directly.
+3. Monitor progress and read results:
+   ```bash
+   cmux read-screen --surface <surface-ref> --scrollback --lines 200
+   ```
+4. For long or detailed results, ask the other session to write an artifact outside the repo, then read it locally:
+   ```text
+   Write the full result to /tmp/<descriptive-name>.md. Do not edit repo. Print DONE and path.
+   ```
+5. Verify completion before using results. Require all practical signals:
+   ```bash
+   cmux read-screen --surface <surface-ref> --scrollback --lines 120
+   ls -l /tmp/<descriptive-name>.md
+   tail -40 /tmp/<descriptive-name>.md
+   ```
+   Completion signals: terminal back at prompt/idle, no active `Waiting for response` / `Thinking` / tool spinner, screen shows `DONE` or `Turn completed`, artifact exists with non-zero size, artifact tail has expected ending (for example `End of brief`). If any signal missing, keep monitoring or ask session to print `DONE + path` again.
+6. Lead session synthesizes and applies changes. Other session does research/review unless explicitly asked to edit. Keep secrets out of prompts and artifacts.
+
 ## Architecture
 
 ```mermaid

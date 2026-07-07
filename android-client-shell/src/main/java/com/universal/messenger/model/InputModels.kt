@@ -2,7 +2,7 @@ package com.universal.messenger.model
 
 import androidx.compose.ui.graphics.Color
 
-/** Mock-only attachment categories shown by prototype input surface. */
+/** Local attachment categories staged by the mobile composer before gateway upload support. */
 enum class InputAttachmentType(
     val label: String,
     val badge: String,
@@ -38,58 +38,6 @@ data class InputCommandChip(
     val description: String = "",
     val slashName: String? = null,
     val args: List<CommandArgSpec> = emptyList()
-)
-
-val HermesCommandChips = listOf(
-    InputCommandChip(
-        id = "slash_help",
-        label = "/help",
-        prompt = "/help",
-        description = "Show this agent's commands",
-        slashName = "help"
-    ),
-    InputCommandChip(
-        id = "slash_settings",
-        label = "/settings",
-        prompt = "/settings",
-        description = "Open agent settings",
-        slashName = "settings"
-    ),
-    InputCommandChip(
-        id = "slash_summarize",
-        label = "/summarize",
-        prompt = "/summarize",
-        description = "Summarize the current chat or file",
-        slashName = "summarize"
-    ),
-    InputCommandChip(
-        id = "slash_status",
-        label = "/status",
-        prompt = "/status",
-        description = "Show current agent status",
-        slashName = "status"
-    ),
-    InputCommandChip(
-        id = "slash_tools",
-        label = "/tools",
-        prompt = "/tools",
-        description = "List available agent tools",
-        slashName = "tools"
-    ),
-    InputCommandChip(
-        id = "ocr",
-        label = "OCR",
-        prompt = "Extract key details from this attachment with OCR.",
-        description = "Extract attachment details",
-        slashName = "ocr"
-    ),
-    InputCommandChip(
-        id = "expense_files",
-        label = "Expense/Files",
-        prompt = "Review attached files and categorize expenses.",
-        description = "Review files and expenses",
-        slashName = "expense"
-    )
 )
 
 val HermesMockAttachments = listOf(

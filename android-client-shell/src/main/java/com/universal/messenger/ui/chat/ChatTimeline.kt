@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -19,6 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.NoAgentSelectedState
@@ -28,6 +32,7 @@ import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.isActive
 import com.universal.messenger.model.visibleText
+import com.universal.messenger.ui.CognitivePipeline
 import com.universal.messenger.ui.GenerativeUiRenderer
 import com.universal.messenger.ui.motion.HermesTimelineMotionItem
 import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
@@ -53,7 +58,9 @@ fun ChatTimeline(
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
     onRetryMessage: ((Int) -> Unit)? = null,
+    onRetryFailedMessages: (() -> Unit)? = null,
     onDeleteMessage: ((Int) -> Unit)? = null,
+    onCopied: (() -> Unit)? = null,
     assistantDisplayName: String = "Assistant",
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content ->
         HermesTimelineMotionItem { content() }
@@ -83,7 +90,11 @@ fun ChatTimeline(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = tokens.spacing.xxl * 32),
+                .widthIn(max = 720.dp)
+                .imePadding()
+                .semantics {
+                    collectionInfo = CollectionInfo(rowCount = displayItems.size, columnCount = 1)
+                },
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.md),
             contentPadding = PaddingValues(
                 start = tokens.spacing.md,
@@ -100,7 +111,18 @@ fun ChatTimeline(
                 item(key = "no-agent-selected") {
                     timelineItem { NoAgentSelectedPlaceholder(state = noAgentSelectedState) }
                 }
-            } else if (displayItems.isNotEmpty()) {
+            } else if (thoughts.isNotEmpty() && thoughtDisplayMode != ThoughtDisplayMode.Hidden) {
+                item(key = "thought-pipeline-${thoughts.size}-${thoughts.last().state}") {
+                    timelineItem {
+                        CognitivePipeline(
+                            thoughts = thoughts,
+                            displayMode = thoughtDisplayMode
+                        )
+                    }
+                }
+            }
+
+            if (noAgentSelectedState == null && displayItems.isNotEmpty()) {
                 items(
                     items = displayItems,
                     key = { it.id }
@@ -110,7 +132,8 @@ fun ChatTimeline(
                             is ChatTimelineItem.Bubble -> ChatBubble(
                                 message = item.message,
                                 onRetryMessage = onRetryMessage,
-                                onDeleteMessage = onDeleteMessage
+                                onDeleteMessage = onDeleteMessage,
+                                onCopied = onCopied
                             )
                             is ChatTimelineItem.CommandEvent -> CommandEventRow(text = item.text)
                             is ChatTimelineItem.SduiCard -> GenerativeUiRenderer(
@@ -120,7 +143,7 @@ fun ChatTimeline(
                         }
                     }
                 }
-            } else {
+            } else if (noAgentSelectedState == null) {
                 item(key = "empty-timeline") {
                     timelineItem { EmptyTimelinePlaceholder() }
                 }
@@ -128,7 +151,12 @@ fun ChatTimeline(
 
             if (streamingState is StreamingState.Error) {
                 item(key = "streaming-error") {
-                    timelineItem { StreamingErrorStateCard(state = streamingState) }
+                    timelineItem {
+                        StreamingErrorStateCard(
+                            state = streamingState,
+                            onRetry = onRetryFailedMessages
+                        )
+                    }
                 }
             }
 

@@ -23,6 +23,7 @@ fun MessageContextMenuHost(
     message: ChatMessageUi,
     onRetry: ((Int) -> Unit)?,
     onDelete: ((Int) -> Unit)?,
+    onCopied: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -50,6 +51,7 @@ fun MessageContextMenuHost(
                 text = { Text("Copy") },
                 onClick = {
                     copyMessageText(context, message.text)
+                    onCopied?.invoke()
                     menuOpen = false
                 }
             )

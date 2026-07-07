@@ -16,6 +16,7 @@ import { seedDevAgents, seedBridgeAgents, validateAgentManifest, upsertAgent, up
 import { sanitizeAgent, fetchWithTimeout } from './lib/helpers.js';
 import { registerAgentRoutes } from './routes/agents.js';
 import { registerChatRoutes } from './routes/chat.js';
+import { registerAttachmentRoutes } from './routes/attachments.js';
 import { registerVaultRoutes } from './routes/vault.js';
 import { registerMockAgentRoutes } from './routes/mockAgents.js';
 import { registerWebConsoleRoute } from './routes/webConsole.js';
@@ -75,6 +76,7 @@ registerMobileSetupRoutes(app, {
 
 // Core API routes (paths + response shapes frozen for Android client contract)
 registerAgentRoutes(app);
+registerAttachmentRoutes(app);
 registerChatRoutes(app);
 registerVaultRoutes(app);
 registerMockAgentRoutes(app);

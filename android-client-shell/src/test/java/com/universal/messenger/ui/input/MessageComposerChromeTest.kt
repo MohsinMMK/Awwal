@@ -23,12 +23,12 @@ class MessageComposerChromeTest {
     }
 
     @Test
-    fun `composer inner controls are compact with visible add surface`() {
+    fun `composer inner controls meet chat touch target minimums`() {
         val chrome = messageComposerChrome()
 
         assertEquals(1f, chrome.addButtonContainerAlpha)
-        assertTrue(chrome.actionButtonSizeDp <= 44)
-        assertTrue(chrome.textFieldMinHeightDp <= 44)
+        assertTrue(chrome.actionButtonSizeDp >= 48)
+        assertTrue(chrome.textFieldMinHeightDp >= 48)
     }
 
     @Test

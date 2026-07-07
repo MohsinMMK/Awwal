@@ -13,5 +13,6 @@ data class AgentEntity(
     val agentType: String = "hermes",
     val status: String = "connected",
     val capabilities: String = "",
+    val runtimeCapabilitiesJson: String = "",
     val validatedAt: Long = 0L
 )
