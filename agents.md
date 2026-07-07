@@ -115,8 +115,8 @@ android-client-shell/build/outputs/apk/release/AwwalAndroidClient-release.apk
 Current local app version:
 
 ```text
-versionName = 1.0.24
-versionCode = 24
+versionName = 1.0.25
+versionCode = 25
 ```
 
 ### Current Mobile UI
@@ -143,6 +143,10 @@ versionCode = 24
 - Local notifications for queued retry
 - WorkManager retry for failed messages
 - Command palette and SDUI action approval
+- Runtime capability model stored per agent (Room schema version 7)
+- Native connected-agent approval dialog from `ACTION_FRAME kind=approval_request`
+- Run-aware stop action when connected agent advertises `runStop`
+- Capability-gated attachment handling; connected mode blocks unsupported uploads instead of fake OCR
 - Production Readiness Hub and diagnostics export
 
 ## Gateway
@@ -156,7 +160,10 @@ Routes used by the Android client (phone contract):
 | `GET` | `/api/setup/codes/:code` | none | Redeem setup code |
 | `POST` | `/api/setup/connect-hermes` | Bearer gateway key | Register Hermes through gateway |
 | `GET` | `/api/chat/stream` | Bearer gateway key | SSE chat stream |
-| `POST` | `/api/chat/action` | Bearer gateway key | SDUI action routing |
+| `POST` | `/api/chat/stream` | Bearer gateway key | JSON stream request with attachment references |
+| `POST` | `/api/chat/attachments` | Bearer gateway key | Capability-gated raw attachment upload |
+| `DELETE` | `/api/chat/attachments/:attachmentId` | Bearer gateway key | Delete uploaded attachment |
+| `POST` | `/api/chat/action` | Bearer gateway key | SDUI/runtime action routing |
 | `GET` | `/api/agents` | Bearer gateway key | List connected agents |
 | `POST` | `/api/agents/connect` | Bearer gateway key + trusted origin | Register a non-Hermes agent |
 | `DELETE` | `/api/agents/:agentId` | Bearer gateway key + trusted origin | Disconnect an agent |
@@ -203,6 +210,9 @@ Key environment variables:
 | `HERMES_UPSTREAM_URL` | Hermes loopback URL (default `http://127.0.0.1:8642`). |
 | `HERMES_UPSTREAM_KEY` | Hermes upstream API key. |
 | `HERMES_REQUEST_TIMEOUT_MS` | Upstream request timeout (default `15000`). |
+| `AWWAL_ATTACHMENT_MAX_BYTES` | Raw attachment upload size cap (default `10485760`). |
+| `AWWAL_ATTACHMENT_TTL_MS` | Upload reference TTL before stream redemption (default `900000`). |
+| `AWWAL_ATTACHMENT_MIME_ALLOWLIST` | Comma-separated accepted MIME types (default image/jpeg,image/png,image/webp,application/pdf,text/plain). |
 | `OPENCLAW_BRIDGE_ENABLED` | Mount `/agents/openclaw` bridge routes. |
 | `OPENCLAW_BRIDGE_KEY` / `OPENCLAW_UPSTREAM_URL` / `OPENCLAW_UPSTREAM_KEY` / `OPENCLAW_BRIDGE_BASE_PATH` | OpenClaw bridge wiring (default upstream `http://127.0.0.1:18789`). |
 | `ENABLE_MOCK_AGENTS` | Local mock agents (off by default in staging/prod). |
@@ -302,9 +312,9 @@ Install and launch on emulator:
 
 ```bash
 cd android-client-shell
-adb install -r build/outputs/apk/debug/AwwalAndroidClient-debug.apk
-adb shell am start -n com.universal.messenger/com.universal.messenger.MainActivity
-adb shell pm list packages | grep com.universal.messenger
+~/Library/Android/sdk/platform-tools/adb install -r build/outputs/apk/debug/AwwalAndroidClient-debug.apk
+~/Library/Android/sdk/platform-tools/adb shell am start -n com.universal.messenger/com.universal.messenger.MainActivity
+~/Library/Android/sdk/platform-tools/adb shell pm list packages | grep com.universal.messenger
 ```
 
 Full local smoke:
@@ -325,6 +335,9 @@ Visual smoke checklist:
 - Setup QR/paste flow saves gateway URL and access key.
 - Add Hermes registers through `/api/setup/connect-hermes`.
 - Sending `hi` streams a response or shows a clear error state.
+- Runtime activity pills show tool/thinking/memory/approval/run/session frames when gateway emits them.
+- Approval request frames open native approve/deny dialog.
+- Unsupported connected attachments fail visibly and do not produce mock OCR/cards.
 
 ## Troubleshooting
 
