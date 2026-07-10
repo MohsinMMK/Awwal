@@ -16,6 +16,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -147,32 +149,34 @@ class ChatViewModel(
         }
         gatewayPreferences?.let { preferences ->
             viewModelScope.launch {
-                preferences.gatewayBaseUrlOverride.collect { override ->
-                    val effectiveUrl = override ?: defaultGatewayBaseUrl
-                    streamProcessor.updateGatewayBaseUrl(effectiveUrl)
-                    _uiState.update { state ->
-                        state.copy(gatewayBaseUrl = effectiveUrl, error = null)
-                    }
-                    refreshGatewayConnectionStatus()
-                    refreshSetupDiscover()
-                }
-            }
-            viewModelScope.launch {
                 runCatching { preferences.migrateGatewayApiKeyToEncryptedStore() }
                     .onFailure { error ->
                         _uiState.update { state ->
                             state.copy(error = "Secure key migration failed: ${error.message}")
                         }
                     }
-                preferences.gatewayApiKeyOverride.collect { override ->
-                    val effectiveKey = override ?: defaultGatewayApiKey
-                    gatewayAuthProvider.setApiKey(effectiveKey)
-                    _uiState.update { state ->
-                        state.copy(gatewayApiKey = effectiveKey, error = null)
-                    }
-                    refreshGatewayConnectionStatus()
-                    refreshSetupDiscover()
+                combine(
+                    preferences.gatewayBaseUrlOverride,
+                    preferences.gatewayApiKeyOverride
+                ) { baseUrlOverride, apiKeyOverride ->
+                    Pair(
+                        baseUrlOverride ?: defaultGatewayBaseUrl,
+                        apiKeyOverride ?: defaultGatewayApiKey
+                    )
                 }
+                    .distinctUntilChanged()
+                    .collect { (effectiveUrl, effectiveKey) ->
+                        streamProcessor.updateGatewayBaseUrl(effectiveUrl)
+                        gatewayAuthProvider.setApiKey(effectiveKey)
+                        _uiState.update { state ->
+                            state.copy(
+                                gatewayBaseUrl = effectiveUrl,
+                                gatewayApiKey = effectiveKey,
+                                error = null
+                            )
+                        }
+                        refreshGatewayConnectionStatus()
+                    }
             }
             viewModelScope.launch {
                 preferences.onboardingCompleted.collect { completed ->
@@ -190,8 +194,7 @@ class ChatViewModel(
                     _uiState.update { it.copy(showOnboarding = true) }
                 }
             }
-        }
-        refreshGatewayConnectionStatus()
+        } ?: refreshGatewayConnectionStatus()
 
         chatDao.let { dao ->
             viewModelScope.launch {
@@ -222,7 +225,12 @@ class ChatViewModel(
                 }
                 inboxCollectionJob = launch {
                     dao.getInboxSummaries().collect { summaries ->
-                        _uiState.update { it.copy(inboxSummaries = summaries) }
+                        _uiState.update {
+                            it.copy(
+                                inboxSummaries = summaries,
+                                initialContentLoaded = true
+                            )
+                        }
                     }
                 }
                 observeSessions(_uiState.value.activeAgentId)
@@ -594,8 +602,33 @@ class ChatViewModel(
     }
 
     private fun updateGatewayCredentials(baseUrl: String, apiKey: String) {
-        updateGatewayBaseUrl(baseUrl)
-        updateGatewayApiKey(apiKey)
+        val normalizedUrl = baseUrl.trim().trimEnd('/')
+        val normalizedKey = apiKey.trim()
+        if (normalizedUrl.isBlank()) {
+            _uiState.update { it.copy(error = "Gateway URL cannot be empty.") }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                gatewayPreferences?.setGatewayCredentialsOverride(normalizedUrl, normalizedKey)
+                    ?: run {
+                        streamProcessor.updateGatewayBaseUrl(normalizedUrl)
+                        gatewayAuthProvider.setApiKey(normalizedKey)
+                        _uiState.update {
+                            it.copy(
+                                gatewayBaseUrl = normalizedUrl,
+                                gatewayApiKey = normalizedKey,
+                                error = null
+                            )
+                        }
+                        refreshGatewayConnectionStatus()
+                    }
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(error = "Unable to save gateway credentials: ${error.message}")
+                }
+            }
+        }
     }
 
     private fun resetGatewayApiKey() {

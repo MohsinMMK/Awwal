@@ -15,3 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AwwalAndroidClient"
+
+include(":benchmark")

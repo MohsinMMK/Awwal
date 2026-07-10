@@ -10,7 +10,6 @@ val SlateInputSurface = Color(0xFF10141A)
 val SlateOverlay = Color(0xCC0B0D10)
 val WhitePrimary = Color(0xFFF8FAFC)
 val CoolGraySecondary = Color(0xFFB6C2D3)
-val MutedGrayTertiary = Color(0xFF8A97AA)
 val MonochromeSlateBorder = Color(0xFF334155)
 val SlateBorderSubtle = Color(0xFF243041)
 val CoolSlateBlueAccent = Color(0xFF8CBFFF)
@@ -26,7 +25,6 @@ val LightInputSurface = Color(0xFFF3F0EA)
 val LightOverlay = Color(0xCCFFFFFF)
 val LightTextPrimary = Color(0xFF171717)
 val LightTextSecondary = Color(0xFF6F6B64)
-val LightTextTertiary = Color(0xFFA39E96)
 val LightBorder = Color(0xFFDCD6CC)
 val LightBorderSubtle = Color(0xFFECE7DE)
 val LightAccentHighlight = Color(0xFF171717)
@@ -39,11 +37,8 @@ val HermesAgentLavenderSoft = Color(0xFFE2DEFF)
 val HermesAgentCoral = Color(0xFFE1605A)
 val HermesAgentCoralSoft = Color(0xFFFFD9D5)
 val HermesInk = Color(0xFF171717)
-val HermesWarmCanvas = LightBackground
-
 // Semantic mappings for compatibility.
 val SlateBackground = SoftObsidian
-val SlateSurface = DeepCharcoalSlate
 val SlateBorder = MonochromeSlateBorder
 val SlateTextPrimary = WhitePrimary
 val SlateTextSecondary = CoolGraySecondary

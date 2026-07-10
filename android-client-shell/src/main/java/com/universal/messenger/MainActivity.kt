@@ -6,16 +6,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -39,8 +36,7 @@ import com.universal.messenger.network.GatewayHttpClientFactory
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.StreamSourceMode
 import com.universal.messenger.scanner.QrScannerActivity
-import com.universal.messenger.ui.shell.HermesAppSection
-import com.universal.messenger.ui.shell.HermesAppShell
+import com.universal.messenger.ui.navigation.AwwalNavHost
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatViewModel
@@ -60,13 +56,8 @@ class MainActivity : FragmentActivity() {
         requestNotificationPermissionIfNeeded()
 
         setContent {
-            val uiState by viewModel.uiState.collectAsState()
-            var currentSection by rememberSaveable { mutableStateOf(HermesAppSection.Home) }
-            LaunchedEffect(uiState.pendingShareText, uiState.pendingShareAttachment) {
-                if (uiState.pendingShareText != null || uiState.pendingShareAttachment != null) {
-                    currentSection = HermesAppSection.Chat
-                }
-            }
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            ReportDrawnWhen { uiState.initialContentLoaded }
             val qrScannerLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
             ) { result ->
@@ -80,18 +71,9 @@ class MainActivity : FragmentActivity() {
             }
 
             UniversalMessengerTheme {
-                HermesAppShell(
+                AwwalNavHost(
                     uiState = uiState,
-                    currentSection = currentSection,
-                    onSectionChange = { currentSection = it },
-                    onIntent = { intent ->
-                        viewModel.handleIntent(intent)
-                        when (intent) {
-                            is ChatIntent.OpenChat -> currentSection = HermesAppSection.Chat
-                            ChatIntent.OpenAgents -> currentSection = HermesAppSection.Agents
-                            else -> Unit
-                        }
-                    },
+                    onIntent = viewModel::handleIntent,
                     onUnlockVault = {
                         promptVaultUnlock { unlocked ->
                             if (unlocked) {
@@ -145,7 +127,6 @@ class MainActivity : FragmentActivity() {
                 attachment = attachment
             )
         )
-        viewModel.handleIntent(ChatIntent.OpenChat(agentId = "hermes"))
     }
 
     private fun shareConversationText(text: String) {

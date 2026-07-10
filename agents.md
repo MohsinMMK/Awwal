@@ -1,323 +1,186 @@
-# Awwal - Current Project Manual
+# Awwal Project Manual
 
 **Repository:** [github.com/MohsinMMK/awwal](https://github.com/MohsinMMK/awwal) (private)
 
 Awwal is a mobile-first AI agent messaging system:
 
-- Native Android Jetpack Compose app in `android-client-shell`
-- Express + SSE gateway in `gateway-orchestrator`
-- Server-side agent bridges for Hermes and optional OpenClaw
-- Khanect VPS deployment at `https://awwal.khanect.com`
+- Android Jetpack Compose app: `android-client-shell`
+- Express + SSE gateway: `gateway-orchestrator`
+- Server-side Hermes bridge and optional OpenClaw bridge
+- Production gateway: `https://awwal.khanect.com`
 
-This file describes the current project state only.
+Keep this file short and current. Detailed procedures belong in linked component docs.
 
-## Agent Operating Mode
+## Agent Operating Rules
 
-- Treat user requests as orchestratable goals: clarify only when blocked; plan, edit, test, report.
-- In cmux, launch other CLIs, subagents, and agents to gather context or execute parallel work.
-- This pi session mainly has opencode/OpenAI Codex models and opencode Go models.
-- Paid Grok access is separate; use Grok Composer 2.5 when its model/context is better for task.
-- One lead agent owns final changes. Report concise: outcome, files, tests, blockers.
-
-### cmux / Grok Composer Delegation
-
-Use this workflow when the user asks to use Grok Composer, c-max/cmux, another terminal tab, or another running AI session for research/review.
-
-1. Discover the target session:
-   ```bash
-   cmux tree --all --id-format both
-   cmux read-screen --surface <surface-ref> --scrollback --lines 80
-   ```
-   Current common target: workspace `Grok composer`, surface title `grok`, model line `Composer 2.5`.
-2. Send the task prompt to that surface instead of doing the work locally:
-   ```bash
-   cmux send --surface <surface-ref> "<full task prompt>"
-   cmux send-key --surface <surface-ref> Enter
-   ```
-   If `cmux paste-buffer` says `Surface is not a terminal`, use `cmux send` directly.
-3. Monitor progress and read results:
-   ```bash
-   cmux read-screen --surface <surface-ref> --scrollback --lines 200
-   ```
-4. For long or detailed results, ask the other session to write an artifact outside the repo, then read it locally:
-   ```text
-   Write the full result to /tmp/<descriptive-name>.md. Do not edit repo. Print DONE and path.
-   ```
-5. Verify completion before using results. Require all practical signals:
-   ```bash
-   cmux read-screen --surface <surface-ref> --scrollback --lines 120
-   ls -l /tmp/<descriptive-name>.md
-   tail -40 /tmp/<descriptive-name>.md
-   ```
-   Completion signals: terminal back at prompt/idle, no active `Waiting for response` / `Thinking` / tool spinner, screen shows `DONE` or `Turn completed`, artifact exists with non-zero size, artifact tail has expected ending (for example `End of brief`). If any signal missing, keep monitoring or ask session to print `DONE + path` again.
-6. Lead session synthesizes and applies changes. Other session does research/review unless explicitly asked to edit. Keep secrets out of prompts and artifacts.
+- Treat requests as goals: clarify only when blocked; inspect, plan, edit, test, report.
+- One lead agent owns final repository changes. Avoid concurrent writers in same working tree.
+- Delegate research/review when useful; lead independently verifies results.
+- Report concise: outcome, files, tests, blockers, residual risks.
+- Preserve unrelated uncommitted work. Never overwrite or revert it without operator approval.
+- Read existing implementation before changing architecture.
+- Measure performance before optimizing. Debug-emulator timing is diagnostic only.
+- Never commit, print, or delegate secrets.
+- Detailed cmux/Grok workflow: [`docs/agent-delegation.md`](docs/agent-delegation.md).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  Phone["Android app\ncom.universal.messenger"]
+  Phone["Android\ncom.universal.messenger"]
   Gateway["Awwal Gateway\nHTTPS + SSE"]
   Hermes["Hermes\n127.0.0.1:8642"]
   OpenClaw["OpenClaw\n127.0.0.1:18789"]
 
   Phone -->|"Bearer GATEWAY_API_KEY"| Gateway
-  Phone -->|"/api/chat/stream + /api/chat/action"| Gateway
   Gateway -->|"server-side bridge keys"| Hermes
   Gateway -.->|"optional bridge"| OpenClaw
 ```
 
-| Layer | Role | Secrets on phone |
+| Layer | Responsibility | Phone secrets |
 | --- | --- | --- |
-| Android app | Chat UI, Home inbox, agent picker, setup, settings, diagnostics | `GATEWAY_API_KEY` only |
-| Gateway | Auth, setup QR/codes, SSE chat stream, SDUI action routing, agent registry, bridges | All bridge/upstream keys |
-| Hermes | Inference and tools behind gateway bridge | Never on phone |
+| Android | Chat UI, inbox, setup, settings, diagnostics | `GATEWAY_API_KEY` only |
+| Gateway | Auth, SSE, actions, agents, setup, bridges | Bridge/upstream keys stay here |
+| Hermes/OpenClaw | Inference and tools behind gateway | Never exposed to phone |
 
-## Repository Layout
-
-```text
-android-client-shell/         Single Android app package: com.universal.messenger
-gateway-orchestrator/         Express gateway, setup/admin pages, SSE, bridge adapters
-deploy/                       Systemd units + reverse-proxy snippets (awwal, hermes, openclaw)
-deploy/khanect/               Khanect VPS nginx site, gateway.env template, connect guide
-docs/                         Current release/readiness docs
-scripts/                      VPS, release, smoke, and helper scripts
-test.sh                       Local gateway + Android scaffold verification
-.github/workflows/            CI (gateway + android) and android-release.yml
-```
-
-## Android App
-
-Current package:
+## Repository Map
 
 ```text
-com.universal.messenger
+android-client-shell/           Root Android application module
+android-client-shell/benchmark/ Macrobenchmark + Baseline Profile producer
+gateway-orchestrator/           Express gateway and agent bridges
+deploy/                         systemd and reverse-proxy assets
+deploy/khanect/                 Production VPS configuration and phone connect guide
+docs/                           Release, readiness, contracts, delegation
+scripts/                        Deployment, release, and smoke helpers
+.github/workflows/              CI and Android release workflow
+test.sh                         Local gateway + Android scaffold verification
 ```
 
-There are no `dev`, `staging`, or `prod` app flavors. The same installed app points to any gateway through the setup QR/link flow or Settings.
+Authoritative component docs:
 
-Build commands:
+- Android: [`android-client-shell/README.md`](android-client-shell/README.md)
+- Performance: [`android-client-shell/benchmark/README.md`](android-client-shell/benchmark/README.md)
+- Gateway/API/env: [`gateway-orchestrator/README.md`](gateway-orchestrator/README.md)
+- Khanect deploy/pairing: [`deploy/khanect/ANDROID_CONNECT.md`](deploy/khanect/ANDROID_CONNECT.md)
+- APK release flow: [`docs/android-apk-release-flow.md`](docs/android-apk-release-flow.md)
+- Attachment contract: [`docs/hermes-attachment-upload-contract.md`](docs/hermes-attachment-upload-contract.md)
+- Readiness: [`docs/production-readiness-plan.md`](docs/production-readiness-plan.md)
+
+## Android Invariants
+
+Current identity:
+
+```text
+package = com.universal.messenger
+versionName = 1.0.25
+versionCode = 25
+minSdk = 26
+targetSdk = 37
+```
+
+No dev/staging/prod product flavors. Setup QR/link or Settings selects gateway.
+
+### Navigation
+
+Source of truth:
+
+```text
+android-client-shell/src/main/java/com/universal/messenger/ui/navigation/AwwalNavigation.kt
+```
+
+- Typed routes: Home, Agents, Settings, Vault, Chat (`agentId`, optional `sessionId`).
+- `NavHost` owns system/gesture Back. Do not add root `BackHandler` to `MainActivity`.
+- Toolbar Up uses `navigateUp()`; never hard-code Chat Back to Home.
+- Home -> Chat -> Back returns Home. Agents -> Chat -> Back returns Agents.
+- Root Back delegates to Android and exits to launcher.
+- Chat agent/session changes replace current Chat entry; no nested Chat history.
+- Dock visible on Home/Agents/Settings/Vault; hidden on Chat.
+- Incoming shares are consumed only after target Hermes route and active identity stabilize.
+- Chat-local overlays consume Back before Chat destination pops.
+- Route arguments contain stable IDs only; ViewModel/Room reload domain state.
+
+Regression tests:
+
+```text
+android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/AwwalNavigationInstrumentedTest.kt
+```
+
+### State, Runtime Truth, and Startup
+
+- `MainActivity` collects `ChatViewModel.uiState` with `collectAsStateWithLifecycle()`.
+- `ReportDrawnWhen` waits for initial Room inbox readiness through `initialContentLoaded`.
+- Gateway URL/API-key flows combine before initial health/discovery refresh.
+- Gateway owns runtime capability truth. Do not infer unsupported client capabilities.
+- Connected attachment uploads are capability-gated; never restore fake OCR behavior.
+- Bridge/upstream keys must never enter Android storage, responses, logs, or setup QR payloads.
+
+### Current Mobile Surface
+
+- Dock tabs: Home, Agents, Settings; `+` opens guided setup.
+- Home has search, All/Pinned/Archived filters, Room conversation rows, empty state.
+- Vault opens from Settings -> Advanced.
+- Setup flow: Agent -> QR -> Verify -> Chat.
+- Chat supports SSE activity frames, approvals, commands, run stop, attachments, retry, and sharing.
+
+## Gateway Invariants
+
+- Android phone contract lives under `/api/setup`, `/api/chat`, `/api/agents`, `/api/vault`, and `/api/audit`.
+- Trusted-origin checks protect mutating agent/command routes where documented.
+- `/`, `/setup`, `/admin`, mobile bundle, claims, and mock-agent surfaces are operator/development concerns, not phone contract by default.
+- Hermes bridge mounts under `/agents/hermes` when enabled.
+- OpenClaw bridge mounts under `/agents/openclaw` when enabled.
+- Production/staging disable mock and development seeds by default.
+- JSON file is default store; `DATABASE_URL` enables Postgres.
+- Full routes and environment variables: [`gateway-orchestrator/README.md`](gateway-orchestrator/README.md).
+
+## Essential Commands
+
+### Gateway
+
+```bash
+cd gateway-orchestrator
+npm test
+npm start
+```
+
+### Android
 
 ```bash
 cd android-client-shell
-./gradlew assembleDebug
-./gradlew assembleDebug -Pawwal.gateway.url=https://awwal.khanect.com
-./gradlew assembleRelease
+./gradlew testDebug lintDebug assembleDebug assembleRelease --no-daemon
+./gradlew connectedDebugAndroidTest --no-daemon
 ```
 
-APK paths:
+APK outputs:
 
 ```text
 android-client-shell/build/outputs/apk/debug/AwwalAndroidClient-debug.apk
 android-client-shell/build/outputs/apk/release/AwwalAndroidClient-release.apk
 ```
 
-Current local app version:
-
-```text
-versionName = 1.0.25
-versionCode = 25
-```
-
-### Current Mobile UI
-
-- Home shows search, All/Pinned/Archived filters, conversation rows, and a centered empty state when no chats exist.
-- Compact phone top-level screens use the Material 3 Expressive floating dock.
-- Dock tabs: Home, Agents, Settings.
-- Dock `+` opens the guided Connect Hermes setup sheet.
-- Chat hides the app-level dock until the user taps back.
-- Vault is not in the dock; open it from Settings -> Advanced.
-- Setup uses a Material 3 Expressive guided bottom sheet: Agent -> QR -> Verify -> Chat.
-- Setup header is dynamic (`Connect Hermes` / `Connect OpenClaw`) with a compact copy-brief icon for AI-assisted VPS setup instructions.
-- Setup step rail shows icon + label only for the active step; completed/future steps collapse to faded icon-only chips.
-- QR setup step separates VPS key retrieval from website QR generation, shows Website + Scan QR in one row, and includes a paste area for setup code/link fallback.
-
-### Current Android Capabilities
-
-- Room-backed conversations and inbox summaries
-- Keystore-encrypted gateway key storage
-- Gateway setup QR/link parsing
-- CameraX + ML Kit QR scanning
-- Ktor SSE streaming
-- Photo Picker, SAF, Sharesheet, and voice attachment UI
-- Local notifications for queued retry
-- WorkManager retry for failed messages
-- Command palette and SDUI action approval
-- Runtime capability model stored per agent (Room schema version 7)
-- Native connected-agent approval dialog from `ACTION_FRAME kind=approval_request`
-- Run-aware stop action when connected agent advertises `runStop`
-- Capability-gated attachment handling; connected mode blocks unsupported uploads instead of fake OCR
-- Production Readiness Hub and diagnostics export
-
-## Gateway
-
-Routes used by the Android client (phone contract):
-
-| Method | Path | Auth | Purpose |
-| --- | --- | --- | --- |
-| `GET` | `/api/setup/discover` | Bearer gateway key | Gateway + agent health |
-| `POST` | `/api/setup/codes` | Bearer gateway key | 15-minute single-use setup code |
-| `GET` | `/api/setup/codes/:code` | none | Redeem setup code |
-| `POST` | `/api/setup/connect-hermes` | Bearer gateway key | Register Hermes through gateway |
-| `GET` | `/api/chat/stream` | Bearer gateway key | SSE chat stream |
-| `POST` | `/api/chat/stream` | Bearer gateway key | JSON stream request with attachment references |
-| `POST` | `/api/chat/attachments` | Bearer gateway key | Capability-gated raw attachment upload |
-| `DELETE` | `/api/chat/attachments/:attachmentId` | Bearer gateway key | Delete uploaded attachment |
-| `POST` | `/api/chat/action` | Bearer gateway key | SDUI/runtime action routing |
-| `GET` | `/api/agents` | Bearer gateway key | List connected agents |
-| `POST` | `/api/agents/connect` | Bearer gateway key + trusted origin | Register a non-Hermes agent |
-| `DELETE` | `/api/agents/:agentId` | Bearer gateway key + trusted origin | Disconnect an agent |
-| `GET` | `/api/agents/:agentId/commands` | Bearer gateway key | List slash commands |
-| `POST` | `/api/agents/:agentId/commands/execute` | Bearer gateway key + trusted origin | Execute a slash command |
-| `POST` | `/api/vault/pairing-tokens` | Bearer gateway key + vault access | Create pairing token |
-| `GET` | `/api/vault/pairing-tokens` | Bearer gateway key + vault access | List pairing tokens |
-| `PATCH` | `/api/vault/pairing-tokens/:tokenId` | Bearer gateway key + vault access | Update pairing token |
-| `POST` | `/api/vault/pairing-tokens/:tokenId/regenerate` | Bearer gateway key + vault access | Rotate pairing token secret |
-| `POST` | `/api/vault/revoke` | Bearer gateway key + vault access | Revoke pairing token |
-| `GET` | `/api/audit/events` | Bearer gateway key | Recent audit events |
-
-Operator/setup surface only (not in the phone contract):
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/` | Website landing page |
-| `GET` | `/setup` | Operator setup wizard |
-| `GET` | `/admin` | Operator health/audit console (in-page key) |
-| `GET` | `/api/setup/mobile-bundle` | Single-call gateway URL + key + deep link for QR generators |
-| `POST` | `/api/agents/claim` | Claim a pre-registered agent |
-| `GET` | `/api/agents/:agentId/sessions` | List agent sessions |
-| `GET` | `/api/agents/:agentId/capabilities` | List agent capabilities |
-| `GET`/`POST` | `/api/mock-agents/:agentId/...` | Local mock-agent surfaces (when `ENABLE_MOCK_AGENTS=true`) |
-
-Hermes bridge routes are mounted under `/agents/hermes` (path configurable via `HERMES_BRIDGE_BASE_PATH`) when `HERMES_BRIDGE_ENABLED=true`. OpenClaw bridge is mounted under `/agents/openclaw` when `OPENCLAW_BRIDGE_ENABLED=true`. All bridge and upstream keys stay server-side.
-
-Key environment variables:
-
-| Variable | Purpose |
-| --- | --- |
-| `NODE_ENV` | `development` (default) / `staging` / `production`. Staging and production disable mock/seed defaults. |
-| `PORT` | Gateway HTTP port (default `3000`). |
-| `GATEWAY_API_KEY` | Android and operator API auth. |
-| `PUBLIC_GATEWAY_BASE_URL` | Canonical HTTPS gateway URL (used in setup responses). |
-| `TRUST_PROXY` | `1`/`true` to honor `X-Forwarded-*` (enable behind nginx). |
-| `AWWAL_GATEWAY_DATA_FILE` | JSON store path (default `./.awwal-gateway-store.json`). |
-| `DATABASE_URL` | Optional Postgres store; falls back to JSON file. |
-| `TLS_KEY_PATH` / `TLS_CERT_PATH` | Optional built-in TLS (otherwise terminate at nginx). |
-| `HERMES_ALLOWED_ORIGINS` | Comma-separated CORS allowlist (production only). |
-| `HERMES_BRIDGE_ENABLED` | Mount `/agents/hermes` bridge routes. |
-| `HERMES_BRIDGE_KEY` | Gateway-to-bridge auth. |
-| `HERMES_BRIDGE_BASE_PATH` | Public bridge path (default `/agents/hermes`). |
-| `HERMES_UPSTREAM_URL` | Hermes loopback URL (default `http://127.0.0.1:8642`). |
-| `HERMES_UPSTREAM_KEY` | Hermes upstream API key. |
-| `HERMES_REQUEST_TIMEOUT_MS` | Upstream request timeout (default `15000`). |
-| `AWWAL_ATTACHMENT_MAX_BYTES` | Raw attachment upload size cap (default `10485760`). |
-| `AWWAL_ATTACHMENT_TTL_MS` | Upload reference TTL before stream redemption (default `900000`). |
-| `AWWAL_ATTACHMENT_MIME_ALLOWLIST` | Comma-separated accepted MIME types (default image/jpeg,image/png,image/webp,application/pdf,text/plain). |
-| `OPENCLAW_BRIDGE_ENABLED` | Mount `/agents/openclaw` bridge routes. |
-| `OPENCLAW_BRIDGE_KEY` / `OPENCLAW_UPSTREAM_URL` / `OPENCLAW_UPSTREAM_KEY` / `OPENCLAW_BRIDGE_BASE_PATH` | OpenClaw bridge wiring (default upstream `http://127.0.0.1:18789`). |
-| `ENABLE_MOCK_AGENTS` | Local mock agents (off by default in staging/prod). |
-| `ENABLE_DEV_SEED` | Seed dev agents (off by default in staging/prod). |
-| `ENABLE_BRIDGE_SEED` | Auto-register bridge agents on first boot. |
-
-## Khanect VPS
-
-Current production gateway:
-
-```text
-https://awwal.khanect.com
-```
-
-SSH:
+Install and launch:
 
 ```bash
-ssh -i ~/.ssh/codex-hostinger-admin -o StrictHostKeyChecking=accept-new root@194.164.149.3
+adb install -r build/outputs/apk/debug/AwwalAndroidClient-debug.apk
+adb shell am start -n com.universal.messenger/com.universal.messenger.MainActivity
 ```
 
-Health check:
-
-```bash
-ssh -i ~/.ssh/codex-hostinger-admin root@194.164.149.3 \
-  'hostname; uptime; systemctl is-active awwal-gateway nginx; ss -tlnp | grep -E ":80|:443|:3000|:8642"'
-```
-
-Fetch current gateway API key for setup pairing (do not commit the value):
-
-```bash
-ssh -i ~/.ssh/codex-hostinger-admin -o StrictHostKeyChecking=accept-new root@194.164.149.3 \
-  'sudo sed -n "s/^GATEWAY_API_KEY=//p" /etc/awwal/gateway.env | head -n1'
-```
-
-Copy key to local clipboard for QR/setup website:
-
-```bash
-ssh -i ~/.ssh/codex-hostinger-admin -o StrictHostKeyChecking=accept-new root@194.164.149.3 \
-  'sudo sed -n "s/^GATEWAY_API_KEY=//p" /etc/awwal/gateway.env | head -n1' | tr -d '\r\n' | pbcopy
-```
-
-Deploy gateway:
-
-```bash
-SKIP_DNS=1 DEPLOY_HOST=root@194.164.149.3 ./scripts/bootstrap-khanect-vps.sh
-```
-
-Verify:
-
-```bash
-curl -s https://awwal.khanect.com/
-curl -s -H "Authorization: Bearer $GATEWAY_API_KEY" \
-  https://awwal.khanect.com/api/setup/discover
-```
-
-## Install From GitHub
-
-GitHub Actions workflow:
-
-```text
-.github/workflows/android-release.yml
-```
-
-Default output:
-
-```text
-AwwalAndroidClient-debug.apk
-```
-
-The workflow accepts:
-
-| Input | Default |
-| --- | --- |
-| `gateway_url` | `https://awwal.khanect.com` |
-| `include_api_key` | `false` |
-| `publish_release` | `false` |
-
-Use workflow artifacts for normal operator testing. Use GitHub Releases only when `publish_release=true` or a `v*` tag is pushed.
-
-## Testing
-
-Gateway unit tests:
-
-```bash
-cd gateway-orchestrator && npm test
-```
-
-Android checks:
+### Profiles and Benchmarks
 
 ```bash
 cd android-client-shell
-./gradlew testDebug lintDebug assembleDebug --no-daemon
-./gradlew assembleRelease --no-daemon
+./gradlew generateBaselineProfile --no-daemon
+./gradlew :benchmark:assembleBenchmarkRelease --no-daemon
 ```
 
-Install and launch on emulator:
+- Generated profiles live under `src/release/generated/baselineProfiles/`.
+- Release APK must contain `assets/dexopt/baseline.prof` and `baseline.profm`.
+- Run release-grade Macrobenchmarks on physical hardware.
+- Emulator suppression is smoke-only; never use emulator metrics as release gates.
+- `androidx.baselineprofile` currently uses `1.5.0-alpha07` for AGP 9.2 compatibility.
 
-```bash
-cd android-client-shell
-~/Library/Android/sdk/platform-tools/adb install -r build/outputs/apk/debug/AwwalAndroidClient-debug.apk
-~/Library/Android/sdk/platform-tools/adb shell am start -n com.universal.messenger/com.universal.messenger.MainActivity
-~/Library/Android/sdk/platform-tools/adb shell pm list packages | grep com.universal.messenger
-```
-
-Full local smoke:
+### Full Local Smoke
 
 ```bash
 cd gateway-orchestrator && npm start
@@ -326,28 +189,40 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 ./test.sh
 ```
 
-Visual smoke checklist:
+## Production and Release
 
-- Home empty state is visible on fresh install.
-- Floating dock is visible on Home, Agents, Settings.
-- Dock is hidden in Chat.
-- Dock `+` opens Connect Hermes.
-- Setup QR/paste flow saves gateway URL and access key.
-- Add Hermes registers through `/api/setup/connect-hermes`.
-- Sending `hi` streams a response or shows a clear error state.
-- Runtime activity pills show tool/thinking/memory/approval/run/session frames when gateway emits them.
-- Approval request frames open native approve/deny dialog.
-- Unsupported connected attachments fail visibly and do not produce mock OCR/cards.
+- Public gateway: `https://awwal.khanect.com`
+- VPS host: `root@194.164.149.3`
+- SSH key: `~/.ssh/codex-hostinger-admin`
+- Deploy script: `SKIP_DNS=1 DEPLOY_HOST=root@194.164.149.3 ./scripts/bootstrap-khanect-vps.sh`
+- Never commit `/etc/awwal/gateway.env` values or bake API key into normal artifacts.
+- Pairing/deployment commands: [`deploy/khanect/ANDROID_CONNECT.md`](deploy/khanect/ANDROID_CONNECT.md).
+- GitHub workflow: `.github/workflows/android-release.yml`.
+- Normal operator testing uses workflow artifacts; publish release only when requested or through `v*` tag.
+
+## Required Smoke Checks
+
+- Home empty state appears on clean install.
+- Dock visible on Home/Agents/Settings and hidden in Chat.
+- Home -> Chat -> toolbar Up restores Home dock.
+- Agents -> Chat -> system/gesture Back restores Agents dock without finishing Activity.
+- Home root Back exits to launcher.
+- Chat session switch does not create nested Chat destination.
+- Incoming shared content reaches composer before pending share clears.
+- Setup QR/paste saves gateway URL/key and connects Hermes through gateway.
+- Sending `hi` streams response or presents clear error.
+- Runtime activity and approval frames render; approve/deny works.
+- Unsupported attachments fail visibly without mock OCR/cards.
 
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| No dock | Leave Chat with back; setup sheet may be covering Home |
-| Empty state missing | Home has at least one conversation; clear app data or archive/delete chats |
-| Phone cannot chat | Settings URL/key, gateway health, Hermes registration |
-| Setup QR rejected | Regenerate a 15-minute Awwal setup code |
+| No dock | Current destination may be Chat or setup sheet covers root; Chat Back must restore origin dock |
+| Empty state missing | Conversations exist; clear app data or archive/delete chats |
+| Phone cannot chat | Gateway URL/key, gateway health, Hermes registration |
+| Setup QR rejected | Generate new 15-minute setup code |
 | `/setup` missing | Deploy current gateway |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | `adb uninstall com.universal.messenger`, then install again |
-| Gateway upstream unhealthy | Check `HERMES_UPSTREAM_KEY` and Hermes on `127.0.0.1:8642` |
-| `./test.sh` auth failures | Export `GATEWAY_API_KEY` |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Uninstall `com.universal.messenger`, then reinstall |
+| Gateway upstream unhealthy | Hermes key and service on `127.0.0.1:8642` |
+| `./test.sh` auth failure | Export matching `GATEWAY_API_KEY` |

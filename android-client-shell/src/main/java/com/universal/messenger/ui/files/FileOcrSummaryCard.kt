@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.ExtractedOcrSummary
-import com.universal.messenger.model.HermesReceiptOcrSummary
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesSurfaceCard
@@ -57,11 +56,6 @@ fun FileOcrSummaryCard(
             )
         }
     }
-}
-
-@Composable
-fun MockFileOcrSummaryCard(modifier: Modifier = Modifier) {
-    FileOcrSummaryCard(summary = HermesReceiptOcrSummary, modifier = modifier)
 }
 
 @Composable

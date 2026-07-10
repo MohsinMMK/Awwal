@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -145,6 +146,7 @@ fun ChatIntegrationRoute(
     onClearAttachments: () -> Unit = {},
     onVoiceMockClick: (() -> Unit)? = null,
     onShareConversation: (String) -> Unit = {},
+    consumePendingShare: Boolean = true,
     offlineModeState: OfflineModeState = OfflineModeState(
         enabled = false,
         label = "Agent gateway",
@@ -160,6 +162,20 @@ fun ChatIntegrationRoute(
     var deleteSessionId by remember(uiState.activeSessionId) { mutableStateOf<String?>(null) }
     var deleteSessionTitle by remember(uiState.activeSessionId) { mutableStateOf("") }
     var commandPaletteOpen by remember { mutableStateOf(false) }
+    BackHandler(
+        enabled = detailsOpen || pickerOpen || commandPaletteOpen || deleteSessionId != null
+    ) {
+        when {
+            deleteSessionId != null -> {
+                deleteAgentId = null
+                deleteSessionId = null
+                deleteSessionTitle = ""
+            }
+            commandPaletteOpen -> commandPaletteOpen = false
+            pickerOpen -> pickerOpen = false
+            detailsOpen -> detailsOpen = false
+        }
+    }
     val shellState = remember(
         uiState.messages,
         uiState.activeGenerativeUi,
@@ -203,7 +219,12 @@ fun ChatIntegrationRoute(
             localAttachments.add(attachment)
         }
     }
-    LaunchedEffect(uiState.pendingShareText, uiState.pendingShareAttachment) {
+    LaunchedEffect(
+        consumePendingShare,
+        uiState.pendingShareText,
+        uiState.pendingShareAttachment
+    ) {
+        if (!consumePendingShare) return@LaunchedEffect
         uiState.pendingShareText?.let { composerInitialText = it }
         uiState.pendingShareAttachment?.let { attachment ->
             if (localAttachments.none { it.id == attachment.id }) {

@@ -1,9 +1,7 @@
 package com.universal.messenger.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -420,126 +418,6 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun RenderGmailList(
-    schema: JsonObject,
-    onActionClick: (String, Map<String, String>) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val emails = schema["emails"]?.jsonArray ?: JsonArray(emptyList())
-    HermesDocumentCard(
-        modifier = modifier.padding(vertical = 8.dp),
-        borderColor = LocalHermesTokens.current.borders.default
-    ) {
-        HermesSectionHeader(
-            eyebrow = "Workspace inbox",
-            title = "Gmail list",
-            subtitle = "Mock inbox results with action affordances"
-        )
-
-        emails.forEachIndexed { index, emailItem ->
-            if (emailItem is JsonObject) {
-                val sender = emailItem["sender"]?.jsonPrimitive?.content ?: ""
-                val avatar = emailItem["avatar"]?.jsonPrimitive?.content ?: ""
-                val avatarColorHex = emailItem["avatarColor"]?.jsonPrimitive?.content ?: "#FFFFFF"
-                val subject = emailItem["subject"]?.jsonPrimitive?.content ?: ""
-                val snippet = emailItem["snippet"]?.jsonPrimitive?.content ?: ""
-                val date = emailItem["date"]?.jsonPrimitive?.content ?: ""
-
-                val avatarColor = try {
-                    Color(android.graphics.Color.parseColor(avatarColorHex))
-                } catch (_: Exception) {
-                    Color.Gray
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(avatarColor, shape = CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = avatar,
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = sender,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = date,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = subject,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = snippet,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    onActionClick(
-                                        "summarize_email",
-                                        mapOf("sender" to sender, "subject" to subject)
-                                    )
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(28.dp)
-                            ) {
-                                Text(
-                                    text = "Summarize Email",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                    if (index < emails.size - 1) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            thickness = 1.dp,
-                            modifier = Modifier.padding(top = 12.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun RenderExpenseChart(
     schema: JsonObject,
     onActionClick: (String, Map<String, String>) -> Unit,
@@ -634,45 +512,6 @@ private fun RenderExpenseChart(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
             )
-        }
-    }
-}
-
-@Composable
-private fun RenderCalendarEvent(
-    schema: JsonObject,
-    onActionClick: (String, Map<String, String>) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val title = schema["title"]?.jsonPrimitive?.content ?: "Calendar event"
-    val timeRange = schema["timeRange"]?.jsonPrimitive?.content ?: "Time pending"
-    val location = schema["location"]?.jsonPrimitive?.contentOrNull
-    val action = schema["action"] as? JsonObject
-    val actionId = action?.get("id")?.jsonPrimitive?.contentOrNull
-    val actionLabel = action?.get("label")?.jsonPrimitive?.contentOrNull ?: "Open Calendar"
-
-    HermesDocumentCard(
-        modifier = modifier.padding(vertical = 8.dp),
-        borderColor = LocalHermesTokens.current.borders.default
-    ) {
-        HermesSectionHeader(
-            eyebrow = "Calendar hold",
-            title = title,
-            subtitle = listOfNotNull(timeRange, location).joinToString(" • ")
-        )
-        if (actionId != null) {
-            OutlinedButton(
-                onClick = { onActionClick(actionId, mapOf("title" to title, "timeRange" to timeRange)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-            ) {
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
         }
     }
 }

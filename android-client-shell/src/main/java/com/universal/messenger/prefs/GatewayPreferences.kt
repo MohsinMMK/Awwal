@@ -46,6 +46,15 @@ class GatewayPreferences(
         }
     }
 
+    suspend fun setGatewayCredentialsOverride(url: String, apiKey: String) {
+        val encrypted = keystoreSecrets.encrypt(apiKey.trim())
+        context.gatewaySettingsDataStore.edit { prefs ->
+            prefs[GATEWAY_BASE_URL_KEY] = url.trim()
+            prefs[GATEWAY_API_KEY_ENCRYPTED_KEY] = encrypted
+            prefs.remove(GATEWAY_API_KEY_KEY)
+        }
+    }
+
     suspend fun migrateGatewayApiKeyToEncryptedStore() {
         val prefs = context.gatewaySettingsDataStore.data.first()
         val existing = decryptStoredApiKey(prefs[GATEWAY_API_KEY_ENCRYPTED_KEY])

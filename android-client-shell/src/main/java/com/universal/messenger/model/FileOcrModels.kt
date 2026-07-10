@@ -4,19 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
-/** Mock-only Files/OCR data used by Compose previews and SDUI cards. No upload, storage, OCR service, or permissions. */
-enum class MockOcrFileKind(val label: String) {
-    ReceiptImage("Receipt image"),
-    ItineraryPdf("Itinerary PDF"),
-    ExpenseSheet("Expense sheet")
-}
-
-data class MockOcrFile(
-    val attachment: InputAttachment,
-    val kind: MockOcrFileKind,
-    val detail: String
-)
-
+/** Mock-only OCR data used by Compose previews and SDUI cards. No upload, storage, or OCR service. */
 data class OcrActivityStep(
     val state: String,
     val activity: String,
@@ -50,24 +38,6 @@ data class ExtractedOcrSummary(
         })
     }
 }
-
-val HermesMockOcrFiles = listOf(
-    MockOcrFile(
-        attachment = HermesMockAttachments[0],
-        kind = MockOcrFileKind.ReceiptImage,
-        detail = "Cafe receipt • totals and tax visible"
-    ),
-    MockOcrFile(
-        attachment = HermesMockAttachments[1],
-        kind = MockOcrFileKind.ItineraryPdf,
-        detail = "LAX itinerary • dates, gates, confirmation"
-    ),
-    MockOcrFile(
-        attachment = HermesMockAttachments[2],
-        kind = MockOcrFileKind.ExpenseSheet,
-        detail = "Expense sheet • category totals"
-    )
-)
 
 val HermesMockOcrActivitySteps = listOf(
     OcrActivityStep(

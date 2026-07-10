@@ -129,11 +129,13 @@ fun HermesAppShell(
     uiState: ChatUiState,
     currentSection: HermesAppSection,
     onSectionChange: (HermesAppSection) -> Unit,
+    onNavigateBack: () -> Unit,
     onIntent: (ChatIntent) -> Unit,
     onUnlockVault: () -> Unit,
     onScanSetupQr: () -> Unit = {},
     onExportDiagnostics: () -> Unit = {},
     onShareConversation: (String) -> Unit = {},
+    consumePendingShare: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val topLevelSection = when (currentSection) {
@@ -166,13 +168,15 @@ fun HermesAppShell(
                 onIntent = onIntent,
                 onSectionChange = ::navigate,
                 onShareConversation = onShareConversation,
+                consumePendingShare = consumePendingShare,
                 bottomPadding = bottomPadding
             )
             HermesAppSection.Chat -> ChatIntegrationRoute(
                 uiState = uiState,
                 onIntent = onIntent,
-                onBackClick = { navigate(HermesAppSection.Home) },
+                onBackClick = onNavigateBack,
                 onShareConversation = onShareConversation,
+                consumePendingShare = consumePendingShare,
                 modifier = Modifier.fillMaxSize()
             )
             HermesAppSection.Agents -> AgentsScreen(
@@ -180,7 +184,6 @@ fun HermesAppShell(
                 onIntent = onIntent,
                 onOpenChat = { agentId ->
                     onIntent(ChatIntent.OpenChat(agentId))
-                    navigate(HermesAppSection.Chat)
                 },
                 bottomPadding = bottomPadding,
                 includeStatusBarsPadding = true,
@@ -318,6 +321,7 @@ private fun HomeAdaptiveScaffold(
     currentSection: HermesAppSection,
     onSectionChange: (HermesAppSection) -> Unit,
     onShareConversation: (String) -> Unit,
+    consumePendingShare: Boolean,
     bottomPadding: Dp = LocalHermesTokens.current.spacing.lg
 ) {
     val filteredSummaries = filterInboxSummaries(
@@ -334,7 +338,6 @@ private fun HomeAdaptiveScaffold(
             onIntent = onIntent,
             onOpenChat = { agentId, sessionId ->
                 onIntent(ChatIntent.OpenChat(agentId, sessionId))
-                onSectionChange(HermesAppSection.Chat)
             },
             onConnectAgent = { onIntent(ChatIntent.ShowOnboarding) },
             onChooseAgent = { onSectionChange(HermesAppSection.Agents) },
@@ -366,7 +369,6 @@ private fun HomeAdaptiveScaffold(
                     onIntent = onIntent,
                     onOpenChat = { agentId, sessionId ->
                         onIntent(ChatIntent.OpenChat(agentId, sessionId))
-                        onSectionChange(HermesAppSection.Chat)
                     },
                     onConnectAgent = { onIntent(ChatIntent.ShowOnboarding) },
                     onChooseAgent = { onSectionChange(HermesAppSection.Agents) },
@@ -388,6 +390,7 @@ private fun HomeAdaptiveScaffold(
                             onSectionChange(HermesAppSection.Home)
                         },
                         onShareConversation = onShareConversation,
+                        consumePendingShare = consumePendingShare,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {

@@ -12,7 +12,3 @@ export function getOrCreateSessionKey(agentType, sessionId) {
   }
   return sessions.get(key);
 }
-
-export function clearSessions() {
-  sessions.clear();
-}

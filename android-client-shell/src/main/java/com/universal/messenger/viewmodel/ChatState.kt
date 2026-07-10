@@ -113,6 +113,7 @@ data class ChatUiState(
     val auditLogError: String? = null,
     val pendingShareText: String? = null,
     val pendingShareAttachment: InputAttachment? = null,
+    val initialContentLoaded: Boolean = false,
     val inboxSearchQuery: String = "",
     val activeRunId: String? = null,
     val inboxFilter: com.universal.messenger.model.InboxFilter = com.universal.messenger.model.InboxFilter.All

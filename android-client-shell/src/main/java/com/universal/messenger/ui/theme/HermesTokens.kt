@@ -128,16 +128,6 @@ val HermesDarkAppTokens = HermesDesignTokens(
     motion = HermesMotion
 )
 
-val HermesLightTokens: HermesDesignTokens
-    get() = HermesAppTokens
-
-@Deprecated(
-    message = "Use HermesAppTokens (light) or HermesDarkAppTokens via LocalHermesTokens.",
-    replaceWith = ReplaceWith("HermesAppTokens")
-)
-val HermesDarkTokens: HermesDesignTokens
-    get() = HermesAppTokens
-
 /**
  * CompositionLocal holding the active [HermesDesignTokens] (light or dark).
  * Provided by [UniversalMessengerTheme]; read via [LocalHermesTokens.current].
