@@ -11,8 +11,9 @@ Current status for the Android app and gateway.
 | Gateway secrets | User-entered `GATEWAY_API_KEY` stored with Android Keystore; baked keys are trusted-operator APKs only |
 | Hermes connection | Gateway-managed Add Hermes flow |
 | Home | Search, filters, pin/archive rows, centered empty state |
-| Navigation | Material 3 Expressive floating dock on Home/Agents/Settings; hidden in Chat |
-| Chat | SSE streaming, command palette, long-press message actions |
+| Navigation | Material 3 Expressive dock on compact top-level windows, `NavigationSuiteScaffold` on larger windows, adaptive inbox/detail Chat; dock hidden in Chat |
+| Theme and motion | Root branded `MaterialExpressiveTheme`, semantic light/dark roles, standard `MotionScheme`, app-owned expressive wrappers |
+| Chat | SSE streaming, command palette, tap/long-press message actions, actionable prompt suggestions |
 | Attachments | Photo Picker, SAF, Sharesheet, voice UI; OCR/file previews are local/mock only and no backend upload route exists yet |
 | Persistence | Room timelines, sessions, delivery status, inbox summaries |
 | Retry | WorkManager retry for failed messages |
@@ -29,6 +30,7 @@ Current status for the Android app and gateway.
 | Durable audit retention | Database-backed retention policy |
 | Push notifications | FCM project, device token store, backend send policy |
 | Crash reporting | Firebase/Crashlytics config and secrets |
+| Accessibility device pass | TalkBack, switch access, 200% font scale, light/dark contrast, and runtime-resize verification on representative phones/tablets |
 | Store distribution | Play track/app listing/release process |
 
 ## Verification Commands
@@ -61,6 +63,9 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 - Sharesheet: https://developer.android.com/training/sharing/send
 - Room migrations: https://developer.android.com/training/data-storage/room/migrating-db-versions
 - Compose Material 3: https://developer.android.com/develop/ui/compose/designsystems/material3
+- MaterialExpressiveTheme API: https://developer.android.com/reference/kotlin/androidx/compose/material3/MaterialExpressiveTheme.composable
+- Adaptive navigation: https://developer.android.com/develop/adaptive-apps/guides/build-adaptive-navigation
+- Compose accessibility defaults: https://developer.android.com/develop/ui/compose/accessibility/api-defaults
 - Compose testing: https://developer.android.com/develop/ui/compose/testing
 - Express security: https://expressjs.com/en/advanced/best-practice-security.html
 - GitHub Actions Gradle: https://docs.github.com/en/actions/use-cases-and-examples/building-and-testing/building-and-testing-java-with-gradle

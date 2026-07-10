@@ -27,12 +27,23 @@ build/outputs/apk/release/AwwalAndroidClient-release.apk
 ## Current UI
 
 - Home: search, All/Pinned/Archived filters, Room-backed conversation rows, centered empty state.
-- Compact top-level screens use Material 3 Expressive floating dock.
+- Compact top-level screens use Material 3 Expressive floating dock; larger windows use `NavigationSuiteScaffold`.
 - Dock: Home, Agents, Settings, plus setup action.
-- Chat is separate typed destination and hides dock.
+- Chat is separate typed destination, hides dock, and uses `ListDetailPaneScaffold` for one-pane or inbox + detail presentation; app `NavHost` retains system/gesture Back ownership.
+- Home, Agents, Settings, and Vault use shared adaptive readable-width behavior.
 - Vault opens from Settings -> Advanced; it is not a dock destination.
 - Setup sheet: Agent -> QR -> Verify -> Chat, with website, QR scan, and paste fallback.
 - Setup header adapts to Hermes/OpenClaw and can copy AI-assisted VPS setup brief.
+
+## Material 3 Expressive Contract
+
+- `UniversalMessengerTheme` is the only root Material Expressive theme owner.
+- Runtime colors come from `MaterialTheme.colorScheme` or `LocalHermesTokens.current`; static `HermesAppTokens` are token definitions, not runtime light-mode colors.
+- Core transitions consume `MaterialTheme.motionScheme`.
+- Experimental expressive APIs remain isolated behind app-owned composables.
+- Action-looking controls must perform an action; metadata uses non-interactive status surfaces.
+- Agent removal requires confirmation. Empty-chat suggestions send through the normal validated message path.
+- Verify light/dark contrast, TalkBack state announcements, 200% font scale, and runtime window resizing.
 
 ## Capabilities
 
@@ -118,4 +129,4 @@ adb install -r build/outputs/apk/debug/AwwalAndroidClient-debug.apk
 adb shell am start -n com.universal.messenger/com.universal.messenger.MainActivity
 ```
 
-Visual smoke must cover dock visibility, Home/Agents Chat Back origin, root Back, setup, streaming, approvals, run stop, and unsupported attachment failure.
+Visual smoke must cover dock visibility, Home/Agents Chat Back origin, root Back, compact/expanded list-detail behavior, runtime resize, light/dark contrast, TalkBack, 200% font scale, setup, streaming, approvals, destructive confirmation, prompt suggestions, run stop, and unsupported attachment failure.

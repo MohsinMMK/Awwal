@@ -2,7 +2,6 @@ package com.universal.messenger.ui.thoughts
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +36,9 @@ fun ThoughtModeSelector(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(animationSpec = tween(tokens.motion.quick)),
+            .animateContentSize(
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+            ),
         color = tokens.surfaces.panel,
         shape = tokens.radius.largeShape,
         border = BorderStroke(1.dp, tokens.borders.subtle)

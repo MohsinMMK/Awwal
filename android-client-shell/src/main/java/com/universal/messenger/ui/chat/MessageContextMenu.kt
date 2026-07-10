@@ -41,7 +41,7 @@ fun MessageContextMenuHost(
 
     Box(
         modifier = modifier.combinedClickable(
-            onClick = {},
+            onClick = { menuOpen = true },
             onLongClick = { menuOpen = true }
         )
     ) {

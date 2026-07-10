@@ -8,10 +8,12 @@ import com.universal.messenger.ui.states.EmptyTimelineStateCard
 @Composable
 fun EmptyTimelinePlaceholder(
     modifier: Modifier = Modifier,
-    state: EmptyTimelineState = EmptyTimelineState()
+    state: EmptyTimelineState = EmptyTimelineState(),
+    onSuggestionClick: (String) -> Unit = {}
 ) {
     EmptyTimelineStateCard(
         state = state,
-        modifier = modifier
+        modifier = modifier,
+        onSuggestionClick = onSuggestionClick
     )
 }

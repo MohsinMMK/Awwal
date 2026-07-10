@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -154,7 +153,9 @@ fun ChatBubble(
                 },
                 shape = bubbleShape(isUser, tokens),
                 modifier = Modifier
-                    .animateContentSize(animationSpec = tween(tokens.motion.quick))
+                    .animateContentSize(
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+                    )
                     .semantics {
                         stateDescription = if (message.isStreaming) {
                             "Streaming response"
@@ -231,7 +232,7 @@ private fun MessageTextBody(
             Text(
                 text = (segments.first() as MessageTextSegment.Plain).text,
                 color = contentColor,
-                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                style = MaterialTheme.typography.bodyLarge,
                 softWrap = true,
                 modifier = Modifier.weight(1f, fill = textLayoutPolicy.fillWeightedText)
             )
@@ -252,7 +253,7 @@ private fun MessageTextBody(
                 is MessageTextSegment.Plain -> Text(
                     text = segment.text,
                     color = contentColor,
-                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                    style = MaterialTheme.typography.bodyLarge,
                     softWrap = true
                 )
                 is MessageTextSegment.Code -> CodeBlock(

@@ -15,6 +15,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.testing.TestNavHostController
 import androidx.navigation.toRoute
+import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.universal.messenger.ui.shell.HermesAppSection
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
@@ -105,10 +106,14 @@ class AwwalNavigationInstrumentedTest {
         composeRule.runOnIdle {
             navController.navigateToTopLevel(HermesAppSection.Agents)
             navController.navigateToChat("hermes", "session-a")
-            assertTrue(navController.popBackStack())
         }
+        composeRule.waitForIdle()
+
+        pressBack()
+        composeRule.waitForIdle()
 
         assertCurrentDestination<AgentsDestination>()
+        composeRule.onNodeWithContentDescription("Agents").assertIsDisplayed()
     }
 
     @Test

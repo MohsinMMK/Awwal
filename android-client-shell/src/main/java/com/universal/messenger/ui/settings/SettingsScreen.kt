@@ -28,10 +28,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.ui.CognitivePipeline
+import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
@@ -87,10 +92,11 @@ fun SettingsScreen(
         apiKeyDraft.trim() != uiState.gatewayApiKey.trim()
     val setupPage = "${uiState.gatewayBaseUrl.ifBlank { uiState.defaultGatewayBaseUrl }.trimEnd('/')}/setup"
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
+    AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
         contentPadding = HermesTabListPadding,
         verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
     ) {
@@ -111,7 +117,11 @@ fun SettingsScreen(
                     trailing = {
                         HermesStatusPill(
                             text = gatewayStatusShortLabel(uiState.gatewayConnectionStatus),
-                            accent = gatewayStatusAccent(uiState.gatewayConnectionStatus)
+                            accent = gatewayStatusAccent(uiState.gatewayConnectionStatus),
+                            modifier = Modifier.semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                stateDescription = gatewayStatusShortLabel(uiState.gatewayConnectionStatus)
+                            }
                         )
                     }
                 )
@@ -336,7 +346,14 @@ fun SettingsScreen(
                         )
                         TextButton(
                             enabled = !uiState.auditLogLoading,
-                            onClick = { onIntent(ChatIntent.RefreshAuditEvents) }
+                            onClick = { onIntent(ChatIntent.RefreshAuditEvents) },
+                            modifier = Modifier.semantics {
+                                stateDescription = if (uiState.auditLogLoading) {
+                                    "Loading audit events"
+                                } else {
+                                    "Audit events ready"
+                                }
+                            }
                         ) {
                             Text(if (uiState.auditLogLoading) "Loading" else "Refresh")
                         }
@@ -377,6 +394,7 @@ fun SettingsScreen(
                     }
                 )
             }
+        }
         }
     }
 }

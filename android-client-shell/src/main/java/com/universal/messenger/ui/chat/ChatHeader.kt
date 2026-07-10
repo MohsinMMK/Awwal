@@ -2,7 +2,6 @@ package com.universal.messenger.ui.chat
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -83,7 +82,7 @@ fun ChatHeader(
     val style = chatHeaderSurfaceStyle(isScrolled = isScrolled, appSurface = tokens.surfaces.app)
     val surfaceColor by animateColorAsState(
         targetValue = style.background,
-        animationSpec = tween(tokens.motion.quick),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "chat-header-surface"
     )
     val subtitle = activitySummary

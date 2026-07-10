@@ -1,12 +1,15 @@
 package com.universal.messenger.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.dp
 
 private val DarkColorScheme = darkColorScheme(
     primary = CoolSlateBlueAccent,
@@ -51,7 +54,10 @@ val HermesShapes = Shapes(
     small = HermesRadius.smallShape,
     medium = HermesRadius.mediumShape,
     large = HermesRadius.largeShape,
-    extraLarge = HermesRadius.extraLargeShape
+    extraLarge = HermesRadius.extraLargeShape,
+    largeIncreased = RoundedCornerShape(24.dp),
+    extraLargeIncreased = RoundedCornerShape(28.dp),
+    extraExtraLarge = RoundedCornerShape(32.dp)
 )
 
 @Composable
@@ -61,8 +67,9 @@ fun UniversalMessengerTheme(
 ) {
     val tokens = if (darkTheme) HermesDarkAppTokens else HermesAppTokens
     CompositionLocalProvider(LocalHermesTokens provides tokens) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+            motionScheme = MotionScheme.standard(),
             typography = Typography,
             shapes = HermesShapes,
             content = content

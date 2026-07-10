@@ -113,26 +113,23 @@ class ChatViewModel(
         )
     }
 
+    private val vaultCoordinator by lazy {
+        ChatVaultCoordinator(
+            gateway = StreamProcessorVaultGateway(streamProcessor),
+            scope = viewModelScope,
+            uiState = _uiState
+        )
+    }
+
     private val vaultInteractor by lazy {
         ChatVaultInteractor(
-            onUnlockVault = {
-                _uiState.update { it.copy(vaultUnlocked = true, error = null) }
-                loadPairingTokens()
-            },
-            onLockVault = {
-                _uiState.update {
-                    it.copy(
-                        vaultUnlocked = false,
-                        vaultPairingTokens = emptyList(),
-                        lastGeneratedPairingToken = null
-                    )
-                }
-            },
-            onGeneratePairingToken = { generatePairingToken(it) },
-            onRevokePairingToken = { revokePairingToken(it.tokenId) },
-            onUpdatePairingToken = { updatePairingToken(it) },
-            onRegeneratePairingToken = { regeneratePairingToken(it.tokenId) },
-            onClearGeneratedPairingToken = { _uiState.update { it.copy(lastGeneratedPairingToken = null) } }
+            onUnlockVault = vaultCoordinator::unlock,
+            onLockVault = vaultCoordinator::lock,
+            onGeneratePairingToken = vaultCoordinator::generate,
+            onRevokePairingToken = { vaultCoordinator.revoke(it.tokenId) },
+            onUpdatePairingToken = vaultCoordinator::update,
+            onRegeneratePairingToken = { vaultCoordinator.regenerate(it.tokenId) },
+            onClearGeneratedPairingToken = vaultCoordinator::clearGeneratedToken
         )
     }
 
@@ -1660,35 +1657,6 @@ class ChatViewModel(
         return false
     }
 
-    private fun loadPairingTokens() {
-        viewModelScope.launch {
-            runCatching { streamProcessor.listPairingTokens() }
-                .onSuccess { tokens ->
-                    _uiState.update { state ->
-                        state.copy(
-                            vaultPairingTokens = tokens.map { token ->
-                                VaultPairingTokenUi(
-                                    tokenId = token.tokenId,
-                                    label = token.label,
-                                    token = token.secret,
-                                    agentType = token.agentType,
-                                    capabilities = token.capabilities,
-                                    createdAt = token.createdAt,
-                                    claimedAt = token.claimedAt,
-                                    revokedAt = token.revokedAt
-                                )
-                            }
-                        )
-                    }
-                }
-                .onFailure { error ->
-                    _uiState.update { state ->
-                        state.copy(error = "Unable to load pairing keys: ${error.message}")
-                    }
-                }
-        }
-    }
-
     private suspend fun touchSession(
         agentId: String,
         sessionId: String,
@@ -1720,121 +1688,6 @@ class ChatViewModel(
                 lastActivityAt = now
             )
         )
-    }
-
-    private fun generatePairingToken(intent: ChatIntent.GeneratePairingToken) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
-            try {
-                val token = streamProcessor.createPairingToken(
-                    intent.label,
-                    intent.agentType,
-                    intent.capabilities
-                )
-                _uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        lastGeneratedPairingToken = token.secret,
-                        vaultPairingTokens = state.vaultPairingTokens + VaultPairingTokenUi(
-                            tokenId = token.tokenId,
-                            label = token.label,
-                            token = token.secret,
-                            agentType = token.agentType,
-                            capabilities = token.capabilities,
-                            createdAt = token.createdAt,
-                            claimedAt = token.claimedAt,
-                            revokedAt = token.revokedAt
-                        )
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        error = "Unable to generate pairing key: ${e.message}"
-                    )
-                }
-            }
-        }
-    }
-
-    private fun revokePairingToken(tokenId: String) {
-        viewModelScope.launch {
-            runCatching { streamProcessor.revokePairingToken(tokenId) }
-            _uiState.update { state ->
-                state.copy(vaultPairingTokens = state.vaultPairingTokens.filterNot { it.tokenId == tokenId })
-            }
-        }
-    }
-
-    private fun updatePairingToken(intent: ChatIntent.UpdatePairingToken) {
-        viewModelScope.launch {
-            runCatching {
-                streamProcessor.updatePairingToken(
-                    tokenId = intent.tokenId,
-                    label = intent.label,
-                    agentType = intent.agentType,
-                    capabilities = intent.capabilities
-                )
-            }.onSuccess { token ->
-                _uiState.update { state ->
-                    state.copy(
-                        vaultPairingTokens = state.vaultPairingTokens.map {
-                            if (it.tokenId == token.tokenId) {
-                                VaultPairingTokenUi(
-                                    tokenId = token.tokenId,
-                                    label = token.label,
-                                    token = token.secret,
-                                    agentType = token.agentType,
-                                    capabilities = token.capabilities,
-                                    createdAt = token.createdAt,
-                                    claimedAt = token.claimedAt,
-                                    revokedAt = token.revokedAt
-                                )
-                            } else {
-                                it
-                            }
-                        },
-                        error = null
-                    )
-                }
-            }.onFailure { error ->
-                _uiState.update { it.copy(error = "Unable to update pairing key: ${error.message}") }
-            }
-        }
-    }
-
-    private fun regeneratePairingToken(tokenId: String) {
-        viewModelScope.launch {
-            runCatching { streamProcessor.regeneratePairingToken(tokenId) }
-                .onSuccess { token ->
-                    _uiState.update { state ->
-                        state.copy(
-                            lastGeneratedPairingToken = token.secret,
-                            vaultPairingTokens = state.vaultPairingTokens.map {
-                                if (it.tokenId == token.tokenId) {
-                                    VaultPairingTokenUi(
-                                        tokenId = token.tokenId,
-                                        label = token.label,
-                                        token = token.secret,
-                                        agentType = token.agentType,
-                                        capabilities = token.capabilities,
-                                        createdAt = token.createdAt,
-                                        claimedAt = token.claimedAt,
-                                        revokedAt = token.revokedAt
-                                    )
-                                } else {
-                                    it
-                                }
-                            },
-                            error = null
-                        )
-                    }
-                }
-                .onFailure { error ->
-                    _uiState.update { it.copy(error = "Unable to regenerate pairing key: ${error.message}") }
-                }
-        }
     }
 
     companion object {

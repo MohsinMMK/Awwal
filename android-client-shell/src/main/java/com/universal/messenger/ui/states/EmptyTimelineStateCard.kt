@@ -28,7 +28,8 @@ import com.universal.messenger.ui.theme.HermesSurfaceCard
 @Composable
 fun EmptyTimelineStateCard(
     state: EmptyTimelineState = EmptyTimelineState(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSuggestionClick: (String) -> Unit = {}
 ) {
     var suggestionsExpanded by remember { mutableStateOf(false) }
 
@@ -68,7 +69,7 @@ fun EmptyTimelineStateCard(
                 Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)) {
                     state.suggestions.forEach { suggestion ->
                         AssistChip(
-                            onClick = {},
+                            onClick = { onSuggestionClick(suggestion) },
                             label = { Text(suggestion) },
                             trailingIcon = {
                                 Text(

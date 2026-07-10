@@ -49,8 +49,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
-import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.OutlinedButton
@@ -62,7 +62,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,7 +113,6 @@ import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.VaultPairingTokenUi
 import java.text.DateFormat
 import java.util.Date
-import kotlinx.coroutines.launch
 
 enum class HermesAppSection {
     Home,
@@ -162,22 +160,16 @@ fun HermesAppShell(
     val standardTabBottomPadding = tokens.spacing.lg
     val content: @Composable (bottomPadding: Dp) -> Unit = { bottomPadding ->
         when (currentSection) {
-            HermesAppSection.Home -> HomeAdaptiveScaffold(
+            HermesAppSection.Home,
+            HermesAppSection.Chat -> HomeAdaptiveScaffold(
                 uiState = uiState,
                 currentSection = currentSection,
                 onIntent = onIntent,
                 onSectionChange = ::navigate,
+                onNavigateBack = onNavigateBack,
                 onShareConversation = onShareConversation,
                 consumePendingShare = consumePendingShare,
                 bottomPadding = bottomPadding
-            )
-            HermesAppSection.Chat -> ChatIntegrationRoute(
-                uiState = uiState,
-                onIntent = onIntent,
-                onBackClick = onNavigateBack,
-                onShareConversation = onShareConversation,
-                consumePendingShare = consumePendingShare,
-                modifier = Modifier.fillMaxSize()
             )
             HermesAppSection.Agents -> AgentsScreen(
                 uiState = uiState,
@@ -320,6 +312,7 @@ private fun HomeAdaptiveScaffold(
     onIntent: (ChatIntent) -> Unit,
     currentSection: HermesAppSection,
     onSectionChange: (HermesAppSection) -> Unit,
+    onNavigateBack: () -> Unit,
     onShareConversation: (String) -> Unit,
     consumePendingShare: Boolean,
     bottomPadding: Dp = LocalHermesTokens.current.spacing.lg
@@ -349,7 +342,6 @@ private fun HomeAdaptiveScaffold(
         return
     }
 
-    val scope = rememberCoroutineScope()
     val navigator = rememberListDetailPaneScaffoldNavigator<Any>()
     val detailDestination: Any = "${uiState.activeAgentId}:${uiState.activeSessionId}"
 
@@ -357,8 +349,9 @@ private fun HomeAdaptiveScaffold(
         navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, detailDestination)
     }
 
-    NavigableListDetailPaneScaffold(
-        navigator = navigator,
+    ListDetailPaneScaffold(
+        directive = navigator.scaffoldDirective,
+        value = navigator.scaffoldValue,
         modifier = Modifier.fillMaxSize(),
         listPane = {
             AnimatedPane {
@@ -385,10 +378,7 @@ private fun HomeAdaptiveScaffold(
                     ChatIntegrationRoute(
                         uiState = uiState,
                         onIntent = onIntent,
-                        onBackClick = {
-                            scope.launch { navigator.navigateBack() }
-                            onSectionChange(HermesAppSection.Home)
-                        },
+                        onBackClick = onNavigateBack,
                         onShareConversation = onShareConversation,
                         consumePendingShare = consumePendingShare,
                         modifier = Modifier.fillMaxSize()

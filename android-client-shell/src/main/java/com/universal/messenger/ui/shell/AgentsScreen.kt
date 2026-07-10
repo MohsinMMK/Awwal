@@ -39,7 +39,7 @@ import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -57,6 +57,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -132,10 +133,11 @@ internal fun AgentsScreen(
         "hermes" to "Hermes"
     )
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
+    AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
         contentPadding = HermesTabListPadding,
         verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
     ) {
@@ -287,6 +289,7 @@ internal fun AgentsScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -304,6 +307,33 @@ internal fun AgentHealthCard(
         .split(',')
         .map { it.trim() }
         .filter { it.isNotBlank() }
+    var confirmRemoval by rememberSaveable(agent.agentId) { mutableStateOf(false) }
+
+    if (confirmRemoval) {
+        AlertDialog(
+            onDismissRequest = { confirmRemoval = false },
+            title = { Text("Remove ${agent.name}?") },
+            text = {
+                Text("This removes the agent connection and locally stored conversations for this agent.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRemoval = false
+                        onRemove()
+                    }
+                ) {
+                    Text("Remove ${agent.name}", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoval = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     HermesGroupCard {
         Column(
             modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
@@ -355,7 +385,10 @@ internal fun AgentHealthCard(
             if (capabilities.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
                     items(capabilities) { capability ->
-                        AssistChip(onClick = {}, label = { Text(capability) })
+                        HermesStatusPill(
+                            text = capability,
+                            accent = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -389,10 +422,12 @@ internal fun AgentHealthCard(
                     modifier = Modifier.weight(1f)
                 ) { Text(if (isLoading) "Checking…" else "Refresh") }
                 OutlinedButton(
-                    onClick = onRemove,
+                    onClick = { confirmRemoval = true },
                     enabled = !isLoading,
                     modifier = Modifier.weight(1f)
-                ) { Text("Remove") }
+                ) {
+                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }

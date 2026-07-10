@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -141,22 +139,9 @@ private fun AgentTaskTags(
         verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
     ) {
         tags.forEach { tag ->
-            AssistChip(
-                onClick = {},
-                label = {
-                    Text(
-                        text = tag,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                },
-                colors = AssistChipDefaults.assistChipColors(
-                    containerColor = accentColor.copy(alpha = 0.10f),
-                    labelColor = accentColor
-                ),
-                border = AssistChipDefaults.assistChipBorder(
-                    enabled = true,
-                    borderColor = accentColor.copy(alpha = 0.24f)
-                )
+            HermesStatusPill(
+                text = tag,
+                accent = accentColor
             )
         }
     }

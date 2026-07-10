@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -24,17 +25,32 @@ import com.universal.messenger.ui.files.FileOcrSummaryCard
 import com.universal.messenger.ui.google.CalendarEventCard
 import com.universal.messenger.ui.google.GmailListCard
 import com.universal.messenger.ui.google.GoogleApprovalCard
-import com.universal.messenger.ui.theme.LightBackground
-import com.universal.messenger.ui.theme.LightBorder
-import com.universal.messenger.ui.theme.LightTextPrimary
-import com.universal.messenger.ui.theme.LightTextSecondary
 import kotlinx.serialization.json.*
 
-val SlateBackground = LightBackground
-val SlateBorder = LightBorder
-val SlateTextPrimary = LightTextPrimary
-val SlateTextSecondary = LightTextSecondary
-val AccentSuccess = Color(0xFF10B981)
+val SlateBackground: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.background
+
+val SlateBorder: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.outlineVariant
+
+val SlateTextPrimary: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.onSurface
+
+val SlateTextSecondary: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.onSurfaceVariant
+
+val AccentSuccess: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.tertiary
 
 @Composable
 fun GenerativeUiRenderer(
@@ -237,7 +253,6 @@ private fun RenderFlightOption(schema: JsonObject, modifier: Modifier = Modifier
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                AssistChip(onClick = {}, label = { Text(airline.ifBlank { "Flight option" }) })
                 Text(
                     airline,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -285,7 +300,10 @@ private fun RenderIntegrationBadge(schema: JsonObject, modifier: Modifier = Modi
             if (item is JsonObject) {
                 val name = item["name"]?.jsonPrimitive?.content ?: ""
                 val status = item["status"]?.jsonPrimitive?.content ?: ""
-                AssistChip(onClick = {}, label = { Text(if (status.isBlank()) name else "$name • $status") })
+                HermesStatusPill(
+                    text = if (status.isBlank()) name else "$name • $status",
+                    accent = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -298,6 +316,7 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
     val duration = schema["duration"]?.jsonPrimitive?.content ?: "6h 15m"
     val routeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val destinationColor = MaterialTheme.colorScheme.onSurface
+    val successColor = MaterialTheme.colorScheme.tertiary
 
     HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
@@ -344,12 +363,12 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
                 )
 
                 drawCircle(
-                    color = AccentSuccess.copy(alpha = 0.18f),
+                    color = successColor.copy(alpha = 0.18f),
                     radius = 10.dp.toPx(),
                     center = Offset(startX, startY)
                 )
                 drawCircle(
-                    color = AccentSuccess,
+                    color = successColor,
                     radius = 6.dp.toPx(),
                     center = Offset(startX, startY)
                 )

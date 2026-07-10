@@ -38,9 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -53,7 +53,6 @@ import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.ui.theme.HermesConnectorPill
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.QuietWarning
-import com.universal.messenger.ui.theme.SlateSurfaceRaised
 
 internal fun thoughtA11yDescription(thought: ThoughtFramePayload): String {
     val activity = thought.activity.ifBlank { "Agent activity" }
@@ -102,15 +101,15 @@ private fun CollapsedActivityLogs(
             ActivityTitle(thought = latestThought)
             Text(
                 text = "${thoughts.size} log${if (thoughts.size == 1) "" else "s"}",
-                color = SlateTextSecondary,
-                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold
             )
         }
         Text(
             text = "Details hidden. Switch modes to inspect activity logs.",
-            color = SlateTextSecondary,
-            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 8.dp)
         )
     }
@@ -126,7 +125,8 @@ private fun LivePipelineCard(
 
     PipelineSurface(
         latestThought = latestThought,
-        modifier = modifier.clickable { isExpanded = !isExpanded }
+        expanded = isExpanded,
+        modifier = modifier.clickable(role = Role.Button) { isExpanded = !isExpanded }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -142,8 +142,8 @@ private fun LivePipelineCard(
                 ConnectorChip(connector = latestThought.connector)
                 androidx.compose.material3.Icon(
                     imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Toggle activity details",
-                    tint = SlateTextSecondary,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -155,7 +155,11 @@ private fun LivePipelineCard(
                     .padding(top = 12.dp, start = 4.dp)
                     .fillMaxWidth()
             ) {
-                HorizontalDivider(color = SlateBorder, thickness = 1.dp, modifier = Modifier.padding(bottom = 12.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    thickness = 1.dp,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
                 thoughts.takeLast(3).forEachIndexed { index, thought ->
                     ActivityTimelineRow(
                         thought = thought,
@@ -179,7 +183,7 @@ private fun FullActivityTimeline(
     ) {
         Text(
             text = "Chronological activity logs",
-            color = SlateTextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(bottom = 12.dp)
         )
@@ -195,26 +199,39 @@ private fun FullActivityTimeline(
 @Composable
 private fun PipelineSurface(
     latestThought: ThoughtFramePayload,
+    expanded: Boolean? = null,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val borderPulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.2f,
-        targetValue = 0.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "alpha"
-    )
+    val borderPulseAlpha = if (latestThought.state == "RUNNING") {
+        val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+        val alpha by infiniteTransition.animateFloat(
+            initialValue = 0.2f,
+            targetValue = 0.8f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "alpha"
+        )
+        alpha
+    } else {
+        1f
+    }
 
+    val pulseBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val idleBorderColor = MaterialTheme.colorScheme.outlineVariant
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .semantics {
-                stateDescription = thoughtA11yDescription(latestThought)
+                stateDescription = buildString {
+                    append(thoughtA11yDescription(latestThought))
+                    expanded?.let {
+                        append(if (it) ", details expanded" else ", details collapsed")
+                    }
+                }
                 if (latestThought.state == "RUNNING") {
                     liveRegion = LiveRegionMode.Polite
                 }
@@ -223,14 +240,18 @@ private fun PipelineSurface(
                 drawContent()
                 if (latestThought.state == "RUNNING") {
                     drawRect(
-                        color = SlateTextSecondary.copy(alpha = borderPulseAlpha),
+                        color = pulseBorderColor.copy(alpha = borderPulseAlpha),
                         style = Stroke(width = 1.dp.toPx())
                     )
             }
         },
         color = LocalHermesTokens.current.surfaces.panel,
         shape = LocalHermesTokens.current.radius.largeShape,
-        border = if (latestThought.state != "RUNNING") BorderStroke(1.dp, SlateBorder) else null
+        border = if (latestThought.state != "RUNNING") {
+            BorderStroke(1.dp, idleBorderColor)
+        } else {
+            null
+        }
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             content()
@@ -246,12 +267,10 @@ private fun ActivityTitle(thought: ThoughtFramePayload) {
     ) {
         ActivityStatusIndicator(state = thought.state)
         Text(
-            text = thought.activity.uppercase(),
-            color = SlateTextPrimary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.SansSerif,
-            letterSpacing = 1.sp
+            text = thought.activity,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold
         )
     }
 }
@@ -260,25 +279,22 @@ private fun ActivityTitle(thought: ThoughtFramePayload) {
 private fun ActivityStatusIndicator(state: String) {
     if (state == "RUNNING") {
         CircularProgressIndicator(
-            color = SlateTextPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
             strokeWidth = 1.dp,
             modifier = Modifier.size(12.dp)
         )
     } else {
+        val statusColor = when (state) {
+            "SUCCESS" -> MaterialTheme.colorScheme.tertiary
+            "FAILED" -> MaterialTheme.colorScheme.error
+            "WAITING_APPROVAL" -> QuietWarning
+            "CANCELLED" -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
         Box(
             modifier = Modifier
                 .size(8.dp)
-                .drawWithContent {
-                    drawCircle(
-                        color = when (state) {
-                            "SUCCESS" -> AccentSuccess
-                            "FAILED" -> Color.Red
-                            "WAITING_APPROVAL" -> QuietWarning
-                            "CANCELLED" -> SlateTextSecondary
-                            else -> SlateTextSecondary
-                        }
-                    )
-                }
+                .drawWithContent { drawCircle(color = statusColor) }
         )
     }
 }
@@ -302,14 +318,14 @@ private fun CategoryChip(category: String?) {
         else -> null
     } ?: return
     Surface(
-        color = SlateSurfaceRaised,
-        contentColor = SlateTextSecondary,
-        shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, SlateBorder)
+        color = LocalHermesTokens.current.surfaces.panelRaised,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = LocalHermesTokens.current.radius.pillShape,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
@@ -321,6 +337,15 @@ private fun ActivityTimelineRow(
     thought: ThoughtFramePayload,
     showConnectorLine: Boolean
 ) {
+    val statusColor = when (thought.state) {
+        "SUCCESS" -> MaterialTheme.colorScheme.tertiary
+        "RUNNING" -> MaterialTheme.colorScheme.onSurface
+        "FAILED" -> MaterialTheme.colorScheme.error
+        "WAITING_APPROVAL" -> QuietWarning
+        "CANCELLED" -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val connectorColor = MaterialTheme.colorScheme.outlineVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -335,23 +360,14 @@ private fun ActivityTimelineRow(
                 modifier = Modifier
                     .size(6.dp)
                     .drawWithContent {
-                        drawCircle(
-                            color = when (thought.state) {
-                                "SUCCESS" -> AccentSuccess
-                                "RUNNING" -> SlateTextPrimary
-                                "FAILED" -> Color.Red
-                                "WAITING_APPROVAL" -> QuietWarning
-                                "CANCELLED" -> SlateTextSecondary
-                                else -> SlateTextSecondary
-                            }
-                        )
+                        drawCircle(color = statusColor)
                     }
             )
 
             if (showConnectorLine) {
                 Canvas(modifier = Modifier.height(32.dp)) {
                     drawLine(
-                        color = SlateBorder,
+                        color = connectorColor,
                         start = Offset(size.width / 2, 0f),
                         end = Offset(size.width / 2, size.height),
                         strokeWidth = 1.dp.toPx()
@@ -368,8 +384,8 @@ private fun ActivityTimelineRow(
             ) {
                 Text(
                     text = thought.activity,
-                    color = SlateTextPrimary,
-                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
                 )
@@ -382,8 +398,8 @@ private fun ActivityTimelineRow(
             thought.thought?.let { detail ->
                 Text(
                     text = detail,
-                    color = SlateTextSecondary,
-                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Normal,
                     modifier = Modifier.padding(top = 4.dp)
                 )

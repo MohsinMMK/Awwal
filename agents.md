@@ -118,10 +118,22 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 ### Current Mobile Surface
 
 - Dock tabs: Home, Agents, Settings; `+` opens guided setup.
+- Compact windows use the Material 3 Expressive floating dock; larger windows use `NavigationSuiteScaffold`.
 - Home has search, All/Pinned/Archived filters, Room conversation rows, empty state.
+- Chat uses `ListDetailPaneScaffold`: one pane on compact windows, inbox + detail when space permits. App `NavHost`—not pane navigator—owns system/gesture Back so Chat returns to its route origin. Dock remains hidden in Chat.
+- Agents, Settings, and Vault share the adaptive readable-width wrapper.
 - Vault opens from Settings -> Advanced.
 - Setup flow: Agent -> QR -> Verify -> Chat.
 - Chat supports SSE activity frames, approvals, commands, run stop, attachments, retry, and sharing.
+
+### Material 3 Expressive UI
+
+- Root theme is `UniversalMessengerTheme` in `ui/theme/Theme.kt`. Do not nest an unconfigured `MaterialExpressiveTheme`; it can reset brand, dark-mode, type, shape, and motion roles.
+- Use `MaterialTheme.colorScheme` or `LocalHermesTokens.current` inside composables. Never use static light `HermesAppTokens` for runtime colors.
+- Consume `MaterialTheme.motionScheme`; do not scatter duration/easing literals for normal transitions.
+- Expressive/experimental APIs stay behind app-owned wrappers such as `AwwalExpressiveFloatingDock`.
+- Metadata must not use clickable chips with empty handlers. Destructive actions require explicit confirmation or undo.
+- Maintain 48dp interaction targets, semantic state descriptions, WCAG AA contrast, font-scale resilience, and light/dark parity.
 
 ## Gateway Invariants
 
@@ -208,6 +220,9 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 - Agents -> Chat -> system/gesture Back restores Agents dock without finishing Activity.
 - Home root Back exits to launcher.
 - Chat session switch does not create nested Chat destination.
+- Expanded window shows inbox + Chat detail; resizing preserves active agent/session and Back origin.
+- Light and dark themes keep text, field focus, cards, status, and FAB contrast readable.
+- TalkBack announces expandable activity state, gateway status, and actionable empty states; 200% font scale remains usable.
 - Incoming shared content reaches composer before pending share clears.
 - Setup QR/paste saves gateway URL/key and connects Hermes through gateway.
 - Sending `hi` streams response or presents clear error.

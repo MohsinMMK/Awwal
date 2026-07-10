@@ -44,7 +44,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -123,8 +122,7 @@ fun OnboardingWizardDialog(
         }
     }
 
-    MaterialExpressiveTheme {
-        ModalBottomSheet(
+    ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
             dragHandle = { BottomSheetDefaults.DragHandle() }
@@ -244,7 +242,6 @@ fun OnboardingWizardDialog(
             )
         }
     }
-    }
 }
 
 @Composable
@@ -352,6 +349,7 @@ private fun StepRail(activeStep: Int) {
             FilterChip(
                 selected = active,
                 onClick = {},
+                enabled = false,
                 modifier = Modifier
                     .weight(chipWeight)
                     .alpha(chipAlpha)
@@ -784,6 +782,7 @@ private fun DiscoverHealthLine(
             trailingContent = {
                 AssistChip(
                     onClick = {},
+                    enabled = false,
                     label = { Text(if (ok) "OK" else "Check") }
                 )
             }

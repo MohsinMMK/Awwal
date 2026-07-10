@@ -105,10 +105,10 @@ fun HermesGroupCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = HermesAppTokens.radius.largeShape,
+        shape = LocalHermesTokens.current.radius.largeShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, HermesAppTokens.borders.subtle)
+        border = BorderStroke(1.dp, LocalHermesTokens.current.borders.subtle)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -121,7 +121,7 @@ fun HermesGroupCard(
 fun HermesInsetDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(
         modifier = modifier.padding(start = HermesTabLayout.dividerInset),
-        color = HermesAppTokens.borders.subtle.copy(alpha = HermesTabLayout.dividerAlpha)
+        color = LocalHermesTokens.current.borders.subtle.copy(alpha = HermesTabLayout.dividerAlpha)
     )
 }
 
@@ -166,8 +166,8 @@ fun HermesIconListRow(
 @Composable
 fun hermesOutlinedFieldColors(): TextFieldColors =
     OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = HermesAppTokens.borders.focus,
-        unfocusedBorderColor = HermesAppTokens.borders.subtle
+        focusedBorderColor = LocalHermesTokens.current.borders.focus,
+        unfocusedBorderColor = LocalHermesTokens.current.borders.subtle
     )
 
 @Composable
@@ -183,7 +183,7 @@ fun HermesRevealChip(
         label = { Text(if (expanded) collapseLabel else expandLabel) },
         modifier = modifier,
         colors = AssistChipDefaults.assistChipColors(
-            containerColor = HermesAppTokens.surfaces.panelRaised,
+            containerColor = LocalHermesTokens.current.surfaces.panelRaised,
             labelColor = MaterialTheme.colorScheme.onSurface
         )
     )

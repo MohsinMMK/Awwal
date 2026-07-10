@@ -1,8 +1,6 @@
 package com.universal.messenger.ui.chat
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -16,13 +14,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -49,7 +46,6 @@ import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.isActive
 import com.universal.messenger.ui.states.RetryQueueBanner
 import com.universal.messenger.ui.theme.LocalHermesTokens
-import com.universal.messenger.ui.theme.HermesInk
 import com.universal.messenger.ui.theme.HermesScreenBackdrop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -219,6 +215,10 @@ fun ChatShell(
                         streamingState = streamingState,
                         offlineModeState = offlineModeState,
                         noAgentSelectedState = noAgentSelectedState,
+                        onChooseAgent = onAgentClick,
+                        onSuggestionClick = { suggestion ->
+                            onSend(suggestion, emptyList(), null)
+                        },
                         thoughtDisplayMode = thoughtDisplayMode,
                         onThoughtDisplayModeChange = onThoughtDisplayModeChange,
                         onUiAction = onUiAction,
@@ -237,27 +237,29 @@ fun ChatShell(
                     AnimatedVisibility(
                         visible = showReturnToBottom,
                         enter = fadeIn(
-                            animationSpec = tween(tokens.motion.standard, easing = LinearOutSlowInEasing)
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
                         ) + scaleIn(
                             initialScale = 0.92f,
-                            animationSpec = tween(tokens.motion.standard, easing = LinearOutSlowInEasing)
+                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
                         ),
-                        exit = fadeOut(animationSpec = tween(tokens.motion.quick)) +
-                            scaleOut(animationSpec = tween(tokens.motion.quick)),
+                        exit = fadeOut(
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
+                        ) + scaleOut(
+                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+                        ),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(tokens.spacing.lg)
                             .navigationBarsPadding()
                     ) {
-                        FloatingActionButton(
+                        SmallFloatingActionButton(
                             onClick = {
                                 coroutineScope.launch {
                                     listState.animateScrollToItem(lastItemIndex)
                                 }
                             },
-                            containerColor = tokens.surfaces.panel,
-                            contentColor = HermesInk,
-                            modifier = Modifier.size(tokens.spacing.xxl)
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         ) {
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowDown,

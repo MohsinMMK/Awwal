@@ -140,8 +140,9 @@ internal fun VaultScreen(
     val selectedToken = uiState.vaultPairingTokens.firstOrNull { it.tokenId == selectedTokenId }
     val tokenSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
+    AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
@@ -374,6 +375,7 @@ internal fun VaultScreen(
                     )
                 }
             }
+        }
         }
     }
 }

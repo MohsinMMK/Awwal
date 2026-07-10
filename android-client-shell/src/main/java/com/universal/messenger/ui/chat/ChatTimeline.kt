@@ -34,9 +34,9 @@ import com.universal.messenger.model.isActive
 import com.universal.messenger.model.visibleText
 import com.universal.messenger.ui.CognitivePipeline
 import com.universal.messenger.ui.GenerativeUiRenderer
-import com.universal.messenger.ui.motion.HermesTimelineMotionItem
 import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
 import com.universal.messenger.ui.states.OfflineModeBanner
+import com.universal.messenger.ui.motion.HermesTimelineMotionItem
 import com.universal.messenger.ui.states.StreamingErrorStateCard
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import kotlinx.serialization.json.JsonObject
@@ -54,6 +54,8 @@ fun ChatTimeline(
     streamingState: StreamingState = StreamingState.Idle,
     offlineModeState: OfflineModeState = OfflineModeState(),
     noAgentSelectedState: NoAgentSelectedState? = null,
+    onChooseAgent: () -> Unit = {},
+    onSuggestionClick: (String) -> Unit = {},
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
@@ -109,7 +111,12 @@ fun ChatTimeline(
 
             if (noAgentSelectedState != null) {
                 item(key = "no-agent-selected") {
-                    timelineItem { NoAgentSelectedPlaceholder(state = noAgentSelectedState) }
+                    timelineItem {
+                        NoAgentSelectedPlaceholder(
+                            state = noAgentSelectedState,
+                            onChooseAgent = onChooseAgent
+                        )
+                    }
                 }
             } else if (thoughts.isNotEmpty() && thoughtDisplayMode != ThoughtDisplayMode.Hidden) {
                 item(key = "thought-pipeline-${thoughts.size}-${thoughts.last().state}") {
@@ -145,7 +152,9 @@ fun ChatTimeline(
                 }
             } else if (noAgentSelectedState == null) {
                 item(key = "empty-timeline") {
-                    timelineItem { EmptyTimelinePlaceholder() }
+                    timelineItem {
+                        EmptyTimelinePlaceholder(onSuggestionClick = onSuggestionClick)
+                    }
                 }
             }
 

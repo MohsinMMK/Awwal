@@ -2,7 +2,6 @@ package com.universal.messenger.ui.input
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -255,8 +254,16 @@ fun HermesInputBar(
 
             AnimatedVisibility(
                 visible = slashCommands.isNotEmpty() && !toolsOpen,
-                enter = fadeIn(tween(tokens.motion.quick)) + expandVertically(tween(tokens.motion.standard)),
-                exit = fadeOut(tween(tokens.motion.quick)) + shrinkVertically(tween(tokens.motion.quick))
+                enter = fadeIn(
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
+                ) + expandVertically(
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
+                ),
+                exit = fadeOut(
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
+                ) + shrinkVertically(
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+                )
             ) {
                 Column(
                     modifier = Modifier
@@ -283,8 +290,16 @@ fun HermesInputBar(
 
             AnimatedVisibility(
                 visible = unresolvedSlashCommand && slashCommands.isEmpty() && !toolsOpen,
-                enter = fadeIn(tween(tokens.motion.quick)) + expandVertically(tween(tokens.motion.standard)),
-                exit = fadeOut(tween(tokens.motion.quick)) + shrinkVertically(tween(tokens.motion.quick))
+                enter = fadeIn(
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
+                ) + expandVertically(
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
+                ),
+                exit = fadeOut(
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
+                ) + shrinkVertically(
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+                )
             ) {
                 Text(
                     text = "No matching command from $agentLabel.",

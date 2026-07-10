@@ -32,6 +32,7 @@ taskplane-tasks/**/.reviews/
 # Local agent/tool state
 .antigravitycli/
 .superpowers/
+graphify-out/
 
 # General
 .DS_Store

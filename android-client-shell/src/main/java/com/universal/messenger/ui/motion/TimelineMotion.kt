@@ -1,11 +1,10 @@
 package com.universal.messenger.ui.motion
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,22 +31,13 @@ fun HermesTimelineMotionItem(
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(
-            animationSpec = tween(
-                durationMillis = tokens.motion.standard,
-                easing = LinearOutSlowInEasing
-            )
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
         ) + slideInVertically(
             initialOffsetY = { with(density) { tokens.spacing.lg.roundToPx() } },
-            animationSpec = tween(
-                durationMillis = tokens.motion.standard,
-                easing = LinearOutSlowInEasing
-            )
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
         ) + scaleIn(
             initialScale = 0.985f,
-            animationSpec = tween(
-                durationMillis = tokens.motion.quick,
-                easing = LinearOutSlowInEasing
-            )
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
         ),
         modifier = modifier
     ) {
