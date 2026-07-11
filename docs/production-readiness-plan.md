@@ -21,12 +21,12 @@ Current status for the Android app and gateway.
 | QR scanner | CameraX + ML Kit |
 | Settings | Gateway health, diagnostics export, audit events, Production Readiness Hub |
 | Gateway | Setup APIs, audit API, admin console, agent registry, Hermes bridge; setup codes are in-memory only in staging/production |
+| Release signing pipeline | Tag `v*` → signed `assembleRelease` APK → GitHub Release (`android-release.yml`). Configure Actions secrets once (see APK release flow) |
 
 ## Not Present Yet
 
 | Area | Required before shipping broadly |
 | --- | --- |
-| Release signing | Real keystore, CI secrets, and signed release APK output |
 | Durable audit retention | Database-backed retention policy |
 | Push notifications | FCM project, device token store, backend send policy |
 | Crash reporting | Firebase/Crashlytics config and secrets |
@@ -43,6 +43,8 @@ cd gateway-orchestrator && npm test
 cd android-client-shell
 ./gradlew testDebug lintDebug assembleDebug --no-daemon
 ./gradlew assembleRelease --no-daemon
+# Production CI path (requires keystore.properties or AWWAL_RELEASE_* env):
+./gradlew assembleRelease -Pawwal.gateway.url=https://awwal.khanect.com -Pawwal.requireReleaseSigning=true --no-daemon
 ```
 
 ```bash

@@ -1,19 +1,17 @@
+# Production Android APK release (GitHub Releases).
+# Official model: Git tag -> Actions build -> attach binary assets to a Release.
+# See: https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases
 name: Android release
 
 on:
   workflow_dispatch:
     inputs:
       gateway_url:
-        description: Gateway URL baked into the app default config
+        description: Default gateway URL baked into BuildConfig (no API key)
         required: true
         default: https://awwal.khanect.com
-      include_api_key:
-        description: Bake AWWAL_GATEWAY_API_KEY secret into APK default config
-        required: true
-        type: boolean
-        default: false
       publish_release:
-        description: Publish GitHub Release instead of artifact-only dry run
+        description: Publish a GitHub Release (always true for v* tags)
         required: true
         type: boolean
         default: false
@@ -30,20 +28,24 @@ permissions:
 
 jobs:
   build-awwal-apk:
-    name: Build Awwal APK
+    name: Build production APK
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       artifact_name: ${{ steps.package.outputs.artifact_name }}
+      version_name: ${{ steps.package.outputs.version_name }}
+      release_name: ${{ steps.package.outputs.release_name }}
+      is_prerelease: ${{ steps.package.outputs.is_prerelease }}
     defaults:
       run:
         working-directory: android-client-shell
     env:
       AWWAL_GATEWAY_URL: ${{ inputs.gateway_url || 'https://awwal.khanect.com' }}
-      INCLUDE_API_KEY: ${{ inputs.include_api_key || 'false' }}
-      PUBLISH_RELEASE: ${{ inputs.publish_release || 'false' }}
-      AWWAL_GATEWAY_API_KEY: ${{ secrets.AWWAL_GATEWAY_API_KEY }}
+      AWWAL_RELEASE_KEYSTORE_BASE64: ${{ secrets.AWWAL_RELEASE_KEYSTORE_BASE64 }}
+      AWWAL_RELEASE_STORE_PASSWORD: ${{ secrets.AWWAL_RELEASE_KEYSTORE_PASSWORD }}
+      AWWAL_RELEASE_KEY_ALIAS: ${{ secrets.AWWAL_RELEASE_KEY_ALIAS }}
+      AWWAL_RELEASE_KEY_PASSWORD: ${{ secrets.AWWAL_RELEASE_KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -58,64 +60,120 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Configure release signing
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in \
+            AWWAL_RELEASE_KEYSTORE_BASE64 \
+            AWWAL_RELEASE_STORE_PASSWORD \
+            AWWAL_RELEASE_KEY_ALIAS \
+            AWWAL_RELEASE_KEY_PASSWORD
+          do
+            if [[ -z "${!name:-}" ]]; then
+              missing+=("$name")
+            fi
+          done
+          if ((${#missing[@]} > 0)); then
+            echo "Missing required release signing secrets: ${missing[*]}" >&2
+            echo "Add them under Settings → Secrets and variables → Actions." >&2
+            exit 1
+          fi
+          KEYSTORE_PATH="${RUNNER_TEMP}/awwal-release.jks"
+          echo "${AWWAL_RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_PATH}"
+          if [[ ! -s "${KEYSTORE_PATH}" ]]; then
+            echo "Decoded keystore is empty. Check AWWAL_RELEASE_KEYSTORE_BASE64." >&2
+            exit 1
+          fi
+          {
+            echo "storeFile=${KEYSTORE_PATH}"
+            echo "storePassword=${AWWAL_RELEASE_STORE_PASSWORD}"
+            echo "keyAlias=${AWWAL_RELEASE_KEY_ALIAS}"
+            echo "keyPassword=${AWWAL_RELEASE_KEY_PASSWORD}"
+          } > android-client-shell/keystore.properties
+          echo "AWWAL_RELEASE_STORE_FILE=${KEYSTORE_PATH}" >> "${GITHUB_ENV}"
+
       - name: Run unit tests
         run: ./gradlew testDebug --no-daemon
 
-      - name: Build debug APK
+      - name: Build signed release APK
         run: |
           set -euo pipefail
-          ARGS=(-Pawwal.gateway.url="${AWWAL_GATEWAY_URL}")
-          if [[ "${INCLUDE_API_KEY}" == "true" ]]; then
-            if [[ -z "${AWWAL_GATEWAY_API_KEY}" ]]; then
-              echo "include_api_key=true but AWWAL_GATEWAY_API_KEY secret is not configured." >&2
-              exit 1
-            fi
-            ARGS+=(-Pawwal.gateway.apiKey="${AWWAL_GATEWAY_API_KEY}")
-          else
-            echo "Gateway API key will not be baked into this APK. User must enter key or use setup QR/link."
-          fi
-          ./gradlew assembleDebug --no-daemon "${ARGS[@]}"
+          ./gradlew assembleRelease --no-daemon \
+            -Pawwal.gateway.url="${AWWAL_GATEWAY_URL}" \
+            -Pawwal.requireReleaseSigning=true
 
       - name: Package APK assets
         id: package
         run: |
           set -euo pipefail
-          RAW_APK=$(find build/outputs/apk/debug -name '*.apk' -type f | head -n 1)
+          RAW_APK=$(find build/outputs/apk/release -name '*.apk' -type f ! -name '*-unsigned.apk' | head -n 1)
           if [[ -z "${RAW_APK}" ]]; then
-            echo "No debug APK produced." >&2
+            echo "No signed release APK produced." >&2
             exit 1
           fi
-          SAFE_REF=$(printf '%s' "${GITHUB_REF_NAME:-manual}" | tr -c 'A-Za-z0-9._-' '-')
           VERSION_NAME=$(awk -F '"' '/versionName =/ { print $2; exit }' build.gradle.kts)
           VERSION_NAME=${VERSION_NAME:-awwal}
+          VERSION_CODE=$(awk -F '=' '/versionCode =/ { gsub(/[[:space:]]/, "", $2); print $2; exit }' build.gradle.kts)
+          VERSION_CODE=${VERSION_CODE:-0}
+          REF_NAME="${GITHUB_REF_NAME:-manual}"
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_VERSION="${REF_NAME#v}"
+            if [[ "${TAG_VERSION}" != "${VERSION_NAME}" ]]; then
+              echo "Tag version '${TAG_VERSION}' does not match versionName '${VERSION_NAME}' in build.gradle.kts." >&2
+              exit 1
+            fi
+          fi
+
+          IS_PRERELEASE=false
+          if [[ "${REF_NAME}" == *staging* || "${REF_NAME}" == *alpha* || "${REF_NAME}" == *beta* || "${REF_NAME}" == *rc* ]]; then
+            IS_PRERELEASE=true
+          fi
+
           OUT_DIR="build/release-assets"
           mkdir -p "${OUT_DIR}"
-          APK_NAME="AwwalAndroidClient-${VERSION_NAME}-${SAFE_REF}-debug.apk"
-          FRIENDLY_APK_NAME="AwwalAndroidClient-debug.apk"
+          APK_NAME="AwwalAndroidClient-${VERSION_NAME}.apk"
+          FRIENDLY_APK_NAME="Awwal.apk"
           cp "${RAW_APK}" "${OUT_DIR}/${APK_NAME}"
           cp "${RAW_APK}" "${OUT_DIR}/${FRIENDLY_APK_NAME}"
           (cd "${OUT_DIR}" && shasum -a 256 "${APK_NAME}" > "${APK_NAME}.sha256")
           (cd "${OUT_DIR}" && shasum -a 256 "${FRIENDLY_APK_NAME}" > "${FRIENDLY_APK_NAME}.sha256")
-          cat > "${OUT_DIR}/INSTALL.md" <<EOF
-          # Awwal Android APK
 
-          Gateway: ${AWWAL_GATEWAY_URL}
-          API key baked into APK: ${INCLUDE_API_KEY}
+          {
+            echo "# Awwal Android APK (production)"
+            echo ""
+            echo "- Version: ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+            echo "- Package: com.universal.messenger"
+            echo "- Build: signed release (minify + resource shrink)"
+            echo "- Default gateway: ${AWWAL_GATEWAY_URL}"
+            echo "- API key: not baked in (use setup QR/link or Settings)"
+            echo ""
+            echo "## Install"
+            echo ""
+            echo "1. Download \`${APK_NAME}\` (or \`${FRIENDLY_APK_NAME}\`) from this GitHub Release."
+            echo "2. Allow install from the browser/file manager if prompted."
+            echo "3. Open Awwal and complete setup with gateway URL + GATEWAY_API_KEY."
+            echo "4. Add/refresh Hermes, then send \`hi\`."
+            echo ""
+            echo "## Notes"
+            echo ""
+            echo "- This is the production APK (not debug, not staging)."
+            echo "- If you previously installed a debug-signed build of the same package, uninstall it first."
+            echo "- Verify checksum before install:"
+            echo ""
+            echo '```bash'
+            echo "shasum -a 256 -c ${APK_NAME}.sha256"
+            echo '```'
+          } > "${OUT_DIR}/INSTALL.md"
 
-          ## Install
-
-          1. Download \`${APK_NAME}\` from this workflow artifact or GitHub Release.
-          2. Install on Android device/emulator.
-          3. If API key is not baked in, open app setup wizard or Settings and enter GATEWAY_API_KEY.
-          4. Add/refresh Hermes from Agents, then send \`hi\`.
-
-          ## Verify checksum
-
-          \`\`\`bash
-          shasum -a 256 -c ${APK_NAME}.sha256
-          \`\`\`
-          EOF
-          echo "artifact_name=awwal-debug-apk-${GITHUB_RUN_NUMBER}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "artifact_name=awwal-release-apk-${GITHUB_RUN_NUMBER}"
+            echo "version_name=${VERSION_NAME}"
+            echo "release_name=Awwal ${VERSION_NAME}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+          } >> "${GITHUB_OUTPUT}"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
@@ -145,6 +203,10 @@ jobs:
           files: release-assets/*
           body_path: release-assets/INSTALL.md
           generate_release_notes: true
-          name: Awwal ${{ github.ref_name }}
-          prerelease: false
+          name: ${{ needs.build-awwal-apk.outputs.release_name }}
+          prerelease: ${{ needs.build-awwal-apk.outputs.is_prerelease == 'true' }}
+          make_latest: ${{ needs.build-awwal-apk.outputs.is_prerelease != 'true' }}
           fail_on_unmatched_files: true
+          # Tag pushes use the pushed tag. Manual publish creates v<versionName> at this commit.
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', needs.build-awwal-apk.outputs.version_name) }}
+          target_commitish: ${{ github.sha }}

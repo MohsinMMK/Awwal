@@ -209,8 +209,8 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 - Deploy script: `SKIP_DNS=1 DEPLOY_HOST=root@194.164.149.3 ./scripts/bootstrap-khanect-vps.sh`
 - Never commit `/etc/awwal/gateway.env` values or bake API key into normal artifacts.
 - Pairing/deployment commands: [`deploy/khanect/ANDROID_CONNECT.md`](deploy/khanect/ANDROID_CONNECT.md).
-- GitHub workflow: `.github/workflows/android-release.yml`.
-- Normal operator testing uses workflow artifacts; publish release only when requested or through `v*` tag.
+- GitHub production APK release: push `v*` tag matching `versionName` → `.github/workflows/android-release.yml` builds signed release APK and publishes a GitHub Release.
+- Ordinary `main` pushes run CI only; they do not publish APKs. See [`docs/android-apk-release-flow.md`](docs/android-apk-release-flow.md).
 
 ## Required Smoke Checks
 

@@ -14,7 +14,9 @@ Native mobile-first Jetpack Compose app for Awwal.
 ```bash
 ./gradlew assembleDebug
 ./gradlew assembleDebug -Pawwal.gateway.url=https://awwal.khanect.com
-./gradlew assembleRelease
+./gradlew assembleRelease -Pawwal.gateway.url=https://awwal.khanect.com
+# CI / production signing (fails if keystore credentials missing):
+./gradlew assembleRelease -Pawwal.gateway.url=https://awwal.khanect.com -Pawwal.requireReleaseSigning=true
 ```
 
 Outputs:
@@ -23,6 +25,8 @@ Outputs:
 build/outputs/apk/debug/AwwalAndroidClient-debug.apk
 build/outputs/apk/release/AwwalAndroidClient-release.apk
 ```
+
+Production distribution is a **signed release** APK on GitHub Releases (tag `v*` → workflow). See [`docs/android-apk-release-flow.md`](../docs/android-apk-release-flow.md).
 
 ## Current UI
 
@@ -47,7 +51,7 @@ build/outputs/apk/release/AwwalAndroidClient-release.apk
 
 ## Capabilities
 
-- Room-backed conversations, inbox summaries, and per-agent runtime capability model (schema 7)
+- Room-backed conversations, inbox summaries, and per-agent runtime capability model (schema 8, gateway-scoped)
 - Keystore-encrypted gateway key storage
 - Setup QR/deep-link parsing and CameraX + ML Kit scanning
 - Ktor SSE streaming through gateway

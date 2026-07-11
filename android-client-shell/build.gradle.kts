@@ -26,6 +26,34 @@ val mockStreamFallbackOverride = providers.gradleProperty("awwal.allowMockStream
 fun mockStreamFallbackValue(defaultValue: Boolean): String =
     (mockStreamFallbackOverride?.toBooleanStrictOrNull() ?: defaultValue).toString()
 
+// Local: keystore.properties. CI: env vars written by android-release.yml.
+fun envOrProp(envName: String, propName: String): String? =
+    System.getenv(envName)?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(propName)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFilePath = envOrProp("AWWAL_RELEASE_STORE_FILE", "storeFile")
+val releaseStorePassword = envOrProp("AWWAL_RELEASE_STORE_PASSWORD", "storePassword")
+val releaseKeyAlias = envOrProp("AWWAL_RELEASE_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = envOrProp("AWWAL_RELEASE_KEY_PASSWORD", "keyPassword")
+val releaseStoreFile = releaseStoreFilePath?.let { path ->
+    val candidate = file(path)
+    if (candidate.isAbsolute) candidate else rootProject.file(path)
+}
+val hasReleaseSigning = releaseStoreFile != null &&
+    releaseStoreFile.isFile &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+val requireReleaseSigning = providers.gradleProperty("awwal.requireReleaseSigning")
+    .getOrElse("false")
+    .equals("true", ignoreCase = true)
+if (requireReleaseSigning && !hasReleaseSigning) {
+    throw GradleException(
+        "Release signing is required (awwal.requireReleaseSigning=true) but keystore " +
+            "credentials are incomplete. Provide keystore.properties or AWWAL_RELEASE_* env vars."
+    )
+}
+
 android {
     namespace = "com.universal.messenger"
     compileSdk = 37
@@ -47,11 +75,11 @@ android {
 
     signingConfigs {
         create("release") {
-            if (keystorePropertiesFile.exists()) {
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
+            if (hasReleaseSigning) {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -68,7 +96,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (keystorePropertiesFile.exists()) {
+            // Local convenience may fall back to debug signing; CI must pass
+            // -Pawwal.requireReleaseSigning=true so production never ships debug-signed.
+            signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

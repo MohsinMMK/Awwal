@@ -40,24 +40,33 @@ curl -s -H "Authorization: Bearer YOUR_GATEWAY_API_KEY" \
   https://awwal.khanect.com/api/setup/discover
 ```
 
-## Build Android APK
+## Get the production APK
+
+Preferred: download `Awwal.apk` from the repository **GitHub Releases** page (published by `v*` tags via `.github/workflows/android-release.yml`). See [`docs/android-apk-release-flow.md`](../../docs/android-apk-release-flow.md).
+
+Local debug build (development only):
 
 ```bash
 cd android-client-shell
 ./gradlew assembleDebug -Pawwal.gateway.url=https://awwal.khanect.com
 ```
 
-APK:
+Local release build (requires `keystore.properties`):
 
-```text
-android-client-shell/build/outputs/apk/debug/AwwalAndroidClient-debug.apk
+```bash
+cd android-client-shell
+./gradlew assembleRelease \
+  -Pawwal.gateway.url=https://awwal.khanect.com \
+  -Pawwal.requireReleaseSigning=true
 ```
 
 ## Install
 
 ```bash
 adb uninstall com.universal.messenger || true
-adb install android-client-shell/build/outputs/apk/debug/AwwalAndroidClient-debug.apk
+# Production release from GitHub, or local outputs:
+# adb install path/to/Awwal.apk
+adb install android-client-shell/build/outputs/apk/release/AwwalAndroidClient-release.apk
 adb shell am start -n com.universal.messenger/com.universal.messenger.MainActivity
 ```
 
