@@ -2,23 +2,39 @@ package com.universal.messenger.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.DeveloperMode
-import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VpnKey
-import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,38 +44,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.universal.messenger.R
 import com.universal.messenger.model.ThoughtDisplayMode
-import com.universal.messenger.ui.CognitivePipeline
+import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.AwwalActionRow
+import com.universal.messenger.ui.theme.AwwalGroupDivider
+import com.universal.messenger.ui.theme.AwwalListChevron
+import com.universal.messenger.ui.theme.AwwalSectionTitle
+import com.universal.messenger.ui.theme.AwwalTonalGroup
 import com.universal.messenger.ui.theme.HermesFormError
-import com.universal.messenger.ui.theme.HermesGroupCard
-import com.universal.messenger.ui.theme.HermesIconListRow
-import com.universal.messenger.ui.theme.HermesInsetDivider
-import com.universal.messenger.ui.theme.HermesPageHeader
-import com.universal.messenger.ui.theme.HermesSectionLabel
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesTabLayout
-import com.universal.messenger.ui.theme.HermesTabListPadding
-import com.universal.messenger.ui.theme.QuietSuccess
-import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
-import com.universal.messenger.ui.theme.hermesTabScreen
-import com.universal.messenger.ui.thoughts.ThoughtModeSelector
-import com.universal.messenger.diagnostics.ReadinessAction
-import com.universal.messenger.network.AuditEventDto
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     uiState: ChatUiState,
@@ -67,334 +83,357 @@ fun SettingsScreen(
     onOpenVault: () -> Unit,
     onOpenOnboarding: () -> Unit,
     onExportDiagnostics: () -> Unit,
+    deliveryNotificationsEnabled: Boolean,
+    onRequestDeliveryNotifications: () -> Unit,
     bottomPadding: Dp,
     includeStatusBarsPadding: Boolean,
     modifier: Modifier = Modifier
 ) {
-    var gatewayDraft by rememberSaveable { mutableStateOf(uiState.gatewayBaseUrl) }
-    var apiKeyDraft by rememberSaveable { mutableStateOf(uiState.gatewayApiKey) }
+    var showActivityVisibility by rememberSaveable { mutableStateOf(false) }
+    var showGatewayActivity by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(uiState.gatewayBaseUrl) {
-        gatewayDraft = uiState.gatewayBaseUrl
-    }
-    LaunchedEffect(uiState.gatewayApiKey) {
-        apiKeyDraft = uiState.gatewayApiKey
-    }
-    LaunchedEffect(uiState.gatewayBaseUrl, uiState.gatewayApiKey) {
-        val effectiveKey = uiState.gatewayApiKey.ifBlank { uiState.defaultGatewayApiKey }
-        if (effectiveKey.isNotBlank()) {
+    LaunchedEffect(showGatewayActivity) {
+        if (showGatewayActivity) {
             onIntent(ChatIntent.RefreshAuditEvents)
         }
     }
 
-    val hasGatewayChanges = gatewayDraft.trim().trimEnd('/') !=
-        uiState.gatewayBaseUrl.trim().trimEnd('/') ||
-        apiKeyDraft.trim() != uiState.gatewayApiKey.trim()
-    val setupPage = "${uiState.gatewayBaseUrl.ifBlank { uiState.defaultGatewayBaseUrl }.trimEnd('/')}/setup"
-
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
-        contentPadding = HermesTabListPadding,
-        verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
-    ) {
-        item {
-            HermesPageHeader(
-                title = "Settings",
-                subtitle = "Manage gateway connection and app behavior."
-            )
-        }
-
-        item {
-            HermesSectionLabel(text = "Connection")
-            HermesGroupCard {
-                HermesIconListRow(
-                    icon = Icons.Filled.Cloud,
-                    headline = "Gateway",
-                    supporting = uiState.gatewayBaseUrl.ifBlank { uiState.defaultGatewayBaseUrl },
-                    trailing = {
-                        HermesStatusPill(
-                            text = gatewayStatusShortLabel(uiState.gatewayConnectionStatus),
-                            accent = gatewayStatusAccent(uiState.gatewayConnectionStatus),
-                            modifier = Modifier.semantics {
-                                liveRegion = LiveRegionMode.Polite
-                                stateDescription = gatewayStatusShortLabel(uiState.gatewayConnectionStatus)
-                            }
-                        )
-                    }
-                )
-                HermesInsetDivider()
-                HermesIconListRow(
-                    icon = Icons.Filled.People,
-                    headline = "Connected agents",
-                    supporting = agentCountLabel(uiState.availableAgents.size)
-                )
-                HermesInsetDivider()
-                HermesIconListRow(
-                    icon = Icons.Filled.DeveloperMode,
-                    headline = "Stream mode",
-                    supporting = streamModeLabel(uiState.usesMockStreamFallback)
-                )
-                HermesInsetDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalHermesTokens.current.spacing.md),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(
-                        onClick = { onIntent(ChatIntent.RefreshGatewayConnectionStatus) },
-                        enabled = uiState.gatewayConnectionStatus != GatewayConnectionStatus.Checking
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = LocalHermesTokens.current.spacing.xs)
-                        )
-                        Text(
-                            text = if (uiState.gatewayConnectionStatus == GatewayConnectionStatus.Checking) {
-                                "Checking…"
-                            } else {
-                                "Check connection"
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            HermesSectionLabel(text = "Production readiness")
-            GatewayHealthCard(uiState = uiState, onIntent = onIntent)
-        }
-
-        item {
-            ProductionReadinessHub(
-                uiState = uiState,
-                onReadinessAction = { action ->
-                    when (action) {
-                        ReadinessAction.OpenOnboarding -> onOpenOnboarding()
-                        ReadinessAction.OpenGatewayFields -> Unit
-                        ReadinessAction.ConnectHermes -> onIntent(ChatIntent.ConnectHermesOneTap)
-                        ReadinessAction.OpenAgents -> onIntent(ChatIntent.OpenAgents)
-                        ReadinessAction.OpenVault -> onOpenVault()
-                        ReadinessAction.RefreshGateway -> onIntent(ChatIntent.RefreshGatewayConnectionStatus)
-                        ReadinessAction.ExportDiagnostics -> onExportDiagnostics()
-                        ReadinessAction.None -> Unit
-                    }
+        Column(modifier = Modifier.fillMaxSize()) {
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                windowInsets = if (includeStatusBarsPadding) {
+                    TopAppBarDefaults.windowInsets
+                } else {
+                    WindowInsets(0, 0, 0, 0)
                 }
             )
-        }
 
-        item {
-            HermesSectionLabel(text = "Gateway server")
-            HermesGroupCard {
-                Column(
-                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
-                ) {
-                    Text(
-                        text = "Point the app at your Awwal gateway. Emulator dev builds typically use http://10.0.2.2:3000.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedTextField(
-                        value = gatewayDraft,
-                        onValueChange = { gatewayDraft = it },
-                        label = { Text("Server address") },
-                        placeholder = { Text(uiState.defaultGatewayBaseUrl) },
-                        supportingText = {
-                            Text("Build default: ${uiState.defaultGatewayBaseUrl}")
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = hermesOutlinedFieldColors()
-                    )
-                    OutlinedTextField(
-                        value = apiKeyDraft,
-                        onValueChange = { apiKeyDraft = it },
-                        label = { Text("Access key") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = hermesOutlinedFieldColors()
-                    )
-                    HermesFormError(message = uiState.error)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = {
-                                gatewayDraft = uiState.defaultGatewayBaseUrl
-                                apiKeyDraft = uiState.defaultGatewayApiKey
-                                onIntent(ChatIntent.ResetGatewayBaseUrl)
-                                onIntent(ChatIntent.ResetGatewayApiKey)
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Reset")
-                        }
-                        Button(
-                            onClick = {
-                                onIntent(ChatIntent.UpdateGatewayCredentials(gatewayDraft, apiKeyDraft))
-                            },
-                            enabled = hasGatewayChanges && gatewayDraft.isNotBlank(),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Save")
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            HermesSectionLabel(text = "Setup")
-            HermesGroupCard {
-                Column(modifier = Modifier.padding(LocalHermesTokens.current.spacing.md)) {
-                    Text(
-                        text = "Open $setupPage on another device to generate a 15-minute setup link, then paste it in the wizard. You can also enter server address + access key manually.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Button(
-                        onClick = onOpenOnboarding,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = LocalHermesTokens.current.spacing.sm)
-                    ) {
-                        Text("Open setup wizard")
-                    }
-                }
-            }
-        }
-
-        item {
-            HermesSectionLabel(text = "Hermes intelligence")
-            HermesGroupCard {
-                Column(
-                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
-                ) {
-                    Text(
-                        text = "Keep reasoning telemetry out of the conversation. Show subtle live status in the chat header; inspect deeper activity here when needed.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    ThoughtModeSelector(
-                        selectedMode = uiState.thoughtDisplayMode,
-                        onModeSelected = { onIntent(ChatIntent.SetThoughtDisplayMode(it)) }
-                    )
-                    if (uiState.activeThoughts.isEmpty()) {
-                        Text(
-                            text = "No Hermes activity captured yet. Start a chat and live reasoning/tool signals will appear here.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    } else if (uiState.thoughtDisplayMode != ThoughtDisplayMode.Hidden) {
-                        CognitivePipeline(
-                            thoughts = uiState.activeThoughts,
-                            displayMode = uiState.thoughtDisplayMode
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            HermesSectionLabel(text = "Diagnostics")
-            HermesGroupCard {
-                Column(
-                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
-                ) {
-                    Text(
-                        text = "Export a redacted support report with app, gateway, agent, chat, and vault state. Access keys, tokens, and secrets are never included.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Button(
-                        onClick = onExportDiagnostics,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Export diagnostics")
-                    }
-                }
-            }
-        }
-
-        item {
-            HermesSectionLabel(text = "Gateway audit")
-            HermesGroupCard {
-                Column(
-                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Recent server events",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        TextButton(
-                            enabled = !uiState.auditLogLoading,
-                            onClick = { onIntent(ChatIntent.RefreshAuditEvents) },
-                            modifier = Modifier.semantics {
-                                stateDescription = if (uiState.auditLogLoading) {
-                                    "Loading audit events"
-                                } else {
-                                    "Audit events ready"
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = HermesTabLayout.horizontalPadding),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    bottom = bottomPadding + LocalHermesTokens.current.spacing.xxl
+                ),
+                verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xl)
+            ) {
+                item {
+                    SettingsSection(title = stringResource(R.string.settings_connection_section)) {
+                        SettingsRow(
+                            icon = Icons.Filled.Cloud,
+                            title = stringResource(R.string.settings_gateway_title),
+                            supporting = gatewaySupportingText(uiState),
+                            onClick = onOpenOnboarding,
+                            trailing = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        LocalHermesTokens.current.spacing.xs
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    HermesStatusPill(
+                                        text = gatewayStatusShortLabel(uiState.gatewayConnectionStatus),
+                                        accent = gatewayStatusAccent(uiState.gatewayConnectionStatus),
+                                        containerColor = gatewayStatusContainer(uiState.gatewayConnectionStatus),
+                                        modifier = Modifier.semantics {
+                                            liveRegion = LiveRegionMode.Polite
+                                            stateDescription = gatewayStatusShortLabel(
+                                                uiState.gatewayConnectionStatus
+                                            )
+                                        }
+                                    )
+                                    AwwalListChevron()
                                 }
                             }
-                        ) {
-                            Text(if (uiState.auditLogLoading) "Loading" else "Refresh")
-                        }
-                    }
-                    Text(
-                        text = "Shows authenticated gateway events already redacted by server. Use this to verify agent, vault, and command activity.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    uiState.auditLogError?.let { error ->
-                        HermesFormError("Audit log unavailable: $error")
-                    }
-                    if (uiState.auditEvents.isEmpty() && !uiState.auditLogLoading && uiState.auditLogError == null) {
-                        Text(
-                            text = "No audit events yet.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Filled.Refresh,
+                            title = if (uiState.gatewayConnectionStatus == GatewayConnectionStatus.Checking) {
+                                stringResource(R.string.settings_checking_connection)
+                            } else {
+                                stringResource(R.string.settings_check_connection)
+                            },
+                            supporting = stringResource(R.string.settings_check_connection_supporting),
+                            enabled = uiState.gatewayConnectionStatus != GatewayConnectionStatus.Checking,
+                            onClick = { onIntent(ChatIntent.RefreshGatewayConnectionStatus) }
                         )
                     }
-                    uiState.auditEvents.take(8).forEach { event ->
-                        AuditEventRow(event = event)
+                }
+
+                item {
+                    SettingsSection(title = stringResource(R.string.settings_chat_section)) {
+                        SettingsRow(
+                            icon = Icons.Filled.Psychology,
+                            title = stringResource(R.string.settings_activity_visibility_title),
+                            supporting = uiState.thoughtDisplayMode.description,
+                            onClick = { showActivityVisibility = true }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Filled.Notifications,
+                            title = stringResource(R.string.settings_delivery_notifications_title),
+                            supporting = if (deliveryNotificationsEnabled) {
+                                stringResource(R.string.settings_delivery_notifications_enabled)
+                            } else {
+                                stringResource(R.string.settings_delivery_notifications_disabled)
+                            },
+                            onClick = onRequestDeliveryNotifications,
+                            trailing = {
+                                HermesStatusPill(
+                                    text = if (deliveryNotificationsEnabled) {
+                                        stringResource(R.string.settings_status_on)
+                                    } else {
+                                        stringResource(R.string.settings_status_off)
+                                    },
+                                    accent = if (deliveryNotificationsEnabled) {
+                                        LocalHermesTokens.current.semantic.success
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    containerColor = if (deliveryNotificationsEnabled) {
+                                        LocalHermesTokens.current.semantic.successContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                    modifier = Modifier.semantics {
+                                        stateDescription = if (deliveryNotificationsEnabled) {
+                                            "Delivery notifications enabled"
+                                        } else {
+                                            "Delivery notifications permission required"
+                                        }
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+
+                item {
+                    SettingsSection(title = stringResource(R.string.settings_advanced_section)) {
+                        SettingsRow(
+                            icon = Icons.Filled.BugReport,
+                            title = stringResource(R.string.settings_export_diagnostics_title),
+                            supporting = stringResource(R.string.settings_export_diagnostics_supporting),
+                            onClick = onExportDiagnostics
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Filled.History,
+                            title = stringResource(R.string.settings_gateway_activity_title),
+                            supporting = stringResource(R.string.settings_gateway_activity_supporting),
+                            onClick = { showGatewayActivity = true }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Filled.VpnKey,
+                            title = stringResource(R.string.settings_vault_pairing_title),
+                            supporting = stringResource(R.string.settings_vault_pairing_supporting),
+                            onClick = onOpenVault
+                        )
                     }
                 }
             }
         }
+    }
 
-        item {
-            HermesSectionLabel(text = "Advanced")
-            HermesGroupCard {
-                HermesIconListRow(
-                    icon = Icons.Filled.VpnKey,
-                    headline = "Vault pairing",
-                    supporting = "Power-user server claim flow with pairing tokens",
-                    trailing = {
-                        TextButton(onClick = onOpenVault) {
-                            Text("Open")
-                        }
-                    }
+    if (showActivityVisibility) {
+        ActivityVisibilitySheet(
+            selectedMode = uiState.thoughtDisplayMode,
+            onModeSelected = {
+                onIntent(ChatIntent.SetThoughtDisplayMode(it))
+                showActivityVisibility = false
+            },
+            onDismiss = { showActivityVisibility = false }
+        )
+    }
+
+    if (showGatewayActivity) {
+        GatewayActivitySheet(
+            uiState = uiState,
+            onRefresh = { onIntent(ChatIntent.RefreshAuditEvents) },
+            onDismiss = { showGatewayActivity = false }
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AwwalSectionTitle(text = title)
+        AwwalTonalGroup(content = content)
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    supporting: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    AwwalActionRow(
+        icon = icon,
+        headline = title,
+        supporting = supporting,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        trailingContent = trailing
+    )
+}
+
+@Composable
+private fun SettingsDivider() {
+    AwwalGroupDivider()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ActivityVisibilitySheet(
+    selectedMode: ThoughtDisplayMode,
+    onModeSelected: (ThoughtDisplayMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.padding(bottom = LocalHermesTokens.current.spacing.xl)
+        ) {
+            Text(
+                text = stringResource(R.string.settings_activity_visibility_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = LocalHermesTokens.current.spacing.lg)
+            )
+            Text(
+                text = stringResource(R.string.settings_activity_visibility_sheet_supporting),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    start = LocalHermesTokens.current.spacing.lg,
+                    top = LocalHermesTokens.current.spacing.xs,
+                    end = LocalHermesTokens.current.spacing.lg,
+                    bottom = LocalHermesTokens.current.spacing.sm
                 )
+            )
+            ThoughtDisplayMode.entries.forEach { mode ->
+                ListItem(
+                    selected = mode == selectedMode,
+                    onClick = { onModeSelected(mode) },
+                    modifier = Modifier.fillMaxWidth(),
+                    supportingContent = {
+                        Text(
+                            text = mode.description,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingContent = {
+                        RadioButton(
+                            selected = mode == selectedMode,
+                            onClick = null
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                ) {
+                    Text(mode.label)
+                }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GatewayActivitySheet(
+    uiState: ChatUiState,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = LocalHermesTokens.current.spacing.xl)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = LocalHermesTokens.current.spacing.lg),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_gateway_activity_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_gateway_activity_sheet_supporting),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = onRefresh,
+                    enabled = !uiState.auditLogLoading
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.settings_refresh_gateway_activity)
+                    )
+                }
+            }
+
+            uiState.auditLogError?.let { error ->
+                HermesFormError(
+                    message = stringResource(R.string.settings_gateway_activity_error, error),
+                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                )
+            }
+
+            when {
+                uiState.auditLogLoading && uiState.auditEvents.isEmpty() -> {
+                    Text(
+                        text = stringResource(R.string.settings_gateway_activity_loading),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                    )
+                }
+                uiState.auditEvents.isEmpty() && uiState.auditLogError == null -> {
+                    Text(
+                        text = stringResource(R.string.settings_gateway_activity_empty),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                    )
+                }
+                else -> {
+                    LazyColumn {
+                        items(uiState.auditEvents.take(20), key = { it.id }) { event ->
+                            AuditEventRow(
+                                event = event,
+                                modifier = Modifier.padding(
+                                    horizontal = LocalHermesTokens.current.spacing.lg,
+                                    vertical = LocalHermesTokens.current.spacing.sm
+                                )
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -408,22 +447,37 @@ internal fun gatewayStatusShortLabel(status: GatewayConnectionStatus): String = 
 
 @Composable
 private fun gatewayStatusAccent(status: GatewayConnectionStatus): Color = when (status) {
-    GatewayConnectionStatus.Online -> QuietSuccess
+    GatewayConnectionStatus.Online -> LocalHermesTokens.current.semantic.success
     GatewayConnectionStatus.Offline -> MaterialTheme.colorScheme.error
-    GatewayConnectionStatus.Checking -> MaterialTheme.colorScheme.onSurfaceVariant
+    GatewayConnectionStatus.Checking,
     GatewayConnectionStatus.Unknown -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-private fun agentCountLabel(count: Int): String = when (count) {
-    0 -> "No agents registered yet"
-    1 -> "1 agent registered in this app"
-    else -> "$count agents registered in this app"
+@Composable
+private fun gatewayStatusContainer(status: GatewayConnectionStatus): Color = when (status) {
+    GatewayConnectionStatus.Online -> LocalHermesTokens.current.semantic.successContainer
+    GatewayConnectionStatus.Offline -> MaterialTheme.colorScheme.errorContainer
+    GatewayConnectionStatus.Checking,
+    GatewayConnectionStatus.Unknown -> MaterialTheme.colorScheme.surfaceContainerHighest
 }
 
 @Composable
-private fun AuditEventRow(event: AuditEventDto) {
+private fun gatewaySupportingText(uiState: ChatUiState): String {
+    val address = uiState.gatewayBaseUrl.ifBlank { uiState.defaultGatewayBaseUrl }
+    return if (address.isBlank()) {
+        stringResource(R.string.settings_gateway_not_configured)
+    } else {
+        address
+    }
+}
+
+@Composable
+private fun AuditEventRow(
+    event: AuditEventDto,
+    modifier: Modifier = Modifier
+) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xxs)
     ) {
         Row(
@@ -434,7 +488,8 @@ private fun AuditEventRow(event: AuditEventDto) {
             Text(
                 text = event.type,
                 color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.labelLarge
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f)
             )
             Text(
                 text = event.timestamp.take(19).replace('T', ' '),
@@ -443,13 +498,16 @@ private fun AuditEventRow(event: AuditEventDto) {
             )
         }
         Text(
-            text = "Actor: ${event.actor.ifBlank { "gateway" }}",
+            text = stringResource(
+                R.string.settings_gateway_activity_actor,
+                event.actor.ifBlank { "gateway" }
+            ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
         val details = event.details.entries
             .sortedBy { it.key }
-            .joinToString(" • ") { (key, value) -> "$key=${value.safeAuditValue()}" }
+            .joinToString(" • ") { (key, value) -> "$key=${safeAuditValue(key, value)}" }
         if (details.isNotBlank()) {
             Text(
                 text = details,
@@ -460,24 +518,43 @@ private fun AuditEventRow(event: AuditEventDto) {
     }
 }
 
-private fun kotlinx.serialization.json.JsonElement.safeAuditValue(): String {
-    val raw = (this as? JsonPrimitive)?.contentOrNull ?: toString()
-    val redacted = if (
-        raw.contains("Bearer ", ignoreCase = true) ||
-        raw.contains("token", ignoreCase = true) ||
-        raw.contains("secret", ignoreCase = true) ||
-        raw.contains("key", ignoreCase = true)
-    ) {
-        "[redacted]"
-    } else {
-        raw
+internal fun safeAuditValue(
+    key: String,
+    value: JsonElement
+): String = safeAuditElement(key = key, value = value, depth = 0).take(96)
+
+private val sensitiveAuditTerms = listOf(
+    "key", "token", "secret", "password", "credential", "authorization", "cookie",
+    "setupcode", "setup_code", "pairingcode", "pairing_code", "claimcode", "claim_code"
+)
+
+private fun safeAuditElement(key: String, value: JsonElement, depth: Int): String {
+    if (sensitiveAuditTerms.any(key.lowercase()::contains)) return "[redacted]"
+    if (depth >= 3) return "[truncated]"
+
+    return when (value) {
+        is JsonObject -> value.entries
+            .sortedBy { it.key }
+            .take(8)
+            .joinToString(prefix = "{", postfix = "}", separator = ", ") { (childKey, childValue) ->
+                "$childKey=${safeAuditElement(childKey, childValue, depth + 1)}"
+            }
+        is JsonArray -> value
+            .take(8)
+            .joinToString(prefix = "[", postfix = "]", separator = ", ") { child ->
+                safeAuditElement(key, child, depth + 1)
+            }
+        is JsonPrimitive -> sanitizeAuditText(value.contentOrNull ?: value.toString())
     }
-    return redacted.take(96)
 }
 
-private fun streamModeLabel(usesMockFallback: Boolean): String =
-    if (usesMockFallback) {
-        "Dev mock fallback enabled for this build"
-    } else {
-        "Production strict mode — gateway must respond"
-    }
+private fun sanitizeAuditText(raw: String): String {
+    val containsCredential = raw.contains("Bearer ", ignoreCase = true) ||
+        Regex(
+            pattern = "(?i)(api[_-]?key|token|secret|password|credential|authorization|cookie|setup[_-]?code|pairing[_-]?code|claim[_-]?code|code)\\s*[:=]"
+        ).containsMatchIn(raw) ||
+        Regex(pattern = "(?i)https?://[^/@\\s]+:[^/@\\s]+@").containsMatchIn(raw) ||
+        Regex(pattern = "(?i)\\b(sk|pk|ghp|xox[baprs])-[A-Za-z0-9_-]{8,}").containsMatchIn(raw) ||
+        Regex(pattern = "(?i)\\bum_[A-Za-z0-9_-]{6,}").containsMatchIn(raw)
+    return if (containsCredential) "[redacted]" else raw
+}

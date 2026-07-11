@@ -35,6 +35,7 @@ class GatewayHttpClientFactoryTest {
         val client = GatewayHttpClientFactory.create(
             json = Json { ignoreUnknownKeys = true },
             gatewayApiKey = "staging-test-key",
+            gatewayBaseUrl = "http://127.0.0.1:3000",
             engine = MockEngine { request ->
                 capturedAuth = request.headers[HttpHeaders.Authorization]
                 respond("{}", HttpStatusCode.OK)
@@ -44,5 +45,47 @@ class GatewayHttpClientFactoryTest {
         client.get("http://127.0.0.1:3000/api/agents")
 
         assertEquals("Bearer staging-test-key", capturedAuth)
+    }
+
+    @Test
+    fun originBoundAuthorizationIsNotSentToAnotherHost() = runTest {
+        var capturedAuth: String? = null
+        val provider = GatewayAuthProvider(
+            initialApiKey = "private-key",
+            initialGatewayBaseUrl = "https://awwal.example"
+        )
+        val client = GatewayHttpClientFactory.create(
+            json = Json { ignoreUnknownKeys = true },
+            authProvider = provider,
+            engine = MockEngine { request ->
+                capturedAuth = request.headers[HttpHeaders.Authorization]
+                respond("{}", HttpStatusCode.OK)
+            }
+        )
+
+        client.get("https://attacker.example/api/setup/discover")
+
+        assertEquals(null, capturedAuth)
+    }
+
+    @Test
+    fun originBoundAuthorizationIsSentToConfiguredGateway() = runTest {
+        var capturedAuth: String? = null
+        val provider = GatewayAuthProvider(
+            initialApiKey = "private-key",
+            initialGatewayBaseUrl = "https://awwal.example"
+        )
+        val client = GatewayHttpClientFactory.create(
+            json = Json { ignoreUnknownKeys = true },
+            authProvider = provider,
+            engine = MockEngine { request ->
+                capturedAuth = request.headers[HttpHeaders.Authorization]
+                respond("{}", HttpStatusCode.OK)
+            }
+        )
+
+        client.get("https://awwal.example/api/agents")
+
+        assertEquals("Bearer private-key", capturedAuth)
     }
 }

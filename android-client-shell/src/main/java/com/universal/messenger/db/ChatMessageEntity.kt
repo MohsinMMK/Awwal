@@ -1,11 +1,19 @@
 package com.universal.messenger.db
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "chat_messages")
+@Entity(
+    tableName = "chat_messages",
+    indices = [
+        Index(value = ["gatewayConfigId", "agentId", "sessionId", "timestamp"]),
+        Index(value = ["gatewayConfigId", "senderType", "deliveryStatus", "timestamp"])
+    ]
+)
 data class ChatMessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val gatewayConfigId: String,
     val agentId: String = "hermes",
     val sessionId: String = "default",
     val senderType: String, // "USER" or "AGENT" or "UI"
@@ -15,5 +23,6 @@ data class ChatMessageEntity(
     val timestamp: Long,
     val deliveryStatus: String = "sent", // sending, sent, failed, queued
     val retryCount: Int = 0,
-    val clientRequestId: String = ""
+    val clientRequestId: String = "",
+    val deliveryUpdatedAt: Long = timestamp
 )

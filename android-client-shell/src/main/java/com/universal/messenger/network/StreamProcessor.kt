@@ -12,6 +12,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.sse.ServerSentEvent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -92,13 +93,6 @@ data class SlashCommandResponse(
     val text: String? = null,
     val error: String? = null,
     val prompt: String? = null
-)
-
-@Serializable
-data class ConnectAgentResponse(
-    val success: Boolean,
-    val agent: ConnectedAgentDto? = null,
-    val error: String? = null
 )
 
 data class UiActionResult(
@@ -198,7 +192,8 @@ class StreamProcessor(
     agentsUrl: String = DEFAULT_GATEWAY_AGENTS_URL,
     actionUrl: String = DEFAULT_GATEWAY_ACTION_URL,
     vaultBaseUrl: String = DEFAULT_GATEWAY_VAULT_URL,
-    private val fallbackSource: MockStreamSource = MockStreamSource()
+    private val fallbackSource: MockStreamSource = MockStreamSource(),
+    private val setupClient: HttpClient = GatewayHttpClientFactory.create(json = json)
 ) {
     private var gatewayUrl: String = gatewayUrl
     private var agentsUrl: String = agentsUrl
@@ -216,72 +211,59 @@ class StreamProcessor(
     }
 
     suspend fun probeGatewayHealth(): Boolean {
-        var lastError: Throwable? = null
-        for (baseUrl in candidateGatewayUrls(agentsUrl).map { url ->
-            url.removeSuffix("/api/agents").trimEnd('/')
-        }.distinct()) {
-            try {
-                val discover = client.get("$baseUrl/api/setup/discover")
-                if (discover.status.value in 200..299) {
-                    return true
-                }
-            } catch (_: Throwable) {
-                // Fall back to public web console health.
-            }
-            try {
-                val response = client.get(baseUrl)
-                if (response.status.value in 200..299) {
-                    return true
-                }
-            } catch (error: Throwable) {
-                lastError = error
-            }
-        }
-        if (lastError != null) {
-            Log.w("StreamProcessor", "Gateway health probe failed: ${lastError.message}")
-        }
-        return false
+        val baseUrl = currentGatewayBaseUrl().trimEnd('/')
+        return runCatching {
+            client.get("$baseUrl/api/setup/discover").body<SetupDiscoverResponse>()
+            true
+        }.onFailure { error ->
+            error.rethrowIfCancellation()
+            Log.w("StreamProcessor", "Authenticated gateway probe failed: ${error.message}")
+        }.getOrDefault(false)
     }
 
     suspend fun fetchSetupDiscover(): SetupDiscoverResponse {
-        var lastError: Throwable? = null
-        for (baseUrl in candidateGatewayUrls(agentsUrl).map { it.removeSuffix("/api/agents").trimEnd('/') }.distinct()) {
-            try {
-                return client.get("$baseUrl/api/setup/discover").body()
-            } catch (error: Throwable) {
-                lastError = error
-            }
-        }
-        throw lastError ?: IllegalStateException("Unable to discover gateway setup.")
+        val baseUrl = currentGatewayBaseUrl().trimEnd('/')
+        return client.get("$baseUrl/api/setup/discover").body()
     }
 
     suspend fun connectHermesViaGateway(): ConnectedAgentDto {
-        var lastError: Throwable? = null
-        for (baseUrl in candidateGatewayUrls(agentsUrl).map { it.removeSuffix("/api/agents").trimEnd('/') }.distinct()) {
-            try {
-                val response: SetupConnectHermesResponse = client.post("$baseUrl/api/setup/connect-hermes").body()
-                if (!response.success || response.agent == null) {
-                    throw IllegalStateException(response.error ?: "Unable to connect Hermes.")
-                }
-                return response.agent
-            } catch (error: Throwable) {
-                lastError = error
-            }
+        val baseUrl = currentGatewayBaseUrl().trimEnd('/')
+        val response: SetupConnectHermesResponse = client.post("$baseUrl/api/setup/connect-hermes").body()
+        if (!response.success || response.agent == null) {
+            throw IllegalStateException(response.error ?: "Unable to connect Hermes.")
         }
-        throw lastError ?: IllegalStateException("Unable to connect Hermes.")
+        return response.agent
     }
 
     suspend fun redeemSetupCode(code: String, gatewayBaseHint: String = ""): SetupCodeRedeemResponse {
-        val bases = buildList {
-            if (gatewayBaseHint.isNotBlank()) add(gatewayBaseHint.trimEnd('/'))
-            addAll(candidateGatewayUrls(agentsUrl).map { it.removeSuffix("/api/agents").trimEnd('/') })
-        }.distinct()
+        val normalizedCode = code.trim().takeIf { it.matches(Regex("[A-Za-z0-9_-]{6,128}")) }
+            ?: throw IllegalArgumentException("Setup code has an invalid format.")
+        val confirmedBaseUrl = if (gatewayBaseHint.isNotBlank()) {
+            GatewayUrlPolicy.normalizeBaseUrl(gatewayBaseHint)
+                ?: throw IllegalArgumentException(
+                    "Gateway must use HTTPS (or an approved local development host)."
+                )
+        } else {
+            GatewayUrlPolicy.normalizeBaseUrl(currentGatewayBaseUrl())
+                ?: throw IllegalStateException("The current gateway URL is invalid.")
+        }
         var lastError: Throwable? = null
-        for (baseUrl in bases) {
+        for (baseUrl in listOf(confirmedBaseUrl)) {
             if (baseUrl.isBlank()) continue
             try {
-                return client.get("$baseUrl/api/setup/codes/${code.trim()}").body()
+                val response: SetupCodeRedeemResponse =
+                    setupClient.get("$baseUrl/api/setup/codes/$normalizedCode").body()
+                val redeemedBaseUrl = GatewayUrlPolicy.normalizeBaseUrl(response.gatewayUrl)
+                    ?: throw IllegalStateException("Setup response contains an invalid gateway URL.")
+                if (redeemedBaseUrl != baseUrl) {
+                    throw SecurityException("Setup response origin does not match the confirmed gateway.")
+                }
+                if (response.gatewayApiKey.isBlank()) {
+                    throw IllegalStateException("Setup response did not include a gateway access key.")
+                }
+                return response.copy(gatewayUrl = redeemedBaseUrl)
             } catch (error: Throwable) {
+                error.rethrowIfCancellation()
                 lastError = error
             }
         }
@@ -366,6 +348,7 @@ class StreamProcessor(
                 }.body()
                 break
             } catch (error: Throwable) {
+                error.rethrowIfCancellation()
                 lastError = error
             }
         }
@@ -389,29 +372,6 @@ class StreamProcessor(
             listOf(url)
         }
 
-    suspend fun connectAgent(name: String, endpoint: String, apiKey: String): ConnectedAgentDto {
-        var lastError: Throwable? = null
-        for (url in candidateGatewayUrls(agentsUrl)) {
-            try {
-                val response: ConnectAgentResponse = client.post("$url/connect") {
-                    contentType(ContentType.Application.Json)
-                    setBody(buildJsonObject {
-                        put("name", name)
-                        put("endpoint", endpoint)
-                        put("apiKey", apiKey)
-                    })
-                }.body()
-                if (!response.success || response.agent == null) {
-                    throw IllegalStateException(response.error ?: "Unable to connect agent.")
-                }
-                return response.agent
-            } catch (error: Throwable) {
-                lastError = error
-            }
-        }
-        throw lastError ?: IllegalStateException("Unable to connect agent.")
-    }
-
     suspend fun sendUiAction(agentId: String, sessionId: String, action: String, payload: Map<String, String>): UiActionResult {
         var lastError: Throwable? = null
         for (url in candidateGatewayUrls(actionUrl)) {
@@ -431,6 +391,7 @@ class StreamProcessor(
                 }.bodyAsText()
                 return parseUiActionResult(response)
             } catch (error: Throwable) {
+                error.rethrowIfCancellation()
                 lastError = error
                 Log.w("StreamProcessor", "Network error sending UI action to $url: ${error.message}")
             }
@@ -462,6 +423,7 @@ class StreamProcessor(
                     .body<AuditEventListResponse>()
                     .events
             } catch (error: Throwable) {
+                error.rethrowIfCancellation()
                 lastError = error
             }
         }
@@ -488,6 +450,7 @@ class StreamProcessor(
                 }
                 return response.body()
             } catch (error: Throwable) {
+                error.rethrowIfCancellation()
                 lastError = error
             }
         }
@@ -533,6 +496,7 @@ class StreamProcessor(
                     json.decodeFromJsonElement(VaultPairingTokenDto.serializer(), it)
                 } ?: error("Pairing token update response did not include token.")
             } catch (error: Throwable) {
+                error.rethrowIfCancellation()
                 lastError = error
             }
         }
@@ -548,6 +512,7 @@ class StreamProcessor(
                     json.decodeFromJsonElement(VaultPairingTokenDto.serializer(), it)
                 } ?: error("Pairing token regenerate response did not include token.")
             } catch (error: Throwable) {
+                error.rethrowIfCancellation()
                 lastError = error
             }
         }
@@ -601,6 +566,10 @@ class StreamProcessor(
     )
 }
 
+private fun Throwable.rethrowIfCancellation() {
+    if (this is CancellationException) throw this
+}
+
 internal fun decodeAgentFrameEvent(json: Json, eventName: String?, eventData: String?): AgentFrame? {
     val data = eventData?.takeIf { it.isNotBlank() && it != "[DONE]" } ?: return null
     return runCatching { json.decodeFromString<AgentFrame>(data) }
@@ -650,6 +619,7 @@ internal class GatewaySseStreamSource(
             gatewayFlow
         } else {
             gatewayFlow.catch { error ->
+                error.rethrowIfCancellation()
                 Log.w("StreamProcessor", "Gateway stream unavailable; using local mock stream: ${error.message}")
                 emitAll(fallback.stream(prompt))
             }

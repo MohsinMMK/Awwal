@@ -1,11 +1,14 @@
 package com.universal.messenger.db
 
 import androidx.room.Entity
-import androidx.room.PrimaryKey
 
-@Entity(tableName = "agents")
+@Entity(
+    tableName = "agents",
+    primaryKeys = ["gatewayConfigId", "agentId"]
+)
 data class AgentEntity(
-    @PrimaryKey val agentId: String,
+    val gatewayConfigId: String,
+    val agentId: String,
     val name: String,
     val avatarUrl: String,
     val description: String,

@@ -1,11 +1,16 @@
 package com.universal.messenger.db
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "thoughts")
+@Entity(
+    tableName = "thoughts",
+    indices = [Index(value = ["gatewayConfigId", "agentId", "sessionId", "timestamp"])]
+)
 data class ThoughtEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val gatewayConfigId: String,
     val agentId: String = "hermes",
     val sessionId: String = "default",
     val state: String, // "SUCCESS", "RUNNING", "FAILED"

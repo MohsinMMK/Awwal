@@ -17,7 +17,6 @@ import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesStatusPill
-import com.universal.messenger.ui.theme.QuietDanger
 
 @Composable
 fun StreamingErrorStateCard(
@@ -28,8 +27,7 @@ fun StreamingErrorStateCard(
     val tokens = LocalHermesTokens.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = tokens.surfaces.panel,
-        border = BorderStroke(tokens.spacing.xxs / 2, QuietDanger.copy(alpha = 0.55f)),
+        color = tokens.semantic.dangerContainer,
         shape = tokens.radius.largeShape
     ) {
         Column(
@@ -46,7 +44,11 @@ fun StreamingErrorStateCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
-                HermesStatusPill(text = "Retry safe", accent = QuietDanger)
+                HermesStatusPill(
+                    text = "Retry available",
+                    accent = tokens.semantic.danger,
+                    containerColor = tokens.surfaces.panelRaised
+                )
             }
             Text(
                 text = state.message.ifBlank { "Connection dropped before agent finished." },

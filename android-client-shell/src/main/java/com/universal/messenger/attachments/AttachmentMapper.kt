@@ -72,7 +72,7 @@ fun buildInputAttachment(
         displayName = displayName,
         type = type,
         sizeLabel = formatSizeLabel(sizeBytes),
-        statusLabel = "Ready",
+        statusLabel = "Selected locally",
         contentUri = uri.toString(),
         mimeType = resolvedMime ?: guessMimeFromName(displayName)
     )

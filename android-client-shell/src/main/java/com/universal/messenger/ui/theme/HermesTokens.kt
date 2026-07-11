@@ -59,9 +59,20 @@ data class HermesMotionTokens(
 )
 
 @Immutable
+data class HermesSemanticTokens(
+    val success: Color,
+    val successContainer: Color,
+    val warning: Color,
+    val warningContainer: Color,
+    val danger: Color,
+    val dangerContainer: Color
+)
+
+@Immutable
 data class HermesDesignTokens(
     val surfaces: HermesSurfaceTokens,
     val borders: HermesBorderTokens,
+    val semantic: HermesSemanticTokens,
     val spacing: HermesSpacingTokens,
     val radius: HermesRadiusTokens,
     val motion: HermesMotionTokens
@@ -105,6 +116,14 @@ val HermesAppTokens = HermesDesignTokens(
         default = LightBorder,
         focus = LightAccentHighlight
     ),
+    semantic = HermesSemanticTokens(
+        success = Color(0xFF176B4D),
+        successContainer = Color(0xFFBFEEDC),
+        warning = Color(0xFF785900),
+        warningContainer = Color(0xFFFFE08A),
+        danger = Color(0xFFB3261E),
+        dangerContainer = Color(0xFFFFDAD6)
+    ),
     spacing = HermesSpacing,
     radius = HermesRadius,
     motion = HermesMotion
@@ -122,6 +141,14 @@ val HermesDarkAppTokens = HermesDesignTokens(
         subtle = SlateBorderSubtle,
         default = MonochromeSlateBorder,
         focus = CoolSlateBlueAccent
+    ),
+    semantic = HermesSemanticTokens(
+        success = Color(0xFF82DBB6),
+        successContainer = Color(0xFF0D513A),
+        warning = Color(0xFFF2C15F),
+        warningContainer = Color(0xFF4D3A00),
+        danger = Color(0xFFFFB4AB),
+        dangerContainer = Color(0xFF690005)
     ),
     spacing = HermesSpacing,
     radius = HermesRadius,

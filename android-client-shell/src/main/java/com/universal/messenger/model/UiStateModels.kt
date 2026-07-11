@@ -5,7 +5,7 @@ data class EmptyTimelineState(
     val message: String = "Ask your connected agent to help with this conversation.",
     val suggestions: List<String> = listOf(
         "What can you do?",
-        "Summarize this thread",
+        "Help me plan my next task",
         "Show available tools"
     )
 )

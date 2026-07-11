@@ -2,6 +2,7 @@ package com.universal.messenger.ui.input
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class MessageComposerChromeTest {
@@ -32,10 +33,10 @@ class MessageComposerChromeTest {
     }
 
     @Test
-    fun `send action uses ink primary per light messenger spec`() {
+    fun `send action uses the active Material primary role`() {
         val chrome = messageComposerChrome()
 
-        assertTrue(chrome.sendUsesInkPrimary)
+        assertFalse(chrome.sendUsesInkPrimary)
         assertEquals(1f, chrome.pillContainerAlpha)
     }
 }

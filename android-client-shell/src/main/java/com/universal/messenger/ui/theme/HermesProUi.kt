@@ -37,9 +37,9 @@ fun HermesScreenBackdrop(
 @Composable
 fun HermesSurfaceCard(
     modifier: Modifier = Modifier,
-    shape: Shape = LocalHermesTokens.current.radius.largeShape,
-    containerColor: Color = LocalHermesTokens.current.surfaces.panel,
-    borderColor: Color = LocalHermesTokens.current.borders.subtle,
+    shape: Shape = MaterialTheme.shapes.extraLarge,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    borderColor: Color = Color.Transparent,
     borderAlpha: Float = 1f,
     contentPadding: PaddingValues = PaddingValues(LocalHermesTokens.current.spacing.lg),
     tonalElevation: Dp = 0.dp,
@@ -71,10 +71,10 @@ fun HermesSectionHeader(
     ) {
         if (!eyebrow.isNullOrBlank()) {
             Text(
-                text = eyebrow.uppercase(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                text = eyebrow,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing
             )
         }
@@ -100,13 +100,13 @@ fun HermesSectionHeader(
 fun HermesStatusPill(
     text: String,
     accent: Color = MaterialTheme.colorScheme.primary,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier,
-        shape = LocalHermesTokens.current.radius.pillShape,
-        color = accent.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f))
+        shape = MaterialTheme.shapes.extraLarge,
+        color = containerColor
     ) {
         Text(
             text = text,
@@ -139,10 +139,10 @@ fun HermesDocumentCard(
     ) {
         if (eyebrow.isNotBlank()) {
             Text(
-                text = eyebrow.uppercase(),
+                text = eyebrow,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(LocalHermesTokens.current.spacing.sm))
         }

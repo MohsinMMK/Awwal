@@ -1,12 +1,6 @@
 package com.universal.messenger.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -14,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -52,7 +46,7 @@ import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.ui.theme.HermesConnectorPill
 import com.universal.messenger.ui.theme.LocalHermesTokens
-import com.universal.messenger.ui.theme.QuietWarning
+import com.universal.messenger.ui.theme.AwwalExpressiveLoadingIndicator
 
 internal fun thoughtA11yDescription(thought: ThoughtFramePayload): String {
     val activity = thought.activity.ifBlank { "Agent activity" }
@@ -93,19 +87,14 @@ private fun CollapsedActivityLogs(
         latestThought = latestThought,
         modifier = modifier
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ActivityTitle(thought = latestThought)
-            Text(
-                text = "${thoughts.size} log${if (thoughts.size == 1) "" else "s"}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+        ActivityTitle(thought = latestThought)
+        Text(
+            text = "${thoughts.size} log${if (thoughts.size == 1) "" else "s"}",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 8.dp)
+        )
         Text(
             text = "Details hidden. Switch modes to inspect activity logs.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -115,6 +104,7 @@ private fun CollapsedActivityLogs(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LivePipelineCard(
     thoughts: List<ThoughtFramePayload>,
@@ -128,25 +118,22 @@ private fun LivePipelineCard(
         expanded = isExpanded,
         modifier = modifier.clickable(role = Role.Button) { isExpanded = !isExpanded }
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        ActivityTitle(thought = latestThought)
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            ActivityTitle(thought = latestThought)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CategoryChip(category = latestThought.category)
-                ConnectorChip(connector = latestThought.connector)
-                androidx.compose.material3.Icon(
-                    imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            CategoryChip(category = latestThought.category)
+            ConnectorChip(connector = latestThought.connector)
+            androidx.compose.material3.Icon(
+                imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
         }
 
         AnimatedVisibility(visible = isExpanded) {
@@ -203,24 +190,11 @@ private fun PipelineSurface(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val borderPulseAlpha = if (latestThought.state == "RUNNING") {
-        val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-        val alpha by infiniteTransition.animateFloat(
-            initialValue = 0.2f,
-            targetValue = 0.8f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1500, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "alpha"
-        )
-        alpha
+    val borderColor = if (latestThought.state == "RUNNING") {
+        MaterialTheme.colorScheme.primary
     } else {
-        1f
+        MaterialTheme.colorScheme.outlineVariant
     }
-
-    val pulseBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val idleBorderColor = MaterialTheme.colorScheme.outlineVariant
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -235,23 +209,10 @@ private fun PipelineSurface(
                 if (latestThought.state == "RUNNING") {
                     liveRegion = LiveRegionMode.Polite
                 }
-            }
-            .drawWithContent {
-                drawContent()
-                if (latestThought.state == "RUNNING") {
-                    drawRect(
-                        color = pulseBorderColor.copy(alpha = borderPulseAlpha),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-            }
-        },
+            },
         color = LocalHermesTokens.current.surfaces.panel,
         shape = LocalHermesTokens.current.radius.largeShape,
-        border = if (latestThought.state != "RUNNING") {
-            BorderStroke(1.dp, idleBorderColor)
-        } else {
-            null
-        }
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             content()
@@ -262,6 +223,7 @@ private fun PipelineSurface(
 @Composable
 private fun ActivityTitle(thought: ThoughtFramePayload) {
     Row(
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -270,7 +232,8 @@ private fun ActivityTitle(thought: ThoughtFramePayload) {
             text = thought.activity,
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
         )
     }
 }
@@ -278,16 +241,16 @@ private fun ActivityTitle(thought: ThoughtFramePayload) {
 @Composable
 private fun ActivityStatusIndicator(state: String) {
     if (state == "RUNNING") {
-        CircularProgressIndicator(
+        AwwalExpressiveLoadingIndicator(
+            label = "Agent activity running",
             color = MaterialTheme.colorScheme.onSurface,
-            strokeWidth = 1.dp,
-            modifier = Modifier.size(12.dp)
+            size = 18.dp
         )
     } else {
         val statusColor = when (state) {
             "SUCCESS" -> MaterialTheme.colorScheme.tertiary
             "FAILED" -> MaterialTheme.colorScheme.error
-            "WAITING_APPROVAL" -> QuietWarning
+            "WAITING_APPROVAL" -> LocalHermesTokens.current.semantic.warning
             "CANCELLED" -> MaterialTheme.colorScheme.onSurfaceVariant
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
@@ -301,8 +264,8 @@ private fun ActivityStatusIndicator(state: String) {
 
 @Composable
 private fun ConnectorChip(connector: String?) {
-    connector?.let {
-        HermesConnectorPill(text = it)
+    connector?.trim()?.takeIf { it.isNotEmpty() }?.let {
+        HermesConnectorPill(text = it.take(32))
     }
 }
 
@@ -332,6 +295,7 @@ private fun CategoryChip(category: String?) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActivityTimelineRow(
     thought: ThoughtFramePayload,
@@ -341,7 +305,7 @@ private fun ActivityTimelineRow(
         "SUCCESS" -> MaterialTheme.colorScheme.tertiary
         "RUNNING" -> MaterialTheme.colorScheme.onSurface
         "FAILED" -> MaterialTheme.colorScheme.error
-        "WAITING_APPROVAL" -> QuietWarning
+        "WAITING_APPROVAL" -> LocalHermesTokens.current.semantic.warning
         "CANCELLED" -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -377,22 +341,20 @@ private fun ActivityTimelineRow(
         }
 
         Column(modifier = Modifier.weight(1f)) {
-            Row(
+            Text(
+                text = thought.activity,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            )
+            FlowRow(
+                modifier = Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = thought.activity,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CategoryChip(category = thought.category)
-                    ConnectorChip(connector = thought.connector)
-                }
+                CategoryChip(category = thought.category)
+                ConnectorChip(connector = thought.connector)
             }
 
             thought.thought?.let { detail ->

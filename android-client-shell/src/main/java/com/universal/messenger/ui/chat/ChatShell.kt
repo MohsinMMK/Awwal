@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,12 +31,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
@@ -44,6 +49,7 @@ import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.isActive
+import com.universal.messenger.model.visibleText
 import com.universal.messenger.ui.states.RetryQueueBanner
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesScreenBackdrop
@@ -67,6 +73,7 @@ fun ChatShell(
     commands: List<InputCommandChip> = emptyList(),
     isStreaming: Boolean = false,
     streamingState: StreamingState = StreamingState.Idle,
+    chatError: String? = null,
     offlineModeState: OfflineModeState = OfflineModeState(),
     noAgentSelectedState: NoAgentSelectedState? = null,
     thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
@@ -74,10 +81,15 @@ fun ChatShell(
     onBackClick: () -> Unit = {},
     onAgentClick: () -> Unit = {},
     onOverflowClick: () -> Unit = {},
-    onCommandPaletteClick: (() -> Unit)? = null,
     onAttachClick: () -> Unit = {},
     onPickPhoto: () -> Unit = {},
     onPickDocument: () -> Unit = {},
+    canPickPhoto: Boolean = false,
+    canPickDocument: Boolean = false,
+    composerEnabled: Boolean = true,
+    draftKey: String = "default",
+    composerText: String = "",
+    onComposerTextChange: (String) -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onSend: (String, List<InputAttachment>, InputCommandChip?) -> Unit = { _, _, _ -> },
     onStopStreaming: () -> Unit = {},
@@ -88,7 +100,6 @@ fun ChatShell(
     queuedRetryCount: Int = 0,
     failedRetryCount: Int = 0,
     onDeleteMessage: ((Int) -> Unit)? = null,
-    composerInitialText: String = "",
     overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
@@ -99,40 +110,99 @@ fun ChatShell(
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
         }
     }
-    val nearBottomThresholdPx = with(LocalDensity.current) { 100.dp.roundToPx() }
     val lastItemIndex by remember(listState) {
         derivedStateOf { listState.layoutInfo.totalItemsCount.minus(1).coerceAtLeast(0) }
     }
-    val isNearBottom by remember(listState, nearBottomThresholdPx) {
-        derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            if (lastItemIndex == 0) {
-                true
-            } else {
-                val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()
-                lastVisibleItem != null &&
-                    lastVisibleItem.index >= lastItemIndex - 1 &&
-                    (layoutInfo.viewportEndOffset - (lastVisibleItem.offset + lastVisibleItem.size)) <= nearBottomThresholdPx
-            }
-        }
+    val hasTimelineContent = timelineItems.isNotEmpty() ||
+        flightPayload != null ||
+        cardPayloads.isNotEmpty() ||
+        fileOcrPayload != null ||
+        thoughts.isNotEmpty() ||
+        inputStreaming ||
+        streamingState is StreamingState.Error ||
+        streamingState is StreamingState.Stopped
+    val showReturnToBottom by remember(listState, hasTimelineContent) {
+        derivedStateOf { hasTimelineContent && listState.canScrollForward }
     }
-    val showReturnToBottom by remember(listState) {
-        derivedStateOf { lastItemIndex > 0 && !isNearBottom }
-    }
+    var followLatest by remember(listState, draftKey) { mutableStateOf(true) }
+    var automaticScrollInProgress by remember(listState, draftKey) { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     fun showChatFeedback(message: String) {
         coroutineScope.launch { snackbarHostState.showSnackbar(message) }
     }
-    val latestThought = thoughts.lastOrNull()
-    val activitySummary = latestThought
-        ?.activity
-        ?.takeIf { thoughtDisplayMode != ThoughtDisplayMode.Hidden && it.isNotBlank() }
-    val isActivityActive = latestThought?.state == "RUNNING"
 
-    LaunchedEffect(messages.size, flightPayload, cardPayloads.size, fileOcrPayload, thoughts.size, inputStreaming, lastItemIndex) {
-        if (isNearBottom && lastItemIndex > 0) {
-            listState.animateScrollToItem(lastItemIndex)
+    suspend fun scrollToAbsoluteEnd(animated: Boolean) {
+        withFrameNanos { }
+        val targetIndex = listState.layoutInfo.totalItemsCount - 1
+        if (targetIndex < 0 || !listState.canScrollForward) return
+
+        automaticScrollInProgress = true
+        try {
+            var target = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            if (target == null) {
+                if (animated) {
+                    listState.animateScrollToItem(targetIndex)
+                } else {
+                    listState.scrollToItem(targetIndex)
+                }
+                withFrameNanos { }
+                target = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            }
+            target?.let { item ->
+                val layoutInfo = listState.layoutInfo
+                val remaining = (item.offset + item.size) - layoutInfo.viewportEndOffset +
+                    layoutInfo.afterContentPadding
+                if (remaining > 0) {
+                    if (animated) {
+                        listState.animateScrollBy(remaining.toFloat())
+                    } else {
+                        listState.scrollBy(remaining.toFloat())
+                    }
+                }
+            }
+            if (listState.canScrollForward) {
+                val finalViewport = listState.layoutInfo.viewportSize.height.coerceAtLeast(1)
+                if (animated) {
+                    listState.animateScrollBy(finalViewport.toFloat())
+                } else {
+                    listState.scrollBy(finalViewport.toFloat())
+                }
+            }
+        } finally {
+            automaticScrollInProgress = false
+            if (!listState.canScrollForward) followLatest = true
+        }
+    }
+
+    LaunchedEffect(chatError) {
+        chatError?.takeIf { it.isNotBlank() }?.let { snackbarHostState.showSnackbar(it) }
+    }
+    LaunchedEffect(listState, draftKey) {
+        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
+            .collect { (isScrolling, canScrollForward) ->
+                if (!automaticScrollInProgress && isScrolling) {
+                    followLatest = !canScrollForward
+                } else if (!isScrolling && !canScrollForward) {
+                    followLatest = true
+                }
+            }
+    }
+    LaunchedEffect(draftKey) {
+        followLatest = true
+        if (hasTimelineContent) scrollToAbsoluteEnd(animated = false)
+    }
+    LaunchedEffect(
+        timelineItems.size,
+        flightPayload,
+        cardPayloads.size,
+        fileOcrPayload,
+        thoughts.size,
+        streamingState.visibleText().length,
+        streamingState::class
+    ) {
+        if (followLatest && hasTimelineContent) {
+            scrollToAbsoluteEnd(animated = false)
         }
     }
 
@@ -148,12 +218,9 @@ fun ChatShell(
                     activeAgentName = activeAgentName,
                     isScrolled = isScrolled,
                     agentSubtitle = activeAgentSubtitle,
-                    activitySummary = activitySummary,
-                    isActivityActive = isActivityActive,
                     onBackClick = onBackClick,
                     onAgentClick = onAgentClick,
-                    onOverflowClick = onOverflowClick,
-                    onCommandPaletteClick = onCommandPaletteClick
+                    onOverflowClick = onOverflowClick
                 )
             },
             bottomBar = {
@@ -165,9 +232,9 @@ fun ChatShell(
                         RetryQueueBanner(
                             queuedCount = queuedRetryCount,
                             failedCount = failedRetryCount,
-                            onRetryAll = {
+                            onRetryNext = {
                                 onRetryFailedMessages()
-                                showChatFeedback("Retrying queued messages")
+                                showChatFeedback("Retrying next message")
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -182,13 +249,17 @@ fun ChatShell(
                         onAttachClick = onAttachClick,
                         onPickPhoto = onPickPhoto,
                         onPickDocument = onPickDocument,
+                        canPickPhoto = canPickPhoto,
+                        canPickDocument = canPickDocument,
+                        composerEnabled = composerEnabled,
+                        draftKey = draftKey,
+                        text = composerText,
+                        onTextChange = onComposerTextChange,
                         onRemoveAttachment = onRemoveAttachment,
                         onSendClick = onSend,
                         onStopClick = onStopStreaming,
                         onVoiceMockClick = onVoiceMockClick,
                         commands = commands,
-                        statusText = activitySummary,
-                        initialText = composerInitialText,
                         agentName = activeAgentName
                     )
                 }
@@ -255,7 +326,7 @@ fun ChatShell(
                         SmallFloatingActionButton(
                             onClick = {
                                 coroutineScope.launch {
-                                    listState.animateScrollToItem(lastItemIndex)
+                                    scrollToAbsoluteEnd(animated = true)
                                 }
                             },
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

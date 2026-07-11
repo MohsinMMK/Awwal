@@ -31,6 +31,13 @@ sealed interface StreamingState {
         override val canCancel: Boolean = false
     }
 
+    data class Stopped(
+        override val text: String,
+        val upstreamStopConfirmed: Boolean
+    ) : StreamingState {
+        override val canCancel: Boolean = false
+    }
+
     data class Error(
         val message: String,
         override val text: String = ""
@@ -44,6 +51,7 @@ fun StreamingState.visibleText(): String = when (this) {
     StreamingState.Loading -> ""
     is StreamingState.Streaming -> text
     is StreamingState.Done -> text
+    is StreamingState.Stopped -> text
     is StreamingState.Error -> text
 }
 

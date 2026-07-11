@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.core.graphics.toColorInt
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -328,7 +329,7 @@ private fun Map<String, String>.withCalendar(title: String, timeRange: String): 
     this + mapOf("title" to title, "timeRange" to timeRange, "simulated" to "true")
 
 private fun String.toColor(): Color = try {
-    Color(android.graphics.Color.parseColor(this))
+    Color(toColorInt())
 } catch (_: Exception) {
     Color.Gray
 }

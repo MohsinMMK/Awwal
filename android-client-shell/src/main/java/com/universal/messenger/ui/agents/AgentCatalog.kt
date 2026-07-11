@@ -1,7 +1,6 @@
 package com.universal.messenger.ui.agents
 
 import androidx.compose.runtime.Immutable
-import com.universal.messenger.db.AgentEntity
 
 @Immutable
 data class AgentCatalogMetadata(
@@ -34,26 +33,26 @@ object MockAgentCatalog {
     )
 
     val defaultAgents: List<AgentPickerModel> = listOf(
-        AgentEntity(
+        AgentPickerModel(
             agentId = "hermes",
             name = "Hermes",
-            avatarUrl = "",
             description = "Self-learning agent",
-            endpoint = ""
+            taskTags = metadataById.getValue("hermes").taskTags,
+            accent = metadataById.getValue("hermes").accent
         ),
-        AgentEntity(
+        AgentPickerModel(
             agentId = "openclaw",
             name = "OpenClaw",
-            avatarUrl = "",
             description = "System Specialist",
-            endpoint = ""
+            taskTags = metadataById.getValue("openclaw").taskTags,
+            accent = metadataById.getValue("openclaw").accent
         ),
-        AgentEntity(
+        AgentPickerModel(
             agentId = "aether",
             name = "Aether",
-            avatarUrl = "",
             description = "Budget Analyst",
-            endpoint = ""
+            taskTags = metadataById.getValue("aether").taskTags,
+            accent = metadataById.getValue("aether").accent
         )
-    ).map { it.toAgentPickerModel() }
+    )
 }

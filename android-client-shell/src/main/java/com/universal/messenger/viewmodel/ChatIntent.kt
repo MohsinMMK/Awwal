@@ -29,6 +29,11 @@ sealed interface ChatIntent {
         val attachment: InputAttachment? = null
     ) : Stream
     data object ClearPendingShare : Stream
+    data class UpdateComposerDraft(
+        val agentId: String,
+        val sessionId: String,
+        val text: String
+    ) : Stream
     data object CancelStreaming : Stream
     data class SetThoughtDisplayMode(val mode: ThoughtDisplayMode) : Stream
 
@@ -43,7 +48,6 @@ sealed interface ChatIntent {
 
     data class SwitchAgent(val agentId: String) : Agent
     data class RegisterAgent(val name: String, val endpoint: String, val description: String) : Agent
-    data class ConnectAgent(val name: String, val endpoint: String, val apiKey: String) : Agent
     data class RefreshAgentHealth(val agentId: String) : Agent
     data class RemoveAgent(val agentId: String) : Agent
     data object OpenAgents : Agent
@@ -62,8 +66,10 @@ sealed interface ChatIntent {
         val agentId: String = "hermes"
     ) : Gateway
     data class ApplyConnectionLink(val rawLink: String) : Gateway
+    data class StageConnectionLink(val rawLink: String) : Gateway
     data object CompleteOnboarding : Gateway
     data object ShowOnboarding : Gateway
+    data object ShowConnectionSettings : Gateway
     data object DismissOnboarding : Gateway
 
     data object UnlockVault : Vault

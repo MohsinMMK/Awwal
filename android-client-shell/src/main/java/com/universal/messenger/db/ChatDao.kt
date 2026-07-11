@@ -10,17 +10,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ChatDao {
-    @Query("SELECT * FROM chat_messages WHERE agentId = :agentId AND sessionId = :sessionId ORDER BY timestamp ASC")
-    fun getMessages(agentId: String, sessionId: String): Flow<List<ChatMessageEntity>>
+    @Query("SELECT * FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId ORDER BY timestamp ASC")
+    fun getMessages(gatewayConfigId: String, agentId: String, sessionId: String): Flow<List<ChatMessageEntity>>
 
-    @Query("SELECT * FROM thoughts WHERE agentId = :agentId AND sessionId = :sessionId ORDER BY timestamp ASC")
-    fun getThoughts(agentId: String, sessionId: String): Flow<List<ThoughtEntity>>
+    @Query("SELECT * FROM thoughts WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId ORDER BY timestamp ASC")
+    fun getThoughts(gatewayConfigId: String, agentId: String, sessionId: String): Flow<List<ThoughtEntity>>
 
-    @Query("SELECT * FROM agents")
-    fun getAgents(): Flow<List<AgentEntity>>
+    @Query("SELECT * FROM agents WHERE gatewayConfigId = :gatewayConfigId")
+    fun getAgents(gatewayConfigId: String): Flow<List<AgentEntity>>
 
-    @Query("SELECT * FROM agent_sessions WHERE agentId = :agentId ORDER BY lastActivityAt DESC, createdAt DESC")
-    fun getSessionsForAgent(agentId: String): Flow<List<AgentSessionEntity>>
+    @Query("SELECT * FROM agent_sessions WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId ORDER BY lastActivityAt DESC, createdAt DESC")
+    fun getSessionsForAgent(gatewayConfigId: String, agentId: String): Flow<List<AgentSessionEntity>>
 
     @Query(
         """
@@ -38,14 +38,18 @@ interface ChatDao {
             COALESCE(s.archived, 0) AS archived
         FROM chat_messages m
         INNER JOIN agents a
-            ON a.agentId = m.agentId
+            ON a.gatewayConfigId = m.gatewayConfigId
+           AND a.agentId = m.agentId
         LEFT JOIN agent_sessions s
-            ON s.agentId = m.agentId
+            ON s.gatewayConfigId = m.gatewayConfigId
+           AND s.agentId = m.agentId
            AND s.sessionId = m.sessionId
-        WHERE m.id = (
+        WHERE m.gatewayConfigId = :gatewayConfigId
+          AND m.id = (
             SELECT latest.id
             FROM chat_messages latest
-            WHERE latest.agentId = m.agentId
+            WHERE latest.gatewayConfigId = m.gatewayConfigId
+              AND latest.agentId = m.agentId
               AND latest.sessionId = m.sessionId
             ORDER BY latest.timestamp DESC
             LIMIT 1
@@ -53,7 +57,7 @@ interface ChatDao {
         ORDER BY m.timestamp DESC
         """
     )
-    fun getInboxSummaries(): Flow<List<AgentInboxSummary>>
+    fun getInboxSummaries(gatewayConfigId: String): Flow<List<AgentInboxSummary>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAgent(agent: AgentEntity)
@@ -61,30 +65,214 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity): Long
 
-    @Query("SELECT * FROM chat_messages WHERE id = :messageId LIMIT 1")
-    suspend fun getMessageById(messageId: Int): ChatMessageEntity?
+    @Query("SELECT * FROM chat_messages WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId LIMIT 1")
+    suspend fun getMessageById(messageId: Int, gatewayConfigId: String): ChatMessageEntity?
 
-    @Query("DELETE FROM chat_messages WHERE id = :messageId")
-    suspend fun deleteMessage(messageId: Int)
+    @Query(
+        "SELECT * FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND clientRequestId = :clientRequestId LIMIT 1"
+    )
+    suspend fun getMessageByClientRequestId(
+        gatewayConfigId: String,
+        clientRequestId: String
+    ): ChatMessageEntity?
 
-    @Query("SELECT * FROM chat_messages WHERE senderType = 'USER' AND deliveryStatus IN ('failed', 'queued') ORDER BY timestamp ASC")
-    suspend fun getRetryableUserMessages(): List<ChatMessageEntity>
+    @Query("DELETE FROM chat_messages WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId")
+    suspend fun deleteMessage(messageId: Int, gatewayConfigId: String)
+
+    @Query("SELECT * FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND senderType = 'USER' AND deliveryStatus IN ('failed', 'queued') ORDER BY timestamp ASC")
+    suspend fun getRetryableUserMessages(gatewayConfigId: String): List<ChatMessageEntity>
+
+    @Query("SELECT * FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND senderType = 'USER' AND deliveryStatus IN ('sending', 'failed', 'queued') ORDER BY timestamp ASC")
+    suspend fun getPendingUserMessages(gatewayConfigId: String): List<ChatMessageEntity>
 
     @Query(
         """
         UPDATE chat_messages
         SET deliveryStatus = :status,
             retryCount = retryCount + :retryIncrement,
-            timestamp = :timestamp
-        WHERE id = :messageId
+            deliveryUpdatedAt = :timestamp
+        WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId
         """
     )
     suspend fun updateMessageDeliveryStatus(
         messageId: Int,
+        gatewayConfigId: String,
         status: String,
         timestamp: Long,
         retryIncrement: Int = 0
+    ): Int
+
+    @Query(
+        """
+        UPDATE chat_messages
+        SET deliveryStatus = 'sending', deliveryUpdatedAt = :timestamp
+        WHERE id = :messageId
+          AND gatewayConfigId = :gatewayConfigId
+          AND senderType = 'USER'
+          AND (
+              deliveryStatus IN ('failed', 'queued')
+              OR (deliveryStatus = 'sending' AND deliveryUpdatedAt <= :staleBefore)
+          )
+        """
     )
+    suspend fun claimMessageForRetry(
+        messageId: Int,
+        gatewayConfigId: String,
+        timestamp: Long,
+        staleBefore: Long = timestamp
+    ): Int
+
+    @Query(
+        """
+        UPDATE chat_messages
+        SET deliveryStatus = 'queued',
+            retryCount = retryCount + 1,
+            deliveryUpdatedAt = :timestamp
+        WHERE id = :messageId
+          AND gatewayConfigId = :gatewayConfigId
+          AND deliveryStatus = 'sending'
+          AND deliveryUpdatedAt = :claimedAt
+        """
+    )
+    suspend fun requeueMessageAfterFailure(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        timestamp: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE chat_messages
+        SET deliveryStatus = 'queued', deliveryUpdatedAt = :timestamp
+        WHERE id = :messageId
+          AND gatewayConfigId = :gatewayConfigId
+          AND deliveryStatus = 'sending'
+          AND deliveryUpdatedAt = :claimedAt
+        """
+    )
+    suspend fun releaseRetryClaim(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        timestamp: Long
+    ): Int
+
+    @Query(
+        """
+        SELECT id FROM chat_messages
+        WHERE gatewayConfigId = :gatewayConfigId
+          AND agentId = :agentId
+          AND sessionId = :sessionId
+          AND senderType = 'USER'
+          AND deliveryStatus IN ('sending', 'queued', 'failed')
+        """
+    )
+    suspend fun getPendingMessageIdsForSession(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String
+    ): List<Int>
+
+    @Query(
+        """
+        SELECT id FROM chat_messages
+        WHERE gatewayConfigId = :gatewayConfigId
+          AND agentId = :agentId
+          AND senderType = 'USER'
+          AND deliveryStatus IN ('sending', 'queued', 'failed')
+        """
+    )
+    suspend fun getPendingMessageIdsForAgent(
+        gatewayConfigId: String,
+        agentId: String
+    ): List<Int>
+
+    @Query(
+        """
+        UPDATE chat_messages
+        SET deliveryStatus = 'gateway_changed'
+        WHERE id = :messageId
+          AND gatewayConfigId = :gatewayConfigId
+          AND senderType = 'USER'
+          AND deliveryStatus IN ('sending', 'queued', 'failed')
+        """
+    )
+    suspend fun markMessageGatewayChanged(messageId: Int, gatewayConfigId: String): Int
+
+    @Query(
+        """
+        UPDATE chat_messages
+        SET deliveryStatus = 'gateway_changed', deliveryUpdatedAt = :timestamp
+        WHERE id = :messageId
+          AND gatewayConfigId = :gatewayConfigId
+          AND senderType = 'USER'
+          AND deliveryStatus = 'sending'
+          AND deliveryUpdatedAt = :claimedAt
+        """
+    )
+    suspend fun markClaimGatewayChanged(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        timestamp: Long
+    ): Int
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus = 'sending')"
+    )
+    suspend fun isMessageSending(messageId: Int, gatewayConfigId: String): Boolean
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus = 'sending' AND deliveryUpdatedAt = :claimedAt)"
+    )
+    suspend fun isMessageClaimActive(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long
+    ): Boolean
+
+    @Query(
+        "UPDATE chat_messages SET deliveryUpdatedAt = :renewedAt WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus = 'sending' AND deliveryUpdatedAt = :claimedAt"
+    )
+    suspend fun renewMessageClaim(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        renewedAt: Long
+    ): Int
+
+    @Query(
+        "UPDATE chat_messages SET deliveryStatus = 'sent', deliveryUpdatedAt = :timestamp WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus = 'sending' AND deliveryUpdatedAt = :claimedAt"
+    )
+    suspend fun markMessageSent(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        timestamp: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE chat_messages
+        SET deliveryStatus = 'gateway_changed'
+        WHERE gatewayConfigId = :gatewayConfigId
+          AND senderType = 'USER'
+          AND deliveryStatus IN ('sending', 'queued', 'failed')
+        """
+    )
+    suspend fun blockPendingMessagesForGatewayChange(gatewayConfigId: String)
+
+    @Query(
+        """
+        UPDATE chat_messages
+        SET deliveryStatus = 'queued', deliveryUpdatedAt = :timestamp
+        WHERE gatewayConfigId = :gatewayConfigId
+          AND senderType = 'USER'
+          AND deliveryStatus = 'sending'
+        """
+    )
+    suspend fun releaseAllSendingClaims(gatewayConfigId: String, timestamp: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertThought(thought: ThoughtEntity)
@@ -97,79 +285,169 @@ interface ChatDao {
         UPDATE agent_sessions
         SET summary = :summary,
             lastActivityAt = :lastActivityAt
-        WHERE agentId = :agentId AND sessionId = :sessionId
+        WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId
         """
     )
     suspend fun updateSessionSummary(
+        gatewayConfigId: String,
         agentId: String,
         sessionId: String,
         summary: String,
         lastActivityAt: Long
     )
 
-    @Query("DELETE FROM chat_messages WHERE agentId = :agentId AND sessionId = :sessionId")
-    suspend fun clearMessagesForSession(agentId: String, sessionId: String)
+    @Query("DELETE FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId")
+    suspend fun clearMessagesForSession(gatewayConfigId: String, agentId: String, sessionId: String)
 
-    @Query("DELETE FROM thoughts WHERE agentId = :agentId AND sessionId = :sessionId")
-    suspend fun clearThoughtsForSession(agentId: String, sessionId: String)
+    @Query("DELETE FROM thoughts WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId")
+    suspend fun clearThoughtsForSession(gatewayConfigId: String, agentId: String, sessionId: String)
 
-    @Query("DELETE FROM agent_sessions WHERE agentId = :agentId AND sessionId = :sessionId")
-    suspend fun deleteSession(agentId: String, sessionId: String)
+    @Query("DELETE FROM agent_sessions WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId")
+    suspend fun deleteSession(gatewayConfigId: String, agentId: String, sessionId: String)
 
-    @Query("UPDATE agent_sessions SET title = :title WHERE agentId = :agentId AND sessionId = :sessionId")
-    suspend fun renameSession(agentId: String, sessionId: String, title: String)
+    @Transaction
+    suspend fun deleteSessionData(gatewayConfigId: String, agentId: String, sessionId: String) {
+        clearMessagesForSession(gatewayConfigId, agentId, sessionId)
+        clearThoughtsForSession(gatewayConfigId, agentId, sessionId)
+        deleteSession(gatewayConfigId, agentId, sessionId)
+    }
 
-    @Query("UPDATE agent_sessions SET pinned = :pinned WHERE agentId = :agentId AND sessionId = :sessionId")
-    suspend fun setSessionPinned(agentId: String, sessionId: String, pinned: Boolean)
+    @Query("UPDATE agent_sessions SET title = :title WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId")
+    suspend fun renameSession(gatewayConfigId: String, agentId: String, sessionId: String, title: String)
 
-    @Query("UPDATE agent_sessions SET archived = :archived WHERE agentId = :agentId AND sessionId = :sessionId")
-    suspend fun setSessionArchived(agentId: String, sessionId: String, archived: Boolean)
+    @Query("UPDATE agent_sessions SET pinned = :pinned WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId")
+    suspend fun setSessionPinned(gatewayConfigId: String, agentId: String, sessionId: String, pinned: Boolean)
 
-    @Query("DELETE FROM chat_messages")
-    suspend fun clearMessages()
+    @Query("UPDATE agent_sessions SET archived = :archived WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId")
+    suspend fun setSessionArchived(gatewayConfigId: String, agentId: String, sessionId: String, archived: Boolean)
 
-    @Query("DELETE FROM thoughts")
-    suspend fun clearThoughts()
+    @Query("DELETE FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId")
+    suspend fun clearMessages(gatewayConfigId: String)
+
+    @Query("DELETE FROM thoughts WHERE gatewayConfigId = :gatewayConfigId")
+    suspend fun clearThoughts(gatewayConfigId: String)
 
     @Query(
         """
         SELECT agentId FROM agents
-        WHERE endpoint LIKE '%/api/mock-agents/%'
+        WHERE gatewayConfigId = :gatewayConfigId
+          AND (endpoint LIKE '%/api/mock-agents/%'
            OR endpoint LIKE 'http://10.0.2.2:%'
            OR endpoint LIKE 'http://localhost:%'
-           OR endpoint LIKE 'http://127.0.0.1:%'
+           OR endpoint LIKE 'http://127.0.0.1:%')
         """
     )
-    suspend fun getDevMockAgentIds(): List<String>
+    suspend fun getDevMockAgentIds(gatewayConfigId: String): List<String>
 
-    @Query("DELETE FROM chat_messages WHERE agentId IN (:agentIds)")
-    suspend fun deleteMessagesForAgents(agentIds: List<String>)
+    @Query("DELETE FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND agentId IN (:agentIds)")
+    suspend fun deleteMessagesForAgents(gatewayConfigId: String, agentIds: List<String>)
 
-    @Query("DELETE FROM thoughts WHERE agentId IN (:agentIds)")
-    suspend fun deleteThoughtsForAgents(agentIds: List<String>)
+    @Query("DELETE FROM thoughts WHERE gatewayConfigId = :gatewayConfigId AND agentId IN (:agentIds)")
+    suspend fun deleteThoughtsForAgents(gatewayConfigId: String, agentIds: List<String>)
 
-    @Query("DELETE FROM agent_sessions WHERE agentId IN (:agentIds)")
-    suspend fun deleteSessionsForAgents(agentIds: List<String>)
+    @Query("DELETE FROM agent_sessions WHERE gatewayConfigId = :gatewayConfigId AND agentId IN (:agentIds)")
+    suspend fun deleteSessionsForAgents(gatewayConfigId: String, agentIds: List<String>)
 
-    @Query("DELETE FROM agents WHERE agentId IN (:agentIds)")
-    suspend fun deleteAgentsByIds(agentIds: List<String>)
+    @Query("DELETE FROM agents WHERE gatewayConfigId = :gatewayConfigId AND agentId IN (:agentIds)")
+    suspend fun deleteAgentsByIds(gatewayConfigId: String, agentIds: List<String>)
+
+    @Query("UPDATE chat_messages SET gatewayConfigId = :gatewayConfigId WHERE gatewayConfigId = '__legacy_gateway_v7__'")
+    suspend fun adoptLegacyMessages(gatewayConfigId: String)
+
+    @Query("UPDATE thoughts SET gatewayConfigId = :gatewayConfigId WHERE gatewayConfigId = '__legacy_gateway_v7__'")
+    suspend fun adoptLegacyThoughts(gatewayConfigId: String)
+
+    @Query("UPDATE agent_sessions SET gatewayConfigId = :gatewayConfigId WHERE gatewayConfigId = '__legacy_gateway_v7__'")
+    suspend fun adoptLegacySessions(gatewayConfigId: String)
+
+    @Query("UPDATE agents SET gatewayConfigId = :gatewayConfigId WHERE gatewayConfigId = '__legacy_gateway_v7__'")
+    suspend fun adoptLegacyAgents(gatewayConfigId: String)
+
+    @Query(
+        """
+        SELECT
+            (SELECT COUNT(*) FROM chat_messages WHERE gatewayConfigId = '__legacy_gateway_v7__') +
+            (SELECT COUNT(*) FROM thoughts WHERE gatewayConfigId = '__legacy_gateway_v7__') +
+            (SELECT COUNT(*) FROM agent_sessions WHERE gatewayConfigId = '__legacy_gateway_v7__') +
+            (SELECT COUNT(*) FROM agents WHERE gatewayConfigId = '__legacy_gateway_v7__')
+        """
+    )
+    suspend fun countLegacyGatewayRows(): Int
+
+    @Query(
+        """
+        SELECT
+            (SELECT COUNT(*) FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId) +
+            (SELECT COUNT(*) FROM thoughts WHERE gatewayConfigId = :gatewayConfigId) +
+            (SELECT COUNT(*) FROM agent_sessions WHERE gatewayConfigId = :gatewayConfigId) +
+            (SELECT COUNT(*) FROM agents WHERE gatewayConfigId = :gatewayConfigId)
+        """
+    )
+    suspend fun countGatewayRows(gatewayConfigId: String): Int
 
     @Transaction
-    suspend fun deleteAgentData(agentId: String) {
+    suspend fun deleteAgentData(gatewayConfigId: String, agentId: String) {
         val agentIds = listOf(agentId)
-        deleteMessagesForAgents(agentIds)
-        deleteThoughtsForAgents(agentIds)
-        deleteSessionsForAgents(agentIds)
-        deleteAgentsByIds(agentIds)
+        deleteMessagesForAgents(gatewayConfigId, agentIds)
+        deleteThoughtsForAgents(gatewayConfigId, agentIds)
+        deleteSessionsForAgents(gatewayConfigId, agentIds)
+        deleteAgentsByIds(gatewayConfigId, agentIds)
     }
 
     @Transaction
-    suspend fun deleteDevMockAgents() {
-        val agentIds = getDevMockAgentIds()
+    suspend fun deleteDevMockAgents(gatewayConfigId: String) {
+        val agentIds = getDevMockAgentIds(gatewayConfigId)
         if (agentIds.isEmpty()) return
-        deleteMessagesForAgents(agentIds)
-        deleteThoughtsForAgents(agentIds)
-        deleteSessionsForAgents(agentIds)
-        deleteAgentsByIds(agentIds)
+        deleteMessagesForAgents(gatewayConfigId, agentIds)
+        deleteThoughtsForAgents(gatewayConfigId, agentIds)
+        deleteSessionsForAgents(gatewayConfigId, agentIds)
+        deleteAgentsByIds(gatewayConfigId, agentIds)
+    }
+
+    @Transaction
+    suspend fun adoptLegacyData(gatewayConfigId: String): Boolean {
+        if (countLegacyGatewayRows() == 0) return false
+        require(gatewayConfigId.matches(Regex("[a-f0-9]{64}"))) {
+            "Gateway configuration id must be a SHA-256 hex digest."
+        }
+        check(countGatewayRows(gatewayConfigId) == 0) {
+            "Legacy and scoped gateway data cannot be merged automatically."
+        }
+        adoptLegacyMessages(gatewayConfigId)
+        adoptLegacyThoughts(gatewayConfigId)
+        adoptLegacySessions(gatewayConfigId)
+        adoptLegacyAgents(gatewayConfigId)
+        return true
+    }
+
+    @Transaction
+    suspend fun completeMessageWithResponse(
+        gatewayConfigId: String,
+        messageId: Int,
+        deliveryClaimUpdatedAt: Long,
+        response: ChatMessageEntity?,
+        agentId: String,
+        sessionId: String,
+        summary: String,
+        timestamp: Long
+    ): Boolean {
+        if (!isMessageClaimActive(messageId, gatewayConfigId, deliveryClaimUpdatedAt)) return false
+        response?.let {
+            require(
+                it.gatewayConfigId == gatewayConfigId &&
+                    it.agentId == agentId &&
+                    it.sessionId == sessionId
+            ) { "Response identity does not match its delivery claim." }
+            insertMessage(it)
+        }
+        if (summary.isNotBlank()) {
+            updateSessionSummary(gatewayConfigId, agentId, sessionId, summary, timestamp)
+        }
+        return markMessageSent(
+            messageId,
+            gatewayConfigId,
+            deliveryClaimUpdatedAt,
+            timestamp
+        ) == 1
     }
 }

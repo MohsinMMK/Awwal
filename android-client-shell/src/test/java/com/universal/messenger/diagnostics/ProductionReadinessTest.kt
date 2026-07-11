@@ -1,6 +1,7 @@
 package com.universal.messenger.diagnostics
 
 import com.universal.messenger.db.AgentEntity
+import com.universal.messenger.TEST_GATEWAY_CONFIG_ID
 import com.universal.messenger.network.SetupDiscoverHermesDto
 import com.universal.messenger.network.SetupDiscoverResponse
 import com.universal.messenger.viewmodel.ChatUiState
@@ -35,6 +36,7 @@ class ProductionReadinessTest {
                 ),
                 availableAgents = listOf(
                     AgentEntity(
+                        gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
                         agentId = "hermes",
                         name = "Hermes",
                         avatarUrl = "",

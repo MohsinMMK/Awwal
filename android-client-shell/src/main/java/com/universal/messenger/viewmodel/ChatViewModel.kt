@@ -9,6 +9,8 @@ import com.universal.messenger.network.AgentCommandDto
 import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.network.ConnectedAgentDto
 import com.universal.messenger.network.ConnectionBundleParser
+import com.universal.messenger.network.GatewayUrlPolicy
+import com.universal.messenger.network.GatewayConnectionIdentity
 import com.universal.messenger.network.SetupDiscoverResponse
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.prefs.GatewayPreferences
@@ -16,9 +18,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
@@ -38,9 +40,16 @@ class ChatViewModel(
     private val defaultGatewayBaseUrl: String = "",
     private val defaultGatewayApiKey: String = "",
     private val usesMockStreamFallback: Boolean = false,
-    private val retryScheduler: ((Int) -> Unit)? = null,
+    private val retryScheduler: ((messageId: Int, gatewayBaseUrl: String, gatewayConfigId: String) -> Unit)? = null,
+    private val retryWorkCanceller: (suspend (messageId: Int) -> Unit)? = null,
+    private val onGatewayChanged: (suspend () -> Unit)? = null,
     private val deliveryNotifier: ((agentName: String, preview: String, queued: Boolean) -> Unit)? = null
 ) : ViewModel() {
+
+    private val resolvedDefaultGatewayBaseUrl =
+        GatewayUrlPolicy.normalizeBaseUrl(defaultGatewayBaseUrl)
+            ?: GatewayUrlPolicy.normalizeBaseUrl(streamProcessor.currentGatewayBaseUrl())
+            ?: "http://10.0.2.2:3000"
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -50,8 +59,31 @@ class ChatViewModel(
     private var sessionCollectionJob: kotlinx.coroutines.Job? = null
     private var inboxCollectionJob: kotlinx.coroutines.Job? = null
     private var streamingJob: kotlinx.coroutines.Job? = null
+    private var cancellationJob: kotlinx.coroutines.Job? = null
+    private var completingRunId: Long? = null
     private var streamingRunId: Long = 0L
+    private var activeConversationRevision: Long = 0L
     private var activeDeliveryMessageId: Int? = null
+    private var activeDeliveryClaim: java.util.concurrent.atomic.AtomicLong? = null
+    private var gatewayConfigRevision: Long = 0L
+    private var installedGatewayBaseUrl: String = resolvedDefaultGatewayBaseUrl
+    private var installedGatewayApiKey: String = defaultGatewayApiKey
+    private var installedGatewayConfigId: String = GatewayConnectionIdentity.id(
+        resolvedDefaultGatewayBaseUrl,
+        defaultGatewayApiKey
+    )
+    private var gatewayConfigurationReady: Boolean = gatewayPreferences == null
+    private var gatewayTransitionInProgress: Boolean = false
+    private var runtimeAgentIds: Set<String>? = if (gatewayPreferences != null) emptySet() else null
+    private val connectionScopedJobs = java.util.Collections.synchronizedSet(
+        mutableSetOf<kotlinx.coroutines.Job>()
+    )
+    private val gatewayInstallMutex = kotlinx.coroutines.sync.Mutex()
+    private val gatewayConfigIdFlow = MutableStateFlow<String?>(
+        installedGatewayConfigId.takeIf { gatewayPreferences == null }
+    )
+    private var setupRedemptionJob: kotlinx.coroutines.Job? = null
+    private var setupAttemptGeneration: Long = 0L
 
     private val streamInteractor by lazy {
         ChatStreamInteractor(
@@ -66,6 +98,7 @@ class ChatViewModel(
             onDeleteMessage = { deleteMessage(it.messageId) },
             onApplySharedContent = { applySharedContent(it.text, it.attachment) },
             onClearPendingShare = { clearPendingShare() },
+            onUpdateComposerDraft = { updateComposerDraft(it.agentId, it.sessionId, it.text) },
             onCancelStreaming = { cancelStreaming() },
             onSetThoughtDisplayMode = { intent -> _uiState.update { it.copy(thoughtDisplayMode = intent.mode) } }
         )
@@ -88,7 +121,6 @@ class ChatViewModel(
         ChatAgentInteractor(
             onSwitchAgent = { switchAgent(it.agentId) },
             onRegisterAgent = { registerAgent(it.name, it.endpoint, it.description) },
-            onConnectAgent = { connectAgent(it.name, it.endpoint, it.apiKey) },
             onRefreshAgentHealth = { refreshAgentHealth(it.agentId) },
             onRemoveAgent = { removeAgent(it.agentId) },
             onOpenAgents = { _uiState.update { it.copy() } },
@@ -107,9 +139,24 @@ class ChatViewModel(
             onRefreshAuditEvents = { refreshAuditEvents() },
             onApplyConnectionBundle = { applyConnectionBundle(it.gatewayUrl, it.gatewayApiKey, it.agentId) },
             onApplyConnectionLink = { applyConnectionLink(it.rawLink) },
+            onStageConnectionLink = { stageConnectionLink(it.rawLink) },
             onCompleteOnboarding = { completeOnboarding() },
-            onShowOnboarding = { _uiState.update { it.copy(showOnboarding = true) } },
-            onDismissOnboarding = { _uiState.update { it.copy(showOnboarding = false) } }
+            onShowOnboarding = {
+                _uiState.update { it.copy(showOnboarding = true, setupEntryStep = 0) }
+            },
+            onShowConnectionSettings = {
+                _uiState.update { it.copy(showOnboarding = true, setupEntryStep = 1) }
+            },
+            onDismissOnboarding = {
+                invalidateSetupRedemption()
+                _uiState.update {
+                    it.copy(
+                        showOnboarding = false,
+                        pendingConnectionLink = null,
+                        setupEntryStep = 0
+                    )
+                }
+            }
         )
     }
 
@@ -123,22 +170,30 @@ class ChatViewModel(
 
     private val vaultInteractor by lazy {
         ChatVaultInteractor(
-            onUnlockVault = vaultCoordinator::unlock,
+            onUnlockVault = { if (requireStableGateway()) vaultCoordinator.unlock() },
             onLockVault = vaultCoordinator::lock,
-            onGeneratePairingToken = vaultCoordinator::generate,
-            onRevokePairingToken = { vaultCoordinator.revoke(it.tokenId) },
-            onUpdatePairingToken = vaultCoordinator::update,
-            onRegeneratePairingToken = { vaultCoordinator.regenerate(it.tokenId) },
+            onGeneratePairingToken = { intent ->
+                if (requireStableGateway()) vaultCoordinator.generate(intent)
+            },
+            onRevokePairingToken = {
+                if (requireStableGateway()) vaultCoordinator.revoke(it.tokenId)
+            },
+            onUpdatePairingToken = { intent ->
+                if (requireStableGateway()) vaultCoordinator.update(intent)
+            },
+            onRegeneratePairingToken = {
+                if (requireStableGateway()) vaultCoordinator.regenerate(it.tokenId)
+            },
             onClearGeneratedPairingToken = vaultCoordinator::clearGeneratedToken
         )
     }
 
     init {
-        gatewayAuthProvider.setApiKey(defaultGatewayApiKey)
+        gatewayAuthProvider.setCredentials(resolvedDefaultGatewayBaseUrl, defaultGatewayApiKey)
         _uiState.update {
             it.copy(
-                defaultGatewayBaseUrl = defaultGatewayBaseUrl,
-                gatewayBaseUrl = defaultGatewayBaseUrl,
+                defaultGatewayBaseUrl = resolvedDefaultGatewayBaseUrl,
+                gatewayBaseUrl = resolvedDefaultGatewayBaseUrl,
                 defaultGatewayApiKey = defaultGatewayApiKey,
                 gatewayApiKey = defaultGatewayApiKey,
                 usesMockStreamFallback = usesMockStreamFallback
@@ -152,36 +207,25 @@ class ChatViewModel(
                             state.copy(error = "Secure key migration failed: ${error.message}")
                         }
                     }
-                combine(
-                    preferences.gatewayBaseUrlOverride,
-                    preferences.gatewayApiKeyOverride
-                ) { baseUrlOverride, apiKeyOverride ->
-                    Pair(
-                        baseUrlOverride ?: defaultGatewayBaseUrl,
-                        apiKeyOverride ?: defaultGatewayApiKey
-                    )
-                }
-                    .distinctUntilChanged()
-                    .collect { (effectiveUrl, effectiveKey) ->
-                        streamProcessor.updateGatewayBaseUrl(effectiveUrl)
-                        gatewayAuthProvider.setApiKey(effectiveKey)
-                        _uiState.update { state ->
-                            state.copy(
-                                gatewayBaseUrl = effectiveUrl,
-                                gatewayApiKey = effectiveKey,
-                                error = null
-                            )
+                preferences.connectionConfig.collectLatest { config ->
+                        val effectiveUrl = config.baseUrlOverride ?: resolvedDefaultGatewayBaseUrl
+                        val effectiveKey = when {
+                            config.apiKeyOverride != null -> config.apiKeyOverride
+                            config.baseUrlOverride == null -> defaultGatewayApiKey
+                            else -> ""
                         }
-                        refreshGatewayConnectionStatus()
+                        runCatching { installGatewayCredentials(effectiveUrl, effectiveKey) }
+                            .onFailure { error ->
+                                _uiState.update {
+                                    it.copy(error = "Stored gateway configuration is invalid: ${error.message}")
+                                }
+                            }
                     }
             }
             viewModelScope.launch {
                 preferences.onboardingCompleted.collect { completed ->
                     _uiState.update { state ->
-                        state.copy(
-                            onboardingCompleted = completed,
-                            showOnboarding = !completed && state.showOnboarding
-                        )
+                        state.copy(onboardingCompleted = completed)
                     }
                 }
             }
@@ -195,43 +239,70 @@ class ChatViewModel(
 
         chatDao.let { dao ->
             viewModelScope.launch {
-                if (!usesMockStreamFallback) {
-                    dao.deleteDevMockAgents()
-                }
                 launch {
-                    dao.getAgents().collect { agents ->
-                        val resolvedAgents = if (agents.isEmpty()) {
-                            val fallbackAgents = if (usesMockStreamFallback) defaultDevAgents else emptyList()
-                            runCatching { streamProcessor.listConnectedAgents() }
-                                .getOrDefault(fallbackAgents)
-                                .map { it.toAgentEntity() }
-                                .also { discoveredAgents ->
-                                    discoveredAgents.forEach { dao.insertAgent(it) }
+                    gatewayConfigIdFlow.filterNotNull().collectLatest { gatewayConfigId ->
+                        if (!usesMockStreamFallback) {
+                            dao.getDevMockAgentIds(gatewayConfigId).forEach { agentId ->
+                                cancelPendingRetryWork(
+                                    dao.getPendingMessageIdsForAgent(gatewayConfigId, agentId)
+                                )
+                            }
+                            dao.deleteDevMockAgents(gatewayConfigId)
+                        }
+                        dao.getAgents(gatewayConfigId).collect { agents ->
+                            if (gatewayConfigId != installedGatewayConfigId) return@collect
+                            val legacySeedAgents = agents.filter { it.isLegacyDevSeed() }
+                            legacySeedAgents.forEach {
+                                cancelPendingRetryWork(
+                                    dao.getPendingMessageIdsForAgent(gatewayConfigId, it.agentId)
+                                )
+                                dao.deleteAgentData(gatewayConfigId, it.agentId)
+                            }
+                            val persistedAgents = (agents - legacySeedAgents.toSet()).let { current ->
+                                runtimeAgentIds?.let { runtimeIds ->
+                                    current.filter { it.agentId in runtimeIds }
+                                } ?: current
+                            }
+                            val resolvedAgents = persistedAgents
+                            _uiState.update {
+                                it.copy(
+                                    availableAgents = resolvedAgents,
+                                    activeAgentRuntimeCapabilities = resolvedAgents.runtimeCapabilitiesFor(it.activeAgentId)
+                                )
+                            }
+                            val activeAgentId = _uiState.value.activeAgentId
+                            if (resolvedAgents.any { it.agentId == activeAgentId }) {
+                                if (sessionCollectionJob?.isActive != true) {
+                                    observeSessions(activeAgentId)
+                                    observeMessagesAndThoughts(
+                                        activeAgentId,
+                                        _uiState.value.activeSessionId
+                                    )
                                 }
-                        } else {
-                            agents
+                                refreshAgentCommands(activeAgentId)
+                            } else {
+                                _uiState.update { it.copy(activeAgentCommands = emptyList()) }
+                            }
                         }
-                        _uiState.update {
-                            it.copy(
-                                availableAgents = resolvedAgents,
-                                activeAgentRuntimeCapabilities = resolvedAgents.runtimeCapabilitiesFor(it.activeAgentId)
-                            )
-                        }
-                        refreshAgentCommands(_uiState.value.activeAgentId)
                     }
                 }
                 inboxCollectionJob = launch {
-                    dao.getInboxSummaries().collect { summaries ->
-                        _uiState.update {
-                            it.copy(
-                                inboxSummaries = summaries,
-                                initialContentLoaded = true
-                            )
+                    gatewayConfigIdFlow.filterNotNull().collectLatest { gatewayConfigId ->
+                        dao.getInboxSummaries(gatewayConfigId).collect { summaries ->
+                            if (gatewayConfigId != installedGatewayConfigId) return@collect
+                            _uiState.update {
+                                it.copy(
+                                    inboxSummaries = summaries,
+                                    initialContentLoaded = true
+                                )
+                            }
                         }
                     }
                 }
-                observeSessions(_uiState.value.activeAgentId)
-                observeMessagesAndThoughts(_uiState.value.activeAgentId, _uiState.value.activeSessionId)
+                if (gatewayConfigurationReady) {
+                    observeSessions(_uiState.value.activeAgentId)
+                    observeMessagesAndThoughts(_uiState.value.activeAgentId, _uiState.value.activeSessionId)
+                }
             }
         }
     }
@@ -239,22 +310,21 @@ class ChatViewModel(
     private fun observeSessions(agentId: String) {
         if (chatDao === NoOpChatDao) return
         val dao = chatDao
+        val gatewayConfigId = installedGatewayConfigId
 
         sessionCollectionJob?.cancel()
         sessionCollectionJob = viewModelScope.launch {
-            ensureSessionExists(agentId)
-            dao.getSessionsForAgent(agentId).collect { sessions ->
-                var nextSessionId = _uiState.value.activeSessionId
-                var shouldResubscribe = false
+            if (!ensureSessionExists(gatewayConfigId, agentId)) return@launch
+            dao.getSessionsForAgent(gatewayConfigId, agentId).collect { sessions ->
+                if (gatewayConfigId != installedGatewayConfigId) return@collect
+                val currentState = _uiState.value
+                val nextSessionId = sessions.firstOrNull { it.sessionId == currentState.activeSessionId }?.sessionId
+                    ?: sessions.firstOrNull()?.sessionId
+                    ?: currentState.activeSessionId
+                val shouldResubscribe = nextSessionId != currentState.activeSessionId
+                if (shouldResubscribe) beginConversationTransition()
                 _uiState.update { state ->
-                    nextSessionId = sessions.firstOrNull { it.sessionId == state.activeSessionId }?.sessionId
-                        ?: sessions.firstOrNull()?.sessionId
-                        ?: state.activeSessionId
-                    shouldResubscribe = nextSessionId != state.activeSessionId
-                    state.copy(
-                        availableSessions = sessions,
-                        activeSessionId = nextSessionId
-                    )
+                    state.copy(availableSessions = sessions, activeSessionId = nextSessionId)
                 }
                 if (shouldResubscribe) {
                     observeMessagesAndThoughts(agentId, nextSessionId)
@@ -266,20 +336,23 @@ class ChatViewModel(
     private fun observeMessagesAndThoughts(agentId: String, sessionId: String) {
         if (chatDao === NoOpChatDao) return
         val dao = chatDao
+        val gatewayConfigId = installedGatewayConfigId
         
         messageCollectionJob?.cancel()
         messageCollectionJob = viewModelScope.launch {
-            dao.getMessages(agentId, sessionId).collect { entities ->
+            dao.getMessages(gatewayConfigId, agentId, sessionId).collect { entities ->
+                if (gatewayConfigId != installedGatewayConfigId) return@collect
                 val mappedMessages = entities.map { entity ->
                     when (entity.senderType) {
                         "USER" -> ChatMessage.User(
                             text = entity.textContent ?: "",
                             messageId = entity.id,
                             deliveryStatus = entity.deliveryStatus,
-                            retryCount = entity.retryCount
+                            retryCount = entity.retryCount,
+                            timestamp = entity.timestamp
                         )
-                        "COMMAND" -> ChatMessage.Command(entity.textContent ?: "")
-                        "AGENT" -> ChatMessage.AgentText(entity.textContent ?: "")
+                        "COMMAND" -> ChatMessage.Command(entity.textContent ?: "", entity.timestamp)
+                        "AGENT" -> ChatMessage.AgentText(entity.textContent ?: "", entity.timestamp)
                         "UI" -> {
                             val schemaObj = try {
                                 entity.cardSchema?.let {
@@ -290,10 +363,11 @@ class ChatViewModel(
                             }
                             ChatMessage.GenerativeUiCard(
                                 cardId = entity.cardId ?: "",
-                                schema = schemaObj
+                                schema = schemaObj,
+                                timestamp = entity.timestamp
                             )
                         }
-                        else -> ChatMessage.AgentText(entity.textContent ?: "")
+                        else -> ChatMessage.AgentText(entity.textContent ?: "", entity.timestamp)
                     }
                 }
                 _uiState.update { it.copy(messages = mappedMessages) }
@@ -302,7 +376,8 @@ class ChatViewModel(
 
         thoughtCollectionJob?.cancel()
         thoughtCollectionJob = viewModelScope.launch {
-            dao.getThoughts(agentId, sessionId).collect { entities ->
+            dao.getThoughts(gatewayConfigId, agentId, sessionId).collect { entities ->
+                if (gatewayConfigId != installedGatewayConfigId) return@collect
                 val mappedThoughts = entities.map { entity ->
                     ThoughtFramePayload(
                         state = entity.state,
@@ -317,7 +392,7 @@ class ChatViewModel(
     }
 
     private fun switchAgent(agentId: String, sessionId: String? = null) {
-        cancelStreaming()
+        beginConversationTransition()
         val nextSessionId = sessionId ?: _uiState.value.availableSessions.firstOrNull { it.agentId == agentId }?.sessionId
             ?: defaultSessionId(agentId)
         _uiState.update {
@@ -329,6 +404,8 @@ class ChatViewModel(
                 activeGenerativeUi = null,
                 streamingText = "",
                 streamingState = StreamingState.Idle,
+                activeRunId = null,
+                pendingActionApproval = null,
                 isLoading = false,
                 error = null,
                 activeAgentRuntimeCapabilities = it.availableAgents.runtimeCapabilitiesFor(agentId)
@@ -339,12 +416,21 @@ class ChatViewModel(
         refreshAgentCommands(agentId)
     }
 
-    private fun refreshAgentCommands(agentId: String) {
-        viewModelScope.launch {
+    private fun beginConversationTransition(): kotlinx.coroutines.Job? {
+        val cancellationJob = cancelStreaming()
+        activeConversationRevision++
+        return cancellationJob
+    }
+
+    private fun refreshAgentCommands(
+        agentId: String,
+        revision: Long = gatewayConfigRevision
+    ) {
+        launchConnectionScoped {
             val commands = runCatching { streamProcessor.listAgentCommands(agentId) }
                 .getOrDefault(emptyList())
                 .toInputCommandChips()
-            if (_uiState.value.activeAgentId == agentId) {
+            if (revision == gatewayConfigRevision && _uiState.value.activeAgentId == agentId) {
                 _uiState.update { it.copy(activeAgentCommands = commands) }
             }
         }
@@ -352,14 +438,28 @@ class ChatViewModel(
 
     private fun refreshAgentHealth(agentId: String) {
         val dao = chatDao
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+        val revision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
+        launchConnectionScoped {
+            _uiState.update {
+                if (revision != gatewayConfigRevision) return@update it
+                it.copy(isLoading = true, error = null)
+            }
             val result = runCatching { streamProcessor.listConnectedAgents() }
             result.onSuccess { agents ->
-                val entities = agents.map { it.toAgentEntity() }
-                dao.let { database -> entities.forEach { database.insertAgent(it) } }
+                if (revision != gatewayConfigRevision) return@onSuccess
+                val entities = agents.map { it.toAgentEntity(gatewayConfigId) }
+                runtimeAgentIds = entities.mapTo(mutableSetOf()) { it.agentId }
+                dao.let { database ->
+                    entities.forEach {
+                        if (revision != gatewayConfigRevision) return@onSuccess
+                        database.insertAgent(it)
+                    }
+                }
+                if (revision != gatewayConfigRevision) return@onSuccess
                 _uiState.update { state ->
-                    val nextAgents = if (entities.isNotEmpty()) entities.sortedBy { it.agentId } else state.availableAgents
+                    if (revision != gatewayConfigRevision) return@update state
+                    val nextAgents = entities.sortedBy { it.agentId }
                     state.copy(
                         availableAgents = nextAgents,
                         activeAgentRuntimeCapabilities = nextAgents.runtimeCapabilitiesFor(state.activeAgentId),
@@ -367,8 +467,9 @@ class ChatViewModel(
                         error = null
                     )
                 }
-                refreshAgentCommands(agentId)
+                refreshAgentCommands(agentId, revision)
             }.onFailure { error ->
+                if (revision != gatewayConfigRevision) return@onFailure
                 _uiState.update {
                     it.copy(isLoading = false, error = "Unable to refresh agent health: ${error.message}")
                 }
@@ -378,15 +479,39 @@ class ChatViewModel(
 
     private fun removeAgent(agentId: String) {
         val dao = chatDao
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+        val revision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
+        launchConnectionScoped {
+            _uiState.update {
+                if (revision != gatewayConfigRevision) return@update it
+                it.copy(isLoading = true, error = null)
+            }
             try {
-                runCatching { streamProcessor.deleteAgent(agentId) }
-                    .getOrElse { error ->
-                        if (!usesMockStreamFallback) throw error
-                    }
-                dao.deleteAgentData(agentId)
+                cancelPendingRetryWork(
+                    dao.getPendingMessageIdsForAgent(gatewayConfigId, agentId)
+                )
+                val cancellationJob = if (_uiState.value.activeAgentId == agentId) {
+                    beginConversationTransition()
+                } else {
+                    null
+                }
+                cancellationJob?.join()
+                cancelPendingRetryWork(
+                    dao.getPendingMessageIdsForAgent(gatewayConfigId, agentId)
+                )
+                if (revision != gatewayConfigRevision) return@launchConnectionScoped
+                try {
+                    streamProcessor.deleteAgent(agentId)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (!usesMockStreamFallback) throw error
+                }
+                if (revision != gatewayConfigRevision) return@launchConnectionScoped
+                dao.deleteAgentData(gatewayConfigId, agentId)
+                if (revision != gatewayConfigRevision) return@launchConnectionScoped
                 _uiState.update { state ->
+                    if (revision != gatewayConfigRevision) return@update state
                     val remaining = state.availableAgents.filterNot { it.agentId == agentId }
                     val nextAgent = remaining.firstOrNull()
                     state.copy(
@@ -394,18 +519,23 @@ class ChatViewModel(
                         activeAgentId = nextAgent?.agentId.orEmpty(),
                         activeSessionId = nextAgent?.let { defaultSessionId(it.agentId) }.orEmpty(),
                         activeAgentCommands = emptyList(),
+                        composerDrafts = state.composerDrafts.filterKeys { key -> !key.startsWith("$agentId:") },
                         isLoading = false,
                         error = null
                     )
                 }
+                if (revision != gatewayConfigRevision) return@launchConnectionScoped
                 val nextAgentId = _uiState.value.activeAgentId
                 if (nextAgentId.isNotBlank()) {
                     observeSessions(nextAgentId)
                     observeMessagesAndThoughts(nextAgentId, _uiState.value.activeSessionId)
                     refreshAgentCommands(nextAgentId)
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
+                    if (revision != gatewayConfigRevision) return@update it
                     it.copy(isLoading = false, error = "Unable to remove agent: ${error.message}")
                 }
             }
@@ -414,9 +544,13 @@ class ChatViewModel(
 
     private fun registerAgent(name: String, endpoint: String, description: String) {
         val dao = chatDao
-        viewModelScope.launch {
+        val revision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
+        launchConnectionScoped {
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
             val agentId = name.lowercase().replace(" ", "_")
             val newAgent = AgentEntity(
+                gatewayConfigId = gatewayConfigId,
                 agentId = agentId,
                 name = name,
                 avatarUrl = "",
@@ -427,63 +561,230 @@ class ChatViewModel(
         }
     }
 
-    private fun connectAgent(name: String, endpoint: String, apiKey: String) {
-        val dao = chatDao
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
-            try {
-                val connected = streamProcessor.connectAgent(name, endpoint, apiKey)
-                val connectedEntity = connected.toAgentEntity()
-                val now = System.currentTimeMillis()
-                dao.insertAgent(connectedEntity)
-                dao.upsertSession(
-                    AgentSessionEntity(
-                        agentId = connected.agentId,
-                        sessionId = defaultSessionId(connected.agentId),
-                        title = connected.name,
-                        summary = connected.description,
-                        status = "active",
-                        createdAt = now,
-                        lastActivityAt = now
-                    )
-                )
-                _uiState.update { state ->
-                    state.copy(
-                        activeAgentId = connected.agentId,
-                        activeSessionId = defaultSessionId(connected.agentId),
-                        availableAgents = (state.availableAgents.filterNot { it.agentId == connected.agentId } + connectedEntity)
-                            .sortedBy { it.agentId },
-                        isLoading = false,
-                        error = null
-                    )
-                }
-                observeSessions(connected.agentId)
-                observeMessagesAndThoughts(connected.agentId, defaultSessionId(connected.agentId))
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = "Unable to connect agent: ${e.message}"
-                    )
-                }
-            }
+    private suspend fun installGatewayCredentials(
+        baseUrl: String,
+        apiKey: String,
+        activationAllowed: () -> Boolean = { true },
+        persistCredentials: suspend () -> Unit = {}
+    ) {
+        gatewayInstallMutex.lock()
+        try {
+            installGatewayCredentialsLocked(
+                baseUrl = baseUrl,
+                apiKey = apiKey,
+                activationAllowed = activationAllowed,
+                persistCredentials = persistCredentials
+            )
+        } finally {
+            gatewayInstallMutex.unlock()
         }
     }
 
+    private suspend fun installGatewayCredentialsLocked(
+        baseUrl: String,
+        apiKey: String,
+        activationAllowed: () -> Boolean,
+        persistCredentials: suspend () -> Unit
+    ) {
+        val normalizedUrl = GatewayUrlPolicy.normalizeBaseUrl(baseUrl)
+            ?: throw IllegalArgumentException(
+                "Gateway must use HTTPS (or an approved local development host)."
+            )
+        val normalizedKey = apiKey.trim()
+        if (
+            normalizedKey.isBlank() &&
+            !GatewayUrlPolicy.isApprovedLocalDevelopmentBaseUrl(normalizedUrl)
+        ) {
+            throw IllegalArgumentException("A gateway access key is required for HTTPS connections.")
+        }
+        val nextGatewayConfigId = GatewayConnectionIdentity.id(normalizedUrl, normalizedKey)
+        val isInitialHydration = !gatewayConfigurationReady
+        val previousGatewayBaseUrl = installedGatewayBaseUrl
+        val previousGatewayConfigId = installedGatewayConfigId
+        val credentialsMatch =
+            installedGatewayBaseUrl == normalizedUrl &&
+            installedGatewayApiKey == normalizedKey
+        if (!activationAllowed()) throw CancellationException("Superseded gateway activation")
+        if (!isInitialHydration && credentialsMatch) {
+            persistCredentials()
+            if (_uiState.value.gatewayConnectionStatus == GatewayConnectionStatus.Unknown) {
+                refreshGatewayConnectionStatus()
+            }
+            return
+        }
+
+        val configurationChanged = !isInitialHydration && !credentialsMatch
+        val hasLegacyData = chatDao.countLegacyGatewayRows() > 0
+        if (hasLegacyData) {
+            check(chatDao.countGatewayRows(nextGatewayConfigId) == 0) {
+                "Legacy and scoped gateway data cannot be merged automatically."
+            }
+        }
+        val previousPersistedConfig = gatewayPreferences?.connectionConfig?.first()
+        if (!activationAllowed()) throw CancellationException("Superseded gateway activation")
+        var gatewayCommitCompleted = false
+        gatewayTransitionInProgress = true
+        gatewayConfigRevision++
+        try {
+            cancelOtherSetupRedemption()
+            cancelConnectionScopedJobs()
+            sessionCollectionJob?.cancel()
+            messageCollectionJob?.cancel()
+            thoughtCollectionJob?.cancel()
+            sessionCollectionJob?.join()
+            messageCollectionJob?.join()
+            thoughtCollectionJob?.join()
+            if (configurationChanged || hasLegacyData) {
+                val finishingJob = streamingJob?.takeIf { completingRunId != null && it.isActive }
+                val cancellation = if (configurationChanged) {
+                    cancelStreaming(requestUpstreamStop = false)
+                } else {
+                    null
+                }
+                (cancellation ?: finishingJob)?.join()
+                if (configurationChanged) {
+                    activeConversationRevision++
+                    vaultCoordinator.lock()
+                }
+                try {
+                    onGatewayChanged?.invoke()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("ChatViewModel", "Unable to await retry cancellation", error)
+                }
+            }
+            if (!activationAllowed()) throw CancellationException("Superseded gateway activation")
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                persistCredentials()
+                if (!activationAllowed()) {
+                    if (previousPersistedConfig != null) {
+                        gatewayPreferences.restoreConnectionConfig(previousPersistedConfig)
+                    }
+                    throw CancellationException("Superseded gateway activation")
+                }
+                gatewayAuthProvider.setCredentials(normalizedUrl, normalizedKey)
+                streamProcessor.updateGatewayBaseUrl(normalizedUrl)
+                installedGatewayBaseUrl = normalizedUrl
+                installedGatewayApiKey = normalizedKey
+                installedGatewayConfigId = nextGatewayConfigId
+                gatewayConfigurationReady = true
+                runtimeAgentIds = emptySet()
+                val ownsActivation = activationAllowed()
+                gatewayConfigIdFlow.value = nextGatewayConfigId
+                _uiState.update { state ->
+                    state.copy(
+                        gatewayBaseUrl = normalizedUrl,
+                        gatewayApiKey = normalizedKey,
+                        gatewayConnectionStatus = GatewayConnectionStatus.Unknown,
+                        setupDiscover = null,
+                        setupDiscoverError = null,
+                        setupHermesReady = false,
+                        availableAgents = emptyList(),
+                        availableSessions = emptyList(),
+                        inboxSummaries = emptyList(),
+                        messages = emptyList(),
+                        activeThoughts = emptyList(),
+                        activeAgentCommands = emptyList(),
+                        activeAgentRuntimeCapabilities = AgentRuntimeCapabilities(),
+                        streamingText = "",
+                        streamingState = StreamingState.Idle,
+                        activeRunId = null,
+                        pendingActionApproval = null,
+                        vaultUnlocked = false,
+                        vaultPairingTokens = emptyList(),
+                        lastGeneratedPairingToken = null,
+                        auditEvents = emptyList(),
+                        auditLogError = null,
+                        auditLogLoading = false,
+                        composerDrafts = if (configurationChanged) emptyMap() else state.composerDrafts,
+                        initialContentLoaded = false,
+                        isLoading = if (ownsActivation) false else state.isLoading,
+                        error = if (ownsActivation) null else state.error
+                    )
+                }
+                gatewayCommitCompleted = true
+                val adoptedLegacyData = chatDao.adoptLegacyData(nextGatewayConfigId)
+                if (adoptedLegacyData) {
+                    chatDao.releaseAllSendingClaims(
+                        gatewayConfigId = nextGatewayConfigId,
+                        timestamp = System.currentTimeMillis()
+                    )
+                }
+                if (adoptedLegacyData || isInitialHydration) {
+                    chatDao.getPendingUserMessages(nextGatewayConfigId).forEach { message ->
+                        retryScheduler?.invoke(message.id, normalizedUrl, nextGatewayConfigId)
+                    }
+                }
+                if (configurationChanged) {
+                    chatDao.blockPendingMessagesForGatewayChange(previousGatewayConfigId)
+                }
+            }
+        } catch (error: Throwable) {
+            val ownsActivation = activationAllowed()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                if (!gatewayCommitCompleted) {
+                    gatewayConfigurationReady = !isInitialHydration
+                    gatewayConfigIdFlow.value = installedGatewayConfigId.takeUnless { isInitialHydration }
+                    if (configurationChanged) {
+                        chatDao.releaseAllSendingClaims(
+                            gatewayConfigId = previousGatewayConfigId,
+                            timestamp = System.currentTimeMillis()
+                        )
+                        chatDao.getRetryableUserMessages(previousGatewayConfigId).forEach { message ->
+                            retryScheduler?.invoke(
+                                message.id,
+                                previousGatewayBaseUrl,
+                                previousGatewayConfigId
+                            )
+                        }
+                    }
+                }
+                if (ownsActivation && !gatewayCommitCompleted) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            initialContentLoaded = it.initialContentLoaded || isInitialHydration
+                        )
+                    }
+                }
+            }
+            gatewayTransitionInProgress = false
+            if (gatewayConfigurationReady) {
+                observeSessions(_uiState.value.activeAgentId)
+                observeMessagesAndThoughts(
+                    _uiState.value.activeAgentId,
+                    _uiState.value.activeSessionId
+                )
+                refreshGatewayConnectionStatus()
+            }
+            throw error
+        } finally {
+            gatewayTransitionInProgress = false
+        }
+        if (!activationAllowed()) throw CancellationException("Superseded gateway activation")
+        observeSessions(_uiState.value.activeAgentId)
+        observeMessagesAndThoughts(
+            _uiState.value.activeAgentId,
+            _uiState.value.activeSessionId
+        )
+        refreshGatewayConnectionStatus()
+    }
+
     private fun updateGatewayBaseUrl(baseUrl: String) {
-        val normalized = baseUrl.trim().trimEnd('/')
-        if (normalized.isBlank()) {
-            _uiState.update { it.copy(error = "Gateway URL cannot be empty.") }
+        invalidateSetupRedemption()
+        val normalized = GatewayUrlPolicy.normalizeBaseUrl(baseUrl)
+        if (normalized == null) {
+            _uiState.update {
+                it.copy(error = "Gateway must use HTTPS (or an approved local development host).")
+            }
             return
         }
         viewModelScope.launch {
             try {
-                gatewayPreferences?.setGatewayBaseUrlOverride(normalized)
-                    ?: run {
-                        streamProcessor.updateGatewayBaseUrl(normalized)
-                        _uiState.update { it.copy(gatewayBaseUrl = normalized, error = null) }
-                        refreshGatewayConnectionStatus()
-                    }
+                installGatewayCredentials(normalized, "") {
+                    gatewayPreferences?.setGatewayBaseUrlOverride(normalized)
+                }
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(error = "Unable to save gateway URL: ${error.message}")
@@ -493,19 +794,12 @@ class ChatViewModel(
     }
 
     private fun resetGatewayBaseUrl() {
+        invalidateSetupRedemption()
         viewModelScope.launch {
             try {
-                gatewayPreferences?.clearGatewayBaseUrlOverride()
-                    ?: run {
-                        streamProcessor.updateGatewayBaseUrl(defaultGatewayBaseUrl)
-                        _uiState.update {
-                            it.copy(
-                                gatewayBaseUrl = defaultGatewayBaseUrl,
-                                error = null
-                            )
-                        }
-                        refreshGatewayConnectionStatus()
-                    }
+                installGatewayCredentials(resolvedDefaultGatewayBaseUrl, defaultGatewayApiKey) {
+                    gatewayPreferences?.clearGatewayBaseUrlOverride()
+                }
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(error = "Unable to reset gateway URL: ${error.message}")
@@ -515,10 +809,15 @@ class ChatViewModel(
     }
 
     private fun refreshGatewayConnectionStatus() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(gatewayConnectionStatus = GatewayConnectionStatus.Checking) }
+        val revision = gatewayConfigRevision
+        launchConnectionScoped {
+            _uiState.update {
+                if (revision != gatewayConfigRevision) return@update it
+                it.copy(gatewayConnectionStatus = GatewayConnectionStatus.Checking)
+            }
             val online = runCatching { streamProcessor.probeGatewayHealth() }.getOrDefault(false)
             _uiState.update {
+                if (revision != gatewayConfigRevision) return@update it
                 it.copy(
                     gatewayConnectionStatus = if (online) {
                         GatewayConnectionStatus.Online
@@ -527,30 +826,44 @@ class ChatViewModel(
                     }
                 )
             }
-            if (online) {
-                refreshSetupDiscover()
+            if (online && revision == gatewayConfigRevision) {
+                refreshSetupDiscover(revision)
             }
         }
     }
 
-    private fun refreshSetupDiscover() {
-        viewModelScope.launch {
+    private fun refreshSetupDiscover(revision: Long = gatewayConfigRevision) {
+        val gatewayConfigId = installedGatewayConfigId
+        launchConnectionScoped {
             runCatching { streamProcessor.fetchSetupDiscover() }
                 .onSuccess { discover ->
+                    if (revision != gatewayConfigRevision) return@onSuccess
+                    val discoveredAgents = buildList {
+                        addAll(discover.agents)
+                        discover.hermes.agent?.let(::add)
+                    }.distinctBy { it.agentId }
+                    runtimeAgentIds = discoveredAgents.mapTo(mutableSetOf()) { it.agentId }
                     _uiState.update {
+                        if (revision != gatewayConfigRevision) return@update it
                         it.copy(
                             setupDiscover = discover,
                             setupDiscoverError = null,
                             setupHermesReady = discover.hermes.registered || discover.hermes.bridgeReady,
+                            availableAgents = discoveredAgents.map { agent -> agent.toAgentEntity(gatewayConfigId) },
+                            activeAgentRuntimeCapabilities = discoveredAgents
+                                .map { agent -> agent.toAgentEntity(gatewayConfigId) }
+                                .runtimeCapabilitiesFor(it.activeAgentId),
                             error = null
                         )
                     }
-                    discover.agents.forEach { agent ->
-                        chatDao.insertAgent(agent.toAgentEntity())
+                    discoveredAgents.forEach { agent ->
+                        if (revision != gatewayConfigRevision) return@onSuccess
+                        chatDao.insertAgent(agent.toAgentEntity(gatewayConfigId))
                     }
                 }
                 .onFailure { error ->
                     _uiState.update {
+                        if (revision != gatewayConfigRevision) return@update it
                         it.copy(
                             setupDiscoverError = error.message ?: "Unable to load gateway discover."
                         )
@@ -560,11 +873,16 @@ class ChatViewModel(
     }
 
     private fun refreshAuditEvents() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(auditLogLoading = true, auditLogError = null) }
+        val revision = gatewayConfigRevision
+        launchConnectionScoped {
+            _uiState.update {
+                if (revision != gatewayConfigRevision) return@update it
+                it.copy(auditLogLoading = true, auditLogError = null)
+            }
             runCatching { streamProcessor.listAuditEvents(limit = 50) }
                 .onSuccess { events ->
                     _uiState.update {
+                        if (revision != gatewayConfigRevision) return@update it
                         it.copy(
                             auditEvents = events,
                             auditLogLoading = false,
@@ -574,6 +892,7 @@ class ChatViewModel(
                 }
                 .onFailure { error ->
                     _uiState.update {
+                        if (revision != gatewayConfigRevision) return@update it
                         it.copy(
                             auditLogLoading = false,
                             auditLogError = error.message ?: "Unable to load audit log."
@@ -584,14 +903,13 @@ class ChatViewModel(
     }
 
     private fun updateGatewayApiKey(apiKey: String) {
+        invalidateSetupRedemption()
         viewModelScope.launch {
             try {
-                gatewayPreferences?.setGatewayApiKeyOverride(apiKey.trim())
-                    ?: run {
-                        gatewayAuthProvider.setApiKey(apiKey.trim())
-                        _uiState.update { it.copy(gatewayApiKey = apiKey.trim(), error = null) }
-                        refreshGatewayConnectionStatus()
-                    }
+                val normalizedKey = apiKey.trim()
+                installGatewayCredentials(_uiState.value.gatewayBaseUrl, normalizedKey) {
+                    gatewayPreferences?.setGatewayApiKeyOverride(normalizedKey)
+                }
             } catch (error: Exception) {
                 _uiState.update { it.copy(error = "Unable to save access key: ${error.message}") }
             }
@@ -599,46 +917,55 @@ class ChatViewModel(
     }
 
     private fun updateGatewayCredentials(baseUrl: String, apiKey: String) {
-        val normalizedUrl = baseUrl.trim().trimEnd('/')
+        invalidateSetupRedemption()
+        val normalizedUrl = GatewayUrlPolicy.normalizeBaseUrl(baseUrl)
         val normalizedKey = apiKey.trim()
-        if (normalizedUrl.isBlank()) {
-            _uiState.update { it.copy(error = "Gateway URL cannot be empty.") }
+        if (normalizedUrl == null) {
+            _uiState.update {
+                it.copy(error = "Gateway must use HTTPS (or an approved local development host).")
+            }
             return
+        }
+        if (normalizedKey.isBlank() && !GatewayUrlPolicy.isApprovedLocalDevelopmentBaseUrl(normalizedUrl)) {
+            _uiState.update { it.copy(error = "A gateway access key is required for HTTPS connections.") }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                error = null,
+                gatewayConnectionStatus = GatewayConnectionStatus.Unknown,
+                setupDiscover = null,
+                setupDiscoverError = null,
+                setupHermesReady = false
+            )
         }
         viewModelScope.launch {
             try {
-                gatewayPreferences?.setGatewayCredentialsOverride(normalizedUrl, normalizedKey)
-                    ?: run {
-                        streamProcessor.updateGatewayBaseUrl(normalizedUrl)
-                        gatewayAuthProvider.setApiKey(normalizedKey)
-                        _uiState.update {
-                            it.copy(
-                                gatewayBaseUrl = normalizedUrl,
-                                gatewayApiKey = normalizedKey,
-                                error = null
-                            )
-                        }
-                        refreshGatewayConnectionStatus()
-                    }
+                installGatewayCredentials(normalizedUrl, normalizedKey) {
+                    gatewayPreferences?.setGatewayCredentialsOverride(normalizedUrl, normalizedKey)
+                }
+                _uiState.update { it.copy(isLoading = false) }
             } catch (error: Exception) {
                 _uiState.update {
-                    it.copy(error = "Unable to save gateway credentials: ${error.message}")
+                    it.copy(isLoading = false, error = "Unable to save gateway credentials: ${error.message}")
                 }
             }
         }
     }
 
     private fun resetGatewayApiKey() {
+        invalidateSetupRedemption()
         viewModelScope.launch {
             try {
-                gatewayPreferences?.clearGatewayApiKeyOverride()
-                    ?: run {
-                        gatewayAuthProvider.setApiKey(defaultGatewayApiKey)
-                        _uiState.update {
-                            it.copy(gatewayApiKey = defaultGatewayApiKey, error = null)
-                        }
-                        refreshGatewayConnectionStatus()
-                    }
+                val currentUrl = _uiState.value.gatewayBaseUrl
+                val key = if (
+                    GatewayUrlPolicy.normalizeBaseUrl(currentUrl) ==
+                    GatewayUrlPolicy.normalizeBaseUrl(resolvedDefaultGatewayBaseUrl)
+                ) defaultGatewayApiKey else ""
+                installGatewayCredentials(currentUrl, key) {
+                    gatewayPreferences?.clearGatewayApiKeyOverride()
+                }
             } catch (error: Exception) {
                 _uiState.update { it.copy(error = "Unable to reset access key: ${error.message}") }
             }
@@ -647,13 +974,23 @@ class ChatViewModel(
 
     private fun connectHermesOneTap() {
         val dao = chatDao
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+        val revision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
+        launchConnectionScoped {
+            _uiState.update {
+                if (revision != gatewayConfigRevision) return@update it
+                it.copy(isLoading = true, error = null)
+            }
             try {
                 val connected = streamProcessor.connectHermesViaGateway()
-                val connectedEntity = connected.toAgentEntity()
-                persistConnectedAgent(dao, connected)
+                if (revision != gatewayConfigRevision) return@launchConnectionScoped
+                val connectedEntity = connected.toAgentEntity(gatewayConfigId)
+                runtimeAgentIds = runtimeAgentIds.orEmpty() + connected.agentId
+                persistConnectedAgent(dao, connected, gatewayConfigId)
+                if (revision != gatewayConfigRevision) return@launchConnectionScoped
+                beginConversationTransition()
                 _uiState.update { state ->
+                    if (revision != gatewayConfigRevision) return@update state
                     state.copy(
                         activeAgentId = connected.agentId,
                         activeSessionId = defaultSessionId(connected.agentId),
@@ -661,13 +998,25 @@ class ChatViewModel(
                             .sortedBy { it.agentId },
                         isLoading = false,
                         setupHermesReady = true,
+                        setupDiscover = state.setupDiscover?.copy(
+                            hermes = state.setupDiscover.hermes.copy(
+                                registered = true,
+                                agent = connected
+                            ),
+                            agents = (state.setupDiscover.agents.filterNot {
+                                it.agentId == connected.agentId
+                            } + connected)
+                        ),
                         error = null
                     )
                 }
                 observeSessions(connected.agentId)
                 observeMessagesAndThoughts(connected.agentId, defaultSessionId(connected.agentId))
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
+                    if (revision != gatewayConfigRevision) return@update it
                     it.copy(
                         isLoading = false,
                         error = "Unable to add Hermes: ${error.message}"
@@ -677,11 +1026,16 @@ class ChatViewModel(
         }
     }
 
-    private suspend fun persistConnectedAgent(dao: ChatDao, connected: ConnectedAgentDto) {
+    private suspend fun persistConnectedAgent(
+        dao: ChatDao,
+        connected: ConnectedAgentDto,
+        gatewayConfigId: String
+    ) {
         val now = System.currentTimeMillis()
-        dao.insertAgent(connected.toAgentEntity())
+        dao.insertAgent(connected.toAgentEntity(gatewayConfigId))
         dao.upsertSession(
             AgentSessionEntity(
+                gatewayConfigId = gatewayConfigId,
                 agentId = connected.agentId,
                 sessionId = defaultSessionId(connected.agentId),
                 title = connected.name,
@@ -694,22 +1048,11 @@ class ChatViewModel(
     }
 
     private fun applyConnectionBundle(gatewayUrl: String, gatewayApiKey: String, agentId: String) {
+        invalidateSetupRedemption()
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                if (gatewayUrl.isNotBlank()) {
-                    gatewayPreferences?.setGatewayBaseUrlOverride(gatewayUrl.trim().trimEnd('/'))
-                    streamProcessor.updateGatewayBaseUrl(gatewayUrl.trim().trimEnd('/'))
-                }
-                if (gatewayApiKey.isNotBlank()) {
-                    gatewayPreferences?.setGatewayApiKeyOverride(gatewayApiKey.trim())
-                    gatewayAuthProvider.setApiKey(gatewayApiKey.trim())
-                }
-                refreshGatewayConnectionStatus()
-                if (agentId == "hermes") {
-                    connectHermesOneTap()
-                }
-                _uiState.update { it.copy(isLoading = false) }
+                applyConnectionBundleInternal(gatewayUrl, gatewayApiKey, agentId)
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(isLoading = false, error = "Unable to apply connection: ${error.message}")
@@ -718,36 +1061,107 @@ class ChatViewModel(
         }
     }
 
+    private suspend fun applyConnectionBundleInternal(
+        gatewayUrl: String,
+        gatewayApiKey: String,
+        @Suppress("UNUSED_PARAMETER") agentId: String,
+        setupGeneration: Long? = null
+    ) {
+        val normalizedUrl = GatewayUrlPolicy.normalizeBaseUrl(gatewayUrl)
+            ?: throw IllegalArgumentException(
+                "Gateway must use HTTPS (or an approved local development host)."
+            )
+        val normalizedKey = gatewayApiKey.trim()
+        if (
+            normalizedKey.isBlank() &&
+            !GatewayUrlPolicy.isApprovedLocalDevelopmentBaseUrl(normalizedUrl)
+        ) {
+            throw IllegalArgumentException("Setup did not provide a gateway access key.")
+        }
+        installGatewayCredentials(
+            baseUrl = normalizedUrl,
+            apiKey = normalizedKey,
+            activationAllowed = {
+                setupGeneration == null || setupGeneration == setupAttemptGeneration
+            },
+            persistCredentials = {
+                gatewayPreferences?.setGatewayCredentialsOverride(normalizedUrl, normalizedKey)
+            }
+        )
+        _uiState.update {
+            if (setupGeneration != null && setupGeneration != setupAttemptGeneration) return@update it
+            it.copy(isLoading = false, error = null)
+        }
+    }
+
     private fun applyConnectionLink(rawLink: String) {
-        viewModelScope.launch {
-            val parsed = ConnectionBundleParser.parsePaste(rawLink)
-            if (parsed == null) {
-                _uiState.update { it.copy(error = "That link does not look like an Awwal setup link.") }
-                return@launch
+        val parsed = ConnectionBundleParser.parsePaste(rawLink)
+        if (parsed?.setupCode.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(error = "That link does not look like an Awwal one-time setup link.")
             }
-            if (parsed.setupCode.isNotBlank()) {
-                _uiState.update { it.copy(isLoading = true, error = null) }
-                try {
-                    val redeemed = streamProcessor.redeemSetupCode(
-                        code = parsed.setupCode,
-                        gatewayBaseHint = parsed.gatewayUrl
-                    )
-                    applyConnectionBundle(
-                        gatewayUrl = redeemed.gatewayUrl,
-                        gatewayApiKey = redeemed.gatewayApiKey,
-                        agentId = redeemed.agentId
-                    )
-                } catch (error: Exception) {
-                    _uiState.update {
-                        it.copy(isLoading = false, error = "Setup code failed: ${error.message}")
-                    }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                error = null,
+                gatewayConnectionStatus = GatewayConnectionStatus.Unknown,
+                setupDiscover = null,
+                setupDiscoverError = null,
+                setupHermesReady = false
+            )
+        }
+        val generation = ++setupAttemptGeneration
+        setupRedemptionJob?.cancel()
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                val redeemed = streamProcessor.redeemSetupCode(
+                    code = parsed.setupCode,
+                    gatewayBaseHint = parsed.gatewayUrl
+                )
+                if (generation != setupAttemptGeneration) return@launch
+                applyConnectionBundleInternal(
+                    gatewayUrl = redeemed.gatewayUrl,
+                    gatewayApiKey = redeemed.gatewayApiKey,
+                    agentId = redeemed.agentId,
+                    setupGeneration = generation
+                )
+                _uiState.update {
+                    if (generation != setupAttemptGeneration) return@update it
+                    it.copy(pendingConnectionLink = null)
                 }
-                return@launch
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update {
+                    if (generation != setupAttemptGeneration) return@update it
+                    it.copy(isLoading = false, error = "Setup code failed: ${error.message}")
+                }
             }
-            applyConnectionBundle(
-                gatewayUrl = parsed.gatewayUrl,
-                gatewayApiKey = parsed.gatewayApiKey,
-                agentId = parsed.agentId
+        }
+        setupRedemptionJob = job
+        job.invokeOnCompletion {
+            if (setupRedemptionJob === job) setupRedemptionJob = null
+        }
+        job.start()
+    }
+
+    private fun stageConnectionLink(rawLink: String) {
+        invalidateSetupRedemption()
+        val parsed = ConnectionBundleParser.parsePaste(rawLink)
+        if (parsed?.setupCode.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(error = "That link does not contain a valid one-time setup code.")
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                pendingConnectionLink = rawLink.trim(),
+                showOnboarding = true,
+                setupEntryStep = 1,
+                error = null
             )
         }
     }
@@ -756,7 +1170,13 @@ class ChatViewModel(
         viewModelScope.launch {
             gatewayPreferences?.setOnboardingCompleted(true)
             _uiState.update {
-                it.copy(showOnboarding = false, onboardingCompleted = true, error = null)
+                it.copy(
+                    showOnboarding = false,
+                    onboardingCompleted = true,
+                    pendingConnectionLink = null,
+                    setupEntryStep = 0,
+                    error = null
+                )
             }
         }
     }
@@ -772,16 +1192,21 @@ class ChatViewModel(
     }
 
     private fun startNewSession(agentId: String) {
+        if (!requireStableGateway()) return
         val dao = chatDao
+        val gatewayConfigId = installedGatewayConfigId
+        val revision = gatewayConfigRevision
         if (agentId.isBlank()) {
             _uiState.update { it.copy(error = "Connect an agent before starting a new chat.") }
             return
         }
-        viewModelScope.launch {
+        launchConnectionScoped {
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
             val now = System.currentTimeMillis()
             val sessionId = "session_$now"
             dao.upsertSession(
                 AgentSessionEntity(
+                    gatewayConfigId = gatewayConfigId,
                     agentId = agentId,
                     sessionId = sessionId,
                     title = "New chat",
@@ -791,28 +1216,66 @@ class ChatViewModel(
                     lastActivityAt = now
                 )
             )
+            if (revision != gatewayConfigRevision || gatewayTransitionInProgress) {
+                return@launchConnectionScoped
+            }
             switchAgent(agentId, sessionId)
         }
     }
 
     private fun renameSession(agentId: String, sessionId: String, title: String) {
+        if (!requireStableGateway()) return
         val dao = chatDao
+        val gatewayConfigId = installedGatewayConfigId
+        val revision = gatewayConfigRevision
         val cleanTitle = title.trim().take(80)
         if (cleanTitle.isBlank()) return
-        viewModelScope.launch { dao.renameSession(agentId, sessionId, cleanTitle) }
+        launchConnectionScoped {
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            dao.renameSession(gatewayConfigId, agentId, sessionId, cleanTitle)
+        }
     }
 
     private fun deleteSession(agentId: String, sessionId: String) {
+        if (!requireStableGateway()) return
         val dao = chatDao
-        viewModelScope.launch {
-            dao.clearMessagesForSession(agentId, sessionId)
-            dao.clearThoughtsForSession(agentId, sessionId)
-            dao.deleteSession(agentId, sessionId)
-            if (dao.getSessionsForAgent(agentId).first().isEmpty()) {
+        val gatewayConfigId = installedGatewayConfigId
+        val revision = gatewayConfigRevision
+        val wasActive =
+            _uiState.value.activeAgentId == agentId &&
+                _uiState.value.activeSessionId == sessionId
+        launchConnectionScoped {
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            cancelPendingRetryWork(
+                dao.getPendingMessageIdsForSession(gatewayConfigId, agentId, sessionId)
+            )
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            val cancellationJob = if (wasActive) {
+                beginConversationTransition()
+            } else {
+                null
+            }
+            cancellationJob?.join()
+            cancelPendingRetryWork(
+                dao.getPendingMessageIdsForSession(gatewayConfigId, agentId, sessionId)
+            )
+            if (revision != gatewayConfigRevision || gatewayTransitionInProgress) {
+                return@launchConnectionScoped
+            }
+            dao.deleteSessionData(gatewayConfigId, agentId, sessionId)
+            if (revision != gatewayConfigRevision || gatewayTransitionInProgress) {
+                return@launchConnectionScoped
+            }
+            _uiState.update { state ->
+                if (revision != gatewayConfigRevision) return@update state
+                state.copy(composerDrafts = state.composerDrafts - conversationDraftKey(agentId, sessionId))
+            }
+            if (dao.getSessionsForAgent(gatewayConfigId, agentId).first().isEmpty()) {
                 val now = System.currentTimeMillis()
-                val agent = _uiState.value.availableAgents.firstOrNull { it.agentId == agentId }
+                val agent = dao.getAgents(gatewayConfigId).first().firstOrNull { it.agentId == agentId }
                 dao.upsertSession(
                     AgentSessionEntity(
+                        gatewayConfigId = gatewayConfigId,
                         agentId = agentId,
                         sessionId = defaultSessionId(agentId),
                         title = agent?.name ?: "New chat",
@@ -827,11 +1290,19 @@ class ChatViewModel(
     }
 
     private fun retryFailedMessages() {
+        if (!requireStableGateway()) return
         val dao = chatDao
+        val revision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
         viewModelScope.launch {
-            val message = dao.getRetryableUserMessages().firstOrNull()
+            if (revision != gatewayConfigRevision || gatewayTransitionInProgress) return@launch
+            val state = _uiState.value
+            val message = dao.getRetryableUserMessages(gatewayConfigId).firstOrNull {
+                it.agentId == state.activeAgentId && it.sessionId == state.activeSessionId
+            }
+            if (revision != gatewayConfigRevision || gatewayTransitionInProgress) return@launch
             if (message == null) {
-                _uiState.update { it.copy(error = "No failed messages to retry.") }
+                _uiState.update { it.copy(error = "No queued or failed messages in this conversation.") }
                 return@launch
             }
             retryMessage(message.id)
@@ -854,51 +1325,157 @@ class ChatViewModel(
         }
     }
 
+    private fun updateComposerDraft(agentId: String, sessionId: String, text: String) {
+        _uiState.update { state ->
+            val draftKey = conversationDraftKey(agentId, sessionId)
+            val updated = if (text.isEmpty()) {
+                state.composerDrafts - draftKey
+            } else {
+                (state.composerDrafts - draftKey) + (draftKey to text.take(12_000))
+            }
+            state.copy(
+                composerDrafts = if (updated.size <= 24) {
+                    updated
+                } else {
+                    updated.entries.toList().takeLast(24).associate { entry -> entry.key to entry.value }
+                }
+            )
+        }
+    }
+
     private fun deleteMessage(messageId: Int) {
+        if (!requireStableGateway()) return
         val dao = chatDao
+        val gatewayConfigId = installedGatewayConfigId
+        val revision = gatewayConfigRevision
         if (messageId <= 0) return
-        viewModelScope.launch {
-            dao.deleteMessage(messageId)
-            _uiState.update { it.copy(error = null) }
+        launchConnectionScoped {
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            if (activeDeliveryMessageId == messageId) {
+                cancelStreaming()?.join()
+            }
+            retryWorkCanceller?.invoke(messageId)
+            if (revision != gatewayConfigRevision || gatewayTransitionInProgress) {
+                return@launchConnectionScoped
+            }
+            dao.deleteMessage(messageId, gatewayConfigId)
+            _uiState.update {
+                if (revision != gatewayConfigRevision) return@update it
+                it.copy(error = null)
+            }
         }
     }
 
     private fun retryMessage(messageId: Int) {
+        if (!requireStableGateway()) return
         val dao = chatDao
+        val revision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
         viewModelScope.launch {
-            val message = dao.getMessageById(messageId)
+            if (revision != gatewayConfigRevision || gatewayTransitionInProgress) return@launch
+            val message = dao.getMessageById(messageId, gatewayConfigId)
             val prompt = message?.textContent?.trim().orEmpty()
-            if (message == null || message.senderType != "USER" || prompt.isBlank()) {
+            if (
+                revision != gatewayConfigRevision ||
+                gatewayTransitionInProgress
+            ) return@launch
+            if (
+                message == null ||
+                message.senderType != "USER" ||
+                message.deliveryStatus !in setOf("failed", "queued") ||
+                prompt.isBlank()
+            ) {
                 _uiState.update { it.copy(error = "Unable to retry this message.") }
                 return@launch
             }
-            _uiState.update {
-                it.copy(activeAgentId = message.agentId, activeSessionId = message.sessionId, error = null)
+            if (
+                !usesMockStreamFallback &&
+                dao !== NoOpChatDao &&
+                _uiState.value.availableAgents.none { it.agentId == message.agentId }
+            ) {
+                _uiState.update { it.copy(error = "Reconnect this agent before retrying the message.") }
+                return@launch
             }
-            startAgentTask(prompt, retryMessageId = message.id)
+            retryWorkCanceller?.invoke(message.id)
+            if (revision != gatewayConfigRevision || gatewayTransitionInProgress) return@launch
+            val claimTimestamp = System.currentTimeMillis()
+            if (
+                dao.claimMessageForRetry(
+                    messageId = message.id,
+                    gatewayConfigId = gatewayConfigId,
+                    timestamp = claimTimestamp
+                ) != 1
+            ) {
+                _uiState.update { it.copy(error = "This message is already being retried.") }
+                return@launch
+            }
+            switchAgent(message.agentId, message.sessionId)
+            if (revision != gatewayConfigRevision || gatewayTransitionInProgress) {
+                dao.releaseRetryClaim(message.id, gatewayConfigId, claimTimestamp, System.currentTimeMillis())
+                return@launch
+            }
+            if (
+                !startAgentTask(
+                    prompt = prompt,
+                    retryMessageId = message.id,
+                    retryClaimUpdatedAt = claimTimestamp
+                )
+            ) {
+                dao.releaseRetryClaim(message.id, gatewayConfigId, claimTimestamp, System.currentTimeMillis())
+            }
         }
     }
 
     private fun startAgentTask(
         prompt: String,
         attachments: List<InputAttachment> = emptyList(),
-        retryMessageId: Int? = null
-    ) {
-        if (!requireConnectedActiveAgent()) return
-        streamingJob?.cancel()
+        retryMessageId: Int? = null,
+        retryClaimUpdatedAt: Long? = null
+    ): Boolean {
+        if (!requireConnectedActiveAgent()) return false
+        if (streamingJob?.isActive == true || cancellationJob?.isActive == true) {
+            _uiState.update {
+                it.copy(error = "Finish or stop the current run before sending another message.")
+            }
+            return false
+        }
+        val taskState = _uiState.value
+        val currentAgentId = taskState.activeAgentId
+        val currentSessionId = taskState.activeSessionId
+        val gatewayConfigId = installedGatewayConfigId
+        val gatewayBaseUrl = installedGatewayBaseUrl
+        val conversationRevision = activeConversationRevision
+        if (retryMessageId == null) {
+            updateComposerDraft(currentAgentId, currentSessionId, "")
+        }
         val runId = ++streamingRunId
+        completingRunId = null
+        val deliveryClaim = java.util.concurrent.atomic.AtomicLong(
+            retryClaimUpdatedAt ?: NO_DELIVERY_CLAIM
+        )
+        activeDeliveryMessageId = retryMessageId
+        activeDeliveryClaim = deliveryClaim
+        _uiState.update { state ->
+            state.copy(
+                activeThoughts = emptyList(),
+                activeGenerativeUi = null,
+                activeRunId = null,
+                streamingText = "",
+                streamingState = StreamingState.Loading,
+                isLoading = true,
+                error = null
+            )
+        }
         streamingJob = viewModelScope.launch {
-            val currentAgentId = _uiState.value.activeAgentId
-            val currentSessionId = _uiState.value.activeSessionId
             val streamBuffer = StringBuilder()
             var deliveryMessageId: Int? = retryMessageId
-            activeDeliveryMessageId = retryMessageId
             if (!usesMockStreamFallback && attachments.isNotEmpty() && prompt.isBlank()) {
                 val attachmentNotice = "Attachments are not uploaded to the connected agent yet. Add message text or wait for gateway upload support."
                 if (chatDao !== NoOpChatDao) {
                     val timestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
+                            gatewayConfigId = gatewayConfigId,
                             agentId = currentAgentId,
                             sessionId = currentSessionId,
                             senderType = "AGENT",
@@ -908,7 +1485,7 @@ class ChatViewModel(
                             timestamp = timestamp
                         )
                     )
-                    touchSession(currentAgentId, currentSessionId, attachmentNotice, timestamp)
+                    touchSession(gatewayConfigId, currentAgentId, currentSessionId, attachmentNotice, timestamp)
                 } else {
                     _uiState.update { state ->
                         state.copy(messages = state.messages + ChatMessage.AgentText(attachmentNotice))
@@ -922,139 +1499,162 @@ class ChatViewModel(
                         error = null
                     )
                 }
+                if (streamingRunId == runId) {
+                    activeDeliveryMessageId = null
+                    activeDeliveryClaim = null
+                }
                 return@launch
             }
             if (chatDao !== NoOpChatDao) {
                 val userMessageTimestamp = System.currentTimeMillis()
-                // Clear any thoughts before starting new agent run for this agent
-                chatDao.clearThoughtsForSession(currentAgentId, currentSessionId)
-                deliveryMessageId = retryMessageId ?: chatDao.insertMessage(
-                    ChatMessageEntity(
-                        agentId = currentAgentId,
-                        sessionId = currentSessionId,
-                        senderType = "USER",
-                        textContent = prompt,
-                        cardId = null,
-                        cardSchema = null,
-                        timestamp = userMessageTimestamp,
-                        deliveryStatus = "sending",
-                        clientRequestId = "${currentAgentId}_${currentSessionId}_$userMessageTimestamp"
-                    )
-                ).toInt()
-                activeDeliveryMessageId = deliveryMessageId
-                if (retryMessageId != null) {
-                    chatDao.updateMessageDeliveryStatus(
-                        messageId = retryMessageId,
-                        status = "sending",
-                        timestamp = userMessageTimestamp
-                    )
+                val clientRequestId = if (retryMessageId == null) {
+                    "${currentAgentId}_${currentSessionId}_${java.util.UUID.randomUUID()}"
+                } else {
+                    null
                 }
-                touchSession(currentAgentId, currentSessionId, prompt, userMessageTimestamp)
-                _uiState.update { state ->
-                    state.copy(
-                        activeThoughts = emptyList(),
-                        activeGenerativeUi = null,
-                        activeRunId = null,
-                        streamingText = "",
-                        streamingState = StreamingState.Loading,
-                        isLoading = true,
-                        error = null
-                    )
+                try {
+                    // Clear any thoughts before starting a new agent run for this conversation.
+                    chatDao.clearThoughtsForSession(gatewayConfigId, currentAgentId, currentSessionId)
+                    deliveryMessageId = retryMessageId ?: chatDao.insertMessage(
+                        ChatMessageEntity(
+                            gatewayConfigId = gatewayConfigId,
+                            agentId = currentAgentId,
+                            sessionId = currentSessionId,
+                            senderType = "USER",
+                            textContent = prompt,
+                            cardId = null,
+                            cardSchema = null,
+                            timestamp = userMessageTimestamp,
+                            deliveryStatus = "sending",
+                            clientRequestId = clientRequestId.orEmpty()
+                        )
+                    ).toInt()
+                    deliveryClaim.set(retryClaimUpdatedAt ?: userMessageTimestamp)
+                    activeDeliveryMessageId = deliveryMessageId
+                    activeDeliveryClaim = deliveryClaim
+                    touchSession(gatewayConfigId, currentAgentId, currentSessionId, prompt, userMessageTimestamp)
+                    retryScheduler?.invoke(deliveryMessageId, gatewayBaseUrl, gatewayConfigId)
+                } catch (error: CancellationException) {
+                    if (clientRequestId != null) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            val orphan = chatDao.getMessageByClientRequestId(gatewayConfigId, clientRequestId)
+                            if (
+                                orphan != null &&
+                                chatDao.requeueMessageAfterFailure(
+                                    messageId = orphan.id,
+                                    gatewayConfigId = gatewayConfigId,
+                                    claimedAt = userMessageTimestamp,
+                                    timestamp = System.currentTimeMillis()
+                                ) == 1
+                            ) {
+                                retryScheduler?.invoke(orphan.id, gatewayBaseUrl, gatewayConfigId)
+                            }
+                        }
+                    }
+                    if (streamingRunId == runId) {
+                        activeDeliveryMessageId = null
+                        activeDeliveryClaim = null
+                    }
+                    throw error
                 }
             } else {
                 // Optimistically update conversation history with user message
                 _uiState.update { state ->
                     state.copy(
-                        messages = state.messages + ChatMessage.User(prompt),
-                        activeThoughts = emptyList(),
-                        activeGenerativeUi = null,
-                        activeRunId = null,
-                        streamingText = "",
-                        streamingState = StreamingState.Loading,
-                        isLoading = true,
-                        error = null
+                        messages = state.messages + ChatMessage.User(prompt)
                     )
                 }
             }
 
             if (attachments.isNotEmpty()) {
-                if (usesMockStreamFallback) {
-                    val ocrThoughts = HermesMockOcrThoughts
-                    val ocrCard = HermesMockOcrSummaryPayload
-                    if (chatDao !== NoOpChatDao) {
-                        ocrThoughts.forEach { thought ->
-                            chatDao.insertThought(
-                                ThoughtEntity(
-                                    agentId = currentAgentId,
-                                    sessionId = currentSessionId,
-                                    state = thought.state,
-                                    activity = thought.activity,
-                                    thought = thought.thought,
-                                    connector = thought.connector,
-                                    timestamp = System.currentTimeMillis()
-                                )
-                            )
-                        }
-                        chatDao.insertMessage(
-                            ChatMessageEntity(
-                                agentId = currentAgentId,
-                                sessionId = currentSessionId,
-                                senderType = "UI",
-                                textContent = null,
-                                cardId = "mock_receipt_ocr",
-                                cardSchema = ocrCard.toString(),
-                                timestamp = System.currentTimeMillis()
-                            )
+                val attachmentNotice = "Attachments are not supported for upload in this client yet. Remove the selected files to send this message."
+                if (chatDao !== NoOpChatDao) {
+                    val timestamp = System.currentTimeMillis()
+                    deliveryMessageId?.let { messageId ->
+                        chatDao.updateMessageDeliveryStatus(
+                            messageId = messageId,
+                            gatewayConfigId = gatewayConfigId,
+                            status = "failed",
+                            timestamp = timestamp
                         )
-                    } else {
-                        _uiState.update { state ->
-                            state.copy(
-                                activeThoughts = state.activeThoughts + ocrThoughts,
-                                activeGenerativeUi = ocrCard,
-                                messages = state.messages + ChatMessage.GenerativeUiCard(
-                                    cardId = "mock_receipt_ocr",
-                                    schema = ocrCard
-                                )
-                            )
-                        }
+                        retryWorkCanceller?.invoke(messageId)
                     }
+                    chatDao.insertMessage(
+                        ChatMessageEntity(
+                            gatewayConfigId = gatewayConfigId,
+                            agentId = currentAgentId,
+                            sessionId = currentSessionId,
+                            senderType = "AGENT",
+                            textContent = attachmentNotice,
+                            cardId = null,
+                            cardSchema = null,
+                            timestamp = timestamp
+                        )
+                    )
+                    touchSession(gatewayConfigId, currentAgentId, currentSessionId, attachmentNotice, timestamp)
                 } else {
-                    val attachmentNotice = "Attachments are not supported by this connected agent yet. Remove attachments or switch to an agent that advertises file/image support."
-                    if (chatDao !== NoOpChatDao) {
-                        val timestamp = System.currentTimeMillis()
-                        deliveryMessageId?.let { messageId ->
-                            chatDao.updateMessageDeliveryStatus(
-                                messageId = messageId,
-                                status = "failed",
-                                timestamp = timestamp
-                            )
+                    _uiState.update { state ->
+                        state.copy(messages = state.messages + ChatMessage.AgentText(attachmentNotice))
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        streamingText = "",
+                        streamingState = StreamingState.Done(attachmentNotice),
+                        error = attachmentNotice
+                    )
+                }
+                if (streamingRunId == runId) {
+                    activeDeliveryMessageId = null
+                    activeDeliveryClaim = null
+                }
+                return@launch
+            }
+
+            val heartbeatMessageId = deliveryMessageId
+            val deliveryOwnerJob = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+            val deliveryHeartbeatJob = if (
+                chatDao !== NoOpChatDao &&
+                heartbeatMessageId != null &&
+                deliveryClaim.get() != NO_DELIVERY_CLAIM
+            ) {
+                viewModelScope.launch {
+                    while (kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.isActive == true) {
+                        kotlinx.coroutines.delay(DELIVERY_CLAIM_HEARTBEAT_MILLIS)
+                        val claimedAt = deliveryClaim.get()
+                        if (claimedAt == NO_DELIVERY_CLAIM) return@launch
+                        val renewedAt = System.currentTimeMillis()
+                        val renewed = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            if (
+                                chatDao.renewMessageClaim(
+                                    messageId = heartbeatMessageId,
+                                    gatewayConfigId = gatewayConfigId,
+                                    claimedAt = claimedAt,
+                                    renewedAt = renewedAt
+                                ) == 1
+                            ) {
+                                deliveryClaim.set(renewedAt)
+                                true
+                            } else {
+                                false
+                            }
                         }
-                        chatDao.insertMessage(
-                            ChatMessageEntity(
-                                agentId = currentAgentId,
-                                sessionId = currentSessionId,
-                                senderType = "AGENT",
-                                textContent = attachmentNotice,
-                                cardId = null,
-                                cardSchema = null,
-                                timestamp = timestamp
+                        if (!renewed) {
+                            deliveryOwnerJob?.cancel(
+                                CancellationException("Delivery lease was superseded.")
                             )
-                        )
-                        touchSession(currentAgentId, currentSessionId, attachmentNotice, timestamp)
-                    } else {
-                        _uiState.update { state ->
-                            state.copy(messages = state.messages + ChatMessage.AgentText(attachmentNotice))
+                            return@launch
                         }
                     }
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            streamingText = "",
-                            streamingState = StreamingState.Done(attachmentNotice),
-                            error = attachmentNotice
-                        )
-                    }
-                    return@launch
+                }
+            } else {
+                null
+            }
+            suspend fun stopDeliveryHeartbeat() {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    deliveryHeartbeatJob?.cancel()
+                    deliveryHeartbeatJob?.join()
                 }
             }
 
@@ -1081,6 +1681,7 @@ class ChatViewModel(
                             if (chatDao !== NoOpChatDao) {
                                 chatDao.insertThought(
                                     ThoughtEntity(
+                                        gatewayConfigId = gatewayConfigId,
                                         agentId = currentAgentId,
                                         sessionId = currentSessionId,
                                         state = thoughtPayload.state,
@@ -1113,6 +1714,7 @@ class ChatViewModel(
                             if (chatDao !== NoOpChatDao) {
                                 chatDao.insertMessage(
                                     ChatMessageEntity(
+                                        gatewayConfigId = gatewayConfigId,
                                         agentId = currentAgentId,
                                         sessionId = currentSessionId,
                                         senderType = "UI",
@@ -1159,6 +1761,7 @@ class ChatViewModel(
                                     val timestamp = System.currentTimeMillis()
                                     chatDao.insertMessage(
                                         ChatMessageEntity(
+                                            gatewayConfigId = gatewayConfigId,
                                             agentId = currentAgentId,
                                             sessionId = currentSessionId,
                                             senderType = "AGENT",
@@ -1168,7 +1771,7 @@ class ChatViewModel(
                                             timestamp = timestamp
                                         )
                                     )
-                                    touchSession(currentAgentId, currentSessionId, actionText, timestamp)
+                                    touchSession(gatewayConfigId, currentAgentId, currentSessionId, actionText, timestamp)
                                 } else {
                                     _uiState.update { state ->
                                         state.copy(messages = state.messages + ChatMessage.AgentText(actionText))
@@ -1179,22 +1782,32 @@ class ChatViewModel(
                     }
                 }
             } catch (e: CancellationException) {
+                stopDeliveryHeartbeat()
                 throw e
             } catch (e: Exception) {
+                stopDeliveryHeartbeat()
                 Log.e("ChatViewModel", "Error streaming agent events: ${e.message}")
-                deliveryMessageId?.let { messageId ->
-                    chatDao.updateMessageDeliveryStatus(
+                val messageId = deliveryMessageId
+                val claimUpdatedAt = deliveryClaim.get().takeUnless { it == NO_DELIVERY_CLAIM }
+                if (messageId != null && claimUpdatedAt != null) {
+                    val requeued = chatDao.requeueMessageAfterFailure(
                         messageId = messageId,
-                        status = "queued",
-                        timestamp = System.currentTimeMillis(),
-                        retryIncrement = 1
+                        gatewayConfigId = gatewayConfigId,
+                        claimedAt = claimUpdatedAt,
+                        timestamp = System.currentTimeMillis()
                     )
-                    retryScheduler?.invoke(messageId)
-                    val agentName = _uiState.value.availableAgents
-                        .firstOrNull { it.agentId == currentAgentId }
-                        ?.name
-                        ?: currentAgentId
-                    deliveryNotifier?.invoke(agentName, prompt, true)
+                    if (requeued == 1) {
+                        retryScheduler?.invoke(
+                            messageId,
+                            gatewayBaseUrl,
+                            gatewayConfigId
+                        )
+                        val agentName = _uiState.value.availableAgents
+                            .firstOrNull { it.agentId == currentAgentId }
+                            ?.name
+                            ?: currentAgentId
+                        deliveryNotifier?.invoke(agentName, prompt, true)
+                    }
                 }
                 if (streamingRunId == runId) {
                     val partialText = streamBuffer.toString().trim()
@@ -1207,29 +1820,30 @@ class ChatViewModel(
                         )
                     }
                 }
-                activeDeliveryMessageId = null
+                if (streamingRunId == runId) {
+                    activeDeliveryMessageId = null
+                    activeDeliveryClaim = null
+                }
                 return@launch
+            } finally {
+                stopDeliveryHeartbeat()
             }
 
             if (streamingRunId != runId) {
-                activeDeliveryMessageId = null
                 return@launch
             }
 
             // Flush finished stream text to the timeline cache
+            // Mark this run terminal before the first suspending persistence call so a
+            // simultaneous Stop/navigation event cannot persist the same response again.
+            completingRunId = runId
             val finalStreamingText = streamBuffer.toString().trim()
-            if (chatDao !== NoOpChatDao) {
-                deliveryMessageId?.let { messageId ->
-                    chatDao.updateMessageDeliveryStatus(
-                        messageId = messageId,
-                        status = "sent",
-                        timestamp = System.currentTimeMillis()
-                    )
-                }
-                if (finalStreamingText.isNotEmpty()) {
+            try {
+                if (chatDao !== NoOpChatDao) {
                     val finalMessageTimestamp = System.currentTimeMillis()
-                    chatDao.insertMessage(
+                    val response = finalStreamingText.takeIf { it.isNotEmpty() }?.let {
                         ChatMessageEntity(
+                            gatewayConfigId = gatewayConfigId,
                             agentId = currentAgentId,
                             sessionId = currentSessionId,
                             senderType = "AGENT",
@@ -1238,98 +1852,193 @@ class ChatViewModel(
                             cardSchema = null,
                             timestamp = finalMessageTimestamp
                         )
-                    )
-                    touchSession(currentAgentId, currentSessionId, finalStreamingText, finalMessageTimestamp)
-                }
-                _uiState.update { state ->
-                    state.copy(
-                        streamingText = "",
-                        streamingState = StreamingState.Done(finalStreamingText),
-                        activeRunId = null,
-                        isLoading = false
-                    )
-                }
-            } else {
-                _uiState.update { state ->
-                    val finalMessages = if (finalStreamingText.isNotEmpty()) {
-                        state.messages + ChatMessage.AgentText(finalStreamingText)
-                    } else {
-                        state.messages
                     }
-                    state.copy(
-                        messages = finalMessages,
-                        streamingText = "",
-                        streamingState = StreamingState.Done(finalStreamingText),
-                        activeRunId = null,
-                        isLoading = false
-                    )
+                    val messageId = deliveryMessageId
+                    if (messageId != null) {
+                        val claimUpdatedAt = deliveryClaim.get()
+                            .takeUnless { it == NO_DELIVERY_CLAIM }
+                            ?: error("A persisted delivery must retain its claim timestamp.")
+                        val completed = chatDao.completeMessageWithResponse(
+                            gatewayConfigId = gatewayConfigId,
+                            messageId = messageId,
+                            deliveryClaimUpdatedAt = claimUpdatedAt,
+                            response = response,
+                            agentId = currentAgentId,
+                            sessionId = currentSessionId,
+                            summary = finalStreamingText,
+                            timestamp = finalMessageTimestamp
+                        )
+                        if (completed) retryWorkCanceller?.invoke(messageId)
+                    } else if (response != null) {
+                        chatDao.insertMessage(response)
+                        touchSession(
+                            gatewayConfigId,
+                            currentAgentId,
+                            currentSessionId,
+                            finalStreamingText,
+                            finalMessageTimestamp
+                        )
+                    }
+                    _uiState.update { state ->
+                        if (
+                            streamingRunId != runId ||
+                            activeConversationRevision != conversationRevision ||
+                            state.activeAgentId != currentAgentId ||
+                            state.activeSessionId != currentSessionId
+                        ) return@update state
+                        state.copy(
+                            streamingText = "",
+                            streamingState = StreamingState.Done(finalStreamingText),
+                            activeRunId = null,
+                            isLoading = false
+                        )
+                    }
+                } else {
+                    _uiState.update { state ->
+                        if (
+                            streamingRunId != runId ||
+                            activeConversationRevision != conversationRevision ||
+                            state.activeAgentId != currentAgentId ||
+                            state.activeSessionId != currentSessionId
+                        ) return@update state
+                        val finalMessages = if (finalStreamingText.isNotEmpty()) {
+                            state.messages + ChatMessage.AgentText(finalStreamingText)
+                        } else {
+                            state.messages
+                        }
+                        state.copy(
+                            messages = finalMessages,
+                            streamingText = "",
+                            streamingState = StreamingState.Done(finalStreamingText),
+                            activeRunId = null,
+                            isLoading = false
+                        )
+                    }
+                }
+            } finally {
+                if (completingRunId == runId) completingRunId = null
+                if (streamingRunId == runId) {
+                    activeDeliveryMessageId = null
+                    activeDeliveryClaim = null
                 }
             }
-            activeDeliveryMessageId = null
         }
+        return true
     }
 
-    private fun cancelStreaming() {
+    private fun cancelStreaming(
+        requestUpstreamStop: Boolean = true
+    ): kotlinx.coroutines.Job? {
+        cancellationJob?.takeIf { it.isActive }?.let { return it }
+        if (completingRunId != null) return null
         val state = _uiState.value
+        if (!state.streamingState.isActive() && streamingJob?.isActive != true) return null
+        val conversationRevision = activeConversationRevision
+        val cancellationTimestamp = System.currentTimeMillis()
         val partialText = state.streamingState.visibleText().ifBlank { state.streamingText }.trim()
         val agentId = state.activeAgentId
         val sessionId = state.activeSessionId
+        val gatewayConfigId = installedGatewayConfigId
         val deliveryMessageId = activeDeliveryMessageId
+        val deliveryClaim = activeDeliveryClaim
         val runId = state.activeRunId
-        streamingJob?.cancel()
-        streamingRunId++
+        val streamingJobToCancel = streamingJob
+        streamingJobToCancel?.cancel()
+        streamingJob = null
+        val cancellationRunId = ++streamingRunId
         activeDeliveryMessageId = null
-        viewModelScope.launch {
-            if (!runId.isNullOrBlank() && state.activeAgentRuntimeCapabilities.runStop) {
-                runCatching {
-                    streamProcessor.sendUiAction(agentId, sessionId, "run.stop", mapOf("runId" to runId))
-                }.onFailure { error ->
-                    Log.w("ChatViewModel", "Unable to stop upstream run $runId: ${error.message}")
+        activeDeliveryClaim = null
+        val job = viewModelScope.launch {
+            streamingJobToCancel?.join()
+            if (chatDao !== NoOpChatDao) {
+                val response = partialText.takeIf { it.isNotEmpty() }?.let {
+                    ChatMessageEntity(
+                        gatewayConfigId = gatewayConfigId,
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        senderType = "AGENT",
+                        textContent = partialText,
+                        cardId = null,
+                        cardSchema = null,
+                        timestamp = cancellationTimestamp
+                    )
+                }
+                val deliveryClaimUpdatedAt = deliveryClaim?.get()
+                    ?.takeUnless { it == NO_DELIVERY_CLAIM }
+                if (deliveryMessageId != null && deliveryClaimUpdatedAt != null) {
+                    val completed = chatDao.completeMessageWithResponse(
+                        gatewayConfigId = gatewayConfigId,
+                        messageId = deliveryMessageId,
+                        deliveryClaimUpdatedAt = deliveryClaimUpdatedAt,
+                        response = response,
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        summary = partialText,
+                        timestamp = cancellationTimestamp
+                    )
+                    if (completed) retryWorkCanceller?.invoke(deliveryMessageId)
+                } else if (response != null) {
+                    chatDao.insertMessage(response)
+                    touchSession(gatewayConfigId, agentId, sessionId, partialText, cancellationTimestamp)
                 }
             }
-            if (chatDao !== NoOpChatDao) {
-                deliveryMessageId?.let { messageId ->
-                    chatDao.updateMessageDeliveryStatus(
-                        messageId = messageId,
-                        status = "sent",
-                        timestamp = System.currentTimeMillis()
-                    )
+
+            val upstreamStopConfirmed =
+                if (
+                    requestUpstreamStop &&
+                    !runId.isNullOrBlank() &&
+                    state.activeAgentRuntimeCapabilities.runStop
+                ) {
+                    runCatching {
+                        streamProcessor.sendUiAction(agentId, sessionId, "run.stop", mapOf("runId" to runId))
+                    }.onFailure { error ->
+                        Log.w("ChatViewModel", "Unable to stop upstream run $runId: ${error.message}")
+                    }.isSuccess
+                } else {
+                    false
                 }
-                if (partialText.isNotEmpty()) {
-                    val finalMessageTimestamp = System.currentTimeMillis()
-                    chatDao.insertMessage(
-                        ChatMessageEntity(
-                            agentId = agentId,
-                            sessionId = sessionId,
-                            senderType = "AGENT",
-                            textContent = partialText,
-                            cardId = null,
-                            cardSchema = null,
-                            timestamp = finalMessageTimestamp
-                        )
-                    )
-                    touchSession(agentId, sessionId, partialText, finalMessageTimestamp)
-                }
-                _uiState.update {
-                    it.copy(
+            val stoppedState = StreamingState.Stopped(
+                text = partialText,
+                upstreamStopConfirmed = upstreamStopConfirmed
+            )
+            if (chatDao === NoOpChatDao) {
+                _uiState.update { current ->
+                    if (
+                        activeConversationRevision != conversationRevision ||
+                        streamingRunId != cancellationRunId ||
+                        current.activeAgentId != agentId ||
+                        current.activeSessionId != sessionId
+                    ) return@update current
+                    current.copy(
+                        messages = if (partialText.isNotEmpty()) current.messages + ChatMessage.AgentText(partialText) else current.messages,
                         streamingText = "",
-                        streamingState = if (partialText.isNotEmpty()) StreamingState.Done(partialText) else StreamingState.Idle,
+                        streamingState = stoppedState,
                         activeRunId = null,
                         isLoading = false
                     )
                 }
             } else {
-                _uiState.update {
-                    it.copy(
-                        messages = if (partialText.isNotEmpty()) it.messages + ChatMessage.AgentText(partialText) else it.messages,
+                _uiState.update { current ->
+                    if (
+                        activeConversationRevision != conversationRevision ||
+                        streamingRunId != cancellationRunId ||
+                        current.activeAgentId != agentId ||
+                        current.activeSessionId != sessionId
+                    ) return@update current
+                    current.copy(
                         streamingText = "",
-                        streamingState = if (partialText.isNotEmpty()) StreamingState.Done(partialText) else StreamingState.Idle,
+                        streamingState = stoppedState,
                         activeRunId = null,
                         isLoading = false
                     )
                 }
             }
         }
+        cancellationJob = job
+        job.invokeOnCompletion {
+            if (cancellationJob === job) cancellationJob = null
+        }
+        return job
     }
 
     private fun requestActionApproval(action: String, payload: Map<String, String>) {
@@ -1364,6 +2073,7 @@ class ChatViewModel(
 
     private fun rejectPendingAction() {
         val pending = _uiState.value.pendingActionApproval ?: return
+        val gatewayConfigId = installedGatewayConfigId
         _uiState.update { it.copy(pendingActionApproval = null, error = null) }
         if (pending.action == "approval.respond") {
             dispatchAction(
@@ -1380,6 +2090,7 @@ class ChatViewModel(
                 val timestamp = System.currentTimeMillis()
                 chatDao.insertMessage(
                     ChatMessageEntity(
+                        gatewayConfigId = gatewayConfigId,
                         agentId = pending.agentId,
                         sessionId = pending.sessionId,
                         senderType = "COMMAND",
@@ -1389,7 +2100,7 @@ class ChatViewModel(
                         timestamp = timestamp
                     )
                 )
-                touchSession(pending.agentId, pending.sessionId, text, timestamp)
+                touchSession(gatewayConfigId, pending.agentId, pending.sessionId, text, timestamp)
             } else {
                 _uiState.update { state -> state.copy(messages = state.messages + ChatMessage.Command(text)) }
             }
@@ -1402,12 +2113,24 @@ class ChatViewModel(
         targetAgentId: String? = null,
         targetSessionId: String? = null
     ) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val currentAgentId = targetAgentId ?: _uiState.value.activeAgentId
-            val currentSessionId = targetSessionId ?: _uiState.value.activeSessionId
+        val launchState = _uiState.value
+        val currentAgentId = targetAgentId ?: launchState.activeAgentId
+        val currentSessionId = targetSessionId ?: launchState.activeSessionId
+        val conversationRevision = activeConversationRevision
+        val gatewayRevision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
+        launchConnectionScoped {
+            _uiState.update {
+                if (
+                    activeConversationRevision == conversationRevision &&
+                    gatewayConfigRevision == gatewayRevision &&
+                    it.activeAgentId == currentAgentId &&
+                    it.activeSessionId == currentSessionId
+                ) it.copy(isLoading = true) else it
+            }
             try {
                 val result = streamProcessor.sendUiAction(currentAgentId, currentSessionId, action, payload)
+                if (gatewayRevision != gatewayConfigRevision) return@launchConnectionScoped
                 val resultText = result.text.ifBlank { "Action '$action' completed." }
                 val updatedUi = result.updatedUi
                 val updatedUiSchema = updatedUi?.get("schema") as? JsonObject ?: updatedUi
@@ -1428,6 +2151,7 @@ class ChatViewModel(
                     if (result.text.isNotBlank()) {
                         chatDao.insertMessage(
                             ChatMessageEntity(
+                                gatewayConfigId = gatewayConfigId,
                                 agentId = currentAgentId,
                                 sessionId = currentSessionId,
                                 senderType = "AGENT",
@@ -1441,6 +2165,7 @@ class ChatViewModel(
                     if (updatedUiSchema != null) {
                         chatDao.insertMessage(
                             ChatMessageEntity(
+                                gatewayConfigId = gatewayConfigId,
                                 agentId = currentAgentId,
                                 sessionId = currentSessionId,
                                 senderType = "UI",
@@ -1451,8 +2176,14 @@ class ChatViewModel(
                             )
                         )
                     }
-                    touchSession(currentAgentId, currentSessionId, resultText, actionTimestamp)
+                    touchSession(gatewayConfigId, currentAgentId, currentSessionId, resultText, actionTimestamp)
                     _uiState.update { state ->
+                        if (
+                            activeConversationRevision != conversationRevision ||
+                            gatewayConfigRevision != gatewayRevision ||
+                            state.activeAgentId != currentAgentId ||
+                            state.activeSessionId != currentSessionId
+                        ) return@update state
                         state.copy(
                             isLoading = false,
                             activeGenerativeUi = updatedUiSchema ?: state.activeGenerativeUi
@@ -1460,6 +2191,12 @@ class ChatViewModel(
                     }
                 } else {
                     _uiState.update { state ->
+                        if (
+                            activeConversationRevision != conversationRevision ||
+                            gatewayConfigRevision != gatewayRevision ||
+                            state.activeAgentId != currentAgentId ||
+                            state.activeSessionId != currentSessionId
+                        ) return@update state
                         val actionMessages = buildList {
                             if (result.text.isNotBlank()) add(ChatMessage.AgentText(result.text))
                             if (updatedUiSchema != null) add(ChatMessage.GenerativeUiCard(updatedUiCardId, updatedUiSchema))
@@ -1471,7 +2208,10 @@ class ChatViewModel(
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (gatewayRevision != gatewayConfigRevision) return@launchConnectionScoped
                 val fallbackText = if (usesMockStreamFallback) {
                     "Action '$action' queued in local mock mode. Gateway unavailable: ${e.message}"
                 } else {
@@ -1481,6 +2221,7 @@ class ChatViewModel(
                     val fallbackTimestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
+                            gatewayConfigId = gatewayConfigId,
                             agentId = currentAgentId,
                             sessionId = currentSessionId,
                             senderType = "AGENT",
@@ -1490,8 +2231,14 @@ class ChatViewModel(
                             timestamp = fallbackTimestamp
                         )
                     )
-                    touchSession(currentAgentId, currentSessionId, fallbackText, fallbackTimestamp)
+                    touchSession(gatewayConfigId, currentAgentId, currentSessionId, fallbackText, fallbackTimestamp)
                     _uiState.update { state ->
+                        if (
+                            activeConversationRevision != conversationRevision ||
+                            gatewayConfigRevision != gatewayRevision ||
+                            state.activeAgentId != currentAgentId ||
+                            state.activeSessionId != currentSessionId
+                        ) return@update state
                         state.copy(
                             isLoading = false,
                             error = if (usesMockStreamFallback) "Gateway action fallback used: ${e.message}" else "Connected agent action failed: ${e.message}"
@@ -1499,6 +2246,12 @@ class ChatViewModel(
                     }
                 } else {
                     _uiState.update { state ->
+                        if (
+                            activeConversationRevision != conversationRevision ||
+                            gatewayConfigRevision != gatewayRevision ||
+                            state.activeAgentId != currentAgentId ||
+                            state.activeSessionId != currentSessionId
+                        ) return@update state
                         state.copy(
                             isLoading = false,
                             error = if (usesMockStreamFallback) "Gateway action fallback used: ${e.message}" else "Connected agent action failed: ${e.message}",
@@ -1510,29 +2263,91 @@ class ChatViewModel(
         }
     }
 
+    private fun launchConnectionScoped(block: suspend () -> Unit): kotlinx.coroutines.Job {
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            if (!gatewayConfigurationReady || gatewayTransitionInProgress) return@launch
+            block()
+        }
+        connectionScopedJobs += job
+        job.invokeOnCompletion { connectionScopedJobs -= job }
+        job.start()
+        return job
+    }
+
+    private suspend fun cancelConnectionScopedJobs() {
+        val jobs = synchronized(connectionScopedJobs) { connectionScopedJobs.toList() }
+        jobs.forEach { it.cancel() }
+        jobs.forEach { it.join() }
+    }
+
+    private suspend fun cancelPendingRetryWork(messageIds: List<Int>) {
+        messageIds.distinct().forEach { messageId ->
+            retryWorkCanceller?.invoke(messageId)
+        }
+    }
+
+    private fun invalidateSetupRedemption() {
+        setupAttemptGeneration++
+        setupRedemptionJob?.cancel()
+        setupRedemptionJob = null
+        _uiState.update { it.copy(isLoading = false) }
+    }
+
+    private suspend fun cancelOtherSetupRedemption() {
+        val currentJob = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+        val setupJob = setupRedemptionJob
+        if (setupJob != null && setupJob !== currentJob) {
+            setupAttemptGeneration++
+            setupJob.cancel()
+            setupJob.join()
+            if (setupRedemptionJob === setupJob) setupRedemptionJob = null
+        }
+    }
+
     private fun setSessionPinned(agentId: String, sessionId: String, pinned: Boolean) {
+        if (!requireStableGateway()) return
         val dao = chatDao
-        viewModelScope.launch {
-            dao.setSessionPinned(agentId, sessionId, pinned)
-            _uiState.update { it.copy(error = null) }
+        val gatewayConfigId = installedGatewayConfigId
+        val revision = gatewayConfigRevision
+        launchConnectionScoped {
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            dao.setSessionPinned(gatewayConfigId, agentId, sessionId, pinned)
+            _uiState.update {
+                if (revision != gatewayConfigRevision) return@update it
+                it.copy(error = null)
+            }
         }
     }
 
     private fun setSessionArchived(agentId: String, sessionId: String, archived: Boolean) {
+        if (!requireStableGateway()) return
         val dao = chatDao
-        viewModelScope.launch {
-            dao.setSessionArchived(agentId, sessionId, archived)
+        val gatewayConfigId = installedGatewayConfigId
+        val revision = gatewayConfigRevision
+        launchConnectionScoped {
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            dao.setSessionArchived(gatewayConfigId, agentId, sessionId, archived)
+            if (revision != gatewayConfigRevision || gatewayTransitionInProgress) {
+                return@launchConnectionScoped
+            }
             if (archived &&
                 _uiState.value.activeAgentId == agentId &&
                 _uiState.value.activeSessionId == sessionId
             ) {
-                val fallbackSession = dao.getSessionsForAgent(agentId).first()
+                val fallbackSession = dao.getSessionsForAgent(gatewayConfigId, agentId).first()
                     .firstOrNull { !it.archived && it.sessionId != sessionId }
-                if (fallbackSession != null) {
+                if (
+                    fallbackSession != null &&
+                    revision == gatewayConfigRevision &&
+                    !gatewayTransitionInProgress
+                ) {
                     switchAgent(agentId, fallbackSession.sessionId)
                 }
             }
-            _uiState.update { it.copy(error = null) }
+            _uiState.update {
+                if (revision != gatewayConfigRevision) return@update it
+                it.copy(error = null)
+            }
         }
     }
 
@@ -1542,11 +2357,25 @@ class ChatViewModel(
         args: Map<String, String> = emptyMap()
     ) {
         if (!requireConnectedActiveAgent()) return
-        streamingJob?.cancel()
+        if (streamingJob?.isActive == true || cancellationJob?.isActive == true) {
+            _uiState.update {
+                it.copy(error = "Finish or stop the current run before starting a command.")
+            }
+            return
+        }
         val runId = ++streamingRunId
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                error = null,
+                streamingState = StreamingState.Loading,
+                streamingText = ""
+            )
+        }
         streamingJob = viewModelScope.launch {
             val currentAgentId = _uiState.value.activeAgentId
             val currentSessionId = _uiState.value.activeSessionId
+            val gatewayConfigId = installedGatewayConfigId
             val commandName = command.slashName ?: command.id.removePrefix("slash_")
             val canonicalCommand = "/$commandName"
             val trimmedRawText = rawText.trim()
@@ -1563,19 +2392,12 @@ class ChatViewModel(
                 return@launch
             }
             val displayText = trimmedRawText.ifBlank { canonicalCommand }
-            _uiState.update {
-                it.copy(
-                    isLoading = true,
-                    error = null,
-                    streamingState = StreamingState.Loading,
-                    streamingText = ""
-                )
-            }
 
             if (chatDao !== NoOpChatDao) {
                 val timestamp = System.currentTimeMillis()
                 chatDao.insertMessage(
                     ChatMessageEntity(
+                        gatewayConfigId = gatewayConfigId,
                         agentId = currentAgentId,
                         sessionId = currentSessionId,
                         senderType = "COMMAND",
@@ -1585,7 +2407,7 @@ class ChatViewModel(
                         timestamp = timestamp
                     )
                 )
-                touchSession(currentAgentId, currentSessionId, displayText, timestamp)
+                touchSession(gatewayConfigId, currentAgentId, currentSessionId, displayText, timestamp)
             } else {
                 _uiState.update { state ->
                     state.copy(messages = state.messages + ChatMessage.Command(displayText))
@@ -1605,6 +2427,7 @@ class ChatViewModel(
                     val timestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
+                            gatewayConfigId = gatewayConfigId,
                             agentId = currentAgentId,
                             sessionId = currentSessionId,
                             senderType = "AGENT",
@@ -1614,7 +2437,7 @@ class ChatViewModel(
                             timestamp = timestamp
                         )
                     )
-                    touchSession(currentAgentId, currentSessionId, resultText, timestamp)
+                    touchSession(gatewayConfigId, currentAgentId, currentSessionId, resultText, timestamp)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -1650,6 +2473,7 @@ class ChatViewModel(
     }
 
     private fun requireConnectedActiveAgent(): Boolean {
+        if (!requireStableGateway()) return false
         val state = _uiState.value
         if (state.availableAgents.any { it.agentId == state.activeAgentId }) return true
         if (usesMockStreamFallback || chatDao === NoOpChatDao) return true
@@ -1657,13 +2481,23 @@ class ChatViewModel(
         return false
     }
 
+    private fun requireStableGateway(): Boolean {
+        if (gatewayConfigurationReady && !gatewayTransitionInProgress) return true
+        _uiState.update {
+            it.copy(error = "Connection is updating. Try again when the gateway check finishes.")
+        }
+        return false
+    }
+
     private suspend fun touchSession(
+        gatewayConfigId: String,
         agentId: String,
         sessionId: String,
         summary: String,
         timestamp: Long
     ) {
         chatDao.updateSessionSummary(
+            gatewayConfigId = gatewayConfigId,
             agentId = agentId,
             sessionId = sessionId,
             summary = summary,
@@ -1671,59 +2505,42 @@ class ChatViewModel(
         )
     }
 
-    private suspend fun ensureSessionExists(agentId: String) {
+    private suspend fun ensureSessionExists(gatewayConfigId: String, agentId: String): Boolean {
         val dao = chatDao
-        if (dao.getSessionsForAgent(agentId).first().isNotEmpty()) return
+        if (dao.getSessionsForAgent(gatewayConfigId, agentId).first().isNotEmpty()) return true
 
         val now = System.currentTimeMillis()
-        val agent = _uiState.value.availableAgents.firstOrNull { it.agentId == agentId }
+        val agent = dao.getAgents(gatewayConfigId).first().firstOrNull { it.agentId == agentId }
+            ?: return false
         dao.upsertSession(
             AgentSessionEntity(
+                gatewayConfigId = gatewayConfigId,
                 agentId = agentId,
                 sessionId = defaultSessionId(agentId),
-                title = agent?.name ?: agentId,
-                summary = agent?.description.orEmpty(),
+                title = agent.name,
+                summary = agent.description,
                 status = "active",
                 createdAt = now,
                 lastActivityAt = now
             )
         )
+        return true
     }
 
     companion object {
+        private const val NO_DELIVERY_CLAIM = Long.MIN_VALUE
+        private const val DELIVERY_CLAIM_HEARTBEAT_MILLIS = 60_000L
         private val Json = kotlinx.serialization.json.Json {
             ignoreUnknownKeys = true
             coerceInputValues = true
         }
 
-        private val defaultDevAgents = listOf(
-            ConnectedAgentDto(
-                agentId = "hermes",
-                name = "Hermes",
-                description = "Connected self-learning agent",
-                endpoint = "http://10.0.2.2:3000/api/mock-agents/hermes",
-                type = "hermes",
-                capabilities = listOf("chat", "thoughts", "tools", "commands")
-            ),
-            ConnectedAgentDto(
-                agentId = "openclaw",
-                name = "OpenClaw",
-                description = "Connected systems and operations agent",
-                endpoint = "http://10.0.2.2:3000/api/mock-agents/openclaw",
-                type = "openclaw",
-                capabilities = listOf("chat", "thoughts", "systems")
-            ),
-            ConnectedAgentDto(
-                agentId = "aether",
-                name = "Aether",
-                description = "Connected budget and analytics agent",
-                endpoint = "http://10.0.2.2:3000/api/mock-agents/aether",
-                type = "aether",
-                capabilities = listOf("chat", "thoughts", "analytics", "genui")
-            )
-        )
     }
 }
+
+private fun AgentEntity.isLegacyDevSeed(): Boolean =
+    endpoint == "http://10.0.2.2:3000/api/mock-agents/$agentId" &&
+        agentId in setOf("hermes", "openclaw", "aether")
 
 private val RuntimeCapabilityJson = kotlinx.serialization.json.Json {
     ignoreUnknownKeys = true
@@ -1740,7 +2557,8 @@ private fun AgentEntity.toRuntimeCapabilities(): AgentRuntimeCapabilities =
         json = RuntimeCapabilityJson
     )
 
-private fun ConnectedAgentDto.toAgentEntity(): AgentEntity = AgentEntity(
+private fun ConnectedAgentDto.toAgentEntity(gatewayConfigId: String): AgentEntity = AgentEntity(
+    gatewayConfigId = gatewayConfigId,
     agentId = agentId,
     name = name,
     avatarUrl = avatarUrl,
@@ -1814,3 +2632,5 @@ internal fun actionFrameToPendingApproval(
 }
 
 private fun defaultSessionId(agentId: String): String = "default"
+
+internal fun conversationDraftKey(agentId: String, sessionId: String): String = "$agentId:$sessionId"

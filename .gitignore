@@ -5,6 +5,7 @@ gateway-orchestrator/.awwal-gateway-store.json
 
 # Android Client Shell
 android-client-shell/.gradle/
+android-client-shell/.kotlin/
 android-client-shell/build/
 android-client-shell/**/build/
 android-client-shell/local.properties

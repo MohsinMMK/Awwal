@@ -35,6 +35,7 @@ data class ChatStreamState(
     val pendingActionApproval: PendingActionApproval? = null,
     val pendingShareText: String? = null,
     val pendingShareAttachment: InputAttachment? = null,
+    val composerDrafts: Map<String, String> = emptyMap(),
     val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     val activeRunId: String? = null
 )
@@ -72,6 +73,8 @@ data class GatewayState(
     val gatewayConnectionStatus: GatewayConnectionStatus = GatewayConnectionStatus.Unknown,
     val showOnboarding: Boolean = false,
     val onboardingCompleted: Boolean = false,
+    val pendingConnectionLink: String? = null,
+    val setupEntryStep: Int = 0,
     val auditEvents: List<AuditEventDto> = emptyList(),
     val auditLogLoading: Boolean = false,
     val auditLogError: String? = null
@@ -104,6 +107,8 @@ data class ChatUiState(
     val usesMockStreamFallback: Boolean = false,
     val showOnboarding: Boolean = false,
     val onboardingCompleted: Boolean = false,
+    val pendingConnectionLink: String? = null,
+    val setupEntryStep: Int = 0,
     val setupHermesReady: Boolean = false,
     val setupDiscover: SetupDiscoverResponse? = null,
     val setupDiscoverError: String? = null,
@@ -113,6 +118,7 @@ data class ChatUiState(
     val auditLogError: String? = null,
     val pendingShareText: String? = null,
     val pendingShareAttachment: InputAttachment? = null,
+    val composerDrafts: Map<String, String> = emptyMap(),
     val initialContentLoaded: Boolean = false,
     val inboxSearchQuery: String = "",
     val activeRunId: String? = null,
@@ -130,6 +136,7 @@ data class ChatUiState(
             pendingActionApproval = pendingActionApproval,
             pendingShareText = pendingShareText,
             pendingShareAttachment = pendingShareAttachment,
+            composerDrafts = composerDrafts,
             thoughtDisplayMode = thoughtDisplayMode,
             activeRunId = activeRunId
         )
@@ -171,6 +178,8 @@ data class ChatUiState(
             gatewayConnectionStatus = gatewayConnectionStatus,
             showOnboarding = showOnboarding,
             onboardingCompleted = onboardingCompleted,
+            pendingConnectionLink = pendingConnectionLink,
+            setupEntryStep = setupEntryStep,
             auditEvents = auditEvents,
             auditLogLoading = auditLogLoading,
             auditLogError = auditLogError
@@ -196,13 +205,26 @@ data class VaultPairingTokenUi(
 )
 
 sealed interface ChatMessage {
+    val timestamp: Long
+
     data class User(
         val text: String,
         val messageId: Int = 0,
         val deliveryStatus: String = "sent",
-        val retryCount: Int = 0
+        val retryCount: Int = 0,
+        override val timestamp: Long = System.currentTimeMillis()
     ) : ChatMessage
-    data class Command(val text: String) : ChatMessage
-    data class AgentText(val text: String) : ChatMessage
-    data class GenerativeUiCard(val cardId: String, val schema: JsonObject) : ChatMessage
+    data class Command(
+        val text: String,
+        override val timestamp: Long = System.currentTimeMillis()
+    ) : ChatMessage
+    data class AgentText(
+        val text: String,
+        override val timestamp: Long = System.currentTimeMillis()
+    ) : ChatMessage
+    data class GenerativeUiCard(
+        val cardId: String,
+        val schema: JsonObject,
+        override val timestamp: Long = System.currentTimeMillis()
+    ) : ChatMessage
 }

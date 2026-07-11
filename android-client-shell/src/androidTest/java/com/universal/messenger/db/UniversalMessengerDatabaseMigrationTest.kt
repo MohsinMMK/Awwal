@@ -188,11 +188,123 @@ class UniversalMessengerDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration7To8ScopesEveryPersistedTableWithoutLosingRows() {
+        helper.createDatabase(TEST_DB_7_TO_8, 7).apply {
+            execSQL(
+                """
+                INSERT INTO agents (agentId, name, avatarUrl, description, endpoint, agentType, status, capabilities, runtimeCapabilitiesJson, validatedAt)
+                VALUES ('hermes', 'Hermes', '', 'Runtime agent', 'https://gateway.example/agents/hermes', 'hermes', 'connected', 'chat', '', 500)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO agent_sessions (agentId, sessionId, title, summary, status, createdAt, lastActivityAt, pinned, archived)
+                VALUES ('hermes', 'default', 'Hermes', 'starter chat', 'active', 501, 502, 0, 0)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO chat_messages (id, agentId, sessionId, senderType, textContent, cardId, cardSchema, timestamp, deliveryStatus, retryCount, clientRequestId)
+                VALUES (42, 'hermes', 'default', 'USER', 'hello', NULL, NULL, 503, 'queued', 1, 'request-1')
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO thoughts (agentId, sessionId, state, activity, thought, connector, timestamp)
+                VALUES ('hermes', 'default', 'RUNNING', 'Thinking', 'Planning', 'gateway', 504)
+                """.trimIndent()
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(
+            TEST_DB_7_TO_8,
+            8,
+            true,
+            UniversalMessengerDatabase.MIGRATION_7_8
+        ).apply {
+            listOf("agents", "agent_sessions", "chat_messages", "thoughts").forEach { table ->
+                query("SELECT gatewayConfigId FROM $table").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(LEGACY_GATEWAY_CONFIG_ID, cursor.getString(0))
+                }
+            }
+            query(
+                "SELECT timestamp, deliveryUpdatedAt FROM chat_messages WHERE id = 42"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(503L, cursor.getLong(0))
+                assertEquals(503L, cursor.getLong(1))
+            }
+            execSQL(
+                """
+                INSERT INTO chat_messages (
+                    gatewayConfigId, agentId, sessionId, senderType, textContent,
+                    cardId, cardSchema, timestamp, deliveryStatus, retryCount,
+                    clientRequestId, deliveryUpdatedAt
+                ) VALUES (
+                    '$LEGACY_GATEWAY_CONFIG_ID', 'hermes', 'default', 'AGENT',
+                    'after migration', NULL, NULL, 505, 'sent', 0, 'request-2', 505
+                )
+                """.trimIndent()
+            )
+            query("SELECT id FROM chat_messages WHERE clientRequestId = 'request-2'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.getInt(0) > 42)
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun migration2To8RunsTheCompleteProductionMigrationChain() {
+        helper.createDatabase(TEST_DB_2_TO_8, 2).apply {
+            execSQL(
+                """
+                INSERT INTO agents (agentId, name, avatarUrl, description, endpoint)
+                VALUES ('hermes', 'Hermes', '', 'Legacy agent', 'http://localhost/hermes')
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO chat_messages (agentId, senderType, textContent, cardId, cardSchema, timestamp)
+                VALUES ('hermes', 'USER', 'legacy hello', NULL, NULL, 600)
+                """.trimIndent()
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(
+            TEST_DB_2_TO_8,
+            8,
+            true,
+            *UniversalMessengerDatabase.ALL_MIGRATIONS
+        ).apply {
+            query(
+                """
+                SELECT gatewayConfigId, sessionId, deliveryStatus, deliveryUpdatedAt, textContent
+                FROM chat_messages
+                """.trimIndent()
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(LEGACY_GATEWAY_CONFIG_ID, cursor.getString(0))
+                assertEquals("default", cursor.getString(1))
+                assertEquals("sent", cursor.getString(2))
+                assertEquals(600L, cursor.getLong(3))
+                assertEquals("legacy hello", cursor.getString(4))
+            }
+            close()
+        }
+    }
+
     companion object {
         private const val TEST_DB_2_TO_3 = "migration-test-2-3.db"
         private const val TEST_DB_3_TO_4 = "migration-test-3-4.db"
         private const val TEST_DB_4_TO_5 = "migration-test-4-5.db"
         private const val TEST_DB_5_TO_6 = "migration-test-5-6.db"
         private const val TEST_DB_6_TO_7 = "migration-test-6-7.db"
+        private const val TEST_DB_7_TO_8 = "migration-test-7-8.db"
+        private const val TEST_DB_2_TO_8 = "migration-test-2-8.db"
     }
 }

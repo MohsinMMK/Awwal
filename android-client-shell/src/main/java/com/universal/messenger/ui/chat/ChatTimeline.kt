@@ -64,9 +64,7 @@ fun ChatTimeline(
     onDeleteMessage: ((Int) -> Unit)? = null,
     onCopied: (() -> Unit)? = null,
     assistantDisplayName: String = "Assistant",
-    timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content ->
-        HermesTimelineMotionItem { content() }
-    }
+    timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
     val tokens = LocalHermesTokens.current
     val displayItems = if (streamingState.isActive()) {
@@ -82,6 +80,16 @@ fun ChatTimeline(
         )
     } else {
         timelineItems
+    }
+    val streamingItem = (displayItems.lastOrNull() as? ChatTimelineItem.Bubble)
+        ?.takeIf { it.message.isStreaming }
+    val historyItems = if (streamingItem != null) displayItems.dropLast(1) else displayItems
+    val latestThoughtIsActive = thoughts.lastOrNull()?.state in setOf("RUNNING", "WAITING_APPROVAL")
+    val showThoughts = when (thoughtDisplayMode) {
+        ThoughtDisplayMode.Hidden -> false
+        ThoughtDisplayMode.LivePipeline -> latestThoughtIsActive
+        ThoughtDisplayMode.CollapsedLogs,
+        ThoughtDisplayMode.FullTimeline -> thoughts.isNotEmpty()
     }
 
     Box(
@@ -118,20 +126,11 @@ fun ChatTimeline(
                         )
                     }
                 }
-            } else if (thoughts.isNotEmpty() && thoughtDisplayMode != ThoughtDisplayMode.Hidden) {
-                item(key = "thought-pipeline-${thoughts.size}-${thoughts.last().state}") {
-                    timelineItem {
-                        CognitivePipeline(
-                            thoughts = thoughts,
-                            displayMode = thoughtDisplayMode
-                        )
-                    }
-                }
             }
 
-            if (noAgentSelectedState == null && displayItems.isNotEmpty()) {
+            if (noAgentSelectedState == null && historyItems.isNotEmpty()) {
                 items(
-                    items = displayItems,
+                    items = historyItems,
                     key = { it.id }
                 ) { item ->
                     timelineItem {
@@ -150,11 +149,31 @@ fun ChatTimeline(
                         }
                     }
                 }
-            } else if (noAgentSelectedState == null) {
+            } else if (noAgentSelectedState == null && displayItems.isEmpty()) {
                 item(key = "empty-timeline") {
                     timelineItem {
                         EmptyTimelinePlaceholder(onSuggestionClick = onSuggestionClick)
                     }
+                }
+            }
+
+            if (noAgentSelectedState == null && showThoughts) {
+                item(key = "active-thought-pipeline-${thoughts.size}-${thoughts.last().state}") {
+                    CognitivePipeline(
+                        thoughts = thoughts,
+                        displayMode = thoughtDisplayMode
+                    )
+                }
+            }
+
+            streamingItem?.let { streamingBubble ->
+                item(key = streamingBubble.id) {
+                    ChatBubble(
+                        message = streamingBubble.message,
+                        onRetryMessage = onRetryMessage,
+                        onDeleteMessage = onDeleteMessage,
+                        onCopied = onCopied
+                    )
                 }
             }
 
@@ -164,6 +183,26 @@ fun ChatTimeline(
                         StreamingErrorStateCard(
                             state = streamingState,
                             onRetry = onRetryFailedMessages
+                        )
+                    }
+                }
+            }
+
+            if (streamingState is StreamingState.Stopped) {
+                item(key = "streaming-stopped") {
+                    Surface(
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer,
+                        shape = androidx.compose.material3.MaterialTheme.shapes.extraLarge
+                    ) {
+                        Text(
+                            text = if (streamingState.upstreamStopConfirmed) {
+                                "Response stopped"
+                            } else {
+                                "Local stream ended; upstream stop was unavailable"
+                            },
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(tokens.spacing.md)
                         )
                     }
                 }
@@ -214,13 +253,13 @@ private fun CommandEventRow(text: String) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = androidx.compose.material3.MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f),
+                color = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
                 shape = CircleShape
             ) {
                 Icon(
                     imageVector = Icons.Default.Terminal,
                     contentDescription = null,
-                    tint = androidx.compose.material3.MaterialTheme.colorScheme.tertiary,
+                    tint = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(tokens.spacing.xxs)
                 )
             }

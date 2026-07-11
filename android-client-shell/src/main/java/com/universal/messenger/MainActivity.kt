@@ -3,16 +3,26 @@ package com.universal.messenger
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -23,6 +33,8 @@ import androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.universal.messenger.attachments.buildInputAttachment
@@ -48,15 +60,19 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
         val viewModel = ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java]
         handleConnectionIntent(intent, viewModel)
         handleShareIntent(intent, viewModel)
-        requestNotificationPermissionIfNeeded()
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val darkTheme = isSystemInDarkTheme()
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
             ReportDrawnWhen { uiState.initialContentLoaded }
             val qrScannerLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
@@ -64,13 +80,30 @@ class MainActivity : FragmentActivity() {
                 if (result.resultCode == Activity.RESULT_OK) {
                     val setupLink = result.data?.getStringExtra(QrScannerActivity.EXTRA_SETUP_LINK).orEmpty()
                     if (setupLink.isNotBlank()) {
-                        viewModel.handleIntent(ChatIntent.ApplyConnectionLink(setupLink))
-                        viewModel.handleIntent(ChatIntent.ShowOnboarding)
+                        viewModel.handleIntent(ChatIntent.StageConnectionLink(setupLink))
                     }
                 }
             }
+            var deliveryNotificationsEnabled by remember {
+                mutableStateOf(areDeliveryNotificationsEnabled())
+            }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        deliveryNotificationsEnabled = areDeliveryNotificationsEnabled()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) {
+                deliveryNotificationsEnabled = areDeliveryNotificationsEnabled()
+            }
 
-            UniversalMessengerTheme {
+            UniversalMessengerTheme(darkTheme = darkTheme) {
                 AwwalNavHost(
                     uiState = uiState,
                     onIntent = viewModel::handleIntent,
@@ -90,6 +123,38 @@ class MainActivity : FragmentActivity() {
                     onShareConversation = { text ->
                         shareConversationText(text)
                     },
+                    deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                    onRequestDeliveryNotifications = {
+                        if (
+                            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                            ContextCompat.checkSelfPermission(
+                                this@MainActivity,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) == PackageManager.PERMISSION_GRANTED
+                        ) {
+                            openNotificationSettings()
+                        } else {
+                            val preferences = getSharedPreferences(
+                                NOTIFICATION_PERMISSION_PREFERENCES,
+                                MODE_PRIVATE
+                            )
+                            val requestedBefore = preferences.getBoolean(
+                                NOTIFICATION_PERMISSION_REQUESTED,
+                                false
+                            )
+                            if (
+                                requestedBefore &&
+                                !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                            ) {
+                                openNotificationSettings()
+                            } else {
+                                preferences.edit {
+                                    putBoolean(NOTIFICATION_PERMISSION_REQUESTED, true)
+                                }
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    }
                 )
             }
         }
@@ -104,16 +169,10 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            return
-        }
-        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    override fun onStop() {
+        ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java]
+            .handleIntent(ChatIntent.LockVault)
+        super.onStop()
     }
 
     private fun handleShareIntent(intent: Intent?, viewModel: ChatViewModel) {
@@ -138,22 +197,26 @@ class MainActivity : FragmentActivity() {
         startActivity(Intent.createChooser(sendIntent, "Share conversation"))
     }
 
+    private fun areDeliveryNotificationsEnabled(): Boolean {
+        val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        return permissionGranted && NotificationManagerCompat.from(this).areNotificationsEnabled()
+    }
+
+    private fun openNotificationSettings() {
+        val settingsIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        startActivity(settingsIntent)
+    }
+
     private fun handleConnectionIntent(intent: Intent?, viewModel: ChatViewModel) {
         val bundle = ConnectionBundleParser.parseDeepLink(intent?.data) ?: return
         if (bundle.setupCode.isNotBlank()) {
-            viewModel.handleIntent(ChatIntent.ApplyConnectionLink(intent?.dataString.orEmpty()))
-            viewModel.handleIntent(ChatIntent.ShowOnboarding)
-            return
-        }
-        if (bundle.gatewayUrl.isNotBlank()) {
-            viewModel.handleIntent(
-                ChatIntent.ApplyConnectionBundle(
-                    gatewayUrl = bundle.gatewayUrl,
-                    gatewayApiKey = bundle.gatewayApiKey,
-                    agentId = bundle.agentId
-                )
-            )
-            viewModel.handleIntent(ChatIntent.ShowOnboarding)
+            viewModel.handleIntent(ChatIntent.StageConnectionLink(intent?.dataString.orEmpty()))
         }
     }
 
@@ -205,6 +268,11 @@ class MainActivity : FragmentActivity() {
             .build()
         prompt.authenticate(promptInfo)
     }
+
+    private companion object {
+        const val NOTIFICATION_PERMISSION_PREFERENCES = "awwal_notification_permission"
+        const val NOTIFICATION_PERMISSION_REQUESTED = "requested"
+    }
 }
 
 private class ChatViewModelFactory(
@@ -215,13 +283,19 @@ private class ChatViewModelFactory(
         isLenient = true
     }
 
-    private val gatewayAuthProvider = GatewayAuthProvider(BuildConfig.AWWAL_GATEWAY_API_KEY)
+    private val gatewayAuthProvider = GatewayAuthProvider(
+        initialApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
+        initialGatewayBaseUrl = BuildConfig.AWWAL_GATEWAY_URL
+    )
 
     private val client = GatewayHttpClientFactory.create(
         json = json,
         gatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
+        gatewayBaseUrl = BuildConfig.AWWAL_GATEWAY_URL,
         authProvider = gatewayAuthProvider
     )
+
+    private val setupClient = GatewayHttpClientFactory.create(json = json)
 
     private val database by lazy {
         (activity.applicationContext as AwwalApplication).database
@@ -248,7 +322,8 @@ private class ChatViewModelFactory(
                     gatewayUrl = gatewayEndpoints.streamUrl,
                     agentsUrl = gatewayEndpoints.agentsUrl,
                     actionUrl = gatewayEndpoints.actionUrl,
-                    vaultBaseUrl = gatewayEndpoints.vaultBaseUrl
+                    vaultBaseUrl = gatewayEndpoints.vaultBaseUrl,
+                    setupClient = setupClient
                 ),
                 gatewayAuthProvider = gatewayAuthProvider,
                 chatDao = database.chatDao(),
@@ -256,7 +331,20 @@ private class ChatViewModelFactory(
                 defaultGatewayBaseUrl = defaultGatewayBaseUrl,
                 defaultGatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
                 usesMockStreamFallback = BuildConfig.AWWAL_ALLOW_MOCK_STREAM_FALLBACK,
-                retryScheduler = { messageId -> AgentRetryWorker.enqueue(activity.applicationContext, messageId) },
+                retryScheduler = { messageId, gatewayBaseUrl, gatewayConfigId ->
+                    AgentRetryWorker.enqueue(
+                        context = activity.applicationContext,
+                        messageId = messageId,
+                        gatewayBaseUrl = gatewayBaseUrl,
+                        gatewayConfigId = gatewayConfigId
+                    )
+                },
+                retryWorkCanceller = { messageId ->
+                    AgentRetryWorker.cancel(activity.applicationContext, messageId)
+                },
+                onGatewayChanged = {
+                    AgentRetryWorker.cancelAll(activity.applicationContext)
+                },
                 deliveryNotifier = { agentName, preview, queued ->
                     val center = AwwalNotificationCenter.from(activity)
                     if (queued) {

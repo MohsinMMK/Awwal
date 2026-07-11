@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ChatMessageEntity::class, ThoughtEntity::class, AgentEntity::class, AgentSessionEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class UniversalMessengerDatabase : RoomDatabase() {
@@ -65,6 +65,151 @@ abstract class UniversalMessengerDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS chat_messages_v8 (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        gatewayConfigId TEXT NOT NULL,
+                        agentId TEXT NOT NULL,
+                        sessionId TEXT NOT NULL,
+                        senderType TEXT NOT NULL,
+                        textContent TEXT,
+                        cardId TEXT,
+                        cardSchema TEXT,
+                        timestamp INTEGER NOT NULL,
+                        deliveryStatus TEXT NOT NULL,
+                        retryCount INTEGER NOT NULL,
+                        clientRequestId TEXT NOT NULL,
+                        deliveryUpdatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO chat_messages_v8 (
+                        id, gatewayConfigId, agentId, sessionId, senderType, textContent,
+                        cardId, cardSchema, timestamp, deliveryStatus, retryCount,
+                        clientRequestId, deliveryUpdatedAt
+                    )
+                    SELECT id, '$LEGACY_GATEWAY_CONFIG_ID', agentId, sessionId, senderType,
+                           textContent, cardId, cardSchema, timestamp, deliveryStatus,
+                           retryCount, clientRequestId, timestamp
+                    FROM chat_messages
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE chat_messages")
+                db.execSQL("ALTER TABLE chat_messages_v8 RENAME TO chat_messages")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS thoughts_v8 (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        gatewayConfigId TEXT NOT NULL,
+                        agentId TEXT NOT NULL,
+                        sessionId TEXT NOT NULL,
+                        state TEXT NOT NULL,
+                        activity TEXT NOT NULL,
+                        thought TEXT,
+                        connector TEXT,
+                        timestamp INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO thoughts_v8
+                    SELECT id, '$LEGACY_GATEWAY_CONFIG_ID', agentId, sessionId, state,
+                           activity, thought, connector, timestamp
+                    FROM thoughts
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE thoughts")
+                db.execSQL("ALTER TABLE thoughts_v8 RENAME TO thoughts")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS agents_v8 (
+                        gatewayConfigId TEXT NOT NULL,
+                        agentId TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        avatarUrl TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        endpoint TEXT NOT NULL,
+                        agentType TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        capabilities TEXT NOT NULL,
+                        runtimeCapabilitiesJson TEXT NOT NULL,
+                        validatedAt INTEGER NOT NULL,
+                        PRIMARY KEY(gatewayConfigId, agentId)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO agents_v8
+                    SELECT '$LEGACY_GATEWAY_CONFIG_ID', agentId, name, avatarUrl, description,
+                           endpoint, agentType, status, capabilities, runtimeCapabilitiesJson,
+                           validatedAt
+                    FROM agents
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE agents")
+                db.execSQL("ALTER TABLE agents_v8 RENAME TO agents")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS agent_sessions_v8 (
+                        gatewayConfigId TEXT NOT NULL,
+                        agentId TEXT NOT NULL,
+                        sessionId TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        summary TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        lastActivityAt INTEGER NOT NULL,
+                        pinned INTEGER NOT NULL,
+                        archived INTEGER NOT NULL,
+                        PRIMARY KEY(gatewayConfigId, agentId, sessionId)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO agent_sessions_v8
+                    SELECT '$LEGACY_GATEWAY_CONFIG_ID', agentId, sessionId, title, summary,
+                           status, createdAt, lastActivityAt, pinned, archived
+                    FROM agent_sessions
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE agent_sessions")
+                db.execSQL("ALTER TABLE agent_sessions_v8 RENAME TO agent_sessions")
+
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_chat_messages_gatewayConfigId_agentId_sessionId_timestamp ON chat_messages (gatewayConfigId, agentId, sessionId, timestamp)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_chat_messages_gatewayConfigId_senderType_deliveryStatus_timestamp ON chat_messages (gatewayConfigId, senderType, deliveryStatus, timestamp)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_thoughts_gatewayConfigId_agentId_sessionId_timestamp ON thoughts (gatewayConfigId, agentId, sessionId, timestamp)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_agent_sessions_gatewayConfigId_agentId_lastActivityAt ON agent_sessions (gatewayConfigId, agentId, lastActivityAt)"
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8
+        )
     }
 }
+
+const val LEGACY_GATEWAY_CONFIG_ID = "__legacy_gateway_v7__"

@@ -3,6 +3,7 @@ package com.universal.messenger.ui.states
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilledTonalButton
@@ -15,13 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.LocalHermesTokens
-import com.universal.messenger.ui.theme.QuietWarning
 
 @Composable
 fun RetryQueueBanner(
     queuedCount: Int,
     failedCount: Int,
-    onRetryAll: () -> Unit,
+    onRetryNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val total = queuedCount + failedCount
@@ -30,16 +30,23 @@ fun RetryQueueBanner(
     val tokens = LocalHermesTokens.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = tokens.surfaces.panelRaised,
-        border = BorderStroke(tokens.spacing.xxs / 2, QuietWarning.copy(alpha = 0.45f)),
+        color = tokens.semantic.warningContainer,
         shape = tokens.radius.largeShape
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
         ) {
-            HermesStatusPill(text = "RETRY", accent = QuietWarning)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+            HermesStatusPill(
+                text = "Retry",
+                accent = tokens.semantic.warning,
+                containerColor = tokens.surfaces.panelRaised
+            )
             Text(
                 text = retryQueueSummary(queuedCount, failedCount),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -47,8 +54,12 @@ fun RetryQueueBanner(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
-            FilledTonalButton(onClick = onRetryAll) {
-                Text("Retry all")
+            }
+            FilledTonalButton(
+                onClick = onRetryNext,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Retry next")
             }
         }
     }

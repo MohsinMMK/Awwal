@@ -1,12 +1,15 @@
 package com.universal.messenger.db
 
 import androidx.room.Entity
+import androidx.room.Index
 
 @Entity(
     tableName = "agent_sessions",
-    primaryKeys = ["agentId", "sessionId"]
+    primaryKeys = ["gatewayConfigId", "agentId", "sessionId"],
+    indices = [Index(value = ["gatewayConfigId", "agentId", "lastActivityAt"])]
 )
 data class AgentSessionEntity(
+    val gatewayConfigId: String,
     val agentId: String,
     val sessionId: String,
     val title: String,
@@ -17,4 +20,3 @@ data class AgentSessionEntity(
     val pinned: Boolean = false,
     val archived: Boolean = false
 )
-

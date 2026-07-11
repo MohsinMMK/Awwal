@@ -7,17 +7,14 @@ import org.junit.Test
 
 class ConnectionBundleParserTest {
     @Test
-    fun parseAwwalConnectQueryWithGatewayAndKey() {
+    fun rejectsCustomSchemeGatewayCredentials() {
         val bundle = ConnectionBundleParser.parseAwwalConnectQuery(
             code = null,
             gatewayUrl = "https://awwal.test",
             gatewayApiKey = "secret",
             agentId = "hermes"
         )
-        assertNotNull(bundle)
-        assertEquals("https://awwal.test", bundle?.gatewayUrl)
-        assertEquals("secret", bundle?.gatewayApiKey)
-        assertEquals("hermes", bundle?.agentId)
+        assertNull(bundle)
     }
 
     @Test
@@ -28,13 +25,11 @@ class ConnectionBundleParserTest {
     }
 
     @Test
-    fun parseAwwalConnectStringWithSetupCodeAndGatewayHint() {
+    fun rejectsCustomSchemeGatewayHint() {
         val bundle = ConnectionBundleParser.parseAwwalConnectString(
             "awwal://connect?code=abc123&gw=https%3A%2F%2Fawwal.khanect.com"
         )
-        assertNotNull(bundle)
-        assertEquals("abc123", bundle?.setupCode)
-        assertEquals("https://awwal.khanect.com", bundle?.gatewayUrl)
+        assertNull(bundle)
     }
 
     @Test
@@ -43,6 +38,24 @@ class ConnectionBundleParserTest {
         assertNotNull(bundle)
         assertEquals("abc123", bundle?.setupCode)
         assertEquals("http://localhost:3000", bundle?.gatewayUrl)
+    }
+
+    @Test
+    fun parseVerifiedHttpsDeepLinkStagesCodeAndOrigin() {
+        val bundle = ConnectionBundleParser.parsePaste(
+            "https://awwal.khanect.com/setup?code=abc123"
+        )
+        assertNotNull(bundle)
+        assertEquals("abc123", bundle?.setupCode)
+        assertEquals("https://awwal.khanect.com", bundle?.gatewayUrl)
+    }
+
+    @Test
+    fun parseBareOneTimeCode() {
+        val bundle = ConnectionBundleParser.parsePaste("abc123")
+        assertNotNull(bundle)
+        assertEquals("abc123", bundle?.setupCode)
+        assertEquals("", bundle?.gatewayUrl)
     }
 
     @Test

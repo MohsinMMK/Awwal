@@ -1,6 +1,7 @@
 package com.universal.messenger.ui.input
 
 import android.view.HapticFeedbackConstants
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -49,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -81,7 +86,7 @@ internal fun messageComposerChrome(): MessageComposerChrome {
         textFieldMinHeightDp = 48,
         usesImePadding = true,
         usesNavigationBarPadding = true,
-        sendUsesInkPrimary = true
+        sendUsesInkPrimary = false
     )
 }
 
@@ -93,29 +98,36 @@ fun HermesInputBar(
     onAddAttachment: () -> Unit = {},
     onPickPhoto: () -> Unit = {},
     onPickDocument: () -> Unit = {},
+    canPickPhoto: Boolean = false,
+    canPickDocument: Boolean = false,
+    composerEnabled: Boolean = true,
+    draftKey: String = "default",
+    text: String = "",
+    onTextChange: (String) -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit,
     onSend: (text: String, attachments: List<InputAttachment>, command: InputCommandChip?) -> Unit,
     modifier: Modifier = Modifier,
     isStreaming: Boolean = false,
     onStop: () -> Unit = {},
     commands: List<InputCommandChip> = emptyList(),
-    statusText: String? = null,
     onVoiceMockClick: (() -> Unit)? = null,
-    initialText: String = "",
     agentName: String = "connected agent"
 ) {
     val tokens = LocalHermesTokens.current
     val chrome = messageComposerChrome()
-    val sendContainerColor = if (chrome.sendUsesInkPrimary) HermesInk else MaterialTheme.colorScheme.primary
-    val sendContentColor = if (chrome.sendUsesInkPrimary) Color.White else MaterialTheme.colorScheme.onPrimary
-    var text by rememberSaveable { mutableStateOf(initialText) }
-    LaunchedEffect(initialText) {
-        if (initialText.isNotBlank()) {
-            text = initialText
-        }
+    val sendContainerColor = MaterialTheme.colorScheme.primary
+    val sendContentColor = MaterialTheme.colorScheme.onPrimary
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    fun updateDraft(next: String) {
+        onTextChange(next.take(12_000))
     }
-    var selectedCommandId by rememberSaveable { mutableStateOf<String?>(null) }
-    var toolsOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(draftKey) {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+    }
+    var selectedCommandId by rememberSaveable(draftKey) { mutableStateOf<String?>(null) }
+    var toolsOpen by rememberSaveable(draftKey) { mutableStateOf(false) }
     val effectiveCommands = commands
     val selectedCommand = effectiveCommands.firstOrNull { it.id == selectedCommandId }
     val agentLabel = agentName.trim().takeIf { it.isNotBlank() } ?: "connected agent"
@@ -133,8 +145,11 @@ fun HermesInputBar(
     }
     val exactSlashCommand = resolveSlashCommand(text.trim(), effectiveCommands)
     val unresolvedSlashCommand = slashQuery != null && selectedCommand == null && exactSlashCommand == null
-    val enabled = !isStreaming
-    val canSend = (text.trim().isNotEmpty() || attachments.isNotEmpty()) && !unresolvedSlashCommand
+    val enabled = composerEnabled && !isStreaming
+    val attachmentsSupported = canPickPhoto || canPickDocument
+    val canSend = (text.trim().isNotEmpty() || attachments.isNotEmpty()) &&
+        !unresolvedSlashCommand &&
+        (attachments.isEmpty() || attachmentsSupported)
     val hapticView = LocalView.current
 
     fun tapHaptic() {
@@ -142,7 +157,13 @@ fun HermesInputBar(
     }
 
     fun confirmHaptic() {
-        hapticView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        hapticView.performHapticFeedback(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.LONG_PRESS
+            }
+        )
     }
 
     fun submit() {
@@ -150,7 +171,7 @@ fun HermesInputBar(
         if (!enabled || !canSend) return
         confirmHaptic()
         onSend(trimmed, attachments, selectedCommand ?: exactSlashCommand)
-        text = ""
+        updateDraft("")
         selectedCommandId = null
     }
 
@@ -167,7 +188,7 @@ fun HermesInputBar(
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (isStreaming || selectedCommand != null || !statusText.isNullOrBlank()) {
+            if (selectedCommand != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -175,8 +196,7 @@ fun HermesInputBar(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (selectedCommand != null) {
-                        Row(
+                    Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
                             modifier = Modifier
@@ -193,7 +213,7 @@ fun HermesInputBar(
                                 onClick = {
                                     tapHaptic()
                                     selectedCommandId = null
-                                    text = ""
+                                    updateDraft("")
                                 },
                                 enabled = enabled
                             ) {
@@ -203,20 +223,6 @@ fun HermesInputBar(
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
-                        }
-                    } else {
-                        Text(
-                            text = statusText?.takeIf { it.isNotBlank() }
-                                ?: if (isStreaming) "Responding" else "Ready",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                    if (isStreaming) {
-                        HermesStatusPill(
-                            text = "Streaming",
-                            accent = MaterialTheme.colorScheme.primary
-                        )
                     }
                 }
             }
@@ -235,7 +241,7 @@ fun HermesInputBar(
                         onCommandSelected = { command ->
                             tapHaptic()
                             selectedCommandId = command.id
-                            text = command.prompt
+                            updateDraft(command.prompt)
                             toolsOpen = false
                         },
                         onPickPhoto = {
@@ -247,7 +253,9 @@ fun HermesInputBar(
                             tapHaptic()
                             onPickDocument()
                             toolsOpen = false
-                        }
+                        },
+                        canPickPhoto = canPickPhoto,
+                        canPickDocument = canPickDocument
                     )
                 }
             }
@@ -282,7 +290,7 @@ fun HermesInputBar(
                         onCommandSelected = { command ->
                             tapHaptic()
                             selectedCommandId = command.id
-                            text = command.prompt
+                            updateDraft(command.prompt)
                         }
                     )
                 }
@@ -321,12 +329,23 @@ fun HermesInputBar(
                 modifier = Modifier.widthIn(max = tokens.spacing.xxl * 32)
             )
 
+            if (attachments.isNotEmpty() && !attachmentsSupported) {
+                Text(
+                    text = "This agent does not advertise attachment support. Remove the selected files to send.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = tokens.spacing.xxl * 32)
+                )
+            }
+
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = tokens.spacing.xxl * 32),
-                color = tokens.surfaces.app.copy(alpha = chrome.pillContainerAlpha),
-                shape = tokens.radius.pillShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.extraLarge,
                 tonalElevation = 0.dp
             ) {
                 Row(
@@ -344,7 +363,7 @@ fun HermesInputBar(
                         enabled = enabled,
                         modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
                         colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = tokens.surfaces.panel.copy(alpha = chrome.addButtonContainerAlpha),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             disabledContainerColor = Color.Transparent,
                             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -360,7 +379,7 @@ fun HermesInputBar(
                     OutlinedTextField(
                         value = text,
                         onValueChange = { next ->
-                            text = next
+                            updateDraft(next)
                             selectedCommandId = effectiveCommands.firstOrNull { command ->
                                 command.slashName != null && next.trim().substringBefore(" ") == "/${command.slashName}"
                             }?.id
@@ -372,7 +391,7 @@ fun HermesInputBar(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = chrome.textFieldMinHeightDp.dp),
-                        shape = tokens.radius.pillShape,
+                        shape = MaterialTheme.shapes.extraLarge,
                         singleLine = false,
                         maxLines = 4,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -444,7 +463,9 @@ private fun AttachmentTraySheetContent(
     agentLabel: String,
     onCommandSelected: (InputCommandChip) -> Unit,
     onPickPhoto: () -> Unit,
-    onPickDocument: () -> Unit
+    onPickDocument: () -> Unit,
+    canPickPhoto: Boolean,
+    canPickDocument: Boolean
 ) {
     val tokens = LocalHermesTokens.current
     Column(
@@ -480,24 +501,31 @@ private fun AttachmentTraySheetContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelMedium
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
         ) {
             OutlinedButton(
                 onClick = onPickPhoto,
-                enabled = enabled
+                enabled = enabled && canPickPhoto,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Add photo")
             }
             OutlinedButton(
                 onClick = onPickDocument,
-                enabled = enabled
+                enabled = enabled && canPickDocument,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Add document")
             }
         }
         Text(
-            text = "Photo Picker and system documents stay attached only to this chat.",
+            text = if (canPickPhoto || canPickDocument) {
+                "Selected files stay local until this agent accepts the upload."
+            } else {
+                "This agent does not currently advertise file or image support."
+            },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
@@ -526,11 +554,13 @@ private fun SlashCommandList(
     enabled: Boolean
 ) {
     val tokens = LocalHermesTokens.current
-    Column(
-        modifier = Modifier.fillMaxWidth(),
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 240.dp),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
     ) {
-        commands.forEach { command ->
+        items(commands, key = { it.id }) { command ->
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()

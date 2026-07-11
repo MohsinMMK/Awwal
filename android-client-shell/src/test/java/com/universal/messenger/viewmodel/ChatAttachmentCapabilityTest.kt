@@ -1,5 +1,6 @@
 package com.universal.messenger.viewmodel
 
+import com.universal.messenger.TEST_GATEWAY_CONFIG_ID
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentSessionEntity
 import com.universal.messenger.model.InputAttachment
@@ -28,6 +29,7 @@ class ChatAttachmentCapabilityTest {
         val dao = FakeChatDao(
             initialAgents = listOf(
                 AgentEntity(
+                    gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
                     agentId = "hermes",
                     name = "Hermes",
                     avatarUrl = "",
@@ -40,6 +42,7 @@ class ChatAttachmentCapabilityTest {
             ),
             initialSessions = listOf(
                 AgentSessionEntity(
+                    gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
                     agentId = "hermes",
                     sessionId = "default",
                     title = "Hermes",
@@ -79,7 +82,7 @@ class ChatAttachmentCapabilityTest {
         waitForCondition {
             viewModel.uiState.value.messages.any { it is ChatMessage.User && it.deliveryStatus == "failed" }
         }
-        val messages = dao.getMessages("hermes", "default").first()
+        val messages = dao.getMessages(TEST_GATEWAY_CONFIG_ID, "hermes", "default").first()
         assertTrue(messages.any { it.senderType == "USER" && it.textContent == "summarize receipt" && it.deliveryStatus == "failed" })
         assertTrue(messages.any { it.senderType == "AGENT" && it.textContent?.contains("not supported") == true })
     }

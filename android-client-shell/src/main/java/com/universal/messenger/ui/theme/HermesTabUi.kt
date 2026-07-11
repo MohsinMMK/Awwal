@@ -68,14 +68,14 @@ fun HermesPageHeader(
         Text(
             text = title,
             color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold
         )
         if (!subtitle.isNullOrBlank()) {
             Text(
                 text = subtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyLarge
             )
         }
     }
@@ -88,12 +88,12 @@ fun HermesSectionLabel(
 ) {
     Text(
         text = text,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onBackground,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
         modifier = modifier.padding(
             start = HermesAppTokens.spacing.xs,
-            bottom = HermesAppTokens.spacing.xs
+            bottom = HermesAppTokens.spacing.sm
         )
     )
 }
@@ -103,25 +103,14 @@ fun HermesGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = LocalHermesTokens.current.radius.largeShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, LocalHermesTokens.current.borders.subtle)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            content = content
-        )
-    }
+    AwwalTonalGroup(modifier = modifier, content = content)
 }
 
 @Composable
 fun HermesInsetDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(
         modifier = modifier.padding(start = HermesTabLayout.dividerInset),
-        color = LocalHermesTokens.current.borders.subtle.copy(alpha = HermesTabLayout.dividerAlpha)
+        color = MaterialTheme.colorScheme.outlineVariant
     )
 }
 
@@ -135,13 +124,6 @@ fun HermesIconListRow(
 ) {
     ListItem(
         modifier = modifier,
-        headlineContent = {
-            Text(
-                text = headline,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
-            )
-        },
         supportingContent = {
             Text(
                 text = supporting,
@@ -152,15 +134,17 @@ fun HermesIconListRow(
             )
         },
         leadingContent = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            AwwalIconContainer(icon = icon)
         },
         trailingContent = trailing,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
+    ) {
+        Text(
+            text = headline,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium
+        )
+    }
 }
 
 @Composable

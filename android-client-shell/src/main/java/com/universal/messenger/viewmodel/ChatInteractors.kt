@@ -12,6 +12,7 @@ internal class ChatStreamInteractor(
     private val onDeleteMessage: (ChatIntent.DeleteMessage) -> Unit,
     private val onApplySharedContent: (ChatIntent.ApplySharedContent) -> Unit,
     private val onClearPendingShare: () -> Unit,
+    private val onUpdateComposerDraft: (ChatIntent.UpdateComposerDraft) -> Unit,
     private val onCancelStreaming: () -> Unit,
     private val onSetThoughtDisplayMode: (ChatIntent.SetThoughtDisplayMode) -> Unit
 ) {
@@ -28,6 +29,7 @@ internal class ChatStreamInteractor(
             is ChatIntent.DeleteMessage -> onDeleteMessage(intent)
             is ChatIntent.ApplySharedContent -> onApplySharedContent(intent)
             ChatIntent.ClearPendingShare -> onClearPendingShare()
+            is ChatIntent.UpdateComposerDraft -> onUpdateComposerDraft(intent)
             ChatIntent.CancelStreaming -> onCancelStreaming()
             is ChatIntent.SetThoughtDisplayMode -> onSetThoughtDisplayMode(intent)
         }
@@ -61,7 +63,6 @@ internal class ChatSessionInteractor(
 internal class ChatAgentInteractor(
     private val onSwitchAgent: (ChatIntent.SwitchAgent) -> Unit,
     private val onRegisterAgent: (ChatIntent.RegisterAgent) -> Unit,
-    private val onConnectAgent: (ChatIntent.ConnectAgent) -> Unit,
     private val onRefreshAgentHealth: (ChatIntent.RefreshAgentHealth) -> Unit,
     private val onRemoveAgent: (ChatIntent.RemoveAgent) -> Unit,
     private val onOpenAgents: () -> Unit,
@@ -71,7 +72,6 @@ internal class ChatAgentInteractor(
         when (intent) {
             is ChatIntent.SwitchAgent -> onSwitchAgent(intent)
             is ChatIntent.RegisterAgent -> onRegisterAgent(intent)
-            is ChatIntent.ConnectAgent -> onConnectAgent(intent)
             is ChatIntent.RefreshAgentHealth -> onRefreshAgentHealth(intent)
             is ChatIntent.RemoveAgent -> onRemoveAgent(intent)
             ChatIntent.OpenAgents -> onOpenAgents()
@@ -90,8 +90,10 @@ internal class ChatGatewayInteractor(
     private val onRefreshAuditEvents: () -> Unit,
     private val onApplyConnectionBundle: (ChatIntent.ApplyConnectionBundle) -> Unit,
     private val onApplyConnectionLink: (ChatIntent.ApplyConnectionLink) -> Unit,
+    private val onStageConnectionLink: (ChatIntent.StageConnectionLink) -> Unit,
     private val onCompleteOnboarding: () -> Unit,
     private val onShowOnboarding: () -> Unit,
+    private val onShowConnectionSettings: () -> Unit,
     private val onDismissOnboarding: () -> Unit
 ) {
     fun handle(intent: ChatIntent.Gateway) {
@@ -105,8 +107,10 @@ internal class ChatGatewayInteractor(
             ChatIntent.RefreshAuditEvents -> onRefreshAuditEvents()
             is ChatIntent.ApplyConnectionBundle -> onApplyConnectionBundle(intent)
             is ChatIntent.ApplyConnectionLink -> onApplyConnectionLink(intent)
+            is ChatIntent.StageConnectionLink -> onStageConnectionLink(intent)
             ChatIntent.CompleteOnboarding -> onCompleteOnboarding()
             ChatIntent.ShowOnboarding -> onShowOnboarding()
+            ChatIntent.ShowConnectionSettings -> onShowConnectionSettings()
             ChatIntent.DismissOnboarding -> onDismissOnboarding()
         }
     }

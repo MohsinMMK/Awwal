@@ -7,10 +7,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.testing.TestNavHostController
@@ -19,6 +21,7 @@ import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.universal.messenger.ui.shell.HermesAppSection
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
+import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import org.junit.Assert.assertEquals
@@ -66,6 +69,25 @@ class AwwalNavigationInstrumentedTest {
                                     pendingShareAttachment = null
                                 )
                             }
+                            is ChatIntent.SetInboxSearchQuery -> {
+                                uiState = uiState.copy(inboxSearchQuery = intent.query)
+                            }
+                            is ChatIntent.SetInboxFilter -> {
+                                uiState = uiState.copy(inboxFilter = intent.filter)
+                            }
+                            is ChatIntent.SetThoughtDisplayMode -> {
+                                uiState = uiState.copy(thoughtDisplayMode = intent.mode)
+                            }
+                            is ChatIntent.UpdateComposerDraft -> {
+                                val key = "${intent.agentId}:${intent.sessionId}"
+                                uiState = uiState.copy(
+                                    composerDrafts = if (intent.text.isEmpty()) {
+                                        uiState.composerDrafts - key
+                                    } else {
+                                        uiState.composerDrafts + (key to intent.text)
+                                    }
+                                )
+                            }
                             else -> Unit
                         }
                     },
@@ -80,9 +102,70 @@ class AwwalNavigationInstrumentedTest {
     @Test
     fun startDestinationIsHomeWithDockVisible() {
         assertCurrentDestination<HomeDestination>()
+        composeRule.onNodeWithText("Your conversations start here").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Home").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Agents").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeSearchTakesOverToolbarAndClosesCleanly() {
+        composeRule.onNodeWithContentDescription("Search chats").performClick()
+        composeRule.onNodeWithContentDescription("Close search").assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction()).performTextInput("hermes")
+        composeRule.waitForIdle()
+
+        assertTrue(handledIntents.contains(ChatIntent.SetInboxSearchQuery("hermes")))
+        composeRule.onNodeWithContentDescription("Clear search").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("Close search").performClick()
+
+        composeRule.onNodeWithText("Awwal").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Search chats").assertIsDisplayed()
+        assertTrue(handledIntents.contains(ChatIntent.SetInboxSearchQuery("")))
+    }
+
+    @Test
+    fun agentsEmptyStateShowsRuntimeTruth() {
+        composeRule.runOnIdle {
+            navController.navigateToTopLevel(HermesAppSection.Agents)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("No agents connected").assertIsDisplayed()
+        composeRule.onNodeWithText("Gateway status unknown").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsKeepsAdvancedDetailBehindFocusedRows() {
+        composeRule.runOnIdle {
+            navController.navigateToTopLevel(HermesAppSection.Settings)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Awwal gateway").assertIsDisplayed()
+        composeRule.onNodeWithText("Agent activity").assertIsDisplayed()
+        composeRule.onNodeWithText("Advanced").assertIsDisplayed()
+        composeRule.onNodeWithText("Production readiness").assertIsNotDisplayed()
+        composeRule.onNodeWithText("Gateway server").assertIsNotDisplayed()
+        assertTrue(handledIntents.none { it == ChatIntent.RefreshAuditEvents })
+
+        composeRule.onNodeWithText("Agent activity").performClick()
+        composeRule.onNodeWithText("Choose how much reasoning and tool activity appears in chat.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Compact").performClick()
+        assertTrue(
+            handledIntents.contains(
+                ChatIntent.SetThoughtDisplayMode(ThoughtDisplayMode.CollapsedLogs)
+            )
+        )
+
+        composeRule.onNodeWithText("Gateway activity").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            handledIntents.contains(ChatIntent.RefreshAuditEvents)
+        }
+        composeRule.onNodeWithText("Recent events are redacted by the gateway.")
+            .assertIsDisplayed()
     }
 
     @Test

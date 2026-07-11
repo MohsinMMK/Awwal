@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.People
@@ -43,6 +47,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +58,7 @@ import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -66,6 +72,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -133,6 +140,8 @@ fun HermesAppShell(
     onScanSetupQr: () -> Unit = {},
     onExportDiagnostics: () -> Unit = {},
     onShareConversation: (String) -> Unit = {},
+    deliveryNotificationsEnabled: Boolean = true,
+    onRequestDeliveryNotifications: () -> Unit = {},
     consumePendingShare: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -200,6 +209,7 @@ fun HermesAppShell(
                 onRegenerate = { onIntent(ChatIntent.RegeneratePairingToken(it)) },
                 onLockVault = { onIntent(ChatIntent.LockVault) },
                 onDismissGeneratedToken = { onIntent(ChatIntent.ClearGeneratedPairingToken) },
+                onNavigateBack = onNavigateBack,
                 bottomPadding = bottomPadding,
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
@@ -210,9 +220,11 @@ fun HermesAppShell(
                 onOpenVault = { navigate(HermesAppSection.Vault) },
                 onOpenOnboarding = {
                     hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onIntent(ChatIntent.ShowOnboarding)
+                    onIntent(ChatIntent.ShowConnectionSettings)
                 },
                 onExportDiagnostics = onExportDiagnostics,
+                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
                 bottomPadding = bottomPadding,
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
@@ -237,8 +249,12 @@ fun HermesAppShell(
             .background(tokens.surfaces.app)
     ) {
         if (maxWidth < 600.dp) {
+            val compactContentBottomPadding =
+                AwwalExpressiveFloatingDockDefaults.ContainerSize +
+                    AwwalExpressiveFloatingDockDefaults.BottomOffset +
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                    tokens.spacing.lg
             Box(modifier = Modifier.fillMaxSize()) {
-                content(AwwalExpressiveFloatingDockDefaults.ContentBottomPadding)
                 AwwalExpressiveFloatingDock(
                     actions = listOf(
                         AwwalFloatingDockAction(
@@ -267,33 +283,45 @@ fun HermesAppShell(
                     primaryActionContentDescription = "Open setup",
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .zIndex(1f)
                         .navigationBarsPadding()
                         .padding(bottom = AwwalExpressiveFloatingDockDefaults.BottomOffset)
                 )
+                content(compactContentBottomPadding)
             }
         } else {
             NavigationSuiteScaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = tokens.surfaces.app,
-                navigationSuiteItems = {
-                    item(
+                navigationItems = {
+                    NavigationSuiteItem(
                         selected = topLevelSection == HermesAppSection.Home,
                         onClick = { navigate(HermesAppSection.Home) },
-                        icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = null) },
                         label = { Text("Home") }
                     )
-                    item(
+                    NavigationSuiteItem(
                         selected = topLevelSection == HermesAppSection.Agents,
                         onClick = { navigate(HermesAppSection.Agents) },
-                        icon = { Icon(Icons.Filled.People, contentDescription = "Agents") },
+                        icon = { Icon(Icons.Filled.People, contentDescription = null) },
                         label = { Text("Agents") }
                     )
-                    item(
+                    NavigationSuiteItem(
                         selected = topLevelSection == HermesAppSection.Settings,
                         onClick = { navigate(HermesAppSection.Settings) },
-                        icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
+                        icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
                         label = { Text("Settings") }
                     )
+                },
+                primaryActionContent = {
+                    FloatingActionButton(
+                        onClick = {
+                            hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onIntent(ChatIntent.ShowOnboarding)
+                        }
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Open setup")
+                    }
                 }
             ) {
                 content(standardTabBottomPadding)
@@ -332,8 +360,6 @@ private fun HomeAdaptiveScaffold(
             onOpenChat = { agentId, sessionId ->
                 onIntent(ChatIntent.OpenChat(agentId, sessionId))
             },
-            onConnectAgent = { onIntent(ChatIntent.ShowOnboarding) },
-            onChooseAgent = { onSectionChange(HermesAppSection.Agents) },
             hasConnectedAgents = uiState.availableAgents.isNotEmpty(),
             bottomPadding = bottomPadding,
             includeStatusBarsPadding = true,
@@ -363,8 +389,6 @@ private fun HomeAdaptiveScaffold(
                     onOpenChat = { agentId, sessionId ->
                         onIntent(ChatIntent.OpenChat(agentId, sessionId))
                     },
-                    onConnectAgent = { onIntent(ChatIntent.ShowOnboarding) },
-                    onChooseAgent = { onSectionChange(HermesAppSection.Agents) },
                     hasConnectedAgents = uiState.availableAgents.isNotEmpty(),
                     bottomPadding = bottomPadding,
                     includeStatusBarsPadding = true,

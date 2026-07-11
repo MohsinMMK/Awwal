@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -107,8 +110,7 @@ fun ChatBubble(
 ) {
     val tokens = LocalHermesTokens.current
     val isUser = message.author == ChatMessageAuthor.User
-    val bubbleStyle = chatBubbleSurfaceStyle(isUser = isUser, tokens = tokens)
-    val bubbleWidth = if (isUser) 0.78f else 0.86f
+    val bubbleWidth = if (isUser) 0.82f else 1f
     val textLayoutPolicy = chatBubbleTextLayoutPolicy()
     val context = LocalContext.current
 
@@ -145,12 +147,7 @@ fun ChatBubble(
             }
 
             Surface(
-                color = bubbleStyle.containerColor,
-                border = if (bubbleStyle.showBorder) {
-                    BorderStroke(1.dp, bubbleStyle.borderColor)
-                } else {
-                    null
-                },
+                color = if (isUser) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                 shape = bubbleShape(isUser, tokens),
                 modifier = Modifier
                     .animateContentSize(
@@ -174,21 +171,26 @@ fun ChatBubble(
                         StreamingProgressDots()
                     }
                 } else {
+                    SelectionContainer {
                     MessageTextBody(
                         text = message.text,
                         isStreaming = message.isStreaming,
-                        contentColor = if (bubbleStyle.contentColor == Color.Unspecified) {
-                            MaterialTheme.colorScheme.onSurface
+                        contentColor = if (isUser) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
-                            bubbleStyle.contentColor
+                            MaterialTheme.colorScheme.onSurface
                         },
                         textLayoutPolicy = textLayoutPolicy,
                         onCopyCode = { code ->
                             copyText(context, "Awwal code block", code)
                             onCopied?.invoke()
                         },
-                        modifier = Modifier.padding(tokens.spacing.md)
+                        modifier = Modifier.padding(
+                            horizontal = if (isUser) tokens.spacing.md else tokens.spacing.xs,
+                            vertical = tokens.spacing.sm
+                        )
                     )
+                    }
                 }
             }
 
@@ -196,6 +198,7 @@ fun ChatBubble(
                 text = deliveryFooter(message, isUser),
                 color = when (message.deliveryStatus) {
                     "failed" -> MaterialTheme.colorScheme.error
+                    "gateway_changed" -> MaterialTheme.colorScheme.error
                     "queued" -> MaterialTheme.colorScheme.tertiary
                     "sending" -> MaterialTheme.colorScheme.onSurfaceVariant
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -321,7 +324,9 @@ private fun CodeBlock(
                 text = segment.code,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, lineHeight = 20.sp),
-                modifier = Modifier.widthIn(min = 1.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
             )
         }
     }
@@ -338,6 +343,7 @@ private fun deliveryFooter(message: ChatMessageUi, isUser: Boolean): String {
         "sending" -> "Sending…"
         "queued" -> "Queued for retry"
         "failed" -> "Failed${if (message.retryCount > 0) " · ${message.retryCount} retries" else ""}"
+        "gateway_changed" -> "Review before resending · gateway changed"
         else -> message.timestamp
     }
 }

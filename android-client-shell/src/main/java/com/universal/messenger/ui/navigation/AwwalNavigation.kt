@@ -76,6 +76,8 @@ internal fun AwwalNavHost(
     onScanSetupQr: () -> Unit = {},
     onExportDiagnostics: () -> Unit = {},
     onShareConversation: (String) -> Unit = {},
+    deliveryNotificationsEnabled: Boolean = true,
+    onRequestDeliveryNotifications: () -> Unit = {},
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
@@ -118,7 +120,9 @@ internal fun AwwalNavHost(
                 onUnlockVault = onUnlockVault,
                 onScanSetupQr = onScanSetupQr,
                 onExportDiagnostics = onExportDiagnostics,
-                onShareConversation = onShareConversation
+                onShareConversation = onShareConversation,
+                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                onRequestDeliveryNotifications = onRequestDeliveryNotifications
             )
         }
         composable<AgentsDestination> {
@@ -131,7 +135,9 @@ internal fun AwwalNavHost(
                 onUnlockVault = onUnlockVault,
                 onScanSetupQr = onScanSetupQr,
                 onExportDiagnostics = onExportDiagnostics,
-                onShareConversation = onShareConversation
+                onShareConversation = onShareConversation,
+                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                onRequestDeliveryNotifications = onRequestDeliveryNotifications
             )
         }
         composable<SettingsDestination> {
@@ -144,7 +150,9 @@ internal fun AwwalNavHost(
                 onUnlockVault = onUnlockVault,
                 onScanSetupQr = onScanSetupQr,
                 onExportDiagnostics = onExportDiagnostics,
-                onShareConversation = onShareConversation
+                onShareConversation = onShareConversation,
+                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                onRequestDeliveryNotifications = onRequestDeliveryNotifications
             )
         }
         composable<VaultDestination> {
@@ -157,7 +165,9 @@ internal fun AwwalNavHost(
                 onUnlockVault = onUnlockVault,
                 onScanSetupQr = onScanSetupQr,
                 onExportDiagnostics = onExportDiagnostics,
-                onShareConversation = onShareConversation
+                onShareConversation = onShareConversation,
+                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                onRequestDeliveryNotifications = onRequestDeliveryNotifications
             )
         }
         composable<ChatDestination> { backStackEntry ->
@@ -203,6 +213,8 @@ internal fun AwwalNavHost(
                 onScanSetupQr = onScanSetupQr,
                 onExportDiagnostics = onExportDiagnostics,
                 onShareConversation = onShareConversation,
+                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
                 consumePendingShare = destinationApplied &&
                     destination.agentId == "hermes" &&
                     destination.agentId == uiState.activeAgentId &&

@@ -1,6 +1,7 @@
 package com.universal.messenger.network
 
 import android.net.Uri
+import androidx.core.net.toUri
 import java.net.URI
 
 data class ConnectionBundle(
@@ -13,19 +14,26 @@ data class ConnectionBundle(
 object ConnectionBundleParser {
     fun parseDeepLink(uri: Uri?): ConnectionBundle? {
         if (uri == null) return null
-        if (uri.scheme != "awwal" || uri.host != "connect") return null
-        return parseAwwalConnectQuery(
-            code = uri.getQueryParameter("code"),
-            gatewayUrl = uri.getQueryParameter("gw"),
-            gatewayApiKey = uri.getQueryParameter("key"),
-            agentId = uri.getQueryParameter("agent")
-        )
+        return when {
+            uri.scheme == "awwal" && uri.host == "connect" -> parseAwwalConnectQuery(
+                code = uri.getQueryParameter("code"),
+                gatewayUrl = uri.getQueryParameter("gw"),
+                gatewayApiKey = uri.getQueryParameter("key"),
+                agentId = uri.getQueryParameter("agent")
+            )
+            uri.scheme == "https" && uri.path.orEmpty().startsWith("/setup") ->
+                parseHttpsSetupLink(uri.toString())
+            else -> null
+        }
     }
 
     fun parsePaste(text: String): ConnectionBundle? {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return null
-        return runCatching { parseDeepLink(Uri.parse(trimmed)) }.getOrNull()
+        if (trimmed.matches(Regex("[A-Za-z0-9_-]{6,128}"))) {
+            return ConnectionBundle(gatewayUrl = "", setupCode = trimmed)
+        }
+        return runCatching { parseDeepLink(trimmed.toUri()) }.getOrNull()
             ?: parseHttpsSetupLink(trimmed)
             ?: parseAwwalConnectString(trimmed)
     }
@@ -48,20 +56,17 @@ object ConnectionBundleParser {
         agentId: String?
     ): ConnectionBundle? {
         val normalizedCode = code?.trim().orEmpty()
-        val normalizedGateway = gatewayUrl?.trim().orEmpty().trimEnd('/')
         if (normalizedCode.isNotBlank()) {
+            // Custom-scheme intents are not verified app links. Keep them code-only so
+            // another app cannot nominate a credential destination.
+            if (!gatewayUrl.isNullOrBlank() || !gatewayApiKey.isNullOrBlank()) return null
             return ConnectionBundle(
-                gatewayUrl = normalizedGateway,
+                gatewayUrl = "",
                 setupCode = normalizedCode,
                 agentId = agentId?.trim().orEmpty().ifBlank { "hermes" }
             )
         }
-        if (normalizedGateway.isBlank()) return null
-        return ConnectionBundle(
-            gatewayUrl = normalizedGateway,
-            gatewayApiKey = gatewayApiKey?.trim().orEmpty(),
-            agentId = agentId?.trim().orEmpty().ifBlank { "hermes" }
-        )
+        return null
     }
 
     private fun parseHttpsSetupLink(text: String): ConnectionBundle? {
@@ -72,8 +77,9 @@ object ConnectionBundleParser {
         if (code.isBlank()) return null
         val authority = uri.rawAuthority ?: return null
         val gatewayUrl = "${uri.scheme}://$authority".trimEnd('/')
+        val normalizedGatewayUrl = GatewayUrlPolicy.normalizeBaseUrl(gatewayUrl) ?: return null
         return ConnectionBundle(
-            gatewayUrl = gatewayUrl,
+            gatewayUrl = normalizedGatewayUrl,
             setupCode = code
         )
     }

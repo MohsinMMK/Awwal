@@ -1,79 +1,92 @@
 package com.universal.messenger.ui.onboarding
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.network.SetupDiscoverHermesDto
+import com.universal.messenger.network.GatewayUrlPolicy
+import com.universal.messenger.ui.theme.AwwalExpressiveLoadingIndicator
+import com.universal.messenger.ui.theme.AwwalGroupDivider
+import com.universal.messenger.ui.theme.AwwalIconContainer
+import com.universal.messenger.ui.theme.AwwalSelectableRow
+import com.universal.messenger.ui.theme.AwwalTonalGroup
 import com.universal.messenger.ui.theme.HermesFormError
+import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
+
+private const val SETUP_STEP_COUNT = 4
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,28 +98,43 @@ fun OnboardingWizardDialog(
 ) {
     if (!uiState.showOnboarding) return
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var step by rememberSaveable { mutableIntStateOf(0) }
-    var gatewayDraft by rememberSaveable(uiState.gatewayBaseUrl) { mutableStateOf(uiState.gatewayBaseUrl) }
-    var apiKeyDraft by rememberSaveable(uiState.gatewayApiKey) { mutableStateOf(uiState.gatewayApiKey) }
-    var pasteDraft by rememberSaveable { mutableStateOf("") }
-    var linkApplied by rememberSaveable { mutableStateOf(false) }
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    var step by rememberSaveable(uiState.setupEntryStep) {
+        mutableIntStateOf(uiState.setupEntryStep.coerceIn(0, SETUP_STEP_COUNT - 1))
+    }
+    var selectedAgentId by rememberSaveable {
+        mutableStateOf(uiState.activeAgentId.ifBlank { "hermes" })
+    }
+    var pasteDraft by remember(uiState.pendingConnectionLink) {
+        mutableStateOf(uiState.pendingConnectionLink.orEmpty())
+    }
     var showManualGateway by rememberSaveable { mutableStateOf(false) }
-    var selectedAgentId by rememberSaveable { mutableStateOf("") }
+    var gatewayDraft by remember(uiState.gatewayBaseUrl) {
+        mutableStateOf(uiState.gatewayBaseUrl)
+    }
+    var apiKeyDraft by remember(uiState.gatewayApiKey) {
+        mutableStateOf(uiState.gatewayApiKey)
+    }
 
-    val setupPage = "${uiState.gatewayBaseUrl.ifBlank { uiState.defaultGatewayBaseUrl }.trimEnd('/')}/setup"
-    val selectedAgentName = if (selectedAgentId == "openclaw") "OpenClaw" else "Hermes"
-    val hasSelectedAgent = uiState.availableAgents.any { it.agentId == selectedAgentId.ifBlank { "hermes" } }
     val isGatewayOnline = uiState.gatewayConnectionStatus == GatewayConnectionStatus.Online
-    val canDiscoverSelectedAgent = isGatewayOnline || uiState.setupHermesReady
-    val progressStep = step.coerceIn(0, 3)
-
-    LaunchedEffect(Unit) {
-        step = 0
-        pasteDraft = ""
-        linkApplied = false
-        showManualGateway = false
-        selectedAgentId = ""
+    val gatewayAccessVerified = isGatewayOnline && (
+        uiState.gatewayApiKey.isNotBlank() ||
+            GatewayUrlPolicy.isApprovedLocalDevelopmentBaseUrl(uiState.gatewayBaseUrl)
+        )
+    val selectedAgentReady = gatewayAccessVerified && (
+        uiState.setupDiscover?.agents?.any { it.agentId == selectedAgentId } == true ||
+            (selectedAgentId == "hermes" && uiState.setupDiscover?.hermes?.registered == true)
+        )
+    val selectedAgentName = uiState.availableAgents
+        .firstOrNull { it.agentId == selectedAgentId }
+        ?.name
+        ?: selectedAgentId.replaceFirstChar { it.uppercaseChar() }
+    val setupPage = "${uiState.gatewayBaseUrl.ifBlank { uiState.defaultGatewayBaseUrl }.trimEnd('/')}/setup"
+    val choices = remember(uiState.availableAgents) {
+        setupAgentChoices(uiState.availableAgents)
     }
 
     LaunchedEffect(step) {
@@ -114,317 +142,221 @@ fun OnboardingWizardDialog(
             onIntent(ChatIntent.RefreshGatewayConnectionStatus)
         }
     }
-
-    LaunchedEffect(linkApplied, uiState.isLoading, uiState.error, hasSelectedAgent, canDiscoverSelectedAgent) {
-        if (linkApplied && !uiState.isLoading && uiState.error == null && (hasSelectedAgent || canDiscoverSelectedAgent)) {
-            step = if (hasSelectedAgent) 3 else 2
-            linkApplied = false
+    LaunchedEffect(step, selectedAgentReady, uiState.isLoading) {
+        if (step == 2 && selectedAgentReady && !uiState.isLoading) {
+            step = 3
         }
     }
 
     ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            dragHandle = { BottomSheetDefaults.DragHandle() }
-        ) {
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.68f)
+                .fillMaxHeight(0.9f)
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            WizardHeader(
-                step = progressStep,
-                selectedAgentName = selectedAgentName,
-                websiteUrl = setupPage.removeSuffix("/setup")
-            )
+            SetupHeader(step = step)
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                when (step) {
-                    0 -> AgentChoiceStep(
-                        selectedAgentId = selectedAgentId,
-                        onSelectedAgent = { selectedAgentId = it },
-                        onManual = {
-                            if (selectedAgentId.isBlank()) selectedAgentId = "hermes"
-                            showManualGateway = true
-                            step = 1
-                        }
+            AnimatedContent(
+                targetState = step,
+                modifier = Modifier.weight(1f),
+                label = "setupStep"
+            ) { activeStep ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    SetupStepHeading(
+                        title = setupStepTitle(activeStep),
+                        supporting = setupStepSupporting(activeStep, selectedAgentName)
                     )
 
-                    1 -> GatewayPairingStep(
-                        setupPage = setupPage,
-                        pasteDraft = pasteDraft,
-                        onPasteChange = { pasteDraft = it },
-                        showManualGateway = showManualGateway,
-                        gatewayDraft = gatewayDraft,
-                        onGatewayDraftChange = { gatewayDraft = it },
-                        apiKeyDraft = apiKeyDraft,
-                        onApiKeyDraftChange = { apiKeyDraft = it },
-                        defaultGatewayBaseUrl = uiState.defaultGatewayBaseUrl,
-                        isLoading = uiState.isLoading,
-                        onScanSetupQr = {
-                            linkApplied = true
-                            onScanSetupQr()
-                        },
+                    when (activeStep) {
+                        0 -> AgentChoiceStep(
+                            choices = choices,
+                            selectedAgentId = selectedAgentId,
+                            onSelectedAgent = { selectedAgentId = it }
+                        )
 
-                        onSaveGateway = {
-                            onIntent(ChatIntent.UpdateGatewayCredentials(gatewayDraft, apiKeyDraft))
-                            onIntent(ChatIntent.RefreshGatewayConnectionStatus)
-                            step = 2
-                        }
-                    )
-
-                    2 -> VerifyGatewayStep(
-                        uiState = uiState,
-                        agentName = selectedAgentName,
-                        hasAgent = hasSelectedAgent,
-                        isGatewayOnline = isGatewayOnline,
-                        onAddAgent = {
-                            if (hasSelectedAgent) {
-                                step = 3
-                            } else if (selectedAgentId.ifBlank { "hermes" } == "hermes") {
-                                onIntent(ChatIntent.ConnectHermesOneTap)
-                            } else {
-                                onIntent(ChatIntent.OpenAgents)
-                                onDismiss()
+                        1 -> GatewayPairingStep(
+                            setupPage = setupPage,
+                            pasteDraft = pasteDraft,
+                            onPasteChange = { pasteDraft = it },
+                            showManualGateway = showManualGateway,
+                            onToggleManualGateway = { showManualGateway = !showManualGateway },
+                            gatewayDraft = gatewayDraft,
+                            onGatewayDraftChange = { gatewayDraft = it },
+                            apiKeyDraft = apiKeyDraft,
+                            onApiKeyDraftChange = { apiKeyDraft = it },
+                            defaultGatewayBaseUrl = uiState.defaultGatewayBaseUrl,
+                            isLoading = uiState.isLoading,
+                            onScanSetupQr = onScanSetupQr,
+                            onSaveGateway = {
+                                onIntent(ChatIntent.UpdateGatewayCredentials(gatewayDraft, apiKeyDraft))
+                                step = 2
                             }
-                        },
-                        onRefresh = { onIntent(ChatIntent.RefreshGatewayConnectionStatus) },
-                        onAdvanced = {
-                            onIntent(ChatIntent.OpenAgents)
-                            onDismiss()
-                        }
-                    )
+                        )
 
-                    else -> ReadyToChatStep(
-                        agentName = selectedAgentName,
-                        onSendTest = {
-                            onIntent(ChatIntent.SendMessage("hi"))
-                            onIntent(ChatIntent.CompleteOnboarding)
-                            onDismiss()
-                        },
-                        onFinish = {
-                            onIntent(ChatIntent.CompleteOnboarding)
-                            onDismiss()
+                        2 -> VerifyGatewayStep(
+                            uiState = uiState,
+                            isGatewayOnline = isGatewayOnline,
+                            onRefresh = { onIntent(ChatIntent.RefreshGatewayConnectionStatus) }
+                        )
+
+                        else -> ReadyToChatStep(agentName = selectedAgentName)
+                    }
+
+                    HermesFormError(
+                        message = uiState.error,
+                        modifier = Modifier.semantics {
+                            liveRegion = LiveRegionMode.Polite
                         }
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
-
-                HermesFormError(message = uiState.error)
             }
 
-            WizardFooter(
+            SetupFooter(
                 step = step,
-                canNext = when (step) {
+                primaryLabel = when (step) {
+                    0 -> "Continue"
+                    1 -> if (pasteDraft.isNotBlank()) "Apply and check" else "Continue"
+                    2 -> when {
+                        selectedAgentReady -> "Continue"
+                        uiState.isLoading -> "Connecting…"
+                        else -> "Add $selectedAgentName"
+                    }
+                    else -> "Start chat"
+                },
+                primaryEnabled = when (step) {
                     0 -> selectedAgentId.isNotBlank()
-                    1 -> pasteDraft.isNotBlank() && !uiState.isLoading
+                    1 -> (pasteDraft.isNotBlank() || isGatewayOnline) && !uiState.isLoading
+                    2 -> (selectedAgentReady || gatewayAccessVerified) && !uiState.isLoading
                     else -> true
                 },
                 onBack = { step = (step - 1).coerceAtLeast(0) },
-                onNext = {
-                    when {
-                        step == 0 && selectedAgentId.isNotBlank() -> step = 1
-                        step == 1 && pasteDraft.isNotBlank() -> {
-                            linkApplied = true
-                            onIntent(ChatIntent.ApplyConnectionLink(pasteDraft))
+                onPrimary = {
+                    when (step) {
+                        0 -> step = if (selectedAgentReady) 3 else 1
+                        1 -> {
+                            if (pasteDraft.isNotBlank()) {
+                                onIntent(ChatIntent.ApplyConnectionLink(pasteDraft.trim()))
+                            }
+                            step = 2
+                        }
+                        2 -> {
+                            if (selectedAgentReady) {
+                                step = 3
+                            } else if (selectedAgentId == "hermes") {
+                                onIntent(ChatIntent.ConnectHermesOneTap)
+                            } else {
+                                onIntent(ChatIntent.RefreshGatewayConnectionStatus)
+                            }
+                        }
+                        else -> {
+                            onIntent(ChatIntent.CompleteOnboarding)
+                            onDismiss()
+                            onIntent(ChatIntent.SwitchAgent(selectedAgentId))
                         }
                     }
                 },
-                onDismiss = onDismiss
             )
         }
     }
 }
 
 @Composable
-private fun WizardHeader(
-    step: Int,
-    selectedAgentName: String,
-    websiteUrl: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "Connect $selectedAgentName",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-
-            }
-            CopySetupBriefButton(agentName = selectedAgentName, websiteUrl = websiteUrl)
-        }
+private fun SetupHeader(step: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = "Set up Awwal",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = "Step ${step + 1} of $SETUP_STEP_COUNT",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
         LinearProgressIndicator(
-            progress = { (step + 1) / 4f },
-            modifier = Modifier.fillMaxWidth()
-        )
-        StepRail(activeStep = step)
-    }
-}
-
-@Composable
-private fun CopySetupBriefButton(
-    agentName: String,
-    websiteUrl: String
-) {
-    val clipboard = LocalClipboardManager.current
-    val markdown = setupMarkdownBrief(agentName = agentName, websiteUrl = websiteUrl)
-    FilledTonalIconButton(
-        onClick = { clipboard.setText(AnnotatedString(markdown)) }
-    ) {
-        Icon(
-            imageVector = Icons.Filled.ContentPaste,
-            contentDescription = "Copy AI setup brief"
-        )
-    }
-}
-
-private fun setupMarkdownBrief(agentName: String, websiteUrl: String): String = """
-# Awwal mobile setup help
-
-I am connecting $agentName to Awwal mobile.
-
-Please do this on my VPS:
-
-1. SSH into the VPS.
-   ```bash
-   ssh root@YOUR_VPS_IP
-   ```
-
-2. Print the gateway API key.
-   ```bash
-   sudo awk -F= '/^GATEWAY_API_KEY=/{print ${'$'}2}' /etc/awwal/gateway.env
-   ```
-
-3. Open this website:
-   $websiteUrl
-
-4. Paste the gateway API key on the website and generate the setup QR/code.
-
-5. Give me the setup code/link, or show me the QR so I can scan it in the Awwal app.
-""".trimIndent()
-
-@Composable
-private fun StepRail(activeStep: Int) {
-    val steps = listOf(
-        WizardStep("Agent", Icons.Filled.SmartToy),
-        WizardStep("QR", Icons.Filled.QrCodeScanner),
-        WizardStep("Verify", Icons.Filled.Verified),
-        WizardStep("Chat", Icons.Filled.DoneAll)
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        steps.forEachIndexed { index, step ->
-            val complete = index < activeStep
-            val active = index == activeStep
-            val chipWeight by animateFloatAsState(
-                targetValue = if (active) 1.7f else 0.68f,
-                label = "stepWeight"
-            )
-            val chipAlpha by animateFloatAsState(
-                targetValue = if (active) 1f else 0.54f,
-                label = "stepAlpha"
-            )
-            val iconSize by animateDpAsState(
-                targetValue = if (active) 22.dp else 18.dp,
-                label = "stepIconSize"
-            )
-            FilterChip(
-                selected = active,
-                onClick = {},
-                enabled = false,
-                modifier = Modifier
-                    .weight(chipWeight)
-                    .alpha(chipAlpha)
-                    .animateContentSize(),
-                label = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (complete) Icons.Filled.CheckCircle else step.icon,
-                            contentDescription = step.label,
-                            modifier = Modifier.size(iconSize)
-                        )
-                        AnimatedVisibility(
-                            visible = active,
-                            enter = fadeIn() + expandHorizontally(),
-                            exit = fadeOut() + shrinkHorizontally()
-                        ) {
-                            Text(
-                                text = step.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(start = 8.dp)
-                            )
-                        }
-                    }
+            progress = { (step + 1) / SETUP_STEP_COUNT.toFloat() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    stateDescription = "Step ${step + 1} of $SETUP_STEP_COUNT"
                 }
-            )
-        }
+        )
     }
+}
+
+@Composable
+private fun SetupStepHeading(title: String, supporting: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = supporting,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+private fun setupStepTitle(step: Int): String = when (step) {
+    0 -> "Choose an agent"
+    1 -> "Connect securely"
+    2 -> "Check the connection"
+    else -> "You’re ready"
+}
+
+private fun setupStepSupporting(step: Int, agentName: String): String = when (step) {
+    0 -> "Awwal discovers agents through your gateway. You can add more later."
+    1 -> "Scan a one-time setup QR or paste the link created by your Awwal gateway."
+    2 -> "Awwal verifies the gateway and $agentName without exposing upstream keys to this phone."
+    else -> "$agentName is connected. Start a conversation now or return to the app."
 }
 
 @Composable
 private fun AgentChoiceStep(
+    choices: List<SetupAgentChoice>,
     selectedAgentId: String,
-    onSelectedAgent: (String) -> Unit,
-    onManual: () -> Unit
+    onSelectedAgent: (String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        AgentChoiceRow(
-            label = "Hermes",
-            selected = selectedAgentId == "hermes",
-            onClick = { onSelectedAgent("hermes") }
-        )
-        AgentChoiceRow(
-            label = "OpenClaw",
-            selected = selectedAgentId == "openclaw",
-            onClick = { onSelectedAgent("openclaw") }
-        )
-        TextButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) {
-            Text("Use URL + key")
+    AwwalTonalGroup {
+        choices.forEachIndexed { index, choice ->
+            AwwalSelectableRow(
+                icon = Icons.Filled.SmartToy,
+                headline = choice.name,
+                supporting = choice.supporting,
+                selected = choice.id == selectedAgentId,
+                onClick = { onSelectedAgent(choice.id) },
+                trailingContent = {
+                    if (choice.id == selectedAgentId) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            )
+            if (index < choices.lastIndex) AwwalGroupDivider()
         }
     }
-}
-
-@Composable
-private fun AgentChoiceRow(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(label) },
-        leadingIcon = {
-            Icon(
-                imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                contentDescription = null
-            )
-        }
-    )
 }
 
 @Composable
@@ -433,6 +365,7 @@ private fun GatewayPairingStep(
     pasteDraft: String,
     onPasteChange: (String) -> Unit,
     showManualGateway: Boolean,
+    onToggleManualGateway: () -> Unit,
     gatewayDraft: String,
     onGatewayDraftChange: (String) -> Unit,
     apiKeyDraft: String,
@@ -442,135 +375,86 @@ private fun GatewayPairingStep(
     onScanSetupQr: () -> Unit,
     onSaveGateway: () -> Unit
 ) {
-    val websiteUrl = setupPage.removeSuffix("/setup")
     val uriHandler = LocalUriHandler.current
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SetupKeyHint(websiteUrl = websiteUrl)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = { uriHandler.openUri(websiteUrl) },
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Filled.OpenInBrowser, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                Text("Website")
-            }
-            OutlinedButton(
-                onClick = onScanSetupQr,
-                enabled = !isLoading,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.QrCodeScanner,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-                Text("Scan QR")
-            }
-        }
-        OutlinedTextField(
-            value = pasteDraft,
-            onValueChange = onPasteChange,
-            label = { Text("Paste code or link") },
-            minLines = 3,
-            maxLines = 4,
-            modifier = Modifier.fillMaxWidth()
-        )
-        AnimatedVisibility(
-            visible = showManualGateway,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            ManualGatewayFields(
-                gatewayDraft = gatewayDraft,
-                onGatewayDraftChange = onGatewayDraftChange,
-                apiKeyDraft = apiKeyDraft,
-                onApiKeyDraftChange = onApiKeyDraftChange,
-                defaultGatewayBaseUrl = defaultGatewayBaseUrl,
-                isLoading = isLoading,
-                onSaveGateway = onSaveGateway
-            )
-        }
-    }
-}
-
-@Composable
-private fun SetupKeyHint(websiteUrl: String) {
-    val clipboard = LocalClipboardManager.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SetupSection(
-            title = "1. Get gateway key",
-            body = "SSH into VPS, then run key command."
-        ) {
-            CopyLine(
-                label = "SSH",
-                value = "ssh root@YOUR_VPS_IP",
-                onCopy = { clipboard.setText(AnnotatedString("ssh root@YOUR_VPS_IP")) }
-            )
-            CopyLine(
-                label = "Command",
-                value = "sudo awk -F= '/^GATEWAY_API_KEY=/{print $2}' /etc/awwal/gateway.env",
-                onCopy = { clipboard.setText(AnnotatedString("sudo awk -F= '/^GATEWAY_API_KEY=/{print $2}' /etc/awwal/gateway.env")) }
-            )
-        }
-        SetupSection(
-            title = "2. Generate QR",
-            body = "Open Website, paste key, generate QR, scan here."
-        ) {
-            CopyLine(
-                label = "Website",
-                value = websiteUrl,
-                onCopy = { clipboard.setText(AnnotatedString(websiteUrl)) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun SetupSection(
-    title: String,
-    body: String,
-    content: @Composable () -> Unit
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    AwwalTonalGroup(
+        containerColor = MaterialTheme.colorScheme.primaryContainer
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall
+            AwwalIconContainer(
+                icon = Icons.Filled.QrCodeScanner,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary,
+                size = 48.dp
             )
             Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium
+                text = "Use a one-time setup code",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
-            content()
-        }
-    }
-}
-
-@Composable
-private fun CopyLine(
-    label: String,
-    value: String,
-    onCopy: () -> Unit
-) {
-    ListItem(
-        supportingContent = {
             Text(
-                text = value,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                text = "The QR contains only a one-time code and gateway address. Bridge and model-provider keys remain on your server.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
-        },
-        trailingContent = {
-            TextButton(onClick = onCopy) {
-                Text("Copy")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onScanSetupQr,
+                    enabled = !isLoading,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+                    Text("Scan QR", modifier = Modifier.padding(start = 8.dp))
+                }
+                OutlinedButton(
+                    onClick = { uriHandler.openUri(setupPage) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Filled.OpenInBrowser, contentDescription = null)
+                    Text("Setup page", modifier = Modifier.padding(start = 8.dp))
+                }
             }
         }
+    }
+
+    OutlinedTextField(
+        value = pasteDraft,
+        onValueChange = onPasteChange,
+        label = { Text("Setup link or code") },
+        supportingText = { Text("Paste the link generated by your gateway.") },
+        minLines = 2,
+        maxLines = 4,
+        modifier = Modifier.fillMaxWidth(),
+        leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) }
+    )
+
+    TextButton(
+        onClick = onToggleManualGateway
     ) {
-        Text(label)
+        Text(if (showManualGateway) "Hide manual connection" else "Enter gateway details manually")
+    }
+
+    AnimatedVisibility(
+        visible = showManualGateway,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically()
+    ) {
+        ManualGatewayFields(
+            gatewayDraft = gatewayDraft,
+            onGatewayDraftChange = onGatewayDraftChange,
+            apiKeyDraft = apiKeyDraft,
+            onApiKeyDraftChange = onApiKeyDraftChange,
+            defaultGatewayBaseUrl = defaultGatewayBaseUrl,
+            isLoading = isLoading,
+            onSaveGateway = onSaveGateway
+        )
     }
 }
 
@@ -584,20 +468,33 @@ private fun ManualGatewayFields(
     isLoading: Boolean,
     onSaveGateway: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    AwwalTonalGroup(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "URL + key",
-                style = MaterialTheme.typography.titleSmall,
-            )
-
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AwwalIconContainer(icon = Icons.Filled.Key)
+                Column {
+                    Text(
+                        text = "Manual gateway",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Use only your Awwal gateway URL and gateway access key.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             OutlinedTextField(
                 value = gatewayDraft,
                 onValueChange = onGatewayDraftChange,
-                label = { Text("URL") },
+                label = { Text("Gateway URL") },
                 placeholder = { Text(defaultGatewayBaseUrl) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -605,7 +502,7 @@ private fun ManualGatewayFields(
             OutlinedTextField(
                 value = apiKeyDraft,
                 onValueChange = onApiKeyDraftChange,
-                label = { Text("Access key") },
+                label = { Text("Gateway access key") },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 singleLine = true,
@@ -613,10 +510,10 @@ private fun ManualGatewayFields(
             )
             Button(
                 onClick = onSaveGateway,
-                enabled = gatewayDraft.isNotBlank() && !isLoading,
+                enabled = gatewayDraft.isNotBlank() && apiKeyDraft.isNotBlank() && !isLoading,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (isLoading) "Saving..." else "Save")
+                Text(if (isLoading) "Saving…" else "Save and check")
             }
         }
     }
@@ -625,174 +522,240 @@ private fun ManualGatewayFields(
 @Composable
 private fun VerifyGatewayStep(
     uiState: ChatUiState,
-    agentName: String,
-    hasAgent: Boolean,
     isGatewayOnline: Boolean,
-    onAddAgent: () -> Unit,
-    onRefresh: () -> Unit,
-    onAdvanced: () -> Unit
+    onRefresh: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        DiscoverHealthLines(
-            hermes = uiState.setupDiscover?.hermes,
-            gatewayOnline = isGatewayOnline
+    val localDevelopmentGateway = GatewayUrlPolicy.isApprovedLocalDevelopmentBaseUrl(
+        uiState.gatewayBaseUrl
+    )
+    val gatewayAccessVerified = isGatewayOnline && (
+        uiState.gatewayApiKey.isNotBlank() || localDevelopmentGateway
         )
-        uiState.setupDiscoverError?.let { error ->
-            HermesFormError("Discover unavailable: $error")
-        }
-        Button(
-            onClick = onAddAgent,
-            enabled = hasAgent || (isGatewayOnline && !uiState.isLoading),
-            modifier = Modifier.fillMaxWidth()
+    if (uiState.isLoading) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                when {
-                    hasAgent -> "Test"
-                    uiState.isLoading -> "Adding..."
-                    else -> "Add $agentName"
-                }
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = onRefresh,
-                enabled = !uiState.isLoading,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                Text("Check")
-            }
-            OutlinedButton(
-                onClick = onAdvanced,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                Text("More")
+            AwwalExpressiveLoadingIndicator(label = "Checking connection")
+            Column {
+                Text(
+                    text = "Checking your gateway",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "This usually takes a moment.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
-}
 
-@Composable
-private fun ReadyToChatStep(
-    agentName: String,
-    onSendTest: () -> Unit,
-    onFinish: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Button(
-            onClick = onSendTest,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Send hi")
-        }
-        TextButton(onClick = onFinish, modifier = Modifier.fillMaxWidth()) {
-            Text("Finish")
-        }
-    }
-}
-
-@Composable
-private fun WizardFooter(
-    step: Int,
-    canNext: Boolean,
-    onBack: () -> Unit,
-    onNext: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (step > 0 && step < 3) {
-            OutlinedButton(onClick = onBack) {
-                Text("Back")
-            }
-        } else {
-            Box(modifier = Modifier)
-        }
-        when (step) {
-            0 -> Button(onClick = onNext, enabled = canNext) {
-                Text("Next")
-            }
-            1 -> Button(onClick = onNext, enabled = canNext) {
-                Text("Apply")
-            }
-            else -> OutlinedButton(onClick = onDismiss) {
-                Text("Later")
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiscoverHealthLines(
-    hermes: SetupDiscoverHermesDto?,
-    gatewayOnline: Boolean
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    AwwalTonalGroup {
         DiscoverHealthLine(
+            icon = Icons.Filled.CloudDone,
             label = "Gateway",
-            detail = if (gatewayOnline) "Online" else "Needs URL + key",
-            ok = gatewayOnline
-        )
-        DiscoverHealthLine(
-            label = "Bridge",
             detail = when {
-                !gatewayOnline -> "Waiting"
-                hermes == null -> "Loading..."
-                !hermes.bridgeEnabled -> "Disabled"
-                hermes.bridgeReady -> "Configured"
-                else -> "Needs keys"
+                !isGatewayOnline -> "Connection required"
+                localDevelopmentGateway && uiState.gatewayApiKey.isBlank() ->
+                    "Online · local development mode"
+                uiState.gatewayApiKey.isNotBlank() -> "Online and authenticated"
+                else -> "Access key required"
             },
-            ok = gatewayOnline && hermes?.bridgeEnabled == true && hermes.bridgeReady
+            ok = gatewayAccessVerified
         )
+        AwwalGroupDivider()
         DiscoverHealthLine(
+            icon = Icons.Filled.Link,
+            label = "Server bridge",
+            detail = bridgeDetail(uiState.setupDiscover?.hermes, gatewayAccessVerified),
+            ok = gatewayAccessVerified && uiState.setupDiscover?.hermes?.bridgeReady == true
+        )
+        AwwalGroupDivider()
+        DiscoverHealthLine(
+            icon = Icons.Filled.SmartToy,
             label = "Hermes",
-            detail = when {
-                !gatewayOnline -> "Waiting"
-                hermes == null -> "Loading..."
-                hermes.registered -> "Connected"
-                hermes.upstreamHealthy -> "Ready"
-                else -> "Offline"
-            },
-            ok = hermes?.registered == true
+            detail = hermesDetail(uiState.setupDiscover?.hermes, gatewayAccessVerified),
+            ok = uiState.setupDiscover?.hermes?.registered == true ||
+                uiState.setupDiscover?.agents?.any { it.agentId == "hermes" } == true
         )
+    }
+
+    uiState.setupDiscoverError?.let { error ->
+        HermesFormError(
+            message = "Gateway discovery is unavailable: $error",
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        )
+    }
+
+    OutlinedButton(
+        onClick = onRefresh,
+        enabled = !uiState.isLoading,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(Icons.Filled.Refresh, contentDescription = null)
+        Text("Check again", modifier = Modifier.padding(start = 8.dp))
     }
 }
 
 @Composable
 private fun DiscoverHealthLine(
+    icon: ImageVector,
     label: String,
     detail: String,
     ok: Boolean
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        ListItem(
-            supportingContent = { Text(detail) },
-            leadingContent = {
+    val tokens = LocalHermesTokens.current
+    ListItem(
+        leadingContent = {
+            AwwalIconContainer(
+                icon = icon,
+                containerColor = if (ok) {
+                    tokens.semantic.successContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                contentColor = if (ok) {
+                    tokens.semantic.success
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        },
+        supportingContent = {
+            Text(
+                text = detail,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        trailingContent = {
+            Text(
+                text = if (ok) "Ready" else "Check",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (ok) tokens.semantic.success else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    ) {
+        Text(label, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun ReadyToChatStep(agentName: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Surface(
+            modifier = Modifier.size(104.dp),
+            shape = CircleShape,
+            color = LocalHermesTokens.current.semantic.successContainer
+        ) {
+            Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = if (ok) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                    contentDescription = null
-                )
-            },
-            trailingContent = {
-                AssistChip(
-                    onClick = {},
-                    enabled = false,
-                    label = { Text(if (ok) "OK" else "Check") }
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                    tint = LocalHermesTokens.current.semantic.success
                 )
             }
+        }
+        Text(
+            text = "$agentName is connected",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = "Awwal will use the gateway for messages, activity, approvals, and supported tools.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun SetupFooter(
+    step: Int,
+    primaryLabel: String,
+    primaryEnabled: Boolean,
+    onBack: () -> Unit,
+    onPrimary: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (step > 0) {
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                Text("Back", modifier = Modifier.padding(start = 6.dp))
+            }
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+        Button(
+            onClick = onPrimary,
+            enabled = primaryEnabled,
+            modifier = Modifier.weight(1.35f)
         ) {
-            Text(label)
+            Text(primaryLabel)
         }
     }
 }
 
-private data class WizardStep(
-    val label: String,
-    val icon: ImageVector
+private fun bridgeDetail(hermes: SetupDiscoverHermesDto?, gatewayOnline: Boolean): String = when {
+    !gatewayOnline -> "Waiting for gateway"
+    hermes == null -> "Checking server configuration"
+    !hermes.bridgeEnabled -> "Not enabled on server"
+    hermes.bridgeReady -> "Configured on server"
+    else -> "Server configuration required"
+}
+
+private fun hermesDetail(hermes: SetupDiscoverHermesDto?, gatewayOnline: Boolean): String = when {
+    !gatewayOnline -> "Waiting for gateway"
+    hermes == null -> "Checking availability"
+    hermes.registered -> "Connected through gateway"
+    hermes.upstreamHealthy -> "Available to add"
+    else -> "Unavailable"
+}
+
+private fun setupAgentChoices(agents: List<AgentEntity>): List<SetupAgentChoice> {
+    val connected = agents.map {
+        SetupAgentChoice(
+            id = it.agentId,
+            name = it.name,
+            supporting = it.description.ifBlank { "Available from your gateway" }
+        )
+    }
+    return (
+        listOf(
+            SetupAgentChoice(
+                id = "hermes",
+                name = "Hermes",
+                supporting = "Primary Awwal agent with streaming, tools, and approvals"
+            )
+        ) + connected
+        ).distinctBy { it.id }
+}
+
+private data class SetupAgentChoice(
+    val id: String,
+    val name: String,
+    val supporting: String
 )

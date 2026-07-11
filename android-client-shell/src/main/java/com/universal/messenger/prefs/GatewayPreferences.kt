@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -14,19 +15,27 @@ private val Context.gatewaySettingsDataStore: DataStore<Preferences> by preferen
     name = "awwal_gateway_settings"
 )
 
+data class GatewayConnectionConfig(
+    val baseUrlOverride: String? = null,
+    val apiKeyOverride: String? = null
+)
+
 class GatewayPreferences(
     private val context: Context
 ) {
     private val keystoreSecrets = KeystoreSecretStore(context)
 
-    val gatewayBaseUrlOverride: Flow<String?> = context.gatewaySettingsDataStore.data.map { prefs ->
-        prefs[GATEWAY_BASE_URL_KEY]?.trim()?.takeIf { it.isNotEmpty() }
+    val connectionConfig: Flow<GatewayConnectionConfig> = context.gatewaySettingsDataStore.data.map { prefs ->
+        GatewayConnectionConfig(
+            baseUrlOverride = prefs[GATEWAY_BASE_URL_KEY]?.trim()?.takeIf { it.isNotEmpty() },
+            apiKeyOverride = decryptStoredApiKey(prefs[GATEWAY_API_KEY_ENCRYPTED_KEY])
+                ?: prefs[GATEWAY_API_KEY_KEY]?.trim()?.takeIf { it.isNotEmpty() }
+        )
     }
+        .distinctUntilChanged()
 
-    val gatewayApiKeyOverride: Flow<String?> = context.gatewaySettingsDataStore.data.map { prefs ->
-        decryptStoredApiKey(prefs[GATEWAY_API_KEY_ENCRYPTED_KEY])
-            ?: prefs[GATEWAY_API_KEY_KEY]?.trim()?.takeIf { it.isNotEmpty() }
-    }
+    val gatewayBaseUrlOverride: Flow<String?> = connectionConfig.map { it.baseUrlOverride }
+    val gatewayApiKeyOverride: Flow<String?> = connectionConfig.map { it.apiKeyOverride }
 
     val onboardingCompleted: Flow<Boolean> = context.gatewaySettingsDataStore.data.map { prefs ->
         prefs[ONBOARDING_COMPLETED_KEY] ?: false
@@ -35,7 +44,10 @@ class GatewayPreferences(
     suspend fun setGatewayBaseUrlOverride(url: String) {
         context.gatewaySettingsDataStore.edit { prefs ->
             prefs[GATEWAY_BASE_URL_KEY] = url.trim()
+            prefs.remove(GATEWAY_API_KEY_ENCRYPTED_KEY)
+            prefs.remove(GATEWAY_API_KEY_KEY)
         }
+        clearLegacyEncryptedSharedPreferences()
     }
 
     suspend fun setGatewayApiKeyOverride(apiKey: String) {
@@ -53,6 +65,19 @@ class GatewayPreferences(
             prefs[GATEWAY_API_KEY_ENCRYPTED_KEY] = encrypted
             prefs.remove(GATEWAY_API_KEY_KEY)
         }
+    }
+
+    /** Restore an exact previously observed override state after a superseded atomic install. */
+    suspend fun restoreConnectionConfig(config: GatewayConnectionConfig) {
+        val encrypted = config.apiKeyOverride?.let { keystoreSecrets.encrypt(it.trim()) }
+        context.gatewaySettingsDataStore.edit { prefs ->
+            config.baseUrlOverride?.let { prefs[GATEWAY_BASE_URL_KEY] = it.trim() }
+                ?: prefs.remove(GATEWAY_BASE_URL_KEY)
+            encrypted?.let { prefs[GATEWAY_API_KEY_ENCRYPTED_KEY] = it }
+                ?: prefs.remove(GATEWAY_API_KEY_ENCRYPTED_KEY)
+            prefs.remove(GATEWAY_API_KEY_KEY)
+        }
+        clearLegacyEncryptedSharedPreferences()
     }
 
     suspend fun migrateGatewayApiKeyToEncryptedStore() {
@@ -80,7 +105,10 @@ class GatewayPreferences(
     suspend fun clearGatewayBaseUrlOverride() {
         context.gatewaySettingsDataStore.edit { prefs ->
             prefs.remove(GATEWAY_BASE_URL_KEY)
+            prefs.remove(GATEWAY_API_KEY_ENCRYPTED_KEY)
+            prefs.remove(GATEWAY_API_KEY_KEY)
         }
+        clearLegacyEncryptedSharedPreferences()
     }
 
     suspend fun clearGatewayApiKeyOverride() {

@@ -3,11 +3,15 @@ package com.universal.messenger.ui.chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,8 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageContextMenuHost(
     message: ChatMessageUi,
@@ -34,16 +41,61 @@ fun MessageContextMenuHost(
 
     val context = LocalContext.current
     var menuOpen by remember(message.id) { mutableStateOf(false) }
+    var confirmDelete by remember(message.id) { mutableStateOf(false) }
     val canRetry = message.author == ChatMessageAuthor.User &&
         message.messageId > 0 &&
         message.deliveryStatus in setOf("failed", "queued")
     val canDelete = message.messageId > 0
 
-    Box(
-        modifier = modifier.combinedClickable(
-            onClick = { menuOpen = true },
-            onLongClick = { menuOpen = true }
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete message?") },
+            text = { Text("This message will be removed from this device.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete(message.messageId)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            }
         )
+    }
+
+    val accessibilityActions = buildList {
+        add(CustomAccessibilityAction("Copy message") {
+            copyMessageText(context, message.text)
+            onCopied?.invoke()
+            true
+        })
+        if (canRetry && onRetry != null) {
+            add(CustomAccessibilityAction("Retry send") {
+                onRetry(message.messageId)
+                true
+            })
+        }
+        if (canDelete && onDelete != null) {
+            add(CustomAccessibilityAction("Delete message") {
+                confirmDelete = true
+                true
+            })
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .semantics { customActions = accessibilityActions }
+            .pointerInput(message.id) {
+                detectTapGestures(onLongPress = { menuOpen = true })
+            }
     ) {
         content()
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -68,7 +120,7 @@ fun MessageContextMenuHost(
                 DropdownMenuItem(
                     text = { Text("Delete") },
                     onClick = {
-                        onDelete(message.messageId)
+                        confirmDelete = true
                         menuOpen = false
                     }
                 )

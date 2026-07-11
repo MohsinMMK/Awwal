@@ -1,11 +1,13 @@
 package com.universal.messenger.viewmodel
 
+import com.universal.messenger.TEST_GATEWAY_CONFIG_ID
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.db.AgentSessionEntity
 import com.universal.messenger.db.ChatDao
 import com.universal.messenger.db.ChatMessageEntity
 import com.universal.messenger.db.ThoughtEntity
+import com.universal.messenger.db.LEGACY_GATEWAY_CONFIG_ID
 import com.universal.messenger.network.StreamProcessor
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -15,6 +17,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +25,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -106,6 +111,323 @@ class ChatViewModelSessionTest {
             "New chat",
             state.availableSessions.first { it.sessionId == state.activeSessionId }.title
         )
+    }
+
+    @Test
+    fun composerDraftsSurviveChatDestinationReplacementByConversationKey() = runTest {
+        val dao = FakeChatDao(
+            initialAgents = listOf(
+                AgentEntity(
+                    agentId = "hermes",
+                    name = "Hermes",
+                    avatarUrl = "",
+                    description = "Agent",
+                    endpoint = "http://localhost/hermes"
+                )
+            ),
+            initialSessions = listOf(
+                AgentSessionEntity(agentId = "hermes", sessionId = "first", title = "First"),
+                AgentSessionEntity(agentId = "hermes", sessionId = "second", title = "Second")
+            )
+        )
+        val viewModel = createViewModel(dao)
+        advanceUntilIdle()
+
+        viewModel.handleIntent(ChatIntent.OpenChat("hermes", "first"))
+        viewModel.handleIntent(ChatIntent.UpdateComposerDraft("hermes", "first", "draft one"))
+        viewModel.handleIntent(ChatIntent.OpenChat("hermes", "second"))
+        viewModel.handleIntent(ChatIntent.UpdateComposerDraft("hermes", "second", "draft two"))
+        viewModel.handleIntent(ChatIntent.OpenChat("hermes", "first"))
+        advanceUntilIdle()
+
+        assertEquals(
+            "draft one",
+            viewModel.uiState.value.composerDrafts[conversationDraftKey("hermes", "first")]
+        )
+        assertEquals(
+            "draft two",
+            viewModel.uiState.value.composerDrafts[conversationDraftKey("hermes", "second")]
+        )
+    }
+
+    @Test
+    fun lateComposerCallbackCannotOverwriteTheNewConversationDraft() = runTest {
+        val dao = FakeChatDao(
+            initialAgents = listOf(
+                AgentEntity(
+                    agentId = "hermes",
+                    name = "Hermes",
+                    avatarUrl = "",
+                    description = "Agent",
+                    endpoint = "http://localhost/hermes"
+                )
+            ),
+            initialSessions = listOf(
+                AgentSessionEntity(agentId = "hermes", sessionId = "first", title = "First"),
+                AgentSessionEntity(agentId = "hermes", sessionId = "second", title = "Second")
+            )
+        )
+        val viewModel = createViewModel(dao)
+        advanceUntilIdle()
+
+        viewModel.handleIntent(ChatIntent.OpenChat("hermes", "first"))
+        viewModel.handleIntent(ChatIntent.OpenChat("hermes", "second"))
+        viewModel.handleIntent(ChatIntent.UpdateComposerDraft("hermes", "first", "late first draft"))
+        viewModel.handleIntent(ChatIntent.UpdateComposerDraft("hermes", "second", "current draft"))
+        advanceUntilIdle()
+
+        assertEquals(
+            "late first draft",
+            viewModel.uiState.value.composerDrafts[conversationDraftKey("hermes", "first")]
+        )
+        assertEquals(
+            "current draft",
+            viewModel.uiState.value.composerDrafts[conversationDraftKey("hermes", "second")]
+        )
+    }
+
+    @Test
+    fun retryingFailedMessagePreservesTheCurrentComposerDraft() = runTest {
+        val dao = FakeChatDao(
+            initialAgents = listOf(
+                AgentEntity(
+                    agentId = "hermes",
+                    name = "Hermes",
+                    avatarUrl = "",
+                    description = "Agent",
+                    endpoint = "http://localhost/hermes"
+                )
+            ),
+            initialSessions = listOf(
+                AgentSessionEntity(agentId = "hermes", sessionId = "default", title = "Hermes")
+            ),
+            initialMessages = listOf(
+                ChatMessageEntity(
+                    id = 7,
+                    agentId = "hermes",
+                    sessionId = "default",
+                    senderType = "USER",
+                    textContent = "retry this",
+                    cardId = null,
+                    cardSchema = null,
+                    timestamp = 1L,
+                    deliveryStatus = "failed"
+                )
+            )
+        )
+        val viewModel = createViewModel(dao)
+        advanceUntilIdle()
+        viewModel.handleIntent(
+            ChatIntent.UpdateComposerDraft("hermes", "default", "keep my new draft")
+        )
+
+        viewModel.handleIntent(ChatIntent.RetryMessage(7))
+        advanceUntilIdle()
+
+        assertEquals(
+            "keep my new draft",
+            viewModel.uiState.value.composerDrafts[conversationDraftKey("hermes", "default")]
+        )
+    }
+
+    @Test
+    fun switchingGatewayBlocksQueuedMessagesFromAutomaticResend() = runTest {
+        val dao = FakeChatDao(
+            initialAgents = listOf(
+                AgentEntity(
+                    agentId = "hermes",
+                    name = "Hermes",
+                    avatarUrl = "",
+                    description = "Agent",
+                    endpoint = "http://localhost/hermes"
+                )
+            ),
+            initialSessions = listOf(
+                AgentSessionEntity(agentId = "hermes", sessionId = "default", title = "Hermes")
+            ),
+            initialMessages = listOf(
+                ChatMessageEntity(
+                    id = 12,
+                    agentId = "hermes",
+                    sessionId = "default",
+                    senderType = "USER",
+                    textContent = "private queued prompt",
+                    cardId = null,
+                    cardSchema = null,
+                    timestamp = 1L,
+                    deliveryStatus = "queued"
+                )
+            )
+        )
+        val viewModel = createViewModel(dao)
+        advanceUntilIdle()
+
+        viewModel.handleIntent(
+            ChatIntent.UpdateGatewayCredentials("http://127.0.0.1:3001", "")
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            "gateway_changed",
+            dao.messagesSnapshot().single { it.id == 12 }.deliveryStatus
+        )
+        assertTrue(dao.getRetryableUserMessages(TEST_GATEWAY_CONFIG_ID).none { it.id == 12 })
+    }
+
+    @Test
+    fun switchingFromGatewayAToBAndBackRestoresOnlyGatewayAHistory() = runTest {
+        val dao = FakeChatDao(
+            initialAgents = listOf(
+                AgentEntity(
+                    agentId = "hermes",
+                    name = "Hermes",
+                    avatarUrl = "",
+                    description = "Agent",
+                    endpoint = "http://localhost/hermes"
+                )
+            ),
+            initialSessions = listOf(
+                AgentSessionEntity(agentId = "hermes", sessionId = "default", title = "Hermes")
+            ),
+            initialMessages = listOf(
+                ChatMessageEntity(
+                    id = 13,
+                    agentId = "hermes",
+                    sessionId = "default",
+                    senderType = "AGENT",
+                    textContent = "Only gateway A can see this",
+                    cardId = null,
+                    cardSchema = null,
+                    timestamp = 2L
+                )
+            )
+        )
+        val viewModel = createViewModel(dao)
+        advanceUntilIdle()
+        assertTrue(
+            viewModel.uiState.value.messages.any {
+                it is ChatMessage.AgentText && it.text == "Only gateway A can see this"
+            }
+        )
+
+        viewModel.handleIntent(
+            ChatIntent.UpdateGatewayCredentials("http://127.0.0.1:3001", "")
+        )
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.messages.isEmpty())
+
+        viewModel.handleIntent(
+            ChatIntent.UpdateGatewayCredentials("http://10.0.2.2:3000", "")
+        )
+        advanceUntilIdle()
+
+        assertTrue(
+            viewModel.uiState.value.messages.any {
+                it is ChatMessage.AgentText && it.text == "Only gateway A can see this"
+            }
+        )
+    }
+
+    @Test
+    fun stoppingWhileFinalResponsePersistsDoesNotDuplicateAssistantMessage() = runTest {
+        val dao = GatedAssistantInsertChatDao(
+            initialAgents = listOf(
+                AgentEntity(
+                    agentId = "hermes",
+                    name = "Hermes",
+                    avatarUrl = "",
+                    description = "Agent",
+                    endpoint = "http://localhost/hermes"
+                )
+            ),
+            initialSessions = listOf(
+                AgentSessionEntity(agentId = "hermes", sessionId = "default", title = "Hermes")
+            )
+        )
+        val viewModel = createViewModel(dao)
+        advanceUntilIdle()
+
+        viewModel.handleIntent(ChatIntent.SendMessage("hello"))
+        runCurrent()
+        withTimeout(1_000) { dao.assistantInsertStarted.await() }
+
+        viewModel.handleIntent(ChatIntent.CancelStreaming)
+        dao.allowAssistantInsert.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(
+            1,
+            dao.messagesSnapshot().count { it.senderType == "AGENT" }
+        )
+    }
+
+    @Test
+    fun cancellationAfterUserInsertCommitRecoversTheDeliveryAsQueuedWork() = runTest {
+        val dao = CommitThenSuspendUserInsertChatDao(
+            initialAgents = listOf(
+                AgentEntity(
+                    agentId = "hermes",
+                    name = "Hermes",
+                    avatarUrl = "",
+                    description = "Agent",
+                    endpoint = "http://localhost/hermes"
+                )
+            ),
+            initialSessions = listOf(
+                AgentSessionEntity(agentId = "hermes", sessionId = "default", title = "Hermes")
+            )
+        )
+        val scheduled = mutableListOf<Int>()
+        val viewModel = createViewModel(
+            chatDao = dao,
+            retryScheduler = { messageId, _, _ -> scheduled += messageId }
+        )
+        advanceUntilIdle()
+
+        viewModel.handleIntent(ChatIntent.SendMessage("survive cancellation"))
+        runCurrent()
+        withTimeout(1_000) { dao.userInsertCommitted.await() }
+
+        viewModel.handleIntent(ChatIntent.CancelStreaming)
+        advanceUntilIdle()
+
+        val message = dao.messagesSnapshot().single { it.senderType == "USER" }
+        assertEquals("queued", message.deliveryStatus)
+        assertEquals(1, message.retryCount)
+        assertEquals(listOf(message.id), scheduled)
+    }
+
+    @Test
+    fun reopeningCompletedChatDoesNotPersistTheFinalResponseTwice() = runTest {
+        val dao = FakeChatDao(
+            initialAgents = listOf(
+                AgentEntity(
+                    agentId = "hermes",
+                    name = "Hermes",
+                    avatarUrl = "",
+                    description = "Agent",
+                    endpoint = "http://localhost/hermes"
+                )
+            ),
+            initialSessions = listOf(
+                AgentSessionEntity(agentId = "hermes", sessionId = "default", title = "Hermes")
+            )
+        )
+        val viewModel = createViewModel(dao)
+        advanceUntilIdle()
+
+        viewModel.handleIntent(ChatIntent.SendMessage("hello"))
+        advanceUntilIdle()
+        waitForCondition {
+            viewModel.uiState.value.messages.any { it is ChatMessage.AgentText }
+        }
+        val beforeReopen = viewModel.uiState.value.messages.count { it is ChatMessage.AgentText }
+
+        viewModel.handleIntent(ChatIntent.OpenChat("hermes", "default"))
+        advanceUntilIdle()
+
+        val afterReopen = viewModel.uiState.value.messages.count { it is ChatMessage.AgentText }
+        assertEquals(beforeReopen, afterReopen)
     }
 
     @Test
@@ -228,7 +550,8 @@ class ChatViewModelSessionTest {
         waitForCondition { viewModel.uiState.value.messages.any { it is ChatMessage.Command } }
 
         assertEquals(null, viewModel.uiState.value.pendingActionApproval)
-        assertEquals(ChatMessage.Command("Rejected action: send_email"), viewModel.uiState.value.messages.single())
+        val rejection = viewModel.uiState.value.messages.single()
+        assertTrue(rejection is ChatMessage.Command && rejection.text == "Rejected action: send_email")
     }
 
     @Test
@@ -259,7 +582,11 @@ class ChatViewModelSessionTest {
         advanceUntilIdle()
 
         waitForCondition { actionCalls == 1 }
-        waitForCondition { viewModel.uiState.value.messages.contains(ChatMessage.AgentText("Action complete")) }
+        waitForCondition {
+            viewModel.uiState.value.messages.any {
+                it is ChatMessage.AgentText && it.text == "Action complete"
+            }
+        }
         assertEquals(null, viewModel.uiState.value.pendingActionApproval)
     }
 
@@ -323,7 +650,7 @@ class ChatViewModelSessionTest {
             )
         )
 
-        dao.deleteDevMockAgents()
+        dao.deleteDevMockAgents(TEST_GATEWAY_CONFIG_ID)
 
         assertEquals(listOf("real-hermes"), dao.agentIds())
         assertEquals(listOf("real-hermes"), dao.sessionAgentIds())
@@ -369,7 +696,7 @@ class ChatViewModelSessionTest {
         advanceUntilIdle()
         waitForCondition { viewModel.uiState.value.activeSessionId == "session_old" }
 
-        dao.deleteSession("hermes", "session_old")
+        dao.deleteSession(TEST_GATEWAY_CONFIG_ID, "hermes", "session_old")
         advanceUntilIdle()
         advanceUntilIdle()
 
@@ -380,6 +707,7 @@ class ChatViewModelSessionTest {
 
     private fun createViewModel(
         chatDao: ChatDao,
+        retryScheduler: ((messageId: Int, gatewayBaseUrl: String, gatewayConfigId: String) -> Unit)? = null,
         onActionCall: () -> Unit = {}
     ): ChatViewModel {
         val streamProcessor = StreamProcessor(
@@ -412,7 +740,8 @@ class ChatViewModelSessionTest {
         return ChatViewModel(
             streamProcessor = streamProcessor,
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
-            chatDao = chatDao
+            chatDao = chatDao,
+            retryScheduler = retryScheduler
         )
     }
 
@@ -430,7 +759,7 @@ class ChatViewModelSessionTest {
     }
 }
 
-internal class FakeChatDao(
+internal open class FakeChatDao(
     initialAgents: List<AgentEntity> = emptyList(),
     initialSessions: List<AgentSessionEntity> = emptyList(),
     initialMessages: List<ChatMessageEntity> = emptyList(),
@@ -441,34 +770,37 @@ internal class FakeChatDao(
     private val messages = MutableStateFlow(initialMessages)
     private val thoughts = MutableStateFlow(initialThoughts)
 
-    override fun getMessages(agentId: String, sessionId: String): Flow<List<ChatMessageEntity>> =
+    override fun getMessages(gatewayConfigId: String, agentId: String, sessionId: String): Flow<List<ChatMessageEntity>> =
         messages.map { allMessages ->
             allMessages
-                .filter { it.agentId == agentId && it.sessionId == sessionId }
+                .filter { it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId }
                 .sortedBy { it.timestamp }
         }
 
-    override fun getThoughts(agentId: String, sessionId: String): Flow<List<ThoughtEntity>> =
+    override fun getThoughts(gatewayConfigId: String, agentId: String, sessionId: String): Flow<List<ThoughtEntity>> =
         thoughts.map { allThoughts ->
             allThoughts
-                .filter { it.agentId == agentId && it.sessionId == sessionId }
+                .filter { it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId }
                 .sortedBy { it.timestamp }
         }
 
-    override fun getAgents(): Flow<List<AgentEntity>> = agents
+    override fun getAgents(gatewayConfigId: String): Flow<List<AgentEntity>> =
+        agents.map { current -> current.filter { it.gatewayConfigId == gatewayConfigId } }
 
-    override fun getSessionsForAgent(agentId: String): Flow<List<AgentSessionEntity>> =
+    override fun getSessionsForAgent(gatewayConfigId: String, agentId: String): Flow<List<AgentSessionEntity>> =
         sessions.map { allSessions ->
             allSessions
-                .filter { it.agentId == agentId }
+                .filter { it.gatewayConfigId == gatewayConfigId && it.agentId == agentId }
                 .sortedWith(sessionComparator)
         }
 
-    override fun getInboxSummaries(): Flow<List<AgentInboxSummary>> = flowOf(emptyList())
+    override fun getInboxSummaries(gatewayConfigId: String): Flow<List<AgentInboxSummary>> = flowOf(emptyList())
 
     override suspend fun insertAgent(agent: AgentEntity) {
         agents.update { current ->
-            (current.filterNot { it.agentId == agent.agentId } + agent)
+            (current.filterNot {
+                it.gatewayConfigId == agent.gatewayConfigId && it.agentId == agent.agentId
+            } + agent)
                 .sortedBy { it.agentId }
         }
     }
@@ -479,36 +811,204 @@ internal class FakeChatDao(
         return nextId.toLong()
     }
 
-    override suspend fun getMessageById(messageId: Int): ChatMessageEntity? =
-        messages.value.firstOrNull { it.id == messageId }
+    override suspend fun getMessageById(messageId: Int, gatewayConfigId: String): ChatMessageEntity? =
+        messages.value.firstOrNull { it.id == messageId && it.gatewayConfigId == gatewayConfigId }
 
-    override suspend fun deleteMessage(messageId: Int) {
-        messages.update { current -> current.filterNot { it.id == messageId } }
+    override suspend fun getMessageByClientRequestId(
+        gatewayConfigId: String,
+        clientRequestId: String
+    ): ChatMessageEntity? = messages.value.firstOrNull {
+        it.gatewayConfigId == gatewayConfigId && it.clientRequestId == clientRequestId
     }
 
-    override suspend fun getRetryableUserMessages(): List<ChatMessageEntity> = messages.value
-        .filter { it.senderType == "USER" && it.deliveryStatus in setOf("failed", "queued") }
+    override suspend fun deleteMessage(messageId: Int, gatewayConfigId: String) {
+        messages.update { current ->
+            current.filterNot { it.id == messageId && it.gatewayConfigId == gatewayConfigId }
+        }
+    }
+
+    override suspend fun getRetryableUserMessages(gatewayConfigId: String): List<ChatMessageEntity> = messages.value
+        .filter {
+            it.gatewayConfigId == gatewayConfigId &&
+                it.senderType == "USER" &&
+                it.deliveryStatus in setOf("failed", "queued")
+        }
+        .sortedBy { it.timestamp }
+
+    override suspend fun getPendingUserMessages(gatewayConfigId: String): List<ChatMessageEntity> = messages.value
+        .filter {
+            it.gatewayConfigId == gatewayConfigId &&
+                it.senderType == "USER" &&
+                it.deliveryStatus in setOf("sending", "failed", "queued")
+        }
         .sortedBy { it.timestamp }
 
     override suspend fun updateMessageDeliveryStatus(
         messageId: Int,
+        gatewayConfigId: String,
         status: String,
         timestamp: Long,
         retryIncrement: Int
-    ) {
+    ): Int {
+        var updated = 0
         messages.update { current ->
             current.map { message ->
-                if (message.id == messageId) {
+                if (message.id == messageId && message.gatewayConfigId == gatewayConfigId) {
+                    updated++
                     message.copy(
                         deliveryStatus = status,
                         retryCount = message.retryCount + retryIncrement,
-                        timestamp = timestamp
+                        deliveryUpdatedAt = timestamp
                     )
                 } else {
                     message
                 }
             }
         }
+        return updated
+    }
+
+    override suspend fun claimMessageForRetry(
+        messageId: Int,
+        gatewayConfigId: String,
+        timestamp: Long,
+        staleBefore: Long
+    ): Int {
+        val message = getMessageById(messageId, gatewayConfigId) ?: return 0
+        val retryable = message.deliveryStatus in setOf("failed", "queued") ||
+            (message.deliveryStatus == "sending" && message.deliveryUpdatedAt <= staleBefore)
+        if (message.senderType != "USER" || !retryable) return 0
+        return updateMessageDeliveryStatus(messageId, gatewayConfigId, "sending", timestamp)
+    }
+
+    override suspend fun requeueMessageAfterFailure(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        timestamp: Long
+    ): Int {
+        if (!isMessageClaimActive(messageId, gatewayConfigId, claimedAt)) return 0
+        return updateMessageDeliveryStatus(
+            messageId,
+            gatewayConfigId,
+            "queued",
+            timestamp,
+            retryIncrement = 1
+        )
+    }
+
+    override suspend fun releaseRetryClaim(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        timestamp: Long
+    ): Int {
+        if (!isMessageClaimActive(messageId, gatewayConfigId, claimedAt)) return 0
+        return updateMessageDeliveryStatus(messageId, gatewayConfigId, "queued", timestamp)
+    }
+
+    override suspend fun getPendingMessageIdsForSession(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String
+    ): List<Int> = messages.value.filter {
+        it.gatewayConfigId == gatewayConfigId &&
+            it.agentId == agentId &&
+            it.sessionId == sessionId &&
+            it.senderType == "USER" &&
+            it.deliveryStatus in setOf("sending", "queued", "failed")
+    }.map { it.id }
+
+    override suspend fun getPendingMessageIdsForAgent(
+        gatewayConfigId: String,
+        agentId: String
+    ): List<Int> = messages.value.filter {
+        it.gatewayConfigId == gatewayConfigId &&
+            it.agentId == agentId &&
+            it.senderType == "USER" &&
+            it.deliveryStatus in setOf("sending", "queued", "failed")
+    }.map { it.id }
+
+    override suspend fun markMessageGatewayChanged(messageId: Int, gatewayConfigId: String): Int {
+        val message = getMessageById(messageId, gatewayConfigId) ?: return 0
+        if (message.senderType != "USER" || message.deliveryStatus !in setOf("sending", "queued", "failed")) return 0
+        return updateMessageDeliveryStatus(messageId, gatewayConfigId, "gateway_changed", message.timestamp)
+    }
+
+    override suspend fun markClaimGatewayChanged(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        timestamp: Long
+    ): Int {
+        if (!isMessageClaimActive(messageId, gatewayConfigId, claimedAt)) return 0
+        return updateMessageDeliveryStatus(messageId, gatewayConfigId, "gateway_changed", timestamp)
+    }
+
+    override suspend fun isMessageSending(messageId: Int, gatewayConfigId: String): Boolean =
+        getMessageById(messageId, gatewayConfigId)?.deliveryStatus == "sending"
+
+    override suspend fun isMessageClaimActive(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long
+    ): Boolean = getMessageById(messageId, gatewayConfigId)?.let {
+        it.deliveryStatus == "sending" && it.deliveryUpdatedAt == claimedAt
+    } == true
+
+    override suspend fun renewMessageClaim(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        renewedAt: Long
+    ): Int {
+        if (!isMessageClaimActive(messageId, gatewayConfigId, claimedAt)) return 0
+        return updateMessageDeliveryStatus(messageId, gatewayConfigId, "sending", renewedAt)
+    }
+
+    override suspend fun markMessageSent(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        timestamp: Long
+    ): Int {
+        if (!isMessageClaimActive(messageId, gatewayConfigId, claimedAt)) return 0
+        return updateMessageDeliveryStatus(messageId, gatewayConfigId, "sent", timestamp)
+    }
+
+    override suspend fun blockPendingMessagesForGatewayChange(gatewayConfigId: String) {
+        messages.update { current ->
+            current.map { message ->
+                if (
+                    message.gatewayConfigId == gatewayConfigId &&
+                    message.senderType == "USER" &&
+                    message.deliveryStatus in setOf("sending", "queued", "failed")
+                ) {
+                    message.copy(deliveryStatus = "gateway_changed")
+                } else {
+                    message
+                }
+            }
+        }
+    }
+
+    override suspend fun releaseAllSendingClaims(gatewayConfigId: String, timestamp: Long): Int {
+        var updated = 0
+        messages.update { current ->
+            current.map { message ->
+                if (
+                    message.gatewayConfigId == gatewayConfigId &&
+                    message.senderType == "USER" &&
+                    message.deliveryStatus == "sending"
+                ) {
+                    updated++
+                    message.copy(deliveryStatus = "queued", deliveryUpdatedAt = timestamp)
+                } else {
+                    message
+                }
+            }
+        }
+        return updated
     }
 
     override suspend fun insertThought(thought: ThoughtEntity) {
@@ -517,12 +1017,17 @@ internal class FakeChatDao(
 
     override suspend fun upsertSession(session: AgentSessionEntity) {
         sessions.update { current ->
-            (current.filterNot { it.agentId == session.agentId && it.sessionId == session.sessionId } + session)
+            (current.filterNot {
+                it.gatewayConfigId == session.gatewayConfigId &&
+                    it.agentId == session.agentId &&
+                    it.sessionId == session.sessionId
+            } + session)
                 .sortedWith(sessionComparator)
         }
     }
 
     override suspend fun updateSessionSummary(
+        gatewayConfigId: String,
         agentId: String,
         sessionId: String,
         summary: String,
@@ -530,7 +1035,7 @@ internal class FakeChatDao(
     ) {
         sessions.update { current ->
             current.map { session ->
-                if (session.agentId == agentId && session.sessionId == sessionId) {
+                if (session.gatewayConfigId == gatewayConfigId && session.agentId == agentId && session.sessionId == sessionId) {
                     session.copy(summary = summary, lastActivityAt = lastActivityAt)
                 } else {
                     session
@@ -539,29 +1044,29 @@ internal class FakeChatDao(
         }
     }
 
-    override suspend fun clearMessagesForSession(agentId: String, sessionId: String) {
+    override suspend fun clearMessagesForSession(gatewayConfigId: String, agentId: String, sessionId: String) {
         messages.update { current ->
-            current.filterNot { it.agentId == agentId && it.sessionId == sessionId }
+            current.filterNot { it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId }
         }
     }
 
-    override suspend fun clearThoughtsForSession(agentId: String, sessionId: String) {
+    override suspend fun clearThoughtsForSession(gatewayConfigId: String, agentId: String, sessionId: String) {
         thoughts.update { current ->
-            current.filterNot { it.agentId == agentId && it.sessionId == sessionId }
+            current.filterNot { it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId }
         }
     }
 
-    override suspend fun deleteSession(agentId: String, sessionId: String) {
+    override suspend fun deleteSession(gatewayConfigId: String, agentId: String, sessionId: String) {
         sessions.update { current ->
-            current.filterNot { it.agentId == agentId && it.sessionId == sessionId }
+            current.filterNot { it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId }
                 .sortedWith(sessionComparator)
         }
     }
 
-    override suspend fun renameSession(agentId: String, sessionId: String, title: String) {
+    override suspend fun renameSession(gatewayConfigId: String, agentId: String, sessionId: String, title: String) {
         sessions.update { current ->
             current.map { session ->
-                if (session.agentId == agentId && session.sessionId == sessionId) {
+                if (session.gatewayConfigId == gatewayConfigId && session.agentId == agentId && session.sessionId == sessionId) {
                     session.copy(title = title)
                 } else {
                     session
@@ -570,10 +1075,10 @@ internal class FakeChatDao(
         }
     }
 
-    override suspend fun setSessionPinned(agentId: String, sessionId: String, pinned: Boolean) {
+    override suspend fun setSessionPinned(gatewayConfigId: String, agentId: String, sessionId: String, pinned: Boolean) {
         sessions.update { current ->
             current.map { session ->
-                if (session.agentId == agentId && session.sessionId == sessionId) {
+                if (session.gatewayConfigId == gatewayConfigId && session.agentId == agentId && session.sessionId == sessionId) {
                     session.copy(pinned = pinned)
                 } else {
                     session
@@ -582,10 +1087,10 @@ internal class FakeChatDao(
         }
     }
 
-    override suspend fun setSessionArchived(agentId: String, sessionId: String, archived: Boolean) {
+    override suspend fun setSessionArchived(gatewayConfigId: String, agentId: String, sessionId: String, archived: Boolean) {
         sessions.update { current ->
             current.map { session ->
-                if (session.agentId == agentId && session.sessionId == sessionId) {
+                if (session.gatewayConfigId == gatewayConfigId && session.agentId == agentId && session.sessionId == sessionId) {
                     session.copy(archived = archived)
                 } else {
                     session
@@ -594,46 +1099,92 @@ internal class FakeChatDao(
         }
     }
 
-    override suspend fun clearMessages() {
-        messages.value = emptyList()
+    override suspend fun clearMessages(gatewayConfigId: String) {
+        messages.update { rows -> rows.filterNot { it.gatewayConfigId == gatewayConfigId } }
     }
 
-    override suspend fun clearThoughts() {
-        thoughts.value = emptyList()
+    override suspend fun clearThoughts(gatewayConfigId: String) {
+        thoughts.update { rows -> rows.filterNot { it.gatewayConfigId == gatewayConfigId } }
     }
 
-    override suspend fun getDevMockAgentIds(): List<String> = agents.value
+    override suspend fun getDevMockAgentIds(gatewayConfigId: String): List<String> = agents.value
         .filter { agent ->
-            agent.endpoint.contains("/api/mock-agents/") ||
-                agent.endpoint.startsWith("http://10.0.2.2:") ||
-                agent.endpoint.startsWith("http://localhost:") ||
-                agent.endpoint.startsWith("http://127.0.0.1:")
+            agent.gatewayConfigId == gatewayConfigId && (
+                agent.endpoint.contains("/api/mock-agents/") ||
+                    agent.endpoint.startsWith("http://10.0.2.2:") ||
+                    agent.endpoint.startsWith("http://localhost:") ||
+                    agent.endpoint.startsWith("http://127.0.0.1:")
+                )
         }
         .map { it.agentId }
 
-    override suspend fun deleteMessagesForAgents(agentIds: List<String>) {
-        messages.update { current -> current.filterNot { it.agentId in agentIds } }
+    override suspend fun deleteMessagesForAgents(gatewayConfigId: String, agentIds: List<String>) {
+        messages.update { current ->
+            current.filterNot { it.gatewayConfigId == gatewayConfigId && it.agentId in agentIds }
+        }
     }
 
-    override suspend fun deleteThoughtsForAgents(agentIds: List<String>) {
-        thoughts.update { current -> current.filterNot { it.agentId in agentIds } }
+    override suspend fun deleteThoughtsForAgents(gatewayConfigId: String, agentIds: List<String>) {
+        thoughts.update { current ->
+            current.filterNot { it.gatewayConfigId == gatewayConfigId && it.agentId in agentIds }
+        }
     }
 
-    override suspend fun deleteSessionsForAgents(agentIds: List<String>) {
-        sessions.update { current -> current.filterNot { it.agentId in agentIds } }
+    override suspend fun deleteSessionsForAgents(gatewayConfigId: String, agentIds: List<String>) {
+        sessions.update { current ->
+            current.filterNot { it.gatewayConfigId == gatewayConfigId && it.agentId in agentIds }
+        }
     }
 
-    override suspend fun deleteAgentsByIds(agentIds: List<String>) {
-        agents.update { current -> current.filterNot { it.agentId in agentIds } }
+    override suspend fun deleteAgentsByIds(gatewayConfigId: String, agentIds: List<String>) {
+        agents.update { current ->
+            current.filterNot { it.gatewayConfigId == gatewayConfigId && it.agentId in agentIds }
+        }
     }
 
-    override suspend fun deleteDevMockAgents() {
-        val agentIds = getDevMockAgentIds()
+    override suspend fun adoptLegacyMessages(gatewayConfigId: String) {
+        messages.update { rows ->
+            rows.map { if (it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID) it.copy(gatewayConfigId = gatewayConfigId) else it }
+        }
+    }
+
+    override suspend fun adoptLegacyThoughts(gatewayConfigId: String) {
+        thoughts.update { rows ->
+            rows.map { if (it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID) it.copy(gatewayConfigId = gatewayConfigId) else it }
+        }
+    }
+
+    override suspend fun adoptLegacySessions(gatewayConfigId: String) {
+        sessions.update { rows ->
+            rows.map { if (it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID) it.copy(gatewayConfigId = gatewayConfigId) else it }
+        }
+    }
+
+    override suspend fun adoptLegacyAgents(gatewayConfigId: String) {
+        agents.update { rows ->
+            rows.map { if (it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID) it.copy(gatewayConfigId = gatewayConfigId) else it }
+        }
+    }
+
+    override suspend fun countLegacyGatewayRows(): Int =
+        messages.value.count { it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID } +
+            thoughts.value.count { it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID } +
+            sessions.value.count { it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID } +
+            agents.value.count { it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID }
+
+    override suspend fun countGatewayRows(gatewayConfigId: String): Int =
+        messages.value.count { it.gatewayConfigId == gatewayConfigId } +
+            thoughts.value.count { it.gatewayConfigId == gatewayConfigId } +
+            sessions.value.count { it.gatewayConfigId == gatewayConfigId } +
+            agents.value.count { it.gatewayConfigId == gatewayConfigId }
+
+    override suspend fun deleteDevMockAgents(gatewayConfigId: String) {
+        val agentIds = getDevMockAgentIds(gatewayConfigId)
         if (agentIds.isEmpty()) return
-        deleteMessagesForAgents(agentIds)
-        deleteThoughtsForAgents(agentIds)
-        deleteSessionsForAgents(agentIds)
-        deleteAgentsByIds(agentIds)
+        deleteMessagesForAgents(gatewayConfigId, agentIds)
+        deleteThoughtsForAgents(gatewayConfigId, agentIds)
+        deleteSessionsForAgents(gatewayConfigId, agentIds)
+        deleteAgentsByIds(gatewayConfigId, agentIds)
     }
 
     fun agentIds(): List<String> = agents.value.map { it.agentId }.sorted()
@@ -648,9 +1199,147 @@ internal class FakeChatDao(
 
     fun thoughtSessionIds(): List<String> = thoughts.value.map { it.sessionId }.distinct().sorted()
 
+    fun messagesSnapshot(): List<ChatMessageEntity> = messages.value
+
     companion object {
         private val sessionComparator =
             compareByDescending<AgentSessionEntity> { it.lastActivityAt }
                 .thenByDescending { it.createdAt }
     }
 }
+
+internal class GatedAssistantInsertChatDao(
+    initialAgents: List<AgentEntity>,
+    initialSessions: List<AgentSessionEntity>
+) : FakeChatDao(
+    initialAgents = initialAgents,
+    initialSessions = initialSessions
+) {
+    val assistantInsertStarted = CompletableDeferred<Unit>()
+    val allowAssistantInsert = CompletableDeferred<Unit>()
+
+    override suspend fun insertMessage(message: ChatMessageEntity): Long {
+        if (message.senderType == "AGENT") {
+            assistantInsertStarted.complete(Unit)
+            allowAssistantInsert.await()
+        }
+        return super.insertMessage(message)
+    }
+}
+
+internal class CommitThenSuspendUserInsertChatDao(
+    initialAgents: List<AgentEntity>,
+    initialSessions: List<AgentSessionEntity>
+) : FakeChatDao(
+    initialAgents = initialAgents,
+    initialSessions = initialSessions
+) {
+    val userInsertCommitted = CompletableDeferred<Unit>()
+
+    override suspend fun insertMessage(message: ChatMessageEntity): Long {
+        val id = super.insertMessage(message)
+        if (message.senderType == "USER") {
+            userInsertCommitted.complete(Unit)
+            kotlinx.coroutines.awaitCancellation()
+        }
+        return id
+    }
+}
+
+private fun AgentEntity(
+    agentId: String,
+    name: String,
+    avatarUrl: String,
+    description: String,
+    endpoint: String,
+    agentType: String = "hermes",
+    status: String = "connected",
+    capabilities: String = "",
+    runtimeCapabilitiesJson: String = "",
+    validatedAt: Long = 0L
+): AgentEntity = com.universal.messenger.db.AgentEntity(
+    gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
+    agentId = agentId,
+    name = name,
+    avatarUrl = avatarUrl,
+    description = description,
+    endpoint = endpoint,
+    agentType = agentType,
+    status = status,
+    capabilities = capabilities,
+    runtimeCapabilitiesJson = runtimeCapabilitiesJson,
+    validatedAt = validatedAt
+)
+
+private fun AgentSessionEntity(
+    agentId: String,
+    sessionId: String,
+    title: String,
+    summary: String = "",
+    status: String = "active",
+    createdAt: Long = 0L,
+    lastActivityAt: Long = 0L,
+    pinned: Boolean = false,
+    archived: Boolean = false
+): AgentSessionEntity = com.universal.messenger.db.AgentSessionEntity(
+    gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
+    agentId = agentId,
+    sessionId = sessionId,
+    title = title,
+    summary = summary,
+    status = status,
+    createdAt = createdAt,
+    lastActivityAt = lastActivityAt,
+    pinned = pinned,
+    archived = archived
+)
+
+private fun ChatMessageEntity(
+    id: Int = 0,
+    agentId: String = "hermes",
+    sessionId: String = "default",
+    senderType: String,
+    textContent: String?,
+    cardId: String?,
+    cardSchema: String?,
+    timestamp: Long,
+    deliveryStatus: String = "sent",
+    retryCount: Int = 0,
+    clientRequestId: String = "",
+    deliveryUpdatedAt: Long = timestamp
+): ChatMessageEntity = com.universal.messenger.db.ChatMessageEntity(
+    id = id,
+    gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
+    agentId = agentId,
+    sessionId = sessionId,
+    senderType = senderType,
+    textContent = textContent,
+    cardId = cardId,
+    cardSchema = cardSchema,
+    timestamp = timestamp,
+    deliveryStatus = deliveryStatus,
+    retryCount = retryCount,
+    clientRequestId = clientRequestId,
+    deliveryUpdatedAt = deliveryUpdatedAt
+)
+
+private fun ThoughtEntity(
+    id: Int = 0,
+    agentId: String = "hermes",
+    sessionId: String = "default",
+    state: String,
+    activity: String,
+    thought: String?,
+    connector: String?,
+    timestamp: Long
+): ThoughtEntity = com.universal.messenger.db.ThoughtEntity(
+    id = id,
+    gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
+    agentId = agentId,
+    sessionId = sessionId,
+    state = state,
+    activity = activity,
+    thought = thought,
+    connector = connector,
+    timestamp = timestamp
+)

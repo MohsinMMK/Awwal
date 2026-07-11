@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.SduiWidgetType
+import com.universal.messenger.BuildConfig
 import com.universal.messenger.model.ExtractedOcrSummary
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
@@ -26,6 +27,9 @@ import com.universal.messenger.ui.google.CalendarEventCard
 import com.universal.messenger.ui.google.GmailListCard
 import com.universal.messenger.ui.google.GoogleApprovalCard
 import kotlinx.serialization.json.*
+
+private const val MAX_SDUI_DEPTH = 4
+private const val MAX_SDUI_CHILDREN = 20
 
 val SlateBackground: Color
     @Composable
@@ -50,7 +54,7 @@ val SlateTextSecondary: Color
 val AccentSuccess: Color
     @Composable
     @ReadOnlyComposable
-    get() = MaterialTheme.colorScheme.tertiary
+    get() = LocalHermesTokens.current.semantic.success
 
 @Composable
 fun GenerativeUiRenderer(
@@ -58,22 +62,56 @@ fun GenerativeUiRenderer(
     onActionClick: (action: String, payload: Map<String, String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    RenderSduiNode(schema, onActionClick, modifier, depth = 0)
+}
+
+@Composable
+private fun RenderSduiNode(
+    schema: JsonObject,
+    onActionClick: (action: String, payload: Map<String, String>) -> Unit,
+    modifier: Modifier,
+    depth: Int
+) {
+    if (depth > MAX_SDUI_DEPTH) {
+        RenderUnknownWidget(
+            type = "Nested content limit reached",
+            schema = JsonObject(emptyMap()),
+            modifier = modifier
+        )
+        return
+    }
     val dispatch = schema.toSduiDispatch()
 
     when (dispatch.widgetType) {
-        SduiWidgetType.Card -> RenderCard(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.Card -> RenderCard(dispatch.payload, onActionClick, modifier, depth)
         SduiWidgetType.Text -> RenderText(dispatch.payload, modifier)
-        SduiWidgetType.Row -> RenderRow(dispatch.payload, onActionClick, modifier)
-        SduiWidgetType.Column -> RenderColumn(dispatch.payload, onActionClick, modifier)
+        SduiWidgetType.Row -> RenderRow(dispatch.payload, onActionClick, modifier, depth)
+        SduiWidgetType.Column -> RenderColumn(dispatch.payload, onActionClick, modifier, depth)
         SduiWidgetType.Button -> RenderButton(dispatch.payload, onActionClick, modifier)
         SduiWidgetType.FlightOption -> RenderFlightOption(dispatch.payload, modifier)
         SduiWidgetType.StatusBanner -> RenderStatusBanner(dispatch.payload, modifier)
         SduiWidgetType.IntegrationBadge -> RenderIntegrationBadge(dispatch.payload, modifier)
         SduiWidgetType.MapItinerary -> RenderMapItinerary(dispatch.payload, modifier)
-        SduiWidgetType.GmailList -> GmailListCard(dispatch.payload, onActionClick, modifier)
-        SduiWidgetType.CalendarEvent -> CalendarEventCard(dispatch.payload, onActionClick, modifier)
-        SduiWidgetType.GoogleActionApproval -> GoogleApprovalCard(dispatch.payload, onActionClick, modifier)
-        SduiWidgetType.FileOcrCard -> RenderFileOcrCard(dispatch.payload, modifier)
+        SduiWidgetType.GmailList -> if (BuildConfig.DEBUG) {
+            GmailListCard(dispatch.payload, onActionClick, modifier)
+        } else {
+            RenderUnknownWidget("Integration preview unavailable", schema, modifier)
+        }
+        SduiWidgetType.CalendarEvent -> if (BuildConfig.DEBUG) {
+            CalendarEventCard(dispatch.payload, onActionClick, modifier)
+        } else {
+            RenderUnknownWidget("Integration preview unavailable", schema, modifier)
+        }
+        SduiWidgetType.GoogleActionApproval -> if (BuildConfig.DEBUG) {
+            GoogleApprovalCard(dispatch.payload, onActionClick, modifier)
+        } else {
+            RenderUnknownWidget("Integration approval unavailable", schema, modifier)
+        }
+        SduiWidgetType.FileOcrCard -> if (BuildConfig.DEBUG) {
+            RenderFileOcrCard(dispatch.payload, modifier)
+        } else {
+            RenderUnknownWidget("Attachment analysis unavailable", schema, modifier)
+        }
         SduiWidgetType.ExpenseChart -> RenderExpenseChart(dispatch.payload, onActionClick, modifier)
         null -> RenderUnknownWidget(dispatch.rawType, schema, modifier)
     }
@@ -86,7 +124,7 @@ private data class SduiDispatch(
 )
 
 private fun JsonObject.toSduiDispatch(): SduiDispatch {
-    val rawType = this["type"]?.jsonPrimitive?.contentOrNull
+    val rawType = (this["type"] as? JsonPrimitive)?.contentOrNull
     val payload = this["payload"] as? JsonObject ?: this
     return SduiDispatch(
         rawType = rawType,
@@ -94,6 +132,12 @@ private fun JsonObject.toSduiDispatch(): SduiDispatch {
         payload = payload
     )
 }
+
+private fun JsonObject.safeString(key: String, maxLength: Int = 500): String =
+    (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty().take(maxLength)
+
+private fun JsonObject.safeArray(key: String): JsonArray =
+    this[key] as? JsonArray ?: JsonArray(emptyList())
 
 @Composable
 private fun RenderUnknownWidget(
@@ -118,10 +162,11 @@ private fun RenderUnknownWidget(
 private fun RenderCard(
     schema: JsonObject,
     onActionClick: (String, Map<String, String>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    depth: Int
 ) {
-    val title = schema["title"]?.jsonPrimitive?.content ?: ""
-    val children = schema["children"]?.jsonArray ?: JsonArray(emptyList())
+    val title = schema["title"]?.jsonPrimitive?.contentOrNull.orEmpty().take(160)
+    val children = (schema["children"] as? JsonArray).orEmpty().take(MAX_SDUI_CHILDREN)
 
     HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
@@ -137,10 +182,11 @@ private fun RenderCard(
         }
         children.forEach { child ->
             if (child is JsonObject) {
-                GenerativeUiRenderer(
+                RenderSduiNode(
                     schema = child,
                     onActionClick = onActionClick,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = 8.dp),
+                    depth = depth + 1
                 )
             }
         }
@@ -149,8 +195,8 @@ private fun RenderCard(
 
 @Composable
 private fun RenderText(schema: JsonObject, modifier: Modifier = Modifier) {
-    val text = schema["text"]?.jsonPrimitive?.content ?: ""
-    val style = schema["style"]?.jsonPrimitive?.content ?: "body"
+    val text = schema.safeString("text", maxLength = 4_000)
+    val style = schema.safeString("style", maxLength = 32).ifBlank { "body" }
 
     Text(
         text = text,
@@ -165,9 +211,10 @@ private fun RenderText(schema: JsonObject, modifier: Modifier = Modifier) {
 private fun RenderRow(
     schema: JsonObject,
     onActionClick: (String, Map<String, String>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    depth: Int
 ) {
-    val children = schema["children"]?.jsonArray ?: JsonArray(emptyList())
+    val children = (schema["children"] as? JsonArray).orEmpty().take(MAX_SDUI_CHILDREN)
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -176,10 +223,11 @@ private fun RenderRow(
     ) {
         children.forEach { child ->
             if (child is JsonObject) {
-                GenerativeUiRenderer(
+                RenderSduiNode(
                     schema = child,
                     onActionClick = onActionClick,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    depth = depth + 1
                 )
             }
         }
@@ -190,9 +238,10 @@ private fun RenderRow(
 private fun RenderColumn(
     schema: JsonObject,
     onActionClick: (String, Map<String, String>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    depth: Int
 ) {
-    val children = schema["children"]?.jsonArray ?: JsonArray(emptyList())
+    val children = (schema["children"] as? JsonArray).orEmpty().take(MAX_SDUI_CHILDREN)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -200,9 +249,11 @@ private fun RenderColumn(
     ) {
         children.forEach { child ->
             if (child is JsonObject) {
-                GenerativeUiRenderer(
+                RenderSduiNode(
                     schema = child,
-                    onActionClick = onActionClick
+                    onActionClick = onActionClick,
+                    modifier = Modifier,
+                    depth = depth + 1
                 )
             }
         }
@@ -215,16 +266,17 @@ private fun RenderButton(
     onActionClick: (String, Map<String, String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val label = schema["label"]?.jsonPrimitive?.content ?: ""
-    val action = schema["action"]?.jsonPrimitive?.content ?: ""
-    val payloadObj = schema["payload"]?.jsonObject ?: JsonObject(emptyMap())
+    val label = schema.safeString("label", maxLength = 120)
+    val action = schema.safeString("action", maxLength = 120)
+    val payloadObj = schema["payload"] as? JsonObject ?: JsonObject(emptyMap())
     
-    val payload = payloadObj.entries.associate {
-        it.key to it.value.jsonPrimitive.content
-    }
+    val payload = payloadObj.entries.mapNotNull { (key, value) ->
+        (value as? JsonPrimitive)?.contentOrNull?.take(500)?.let { key.take(120) to it }
+    }.toMap()
 
     OutlinedButton(
         onClick = { onActionClick(action, payload) },
+        enabled = label.isNotBlank() && action.isNotBlank(),
         modifier = modifier.fillMaxWidth()
     ) {
         Text(
@@ -237,11 +289,11 @@ private fun RenderButton(
 
 @Composable
 private fun RenderFlightOption(schema: JsonObject, modifier: Modifier = Modifier) {
-    val airline = schema["airline"]?.jsonPrimitive?.content ?: ""
-    val price = schema["price"]?.jsonPrimitive?.content ?: ""
-    val duration = schema["duration"]?.jsonPrimitive?.content ?: ""
-    val departure = schema["departure"]?.jsonPrimitive?.content ?: ""
-    val arrival = schema["arrival"]?.jsonPrimitive?.content ?: ""
+    val airline = schema.safeString("airline", 120)
+    val price = schema.safeString("price", 80)
+    val duration = schema.safeString("duration", 80)
+    val departure = schema.safeString("departure", 80)
+    val arrival = schema.safeString("arrival", 80)
 
     HermesDocumentCard(
         modifier = modifier,
@@ -262,15 +314,15 @@ private fun RenderFlightOption(schema: JsonObject, modifier: Modifier = Modifier
                 Text("$departure → $arrival", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Text(duration, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
-            HermesStatusPill(text = price.ifBlank { "Price" }, accent = AccentSuccess)
+            HermesStatusPill(text = price.ifBlank { "Price unavailable" }, accent = AccentSuccess)
         }
     }
 }
 
 @Composable
 private fun RenderStatusBanner(schema: JsonObject, modifier: Modifier = Modifier) {
-    val title = schema["title"]?.jsonPrimitive?.content ?: ""
-    val subtitle = schema["subtitle"]?.jsonPrimitive?.content ?: ""
+    val title = schema.safeString("title", 120)
+    val subtitle = schema.safeString("subtitle", 500)
 
     HermesDocumentCard(
         modifier = modifier,
@@ -290,7 +342,7 @@ private fun RenderStatusBanner(schema: JsonObject, modifier: Modifier = Modifier
 
 @Composable
 private fun RenderIntegrationBadge(schema: JsonObject, modifier: Modifier = Modifier) {
-    val integrations = schema["integrations"]?.jsonArray ?: JsonArray(emptyList())
+    val integrations = schema.safeArray("integrations").take(12)
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -298,8 +350,8 @@ private fun RenderIntegrationBadge(schema: JsonObject, modifier: Modifier = Modi
     ) {
         integrations.forEach { item ->
             if (item is JsonObject) {
-                val name = item["name"]?.jsonPrimitive?.content ?: ""
-                val status = item["status"]?.jsonPrimitive?.content ?: ""
+                val name = item.safeString("name", 80)
+                val status = item.safeString("status", 80)
                 HermesStatusPill(
                     text = if (status.isBlank()) name else "$name • $status",
                     accent = MaterialTheme.colorScheme.onSurfaceVariant
@@ -311,9 +363,9 @@ private fun RenderIntegrationBadge(schema: JsonObject, modifier: Modifier = Modi
 
 @Composable
 private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier) {
-    val origin = schema["origin"]?.jsonPrimitive?.content ?: "JFK"
-    val destination = schema["destination"]?.jsonPrimitive?.content ?: "LAX"
-    val duration = schema["duration"]?.jsonPrimitive?.content ?: "6h 15m"
+    val origin = schema.safeString("origin", 80).ifBlank { "Origin unavailable" }
+    val destination = schema.safeString("destination", 80).ifBlank { "Destination unavailable" }
+    val duration = schema.safeString("duration", 80).ifBlank { "Duration unavailable" }
     val routeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val destinationColor = MaterialTheme.colorScheme.onSurface
     val successColor = MaterialTheme.colorScheme.tertiary
@@ -398,7 +450,7 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "ORIGIN",
+                    text = "Origin",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium
@@ -418,7 +470,7 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "DEST",
+                    text = "Destination",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium
@@ -430,7 +482,7 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 16.dp)
             ) {
-                HermesStatusPill(text = "DIRECT • $duration", accent = AccentSuccess)
+                HermesStatusPill(text = "Direct • $duration", accent = AccentSuccess)
             }
         }
     }
@@ -442,8 +494,8 @@ private fun RenderExpenseChart(
     onActionClick: (String, Map<String, String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val total = schema["total"]?.jsonPrimitive?.content ?: "$1,240"
-    val categories = schema["categories"]?.jsonArray ?: JsonArray(emptyList())
+    val total = schema.safeString("total", 80).ifBlank { "Total unavailable" }
+    val categories = schema.safeArray("categories").take(20)
     HermesDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
         borderColor = LocalHermesTokens.current.borders.default
@@ -460,7 +512,7 @@ private fun RenderExpenseChart(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "TOTAL",
+                text = "Total",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
@@ -474,16 +526,15 @@ private fun RenderExpenseChart(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
         ) {
-            categories.forEach { catItem ->
+            categories.forEachIndexed { index, catItem ->
                 if (catItem is JsonObject) {
-                    val name = catItem["name"]?.jsonPrimitive?.content ?: ""
-                    val amount = catItem["amount"]?.jsonPrimitive?.content ?: ""
-                    val ratio = catItem["ratio"]?.jsonPrimitive?.float ?: 0f
-                    val colorHex = catItem["color"]?.jsonPrimitive?.content ?: "#FFFFFF"
-                    val color = try {
-                        Color(android.graphics.Color.parseColor(colorHex))
-                    } catch (_: Exception) {
-                        MaterialTheme.colorScheme.primary
+                    val name = catItem.safeString("name", 100)
+                    val amount = catItem.safeString("amount", 80)
+                    val ratio = (catItem["ratio"] as? JsonPrimitive)?.floatOrNull ?: 0f
+                    val color = when (index % 3) {
+                        0 -> MaterialTheme.colorScheme.primary
+                        1 -> MaterialTheme.colorScheme.secondary
+                        else -> MaterialTheme.colorScheme.tertiary
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
@@ -527,7 +578,7 @@ private fun RenderExpenseChart(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "Export PDF Receipt",
+                text = "Export PDF receipt",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -538,17 +589,17 @@ private fun RenderExpenseChart(
 @Composable
 private fun RenderFileOcrCard(schema: JsonObject, modifier: Modifier = Modifier) {
     val extractedFields = (schema["extractedFields"] as? JsonObject)
-        ?.mapValues { (_, value) -> value.jsonPrimitive.contentOrNull ?: "—" }
+        ?.mapValues { (_, value) -> (value as? JsonPrimitive)?.contentOrNull ?: "—" }
         .orEmpty()
 
     FileOcrSummaryCard(
         summary = ExtractedOcrSummary(
-            fileName = schema["fileName"]?.jsonPrimitive?.content ?: "attachment",
-            fileType = schema["fileType"]?.jsonPrimitive?.content ?: "file",
-            summary = schema["summary"]?.jsonPrimitive?.content ?: "OCR summary pending.",
-            confidenceLabel = schema["confidenceLabel"]?.jsonPrimitive?.content ?: "Mock confidence",
+            fileName = schema.safeString("fileName", 160).ifBlank { "attachment" },
+            fileType = schema.safeString("fileType", 80).ifBlank { "file" },
+            summary = schema.safeString("summary", 2_000).ifBlank { "No summary provided." },
+            confidenceLabel = schema.safeString("confidenceLabel", 80).ifBlank { "Confidence not provided" },
             extractedFields = extractedFields,
-            nextActionLabel = schema["nextActionLabel"]?.jsonPrimitive?.content ?: "Review extraction"
+            nextActionLabel = schema.safeString("nextActionLabel", 120).ifBlank { "Review extraction" }
         ),
         modifier = modifier.padding(vertical = 8.dp)
     )

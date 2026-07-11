@@ -23,7 +23,6 @@ class AwwalNotificationCenter(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
 
     fun ensureChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val notificationManager = context.getSystemService(NotificationManager::class.java) ?: return
         val delivery = NotificationChannel(
             AwwalNotificationChannels.MESSAGE_DELIVERY,
@@ -43,11 +42,12 @@ class AwwalNotificationCenter(private val context: Context) {
     }
 
     fun canPostNotifications(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-        return ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
+        val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        return permissionGranted && manager.areNotificationsEnabled()
     }
 
     fun notifyMessageQueued(agentName: String, preview: String) {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,13 +75,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.BuildConfig
+import com.universal.messenger.R
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.model.InboxFilter
@@ -106,9 +109,9 @@ import com.universal.messenger.ui.theme.HermesTertiaryAction
 import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.ui.theme.hermesTabScreen
 import com.universal.messenger.ui.theme.agentVisualIdentityFor
-import com.universal.messenger.ui.theme.QuietWarning
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
+import com.universal.messenger.viewmodel.GatewayConnectionStatus
 import com.universal.messenger.viewmodel.VaultPairingTokenUi
 import java.text.DateFormat
 import java.util.Date
@@ -123,173 +126,95 @@ internal fun AgentsScreen(
     includeStatusBarsPadding: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val gatewayBase = effectiveGatewayBaseUrl(uiState)
-    var connectName by rememberSaveable { mutableStateOf("Hermes") }
-    var connectEndpoint by rememberSaveable(gatewayBase) { mutableStateOf(defaultAgentEndpoint("hermes", gatewayBase)) }
-    var connectApiKey by rememberSaveable { mutableStateOf(defaultAgentApiKey("hermes")) }
-    var showConnectForm by rememberSaveable { mutableStateOf(false) }
-    val hermesConnected = uiState.availableAgents.any { it.agentId == "hermes" }
-    val agentConnectPresets = listOf(
-        "hermes" to "Hermes"
-    )
-
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
-        contentPadding = HermesTabListPadding,
-        verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
-    ) {
-        item {
-            HermesPageHeader(
-                title = "Agents",
-                subtitle = "Connect gateway-managed agents, or use advanced per-agent domains for separate VPS installs."
-            )
-        }
+            contentPadding = HermesTabListPadding,
+            verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
+        ) {
+            item {
+                HermesPageHeader(
+                    title = stringResource(R.string.agents_title),
+                    subtitle = stringResource(R.string.agents_subtitle)
+                )
+            }
 
-        item {
-            HermesSectionLabel(text = "Connected agents")
             if (uiState.availableAgents.isEmpty()) {
-                HermesGroupCard {
-                    Column(
-                        modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
-                    ) {
-                        Text(
-                            text = "No connected agents yet",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Connect your gateway first. If each agent lives on a different VPS or domain, use the manual form below with that agent endpoint and API key.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
+                item {
+                    AgentsEmptyState(
+                        gatewayStatus = uiState.gatewayConnectionStatus,
+                        modifier = Modifier.heightIn(min = 360.dp)
+                    )
                 }
             } else {
-                AgentProfileSelector(
-                    agents = uiState.availableAgents.map { it.toAgentPickerModel() },
-                    selectedAgentId = uiState.activeAgentId,
-                    onAgentSelected = onOpenChat,
-                    showHeader = false
-                )
-            }
-        }
-
-        if (uiState.availableAgents.isNotEmpty()) {
-            item { HermesSectionLabel(text = "Agent health") }
-            items(uiState.availableAgents, key = { it.agentId }) { agent ->
-                AgentHealthCard(
-                    agent = agent,
-                    isActive = agent.agentId == uiState.activeAgentId,
-                    commandLabels = if (agent.agentId == uiState.activeAgentId) {
-                        uiState.activeAgentCommands.map { it.label }
-                    } else {
-                        emptyList()
-                    },
-                    isLoading = uiState.isLoading,
-                    onOpenChat = { onOpenChat(agent.agentId) },
-                    onRefresh = { onIntent(ChatIntent.RefreshAgentHealth(agent.agentId)) },
-                    onRemove = { onIntent(ChatIntent.RemoveAgent(agent.agentId)) }
-                )
-            }
-        }
-
-        item {
-            HermesSectionLabel(text = "Connect")
-            HermesGroupCard {
-                Column(
-                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
-                ) {
-                    Text(
-                        text = "Recommended: connect your Awwal gateway, then add Hermes from the gateway. Advanced: if Hermes has its own VPS/domain, paste that agent endpoint and API key below.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    HermesPrimaryAction(
-                        label = "Open guided setup",
-                        onClick = { onIntent(ChatIntent.ShowOnboarding) }
-                    )
-                    HermesPrimaryAction(
-                        label = if (hermesConnected) {
-                            "Open Hermes chat"
+                item { HermesSectionLabel(text = "Connected agents") }
+                items(uiState.availableAgents, key = { it.agentId }) { agent ->
+                    AgentHealthCard(
+                        agent = agent,
+                        isActive = agent.agentId == uiState.activeAgentId,
+                        commandLabels = if (agent.agentId == uiState.activeAgentId) {
+                            uiState.activeAgentCommands.map { it.label }
                         } else {
-                            "Add Hermes from gateway"
+                            emptyList()
                         },
-                        onClick = {
-                            if (hermesConnected) {
-                                onOpenChat("hermes")
-                            } else {
-                                onIntent(ChatIntent.ConnectHermesOneTap)
-                            }
-                        },
-                        enabled = hermesConnected || !uiState.isLoading
+                        isLoading = uiState.isLoading,
+                        onOpenChat = { onOpenChat(agent.agentId) },
+                        onRefresh = { onIntent(ChatIntent.RefreshAgentHealth(agent.agentId)) },
+                        onRemove = { onIntent(ChatIntent.RemoveAgent(agent.agentId)) }
                     )
-                    HermesRevealChip(
-                        expanded = showConnectForm,
-                        expandLabel = "Advanced per-agent endpoint",
-                        collapseLabel = "Hide per-agent form",
-                        onClick = { showConnectForm = !showConnectForm }
-                    )
-                    if (showConnectForm) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
-                            items(agentConnectPresets) { (id, label) ->
-                                FilterChip(
-                                    selected = connectEndpoint == defaultAgentEndpoint(id, gatewayBase),
-                                    onClick = {
-                                        connectName = label
-                                        connectEndpoint = defaultAgentEndpoint(id, gatewayBase)
-                                        connectApiKey = defaultAgentApiKey(id)
-                                    },
-                                    label = { Text(label) }
-                                )
-                            }
-                        }
-                        OutlinedTextField(
-                            value = connectName,
-                            onValueChange = { connectName = it },
-                            label = { Text("Agent name") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = hermesOutlinedFieldColors()
-                        )
-                        Text(
-                            text = "Use this when an agent is not behind your main gateway. Example: https://agent.example.com/agents/hermes",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        OutlinedTextField(
-                            value = connectEndpoint,
-                            onValueChange = { connectEndpoint = it },
-                            label = { Text("Agent endpoint URL") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = hermesOutlinedFieldColors()
-                        )
-                        OutlinedTextField(
-                            value = connectApiKey,
-                            onValueChange = { connectApiKey = it },
-                            label = { Text("Agent API key") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = hermesOutlinedFieldColors()
-                        )
-                        HermesFormError(message = uiState.error)
-                        HermesPrimaryAction(
-                            label = "Connect agent",
-                            onClick = { onIntent(ChatIntent.ConnectAgent(connectName, connectEndpoint, connectApiKey)) }
-                        )
-                    }
                 }
             }
         }
-        }
+    }
+}
+
+@Composable
+private fun AgentsEmptyState(
+    gatewayStatus: GatewayConnectionStatus,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalHermesTokens.current
+    val statusLabel = when (gatewayStatus) {
+        GatewayConnectionStatus.Online -> stringResource(R.string.agents_gateway_online_empty)
+        GatewayConnectionStatus.Checking -> stringResource(R.string.agents_gateway_checking)
+        GatewayConnectionStatus.Offline -> stringResource(R.string.agents_gateway_offline)
+        GatewayConnectionStatus.Unknown -> stringResource(R.string.agents_gateway_unknown)
+    }
+    val statusColor = when (gatewayStatus) {
+        GatewayConnectionStatus.Online -> LocalHermesTokens.current.semantic.success
+        GatewayConnectionStatus.Offline -> MaterialTheme.colorScheme.error
+        GatewayConnectionStatus.Checking,
+        GatewayConnectionStatus.Unknown -> MaterialTheme.colorScheme.outline
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = tokens.spacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(
+            space = tokens.spacing.sm,
+            alignment = Alignment.CenterVertically
+        )
+    ) {
+        AwwalNetworkMotif()
+        Text(
+            text = stringResource(R.string.agents_empty_title),
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = stringResource(R.string.agents_empty_message),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.fillMaxWidth(0.82f),
+            textAlign = TextAlign.Center
+        )
+        AwwalStatusLine(label = statusLabel, indicatorColor = statusColor)
     }
 }
 
@@ -307,6 +232,18 @@ internal fun AgentHealthCard(
         .split(',')
         .map { it.trim() }
         .filter { it.isNotBlank() }
+    val normalizedStatus = agent.status.trim().lowercase()
+    val statusLabel = agent.status.ifBlank { "Unknown" }.replaceFirstChar { it.uppercase() }
+    val statusAccent = when (normalizedStatus) {
+        "connected", "online", "ready" -> LocalHermesTokens.current.semantic.success
+        "offline", "error", "failed" -> LocalHermesTokens.current.semantic.danger
+        else -> LocalHermesTokens.current.semantic.warning
+    }
+    val statusContainer = when (normalizedStatus) {
+        "connected", "online", "ready" -> LocalHermesTokens.current.semantic.successContainer
+        "offline", "error", "failed" -> LocalHermesTokens.current.semantic.dangerContainer
+        else -> LocalHermesTokens.current.semantic.warningContainer
+    }
     var confirmRemoval by rememberSaveable(agent.agentId) { mutableStateOf(false) }
 
     if (confirmRemoval) {
@@ -354,33 +291,31 @@ internal fun AgentHealthCard(
                     Text(
                         text = agent.description.ifBlank { "No description from manifest" },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
                 HermesStatusPill(
-                    text = if (isActive) "Active" else agent.status.ifBlank { "Connected" },
-                    accent = if (agent.status.equals("connected", ignoreCase = true) || isActive) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        QuietWarning
-                    }
+                    text = statusLabel,
+                    accent = statusAccent,
+                    containerColor = statusContainer
                 )
             }
 
-            Text(
-                text = agent.endpoint,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "Type ${agent.agentType.ifBlank { "agent" }} · Last checked ${formatAgentCheckedAt(agent.validatedAt)}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xxs)) {
+                Text(
+                    text = "Last checked ${formatAgentCheckedAt(agent.validatedAt)}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                if (isActive) {
+                    Text(
+                        text = "Selected for chat",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
 
             if (capabilities.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
@@ -395,7 +330,7 @@ internal fun AgentHealthCard(
 
             if (commandLabels.isNotEmpty()) {
                 Text(
-                    text = "Commands: ${commandLabels.take(6).joinToString(" ")}${if (commandLabels.size > 6) " …" else ""}",
+                    text = "${commandLabels.size} command${if (commandLabels.size == 1) "" else "s"} available",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -407,15 +342,14 @@ internal fun AgentHealthCard(
                 )
             }
 
+            Button(
+                onClick = onOpenChat,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Open chat") }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
             ) {
-                Button(
-                    onClick = onOpenChat,
-                    modifier = Modifier.weight(1f)
-                ) { Text("Open chat") }
                 OutlinedButton(
                     onClick = onRefresh,
                     enabled = !isLoading,

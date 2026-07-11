@@ -1,8 +1,7 @@
 package com.universal.messenger.model
 
 /**
- * User-facing controls for Hermes activity visibility.
- * Conversation stays clean; diagnostics live in Settings.
+ * User-facing controls for agent activity visibility in chat.
  */
 enum class ThoughtDisplayMode(
     val label: String,
@@ -10,18 +9,18 @@ enum class ThoughtDisplayMode(
 ) {
     Hidden(
         label = "Hidden",
-        description = "Hide Hermes activity everywhere except raw chat output."
+        description = "Hide agent reasoning and tool activity."
     ),
     CollapsedLogs(
         label = "Compact",
-        description = "Show subtle chat status plus latest activity summary in Settings."
+        description = "Show a subtle status and the latest activity."
     ),
     LivePipeline(
         label = "Live",
-        description = "Show subtle chat status plus focused live activity in Settings."
+        description = "Show focused activity while the agent works."
     ),
     FullTimeline(
         label = "Full",
-        description = "Show subtle chat status plus full activity timeline in Settings."
+        description = "Show the complete activity timeline in chat."
     )
 }

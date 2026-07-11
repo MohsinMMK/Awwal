@@ -2,7 +2,7 @@ package com.universal.messenger.ui.shell
 
 import android.content.ClipData
 import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,27 +24,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,8 +60,11 @@ import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaf
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +80,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -82,6 +97,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.BuildConfig
+import com.universal.messenger.R
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.model.InboxFilter
@@ -97,7 +113,6 @@ import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesGroupCard
 import com.universal.messenger.ui.theme.HermesInsetDivider
 import com.universal.messenger.ui.theme.HermesPageHeader
-import com.universal.messenger.ui.theme.HermesPrimaryAction
 import com.universal.messenger.ui.theme.HermesRevealChip
 import com.universal.messenger.ui.theme.HermesSectionLabel
 import com.universal.messenger.ui.theme.HermesStatusPill
@@ -105,8 +120,7 @@ import com.universal.messenger.ui.theme.HermesTabLayout
 import com.universal.messenger.ui.theme.HermesTabListPadding
 import com.universal.messenger.ui.theme.HermesTertiaryAction
 import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
-import com.universal.messenger.ui.theme.hermesTabScreen
-import com.universal.messenger.ui.theme.agentVisualIdentityFor
+import com.universal.messenger.ui.theme.themedAgentVisualIdentityFor
 import com.universal.messenger.ui.theme.QuietWarning
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
@@ -115,6 +129,7 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeInboxScreen(
     summaries: List<AgentInboxSummary>,
@@ -122,106 +137,217 @@ internal fun HomeInboxScreen(
     inboxFilter: InboxFilter,
     onIntent: (ChatIntent) -> Unit,
     onOpenChat: (agentId: String, sessionId: String) -> Unit,
-    onConnectAgent: () -> Unit,
-    onChooseAgent: () -> Unit,
     hasConnectedAgents: Boolean,
     bottomPadding: Dp,
     includeStatusBarsPadding: Boolean,
     modifier: Modifier = Modifier
 ) {
+    var searchExpanded by rememberSaveable { mutableStateOf(inboxSearchQuery.isNotBlank()) }
+    var homeMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val closeSearch = {
+        onIntent(ChatIntent.SetInboxSearchQuery(""))
+        searchExpanded = false
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        Unit
+    }
+
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
+    BackHandler(enabled = searchExpanded, onBack = closeSearch)
+
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
-            contentPadding = HermesTabListPadding,
-            verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
-        ) {
-        item {
-            HermesPageHeader(
-                title = "Hi there",
-                subtitle = homeInboxActiveCountLabel(summaries.size)
-            )
-        }
-
-        item {
-            OutlinedTextField(
-                value = inboxSearchQuery,
-                onValueChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
-                label = { Text("Search chats") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
-                items(InboxFilter.entries) { filter ->
-                    FilterChip(
-                        selected = inboxFilter == filter,
-                        onClick = { onIntent(ChatIntent.SetInboxFilter(filter)) },
-                        label = { Text(filter.name) }
-                    )
+        Column(modifier = Modifier.fillMaxSize()) {
+            HomeTopBar(
+                searchExpanded = searchExpanded,
+                searchQuery = inboxSearchQuery,
+                menuExpanded = homeMenuExpanded,
+                includeStatusBarsPadding = includeStatusBarsPadding,
+                onSearchClick = { searchExpanded = true },
+                onSearchQueryChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
+                onSearchSubmitted = {
+                    keyboardController?.hide()
+                    Unit
+                },
+                onCloseSearch = closeSearch,
+                searchFocusRequester = focusRequester,
+                onMenuClick = { homeMenuExpanded = true },
+                onMenuDismiss = { homeMenuExpanded = false },
+                onFilterSelected = { filter ->
+                    onIntent(ChatIntent.SetInboxFilter(filter))
+                    homeMenuExpanded = false
                 }
-            }
-        }
+            )
 
-        if (summaries.isEmpty()) {
-            item {
+            if (summaries.isEmpty()) {
                 HomeEmptyInboxCanvas(
                     inboxSearchQuery = inboxSearchQuery,
                     inboxFilter = inboxFilter,
                     hasConnectedAgents = hasConnectedAgents,
-                    onPrimaryAction = {
-                        if (inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All) {
-                            onIntent(ChatIntent.SetInboxSearchQuery(""))
-                            onIntent(ChatIntent.SetInboxFilter(InboxFilter.All))
-                        } else if (hasConnectedAgents) {
-                            onChooseAgent()
-                        } else {
-                            onConnectAgent()
-                        }
-                    }
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(
+                            start = HermesTabLayout.horizontalPadding,
+                            end = HermesTabLayout.horizontalPadding,
+                            bottom = bottomPadding
+                        )
                 )
-            }
-        } else {
-            item { HermesSectionLabel(text = "Chats") }
-            item {
-                HermesGroupCard {
-                    Column(modifier = Modifier.padding(vertical = LocalHermesTokens.current.spacing.xs)) {
-                        summaries.forEachIndexed { index, summary ->
-                            SummaryRow(
-                                summary = summary,
-                                onOpenChat = onOpenChat,
-                                onPin = { pinned ->
-                                    onIntent(
-                                        ChatIntent.SetSessionPinned(
-                                            summary.agentId,
-                                            summary.sessionId,
-                                            pinned
-                                        )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(
+                            start = HermesTabLayout.horizontalPadding,
+                            end = HermesTabLayout.horizontalPadding,
+                            bottom = bottomPadding
+                        ),
+                    contentPadding = HermesTabListPadding,
+                    verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xxs)
+                ) {
+                    item { HermesSectionLabel(text = "Chats") }
+                    itemsIndexed(
+                        items = summaries,
+                        key = { _, summary -> "${summary.agentId}:${summary.sessionId}" }
+                    ) { index, summary ->
+                        SummaryRow(
+                            summary = summary,
+                            containerShape = summarySegmentShape(index, summaries.size),
+                            onOpenChat = onOpenChat,
+                            onPin = { pinned ->
+                                onIntent(
+                                    ChatIntent.SetSessionPinned(
+                                        summary.agentId,
+                                        summary.sessionId,
+                                        pinned
                                     )
-                                },
-                                onArchive = { archived ->
-                                    onIntent(
-                                        ChatIntent.SetSessionArchived(
-                                            summary.agentId,
-                                            summary.sessionId,
-                                            archived
-                                        )
+                                )
+                            },
+                            onArchive = { archived ->
+                                onIntent(
+                                    ChatIntent.SetSessionArchived(
+                                        summary.agentId,
+                                        summary.sessionId,
+                                        archived
                                     )
-                                }
-                            )
-                            if (index < summaries.lastIndex) {
-                                HermesInsetDivider()
+                                )
                             }
-                        }
+                        )
                     }
                 }
             }
         }
-        }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeTopBar(
+    searchExpanded: Boolean,
+    searchQuery: String,
+    menuExpanded: Boolean,
+    includeStatusBarsPadding: Boolean,
+    onSearchClick: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchSubmitted: () -> Unit,
+    onCloseSearch: () -> Unit,
+    searchFocusRequester: FocusRequester,
+    onMenuClick: () -> Unit,
+    onMenuDismiss: () -> Unit,
+    onFilterSelected: (InboxFilter) -> Unit
+) {
+    val noInsets = WindowInsets(0, 0, 0, 0)
+
+    TopAppBar(
+        title = {
+            if (searchExpanded) {
+                SearchBarDefaults.InputField(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    onSearch = { onSearchSubmitted() },
+                    expanded = true,
+                    onExpandedChange = {},
+                    placeholder = { Text(stringResource(R.string.home_search_chats)) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.home_clear_search)
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(searchFocusRequester)
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        navigationIcon = {
+            if (searchExpanded) {
+                IconButton(onClick = onCloseSearch) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.home_close_search)
+                    )
+                }
+            }
+        },
+        actions = {
+            if (!searchExpanded) {
+                IconButton(onClick = onSearchClick) {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.home_search_chats)
+                    )
+                }
+                Box {
+                    IconButton(onClick = onMenuClick) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.home_more_options)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = onMenuDismiss
+                    ) {
+                        InboxFilter.entries.forEach { filter ->
+                            DropdownMenuItem(
+                                text = { Text(homeFilterMenuLabel(filter)) },
+                                onClick = { onFilterSelected(filter) }
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+        ),
+        windowInsets = if (includeStatusBarsPadding) TopAppBarDefaults.windowInsets else noInsets
+    )
+}
+
+@Composable
+private fun homeFilterMenuLabel(filter: InboxFilter): String = when (filter) {
+    InboxFilter.All -> stringResource(R.string.home_filter_all)
+    InboxFilter.Pinned -> stringResource(R.string.home_filter_pinned)
+    InboxFilter.Archived -> stringResource(R.string.home_filter_archived)
 }
 
 @Composable
@@ -229,79 +355,70 @@ private fun HomeEmptyInboxCanvas(
     inboxSearchQuery: String,
     inboxFilter: InboxFilter,
     hasConnectedAgents: Boolean,
-    onPrimaryAction: () -> Unit
+    modifier: Modifier = Modifier
 ) {
     val tokens = LocalHermesTokens.current
     val isFiltered = inboxSearchQuery.isNotBlank() || inboxFilter != InboxFilter.All
-    val eyebrow = if (isFiltered) "No matches" else "No chats yet"
     val title = when {
-        isFiltered -> "Nothing found"
-        hasConnectedAgents -> "Create your first chat"
-        else -> "Connect your first agent"
+        isFiltered -> stringResource(R.string.home_no_results_title)
+        else -> stringResource(R.string.home_empty_title)
     }
     val message = when {
-        isFiltered -> "Try a different search or switch back to All."
-        hasConnectedAgents -> "Pick an agent and send the first message. Home becomes your conversation inbox after a thread exists."
-        else -> "Start with guided setup. Use one gateway for all agents, then add Hermes without exposing server keys."
+        isFiltered -> stringResource(R.string.home_no_results_message)
+        hasConnectedAgents -> stringResource(R.string.home_empty_with_agent)
+        else -> stringResource(R.string.home_empty_without_agent)
     }
 
-    Box(
-        modifier = Modifier
+    BoxWithConstraints(
+        modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 430.dp)
-            .padding(top = tokens.spacing.lg)
+            .padding(top = tokens.spacing.md)
     ) {
+        val showArtwork = !isFiltered &&
+            maxHeight >= 420.dp &&
+            LocalDensity.current.fontScale < 1.5f
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
+                .fillMaxWidth()
+                .heightIn(max = maxHeight)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = tokens.spacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
         ) {
-            Surface(
-                modifier = Modifier.size(88.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (hasConnectedAgents) Icons.Filled.People else Icons.Filled.VpnKey,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
+            if (showArtwork) {
+                AwwalNetworkMotif()
+                Spacer(modifier = Modifier.height(tokens.spacing.xs))
             }
-            Text(
-                text = eyebrow,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold
-            )
             Text(
                 text = title,
                 color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = message,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth(0.78f),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth(0.82f),
                 textAlign = TextAlign.Center
             )
-            HermesPrimaryAction(
-                label = when {
-                    isFiltered -> "Show all chats"
-                    hasConnectedAgents -> "Choose agent"
-                    else -> "Connect agent"
-                },
-                onClick = onPrimaryAction,
-                modifier = Modifier.fillMaxWidth(0.78f)
-            )
+            if (!isFiltered) {
+                AwwalStatusLine(
+                    label = if (hasConnectedAgents) {
+                        stringResource(R.string.home_empty_agent_ready)
+                    } else {
+                        stringResource(R.string.home_empty_no_agents)
+                    },
+                    indicatorColor = if (hasConnectedAgents) {
+                        LocalHermesTokens.current.semantic.success
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    }
+                )
+            }
         }
     }
 }
@@ -309,26 +426,38 @@ private fun HomeEmptyInboxCanvas(
 @Composable
 internal fun SummaryRow(
     summary: AgentInboxSummary,
+    containerShape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.extraLarge,
     onOpenChat: (agentId: String, sessionId: String) -> Unit,
     onPin: (Boolean) -> Unit,
     onArchive: (Boolean) -> Unit
 ) {
-    val identity = agentVisualIdentityFor(summary.agentId, summary.agentName)
-    val statusAccent = MaterialTheme.colorScheme.tertiary
+    val identity = themedAgentVisualIdentityFor(summary.agentId, summary.agentName)
+    val normalizedStatus = summary.agentStatus.trim().lowercase()
+    val statusLabel = summary.agentStatus.ifBlank { "Unknown" }.replaceFirstChar { it.uppercaseChar() }
+    val statusAccent = when (normalizedStatus) {
+        "connected", "online", "ready" -> LocalHermesTokens.current.semantic.success
+        "offline", "error", "failed" -> LocalHermesTokens.current.semantic.danger
+        else -> LocalHermesTokens.current.semantic.warning
+    }
     val previewText = summary.previewText.ifBlank { "Ready to chat" }
     val displayPreview = when {
         previewText.equals(summary.agentDescription, ignoreCase = true) ->
             "Ready to resume this conversation."
         else -> previewText
     }
-    Row(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onOpenChat(summary.agentId, summary.sessionId) }
-            .padding(
-                horizontal = LocalHermesTokens.current.spacing.md,
-                vertical = LocalHermesTokens.current.spacing.sm
-            ),
+            .semantics { stateDescription = "Agent status: $statusLabel" },
+        shape = containerShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        onClick = { onOpenChat(summary.agentId, summary.sessionId) }
+    ) {
+    Row(
+        modifier = Modifier.padding(
+            horizontal = LocalHermesTokens.current.spacing.md,
+            vertical = LocalHermesTokens.current.spacing.sm
+        ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
     ) {
@@ -424,5 +553,28 @@ internal fun SummaryRow(
                 )
             }
         }
+    }
+    }
+}
+
+@Composable
+private fun summarySegmentShape(index: Int, count: Int): androidx.compose.ui.graphics.Shape {
+    val large = LocalHermesTokens.current.radius.xl
+    val small = LocalHermesTokens.current.radius.xs
+    return when {
+        count <= 1 -> MaterialTheme.shapes.extraLarge
+        index == 0 -> RoundedCornerShape(
+            topStart = large,
+            topEnd = large,
+            bottomStart = small,
+            bottomEnd = small
+        )
+        index == count - 1 -> RoundedCornerShape(
+            topStart = small,
+            topEnd = small,
+            bottomStart = large,
+            bottomEnd = large
+        )
+        else -> RoundedCornerShape(small)
     }
 }

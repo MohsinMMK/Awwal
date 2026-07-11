@@ -23,10 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.ui.theme.AccentHighlight
-import com.universal.messenger.ui.theme.AccentSuccess
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
-import com.universal.messenger.ui.theme.QuietWarning
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
 @Composable
@@ -117,8 +115,8 @@ private fun AgentChip(
 @Composable
 internal fun AgentTone.color(): Color = when (this) {
     AgentTone.Slate -> AccentHighlight
-    AgentTone.Success -> AccentSuccess
-    AgentTone.Warning -> QuietWarning
+    AgentTone.Success -> LocalHermesTokens.current.semantic.success
+    AgentTone.Warning -> LocalHermesTokens.current.semantic.warning
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF0B0D10)

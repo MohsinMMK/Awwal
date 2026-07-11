@@ -123,7 +123,7 @@ dependencies {
     // Product decision: Awwal uses Material 3 Expressive alpha wrappers while
     // the app shell migrates to the official expressive toolbar APIs.
     val material3ExpressiveVersion = "1.5.0-alpha23"
-    val material3AdaptiveNavigationSuiteVersion = "1.4.0"
+    val material3AdaptiveNavigationSuiteVersion = material3ExpressiveVersion
 
     // Platform Core
     implementation("androidx.core:core-ktx:1.19.0")

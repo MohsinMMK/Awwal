@@ -27,21 +27,10 @@ import com.universal.messenger.ui.theme.LocalHermesTokens
 fun StreamingCursor(
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "streaming-cursor")
-    val alpha by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 620),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cursor-alpha"
-    )
     Box(
         modifier = modifier
             .width(7.dp)
             .height(18.dp)
-            .alpha(alpha)
             .background(MaterialTheme.colorScheme.primary, LocalHermesTokens.current.radius.pillShape)
     )
 }
@@ -50,28 +39,9 @@ fun StreamingCursor(
 fun StreamingProgressDots(
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "streaming-progress")
-    Row(
-        modifier = modifier.padding(LocalHermesTokens.current.spacing.md),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        repeat(3) { index ->
-            val alpha by transition.animateFloat(
-                initialValue = 0.25f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 520, delayMillis = index * 110),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "stream-dot-$index"
-            )
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .alpha(alpha)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape)
-            )
-            if (index < 2) Spacer(modifier = Modifier.width(5.dp))
-        }
-    }
+    com.universal.messenger.ui.theme.AwwalExpressiveLoadingIndicator(
+        label = "Agent is working",
+        size = 32.dp,
+        modifier = modifier.padding(LocalHermesTokens.current.spacing.sm)
+    )
 }

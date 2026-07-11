@@ -15,7 +15,6 @@ import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesStatusPill
-import com.universal.messenger.ui.theme.QuietWarning
 
 @Composable
 fun OfflineModeBanner(
@@ -27,15 +26,18 @@ fun OfflineModeBanner(
     val tokens = LocalHermesTokens.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = tokens.surfaces.panelRaised,
-        border = BorderStroke(tokens.spacing.xxs / 2, QuietWarning.copy(alpha = 0.45f)),
+        color = tokens.semantic.warningContainer,
         shape = tokens.radius.largeShape
     ) {
         Column(
             modifier = Modifier.padding(tokens.spacing.lg),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
         ) {
-            HermesStatusPill(text = state.label.uppercase(), accent = QuietWarning)
+            HermesStatusPill(
+                text = state.label,
+                accent = tokens.semantic.warning,
+                containerColor = tokens.surfaces.panelRaised
+            )
             HermesSectionHeader(
                 eyebrow = "Offline-first",
                 title = "Local mock mode is active",

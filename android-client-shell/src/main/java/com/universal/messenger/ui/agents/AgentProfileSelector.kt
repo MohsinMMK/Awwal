@@ -17,6 +17,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +34,9 @@ import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesTabLayout
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
+import com.universal.messenger.ui.theme.AwwalGroupDivider
+import com.universal.messenger.ui.theme.AwwalSelectableRow
+import com.universal.messenger.ui.theme.AwwalTonalGroup
 
 @Composable
 fun AgentProfileSelector(
@@ -53,96 +60,27 @@ fun AgentProfileSelector(
                 subtitle = subtitle
             )
         }
-        agents.forEach { agent ->
-            AgentProfileCard(
-                agent = agent,
-                selected = agent.agentId == selectedAgentId,
-                onClick = { onAgentSelected(agent.agentId) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun AgentProfileCard(
-    agent: AgentPickerModel,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val accentColor = agent.accent.tone.color()
-    Card(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
-        ),
-        shape = LocalHermesTokens.current.radius.largeShape,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) accentColor else LocalHermesTokens.current.borders.subtle
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(HermesTabLayout.avatarSize)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = if (selected) 0.26f else 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = agent.initials,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accentColor
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = agent.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = agent.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                HermesStatusPill(
-                    text = if (selected) "Active" else agent.accent.label,
-                    accent = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+        AwwalTonalGroup {
+            agents.forEachIndexed { index, agent ->
+                val selected = agent.agentId == selectedAgentId
+                AwwalSelectableRow(
+                    icon = Icons.Filled.SmartToy,
+                    headline = agent.name,
+                    supporting = agent.description,
+                    selected = selected,
+                    onClick = { onAgentSelected(agent.agentId) },
+                    trailingContent = {
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
                 )
+                if (index < agents.lastIndex) AwwalGroupDivider()
             }
-            AgentTaskTags(tags = agent.taskTags, accentColor = accentColor)
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AgentTaskTags(
-    tags: List<String>,
-    accentColor: Color
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
-    ) {
-        tags.forEach { tag ->
-            HermesStatusPill(
-                text = tag,
-                accent = accentColor
-            )
         }
     }
 }

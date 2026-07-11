@@ -3,6 +3,8 @@ package com.universal.messenger.viewmodel
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.VaultPairingTokenDto
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,17 +60,27 @@ internal class ChatVaultCoordinator(
     private val scope: CoroutineScope,
     private val uiState: MutableStateFlow<ChatUiState>
 ) {
+    private var unlockGeneration: Long = 0L
+    private val activeJobs = mutableSetOf<Job>()
+
     fun unlock() {
+        unlockGeneration++
+        activeJobs.toList().forEach(Job::cancel)
+        activeJobs.clear()
         uiState.update { it.copy(vaultUnlocked = true, error = null) }
         loadPairingTokens()
     }
 
     fun lock() {
+        unlockGeneration++
+        activeJobs.toList().forEach(Job::cancel)
+        activeJobs.clear()
         uiState.update {
             it.copy(
                 vaultUnlocked = false,
                 vaultPairingTokens = emptyList(),
-                lastGeneratedPairingToken = null
+                lastGeneratedPairingToken = null,
+                isLoading = false
             )
         }
     }
@@ -78,39 +90,42 @@ internal class ChatVaultCoordinator(
     }
 
     fun loadPairingTokens() {
-        scope.launch {
-            runCatching { gateway.listPairingTokens() }
-                .onSuccess { tokens ->
-                    uiState.update { state ->
-                        state.copy(vaultPairingTokens = tokens.map(VaultPairingTokenDto::toUi))
-                    }
+        launchUnlocked { generation ->
+            try {
+                val tokens = gateway.listPairingTokens()
+                updateIfCurrent(generation) { state ->
+                    state.copy(vaultPairingTokens = tokens.map(VaultPairingTokenDto::toUi))
                 }
-                .onFailure { error ->
-                    uiState.update { state ->
-                        state.copy(error = "Unable to load pairing keys: ${error.message}")
-                    }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                updateIfCurrent(generation) { state ->
+                    state.copy(error = "Unable to load pairing keys: ${error.message}")
                 }
+            }
         }
     }
 
     fun generate(intent: ChatIntent.GeneratePairingToken) {
-        scope.launch {
-            uiState.update { it.copy(isLoading = true, error = null) }
+        launchUnlocked { generation ->
+            updateIfCurrent(generation) { it.copy(isLoading = true, error = null) }
             try {
                 val token = gateway.createPairingToken(
                     intent.label,
                     intent.agentType,
                     intent.capabilities
                 )
-                uiState.update { state ->
+                updateIfCurrent(generation) { state ->
                     state.copy(
                         isLoading = false,
                         lastGeneratedPairingToken = token.secret,
                         vaultPairingTokens = state.vaultPairingTokens + token.toUi()
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                uiState.update { state ->
+                updateIfCurrent(generation) { state ->
                     state.copy(
                         isLoading = false,
                         error = "Unable to generate pairing key: ${error.message}"
@@ -121,25 +136,35 @@ internal class ChatVaultCoordinator(
     }
 
     fun revoke(tokenId: String) {
-        scope.launch {
-            runCatching { gateway.revokePairingToken(tokenId) }
-            uiState.update { state ->
-                state.copy(vaultPairingTokens = state.vaultPairingTokens.filterNot { it.tokenId == tokenId })
+        launchUnlocked { generation ->
+            try {
+                gateway.revokePairingToken(tokenId)
+                updateIfCurrent(generation) { state ->
+                    state.copy(
+                        vaultPairingTokens = state.vaultPairingTokens.filterNot { it.tokenId == tokenId },
+                        error = null
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                updateIfCurrent(generation) {
+                    it.copy(error = "Unable to revoke pairing key: ${error.message}")
+                }
             }
         }
     }
 
     fun update(intent: ChatIntent.UpdatePairingToken) {
-        scope.launch {
-            runCatching {
-                gateway.updatePairingToken(
+        launchUnlocked { generation ->
+            try {
+                val token = gateway.updatePairingToken(
                     tokenId = intent.tokenId,
                     label = intent.label,
                     agentType = intent.agentType,
                     capabilities = intent.capabilities
                 )
-            }.onSuccess { token ->
-                uiState.update { state ->
+                updateIfCurrent(generation) { state ->
                     state.copy(
                         vaultPairingTokens = state.vaultPairingTokens.map {
                             if (it.tokenId == token.tokenId) token.toUi() else it
@@ -147,29 +172,57 @@ internal class ChatVaultCoordinator(
                         error = null
                     )
                 }
-            }.onFailure { error ->
-                uiState.update { it.copy(error = "Unable to update pairing key: ${error.message}") }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                updateIfCurrent(generation) {
+                    it.copy(error = "Unable to update pairing key: ${error.message}")
+                }
             }
         }
     }
 
     fun regenerate(tokenId: String) {
-        scope.launch {
-            runCatching { gateway.regeneratePairingToken(tokenId) }
-                .onSuccess { token ->
-                    uiState.update { state ->
-                        state.copy(
-                            lastGeneratedPairingToken = token.secret,
-                            vaultPairingTokens = state.vaultPairingTokens.map {
-                                if (it.tokenId == token.tokenId) token.toUi() else it
-                            },
-                            error = null
-                        )
-                    }
+        launchUnlocked { generation ->
+            try {
+                val token = gateway.regeneratePairingToken(tokenId)
+                updateIfCurrent(generation) { state ->
+                    state.copy(
+                        lastGeneratedPairingToken = token.secret,
+                        vaultPairingTokens = state.vaultPairingTokens.map {
+                            if (it.tokenId == token.tokenId) token.toUi() else it
+                        },
+                        error = null
+                    )
                 }
-                .onFailure { error ->
-                    uiState.update { it.copy(error = "Unable to regenerate pairing key: ${error.message}") }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                updateIfCurrent(generation) {
+                    it.copy(error = "Unable to regenerate pairing key: ${error.message}")
                 }
+            }
+        }
+    }
+
+    private fun launchUnlocked(block: suspend (generation: Long) -> Unit) {
+        if (!uiState.value.vaultUnlocked) return
+        val generation = unlockGeneration
+        val job = scope.launch { block(generation) }
+        activeJobs += job
+        job.invokeOnCompletion { activeJobs -= job }
+    }
+
+    private fun updateIfCurrent(
+        generation: Long,
+        transform: (ChatUiState) -> ChatUiState
+    ) {
+        uiState.update { state ->
+            if (state.vaultUnlocked && generation == unlockGeneration) {
+                transform(state)
+            } else {
+                state
+            }
         }
     }
 }
