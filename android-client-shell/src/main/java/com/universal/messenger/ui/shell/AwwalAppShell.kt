@@ -121,7 +121,7 @@ import com.universal.messenger.viewmodel.VaultPairingTokenUi
 import java.text.DateFormat
 import java.util.Date
 
-enum class HermesAppSection {
+enum class AwwalAppSection {
     Home,
     Agents,
     Vault,
@@ -130,10 +130,10 @@ enum class HermesAppSection {
 }
 
 @Composable
-fun HermesAppShell(
+fun AwwalAppShell(
     uiState: ChatUiState,
-    currentSection: HermesAppSection,
-    onSectionChange: (HermesAppSection) -> Unit,
+    currentSection: AwwalAppSection,
+    onSectionChange: (AwwalAppSection) -> Unit,
     onNavigateBack: () -> Unit,
     onIntent: (ChatIntent) -> Unit,
     onUnlockVault: () -> Unit,
@@ -146,12 +146,12 @@ fun HermesAppShell(
     modifier: Modifier = Modifier
 ) {
     val topLevelSection = when (currentSection) {
-        HermesAppSection.Chat -> HermesAppSection.Home
-        HermesAppSection.Vault -> HermesAppSection.Settings
+        AwwalAppSection.Chat -> AwwalAppSection.Home
+        AwwalAppSection.Vault -> AwwalAppSection.Settings
         else -> currentSection
     }
     val hapticView = LocalView.current
-    fun navigate(section: HermesAppSection) {
+    fun navigate(section: AwwalAppSection) {
         if (section != currentSection) {
             hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
@@ -169,8 +169,8 @@ fun HermesAppShell(
     val standardTabBottomPadding = tokens.spacing.lg
     val content: @Composable (bottomPadding: Dp) -> Unit = { bottomPadding ->
         when (currentSection) {
-            HermesAppSection.Home,
-            HermesAppSection.Chat -> HomeAdaptiveScaffold(
+            AwwalAppSection.Home,
+            AwwalAppSection.Chat -> HomeAdaptiveScaffold(
                 uiState = uiState,
                 currentSection = currentSection,
                 onIntent = onIntent,
@@ -180,7 +180,7 @@ fun HermesAppShell(
                 consumePendingShare = consumePendingShare,
                 bottomPadding = bottomPadding
             )
-            HermesAppSection.Agents -> AgentsScreen(
+            AwwalAppSection.Agents -> AgentsScreen(
                 uiState = uiState,
                 onIntent = onIntent,
                 onOpenChat = { agentId ->
@@ -190,7 +190,7 @@ fun HermesAppShell(
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
             )
-            HermesAppSection.Vault -> VaultScreen(
+            AwwalAppSection.Vault -> VaultScreen(
                 uiState = uiState,
                 onUnlockVault = onUnlockVault,
                 onGeneratePairingToken = { label, agentType, capabilities ->
@@ -214,10 +214,10 @@ fun HermesAppShell(
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
             )
-            HermesAppSection.Settings -> SettingsScreen(
+            AwwalAppSection.Settings -> SettingsScreen(
                 uiState = uiState,
                 onIntent = onIntent,
-                onOpenVault = { navigate(HermesAppSection.Vault) },
+                onOpenVault = { navigate(AwwalAppSection.Vault) },
                 onOpenOnboarding = {
                     hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     onIntent(ChatIntent.ShowConnectionSettings)
@@ -260,20 +260,20 @@ fun HermesAppShell(
                         AwwalFloatingDockAction(
                             icon = Icons.Filled.Home,
                             contentDescription = "Home",
-                            selected = topLevelSection == HermesAppSection.Home,
-                            onClick = { navigate(HermesAppSection.Home) }
+                            selected = topLevelSection == AwwalAppSection.Home,
+                            onClick = { navigate(AwwalAppSection.Home) }
                         ),
                         AwwalFloatingDockAction(
                             icon = Icons.Filled.People,
                             contentDescription = "Agents",
-                            selected = topLevelSection == HermesAppSection.Agents,
-                            onClick = { navigate(HermesAppSection.Agents) }
+                            selected = topLevelSection == AwwalAppSection.Agents,
+                            onClick = { navigate(AwwalAppSection.Agents) }
                         ),
                         AwwalFloatingDockAction(
                             icon = Icons.Filled.Settings,
                             contentDescription = "Settings",
-                            selected = topLevelSection == HermesAppSection.Settings,
-                            onClick = { navigate(HermesAppSection.Settings) }
+                            selected = topLevelSection == AwwalAppSection.Settings,
+                            onClick = { navigate(AwwalAppSection.Settings) }
                         )
                     ),
                     onPrimaryAction = {
@@ -295,20 +295,20 @@ fun HermesAppShell(
                 containerColor = tokens.surfaces.app,
                 navigationItems = {
                     NavigationSuiteItem(
-                        selected = topLevelSection == HermesAppSection.Home,
-                        onClick = { navigate(HermesAppSection.Home) },
+                        selected = topLevelSection == AwwalAppSection.Home,
+                        onClick = { navigate(AwwalAppSection.Home) },
                         icon = { Icon(Icons.Filled.Home, contentDescription = null) },
                         label = { Text("Home") }
                     )
                     NavigationSuiteItem(
-                        selected = topLevelSection == HermesAppSection.Agents,
-                        onClick = { navigate(HermesAppSection.Agents) },
+                        selected = topLevelSection == AwwalAppSection.Agents,
+                        onClick = { navigate(AwwalAppSection.Agents) },
                         icon = { Icon(Icons.Filled.People, contentDescription = null) },
                         label = { Text("Agents") }
                     )
                     NavigationSuiteItem(
-                        selected = topLevelSection == HermesAppSection.Settings,
-                        onClick = { navigate(HermesAppSection.Settings) },
+                        selected = topLevelSection == AwwalAppSection.Settings,
+                        onClick = { navigate(AwwalAppSection.Settings) },
                         icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
                         label = { Text("Settings") }
                     )
@@ -330,16 +330,16 @@ fun HermesAppShell(
     }
 }
 
-internal fun shouldShowNavigationSuite(section: HermesAppSection): Boolean =
-    section != HermesAppSection.Chat
+internal fun shouldShowNavigationSuite(section: AwwalAppSection): Boolean =
+    section != AwwalAppSection.Chat
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 private fun HomeAdaptiveScaffold(
     uiState: ChatUiState,
     onIntent: (ChatIntent) -> Unit,
-    currentSection: HermesAppSection,
-    onSectionChange: (HermesAppSection) -> Unit,
+    currentSection: AwwalAppSection,
+    onSectionChange: (AwwalAppSection) -> Unit,
     onNavigateBack: () -> Unit,
     onShareConversation: (String) -> Unit,
     consumePendingShare: Boolean,
@@ -351,7 +351,7 @@ private fun HomeAdaptiveScaffold(
         query = uiState.inboxSearchQuery
     )
 
-    if (currentSection != HermesAppSection.Chat) {
+    if (currentSection != AwwalAppSection.Chat) {
         HomeInboxScreen(
             summaries = filteredSummaries,
             inboxSearchQuery = uiState.inboxSearchQuery,
@@ -398,7 +398,7 @@ private fun HomeAdaptiveScaffold(
         },
         detailPane = {
             AnimatedPane {
-                if (currentSection == HermesAppSection.Chat) {
+                if (currentSection == AwwalAppSection.Chat) {
                     ChatIntegrationRoute(
                         uiState = uiState,
                         onIntent = onIntent,

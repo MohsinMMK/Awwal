@@ -20,26 +20,26 @@ Ordinary pushes to `main` run CI only (`.github/workflows/ci.yml`). They do **no
 
 ## Operator release (automated)
 
-1. Bump **both** fields in `android-client-shell/build.gradle.kts`:
+1. Bump **both** fields in `android-client-shell/build.gradle.kts` (source of truth). Also update the verified version line in `agents.md` and the version bullet in `android-client-shell/README.md` in the **same commit**:
 
 ```kotlin
-versionCode = 26
-versionName = "1.0.26"
+versionCode = N          // integer, always increase
+versionName = "X.Y.Z"    // must match the git tag without the leading v
 ```
 
 2. Commit and push to `main`:
 
 ```bash
-git add android-client-shell/build.gradle.kts
-git commit -m "chore(android): bump version to 1.0.26"
+git add android-client-shell/build.gradle.kts agents.md android-client-shell/README.md
+git commit -m "chore(android): bump version to X.Y.Z"
 git push origin main
 ```
 
 3. Tag the release commit with `v` + `versionName` and push the tag:
 
 ```bash
-git tag v1.0.26
-git push origin v1.0.26
+git tag vX.Y.Z
+git push origin vX.Y.Z
 ```
 
 4. GitHub Actions workflow `Android release` runs automatically and:
@@ -50,7 +50,7 @@ git push origin v1.0.26
 - never bakes `GATEWAY_API_KEY` into the published APK
 - publishes a GitHub Release with assets
 
-Tag must match `versionName` (for example `v1.0.26` requires `versionName = "1.0.26"`).
+Tag must match `versionName` (for example tag `vX.Y.Z` requires `versionName = "X.Y.Z"`). Read the live version only from Gradle / `agents.md`, never from this example.
 
 ## GitHub Workflow
 

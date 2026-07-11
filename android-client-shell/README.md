@@ -1,13 +1,14 @@
 # Awwal Android Client
 
-Native mobile-first Jetpack Compose app for Awwal.
+Native mobile-first Jetpack Compose app for **Awwal** (A-W-W-A-L). Hermes/OpenClaw are optional agents connected through the gateway, not the app name.
 
 - Package: `com.universal.messenger`
-- Version: `1.0.25` (`versionCode = 25`)
+- Version: `1.0.25` (`versionCode = 25`) — source of truth: `build.gradle.kts`; keep in lockstep with `agents.md` on every bump
 - Min SDK: 26
 - Target/compile SDK: 37
 - Root Gradle project is application module; benchmark producer is `:benchmark`.
 - No dev/staging/prod product flavors. Setup QR/link or Settings selects gateway.
+- APK base name: `AwwalAndroidClient`
 
 ## Build
 

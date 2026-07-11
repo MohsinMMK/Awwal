@@ -14,7 +14,7 @@ Current status for the Android app and gateway.
 | Navigation | Material 3 Expressive dock on compact top-level windows, `NavigationSuiteScaffold` on larger windows, adaptive inbox/detail Chat; dock hidden in Chat |
 | Theme and motion | Root branded `MaterialExpressiveTheme`, semantic light/dark roles, standard `MotionScheme`, app-owned expressive wrappers |
 | Chat | SSE streaming, command palette, tap/long-press message actions, actionable prompt suggestions |
-| Attachments | Photo Picker, SAF, Sharesheet, voice UI; OCR/file previews are local/mock only and no backend upload route exists yet |
+| Attachments | Photo Picker, SAF, Sharesheet, voice UI; connected uploads are capability-gated through the gateway (see attachment contract); unsupported paths fail visibly without mock OCR success |
 | Persistence | Room timelines, sessions, delivery status, inbox summaries |
 | Retry | WorkManager retry for failed messages |
 | Notifications | Local notification channels |

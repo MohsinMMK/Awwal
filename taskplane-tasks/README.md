@@ -1,11 +1,23 @@
-# Taskplane task archive
+# Taskplane task archive — DO NOT IMPLEMENT
 
-Completed scaffolding tasks from the Hermes Android MVP build (TP-001 through TP-027). These folders are **historical reference only** — they are not the source of truth for current architecture or operator workflows.
+**Status: historical only.** Completed scaffolding from an early Hermes-named Android MVP (TP-001 through TP-027).
 
-**Use instead:**
+## Agent rules
 
-- [`agents.md`](../agents.md) — system manual, deployment, and testing
-- [`docs/production-readiness-plan.md`](../docs/production-readiness-plan.md) — active production roadmap
-- [`docs/android-apk-release-flow.md`](../docs/android-apk-release-flow.md) — CI APK workflow
+- **Do not** open these folders to implement features, fix failures, or “finish” tasks.
+- **Do not** use APK names, package paths, or Gradle commands found here as live truth.
+  Historical artifact names such as `HermesAndroidClient-debug.apk` are **obsolete**.
+- **Do not** treat “Hermes” in these prompts as the product name. The product is **Awwal**.
+  Hermes is only an optional connected agent behind the gateway.
 
-Each task folder may contain `PROMPT.md`, `STATUS.md`, and a `.DONE` marker. Review subfolders (`.reviews/`) were removed during repo hygiene because they duplicated automated review output and referenced stale artifact names (for example `HermesAndroidClient-debug.apk`).
+## Use instead (authoritative)
+
+| Doc | Purpose |
+| --- | --- |
+| [`agents.md`](../agents.md) | Product identity, version, architecture, agent operating rules |
+| [`android-client-shell/README.md`](../android-client-shell/README.md) | Current Android module |
+| [`docs/android-apk-release-flow.md`](../docs/android-apk-release-flow.md) | Production APK / GitHub Release flow |
+| [`docs/production-readiness-plan.md`](../docs/production-readiness-plan.md) | Production roadmap |
+| [`deploy/khanect/ANDROID_CONNECT.md`](../deploy/khanect/ANDROID_CONNECT.md) | Phone ↔ production gateway |
+
+Each task folder may contain `PROMPT.md`, `STATUS.md`, and a `.DONE` marker for archaeology only.

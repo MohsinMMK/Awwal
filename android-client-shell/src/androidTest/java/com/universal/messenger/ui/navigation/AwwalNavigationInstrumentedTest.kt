@@ -19,7 +19,7 @@ import androidx.navigation.testing.TestNavHostController
 import androidx.navigation.toRoute
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.universal.messenger.ui.shell.HermesAppSection
+import com.universal.messenger.ui.shell.AwwalAppSection
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.viewmodel.ChatIntent
@@ -127,7 +127,7 @@ class AwwalNavigationInstrumentedTest {
     @Test
     fun agentsEmptyStateShowsRuntimeTruth() {
         composeRule.runOnIdle {
-            navController.navigateToTopLevel(HermesAppSection.Agents)
+            navController.navigateToTopLevel(AwwalAppSection.Agents)
         }
         composeRule.waitForIdle()
 
@@ -138,7 +138,7 @@ class AwwalNavigationInstrumentedTest {
     @Test
     fun settingsKeepsAdvancedDetailBehindFocusedRows() {
         composeRule.runOnIdle {
-            navController.navigateToTopLevel(HermesAppSection.Settings)
+            navController.navigateToTopLevel(AwwalAppSection.Settings)
         }
         composeRule.waitForIdle()
 
@@ -171,7 +171,7 @@ class AwwalNavigationInstrumentedTest {
     @Test
     fun toolbarBackFromChatReturnsToOpeningSection() {
         composeRule.runOnIdle {
-            navController.navigateToTopLevel(HermesAppSection.Agents)
+            navController.navigateToTopLevel(AwwalAppSection.Agents)
             navController.navigateToChat("hermes", "session-a")
         }
         composeRule.waitForIdle()
@@ -187,7 +187,7 @@ class AwwalNavigationInstrumentedTest {
     @Test
     fun systemBackStackFromChatReturnsToOpeningSection() {
         composeRule.runOnIdle {
-            navController.navigateToTopLevel(HermesAppSection.Agents)
+            navController.navigateToTopLevel(AwwalAppSection.Agents)
             navController.navigateToChat("hermes", "session-a")
         }
         composeRule.waitForIdle()
@@ -202,7 +202,7 @@ class AwwalNavigationInstrumentedTest {
     @Test
     fun switchingChatReplacesCurrentChatAndPreservesOrigin() {
         composeRule.runOnIdle {
-            navController.navigateToTopLevel(HermesAppSection.Agents)
+            navController.navigateToTopLevel(AwwalAppSection.Agents)
             navController.navigateToChat("hermes", "session-a")
             navController.navigateToChat("hermes", "session-b")
         }
@@ -222,8 +222,8 @@ class AwwalNavigationInstrumentedTest {
     @Test
     fun repeatedTopLevelSelectionDoesNotDuplicateDestination() {
         composeRule.runOnIdle {
-            navController.navigateToTopLevel(HermesAppSection.Agents)
-            navController.navigateToTopLevel(HermesAppSection.Agents)
+            navController.navigateToTopLevel(AwwalAppSection.Agents)
+            navController.navigateToTopLevel(AwwalAppSection.Agents)
             assertTrue(navController.popBackStack())
         }
 
@@ -233,7 +233,7 @@ class AwwalNavigationInstrumentedTest {
     @Test
     fun vaultBackReturnsToSettings() {
         composeRule.runOnIdle {
-            navController.navigateToTopLevel(HermesAppSection.Settings)
+            navController.navigateToTopLevel(AwwalAppSection.Settings)
             navController.navigate(VaultDestination)
             assertTrue(navController.popBackStack())
         }

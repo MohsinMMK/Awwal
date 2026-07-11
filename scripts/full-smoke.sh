@@ -115,8 +115,8 @@ probe_sse "help me find a flight" "UI_FRAME" || true
 
 SERIAL=""
 if ! adb devices | awk 'NR>1 && $1 ~ /^emulator-/ && $2=="device" {found=1} END {exit found ? 0 : 1}'; then
-  record WARN "no running emulator; starting Hermes_TP026_API_35 headless"
-  emulator -avd Hermes_TP026_API_35 -no-window -no-snapshot-save -no-boot-anim -gpu swiftshader_indirect >/dev/null 2>&1 &
+  record WARN "no running emulator; starting Awwal_Smoke_API_35 headless"
+  emulator -avd Awwal_Smoke_API_35 -no-window -no-snapshot-save -no-boot-anim -gpu swiftshader_indirect >/dev/null 2>&1 &
   EMU_PID=$!
   if SERIAL=$(wait_for_emulator); then
     record PASS "emulator booted ($SERIAL)"

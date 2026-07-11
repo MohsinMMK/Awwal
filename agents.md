@@ -11,6 +11,49 @@ Awwal is a mobile-first AI agent messaging system:
 
 Keep this file short and current. Detailed procedures belong in linked component docs.
 
+## Product identity (read first)
+
+| Item | Value |
+| --- | --- |
+| App / product name | **Awwal** (spelling **A-W-W-A-L**) |
+| Package / `applicationId` | `com.universal.messenger` (stable; do not rename without explicit migration) |
+| Gradle / APK base name | `AwwalAndroidClient` |
+| Android version source of truth | `android-client-shell/build.gradle.kts` (`versionCode`, `versionName`) |
+| Current verified version | **versionName = 1.0.25** · **versionCode = 25** (must match Gradle in the same commit) |
+| Product flavors | **None**. Debug vs release is build type only. Gateway is selected at runtime. |
+
+**Not the app name:**
+
+- **Hermes** — optional connected agent / server-side bridge (`/agents/hermes`), not the mobile product.
+- **OpenClaw** — optional second agent bridge.
+- **Universal Messenger** — historical package/theme naming only; user-facing brand is Awwal.
+
+**Do not implement from (historical / local only):**
+
+- `taskplane-tasks/` — Hermes Android MVP archive. Do not fix, complete, or treat APK names there as live.
+- `android-client-shell/build/` — local build outputs; never source of architecture.
+- Old GitHub tags `v*-staging` and pre-production `*-debug.apk` release assets.
+- Residual design-system symbols still named `Hermes*` / `LocalHermesTokens` (legacy code names; product is Awwal). Prefer `Awwal*` wrappers for new UI. Do not reintroduce Hermes as app brand.
+
+### Version bump checklist (same commit as Gradle)
+
+1. `android-client-shell/build.gradle.kts` — bump **both** `versionCode` and `versionName`
+2. This file — “Current verified version” row above
+3. `android-client-shell/README.md` — version bullet
+4. Optional new snapshot only: `docs/release-readiness-X.Y.Z.md` (never rewrite older snapshots)
+5. Production publish: tag `v{versionName}` → [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml) (see [`docs/android-apk-release-flow.md`](docs/android-apk-release-flow.md))
+6. **Do not** couple gateway `package.json` version to Android
+7. **Do not** invent a version only in docs or chat
+
+### Naming rules for agents
+
+| Say | Mean |
+| --- | --- |
+| Awwal | The mobile app and product |
+| Hermes | Connected agent / bridge behind the gateway |
+| OpenClaw | Optional second agent bridge |
+| AwwalAndroidClient | Gradle project / APK file base name |
+
 ## Agent Operating Rules
 
 - Treat requests as goals: clarify only when blocked; inspect, plan, edit, test, report.
@@ -46,7 +89,7 @@ flowchart LR
 ## Repository Map
 
 ```text
-android-client-shell/           Root Android application module
+android-client-shell/           Root Android application module (Awwal)
 android-client-shell/benchmark/ Macrobenchmark + Baseline Profile producer
 gateway-orchestrator/           Express gateway and agent bridges
 deploy/                         systemd and reverse-proxy assets
@@ -55,7 +98,16 @@ docs/                           Release, readiness, contracts, delegation
 scripts/                        Deployment, release, and smoke helpers
 .github/workflows/              CI and Android release workflow
 test.sh                         Local gateway + Android scaffold verification
+taskplane-tasks/                ARCHIVE only — do not implement from here
+graphify-out/                   Local agent knowledge graph (gitignored)
 ```
+
+### Graphify (local agent map)
+
+- Outputs live under `graphify-out/` (gitignored; **not** source of truth over code or this manual).
+- After large refactors: `graphify update .` from repo root (no API cost for code update).
+- Query: `graphify query "..."`, `graphify explain "..."`, `graphify path A B`.
+- Prefer product hubs (`ChatViewModel`, `AwwalAppShell`, gateway) over taskplane communities.
 
 Authoritative component docs:
 
@@ -66,15 +118,13 @@ Authoritative component docs:
 - APK release flow: [`docs/android-apk-release-flow.md`](docs/android-apk-release-flow.md)
 - Attachment contract: [`docs/hermes-attachment-upload-contract.md`](docs/hermes-attachment-upload-contract.md)
 - Readiness: [`docs/production-readiness-plan.md`](docs/production-readiness-plan.md)
+- Graphify: [`docs/graphify.md`](docs/graphify.md)
 
 ## Android Invariants
 
-Current identity:
+Identity and version: see **Product identity** above. Also:
 
 ```text
-package = com.universal.messenger
-versionName = 1.0.25
-versionCode = 25
 minSdk = 26
 targetSdk = 37
 ```

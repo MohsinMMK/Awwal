@@ -14,8 +14,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.universal.messenger.ui.shell.HermesAppSection
-import com.universal.messenger.ui.shell.HermesAppShell
+import com.universal.messenger.ui.shell.AwwalAppSection
+import com.universal.messenger.ui.shell.AwwalAppShell
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import kotlinx.serialization.Serializable
@@ -38,13 +38,13 @@ internal data class ChatDestination(
     val sessionId: String? = null
 )
 
-internal fun NavHostController.navigateToTopLevel(section: HermesAppSection) {
+internal fun NavHostController.navigateToTopLevel(section: AwwalAppSection) {
     val destination = when (section) {
-        HermesAppSection.Home -> HomeDestination
-        HermesAppSection.Agents -> AgentsDestination
-        HermesAppSection.Settings -> SettingsDestination
-        HermesAppSection.Vault,
-        HermesAppSection.Chat -> return
+        AwwalAppSection.Home -> HomeDestination
+        AwwalAppSection.Agents -> AgentsDestination
+        AwwalAppSection.Settings -> SettingsDestination
+        AwwalAppSection.Vault,
+        AwwalAppSection.Chat -> return
     }
     navigate(destination) {
         popUpTo(graph.findStartDestination().id) {
@@ -81,15 +81,15 @@ internal fun AwwalNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
-    fun navigate(section: HermesAppSection) {
+    fun navigate(section: AwwalAppSection) {
         when (section) {
-            HermesAppSection.Home,
-            HermesAppSection.Agents,
-            HermesAppSection.Settings -> navController.navigateToTopLevel(section)
-            HermesAppSection.Vault -> navController.navigate(VaultDestination) {
+            AwwalAppSection.Home,
+            AwwalAppSection.Agents,
+            AwwalAppSection.Settings -> navController.navigateToTopLevel(section)
+            AwwalAppSection.Vault -> navController.navigate(VaultDestination) {
                 launchSingleTop = true
             }
-            HermesAppSection.Chat -> navController.navigateToChat(
+            AwwalAppSection.Chat -> navController.navigateToChat(
                 agentId = uiState.activeAgentId,
                 sessionId = uiState.activeSessionId
             )
@@ -100,7 +100,7 @@ internal fun AwwalNavHost(
         when (intent) {
             is ChatIntent.OpenChat -> navController.navigateToChat(intent.agentId, intent.sessionId)
             is ChatIntent.SwitchAgent -> navController.navigateToChat(intent.agentId, sessionId = null)
-            ChatIntent.OpenAgents -> navController.navigateToTopLevel(HermesAppSection.Agents)
+            ChatIntent.OpenAgents -> navController.navigateToTopLevel(AwwalAppSection.Agents)
             else -> onIntent(intent)
         }
     }
@@ -111,9 +111,9 @@ internal fun AwwalNavHost(
         modifier = modifier
     ) {
         composable<HomeDestination> {
-            HermesAppShell(
+            AwwalAppShell(
                 uiState = uiState,
-                currentSection = HermesAppSection.Home,
+                currentSection = AwwalAppSection.Home,
                 onSectionChange = ::navigate,
                 onNavigateBack = navController::navigateUp,
                 onIntent = routedIntent,
@@ -126,9 +126,9 @@ internal fun AwwalNavHost(
             )
         }
         composable<AgentsDestination> {
-            HermesAppShell(
+            AwwalAppShell(
                 uiState = uiState,
-                currentSection = HermesAppSection.Agents,
+                currentSection = AwwalAppSection.Agents,
                 onSectionChange = ::navigate,
                 onNavigateBack = navController::navigateUp,
                 onIntent = routedIntent,
@@ -141,9 +141,9 @@ internal fun AwwalNavHost(
             )
         }
         composable<SettingsDestination> {
-            HermesAppShell(
+            AwwalAppShell(
                 uiState = uiState,
-                currentSection = HermesAppSection.Settings,
+                currentSection = AwwalAppSection.Settings,
                 onSectionChange = ::navigate,
                 onNavigateBack = navController::navigateUp,
                 onIntent = routedIntent,
@@ -156,9 +156,9 @@ internal fun AwwalNavHost(
             )
         }
         composable<VaultDestination> {
-            HermesAppShell(
+            AwwalAppShell(
                 uiState = uiState,
-                currentSection = HermesAppSection.Vault,
+                currentSection = AwwalAppSection.Vault,
                 onSectionChange = ::navigate,
                 onNavigateBack = navController::navigateUp,
                 onIntent = routedIntent,
@@ -203,9 +203,9 @@ internal fun AwwalNavHost(
                     )
                 }
             }
-            HermesAppShell(
+            AwwalAppShell(
                 uiState = uiState,
-                currentSection = HermesAppSection.Chat,
+                currentSection = AwwalAppSection.Chat,
                 onSectionChange = ::navigate,
                 onNavigateBack = navController::navigateUp,
                 onIntent = routedIntent,

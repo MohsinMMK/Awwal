@@ -2,13 +2,12 @@
 
 ## Visual direction
 
-- Product references:
-  - `/var/folders/x7/9mg5rs6x1bqg971bch0m8fhm0000gn/T/codex-clipboard-b5404898-a730-40da-a1a1-b375f082cf5d.png`
-  - `/var/folders/x7/9mg5rs6x1bqg971bch0m8fhm0000gn/T/codex-clipboard-b6bd6fbe-c899-4fd8-ae58-310003b2dc0c.png`
+- Product: **Awwal** (not Hermes; Hermes is an optional connected agent).
+- Public design references:
   - `https://design.google/library/gemini-ai-visual-design`
   - `https://m3.material.io/blog/building-with-m3-expressive`
-- Device: Pixel 9 AVD, 1080 x 2424 portrait; adaptive landscape also checked.
-- Comparison evidence: `/tmp/awwal-settings-comparison.png`.
+- Device baseline used during QA: Pixel 9 AVD, 1080 x 2424 portrait; adaptive landscape also checked.
+- Local screenshot paths from operator machines are intentionally omitted (not portable across agents).
 
 The implementation translates the references into an Awwal-native system instead of copying unrelated profile or Android system-settings content. It keeps the references' large hierarchy, grouped tonal surfaces, generous shape language, clear icon containment, and progressive disclosure, then applies a Gemini-inspired violet/lilac palette and expressive motion through app-owned Material 3 wrappers.
 
