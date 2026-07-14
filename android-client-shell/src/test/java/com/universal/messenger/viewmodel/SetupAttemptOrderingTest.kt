@@ -1,5 +1,6 @@
 package com.universal.messenger.viewmodel
 
+import androidx.lifecycle.viewModelScope
 import com.universal.messenger.TEST_GATEWAY_CONFIG_ID
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentSessionEntity
@@ -16,18 +17,23 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SetupAttemptOrderingTest {
+    /**
+     * Unconfined Main makes viewModelScope work run eagerly so setup ordering tests do not
+     * depend on wall-clock polling races or advanceUntilIdle against long-lived collectors
+     * (message observation, onGatewayChanged awaitCancellation, health/discover probes).
+     */
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = MainDispatcherRule(UnconfinedTestDispatcher())
 
     @Test
     fun slowerOlderSetupLinkCannotOverrideTheLatestExplicitChoice() = runTest {
@@ -75,23 +81,30 @@ class SetupAttemptOrderingTest {
             ),
             gatewayAuthProvider = GatewayAuthProvider()
         )
-
-        viewModel.handleIntent(
-            ChatIntent.ApplyConnectionLink("https://slow.example/setup?code=first12")
-        )
-        firstRequestStarted.await()
-        viewModel.handleIntent(
-            ChatIntent.ApplyConnectionLink("https://new.example/setup?code=second12")
-        )
-        advanceUntilIdle()
-        assertEquals("https://new.example", viewModel.uiState.value.gatewayBaseUrl)
-        assertEquals("new-key", viewModel.uiState.value.gatewayApiKey)
-
-        releaseFirstResponse.complete(Unit)
-        advanceUntilIdle()
-
-        assertEquals("https://new.example", viewModel.uiState.value.gatewayBaseUrl)
-        assertEquals("new-key", viewModel.uiState.value.gatewayApiKey)
+        try {
+            viewModel.handleIntent(
+                ChatIntent.ApplyConnectionLink("https://slow.example/setup?code=first12")
+            )
+            firstRequestStarted.await()
+            viewModel.handleIntent(
+                ChatIntent.ApplyConnectionLink("https://new.example/setup?code=second12")
+            )
+            waitForCondition {
+                viewModel.uiState.value.gatewayBaseUrl == "https://new.example" &&
+                    viewModel.uiState.value.gatewayApiKey == "new-key"
+            }
+            releaseFirstResponse.complete(Unit)
+            // Wall-clock settle: older MockEngine work may resume off the test scheduler.
+            // Assert continuously so a late override fails the test rather than racing past a single check.
+            val settleUntil = System.currentTimeMillis() + 50L
+            while (System.currentTimeMillis() < settleUntil) {
+                assertEquals("https://new.example", viewModel.uiState.value.gatewayBaseUrl)
+                assertEquals("new-key", viewModel.uiState.value.gatewayApiKey)
+                Thread.sleep(5)
+            }
+        } finally {
+            disposeTestViewModel(viewModel, setupClient, gatewayClient)
+        }
     }
 
     @Test
@@ -177,43 +190,76 @@ class SetupAttemptOrderingTest {
                 kotlinx.coroutines.awaitCancellation()
             }
         )
-
-        viewModel.handleIntent(
-            ChatIntent.ApplyConnectionLink("https://first.example/setup?code=first12")
-        )
-        transitionStarted.await()
-        viewModel.handleIntent(
-            ChatIntent.ApplyConnectionLink("https://second.example/setup?code=second12")
-        )
-        // Drain setup cancel cleanup, failed redemption, retry reschedule, and discover refresh.
-        advanceUntilIdle()
-
-        assertTrue(
-            "Expected setup failure to remain visible after concurrent gateway restore/discover",
-            viewModel.uiState.value.error?.startsWith("Setup code failed") == true
-        )
-        assertTrue("Expected queued message retry work to be restored", 21 in scheduled)
-        assertEquals("http://10.0.2.2:3000", viewModel.uiState.value.gatewayBaseUrl)
-
-        dao.insertMessage(
-            ChatMessageEntity(
-                gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
-                agentId = "hermes",
-                sessionId = "default",
-                senderType = "AGENT",
-                textContent = "collector restored",
-                cardId = null,
-                cardSchema = null,
-                timestamp = 2L
+        try {
+            viewModel.handleIntent(
+                ChatIntent.ApplyConnectionLink("https://first.example/setup?code=first12")
             )
-        )
-        advanceUntilIdle()
-
-        assertTrue(
-            "Expected message collectors to be restored after superseded setup cancel",
-            viewModel.uiState.value.messages.any {
-                it is ChatMessage.AgentText && it.text == "collector restored"
+            transitionStarted.await()
+            viewModel.handleIntent(
+                ChatIntent.ApplyConnectionLink("https://second.example/setup?code=second12")
+            )
+            waitForCondition(details = { "error=${viewModel.uiState.value.error} scheduled=$scheduled" }) {
+                viewModel.uiState.value.error?.startsWith("Setup code failed") == true &&
+                    21 in scheduled
             }
-        )
+
+            assertEquals("http://10.0.2.2:3000", viewModel.uiState.value.gatewayBaseUrl)
+
+            dao.insertMessage(
+                ChatMessageEntity(
+                    gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
+                    agentId = "hermes",
+                    sessionId = "default",
+                    senderType = "AGENT",
+                    textContent = "collector restored",
+                    cardId = null,
+                    cardSchema = null,
+                    timestamp = 2L
+                )
+            )
+            waitForCondition(details = {
+                "messages=${viewModel.uiState.value.messages.map { it::class.simpleName to (it as? ChatMessage.AgentText)?.text }}"
+            }) {
+                viewModel.uiState.value.messages.any {
+                    it is ChatMessage.AgentText && it.text == "collector restored"
+                }
+            }
+        } finally {
+            disposeTestViewModel(viewModel, setupClient, gatewayClient)
+        }
+    }
+
+    /**
+     * Cancel viewModelScope and close clients so background health/discover work cannot resume
+     * onto Main after the rule resets Dispatchers.Main between tests.
+     */
+    private fun disposeTestViewModel(
+        viewModel: ChatViewModel,
+        setupClient: HttpClient,
+        gatewayClient: HttpClient
+    ) {
+        viewModel.viewModelScope.cancel()
+        setupClient.close()
+        gatewayClient.close()
+        // Brief settle so in-flight DefaultDispatcher resumes observe cancellation first.
+        Thread.sleep(25)
+    }
+
+    /**
+     * Poll with real wall-clock sleeps. Setup redemption and MockEngine resume on non-test
+     * dispatchers; runTest virtual delay would busy-spin without waiting for those completions.
+     */
+    private fun waitForCondition(
+        timeoutMillis: Long = 5_000L,
+        details: () -> String = { "" },
+        predicate: () -> Boolean
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (!predicate()) {
+            if (System.currentTimeMillis() >= deadline) {
+                throw AssertionError("Timed out waiting for condition. ${details()}")
+            }
+            Thread.sleep(10)
+        }
     }
 }
