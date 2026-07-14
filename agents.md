@@ -92,7 +92,7 @@ flowchart LR
 android-client-shell/           Root Android application module (Awwal)
 android-client-shell/benchmark/ Macrobenchmark + Baseline Profile producer
 gateway-orchestrator/           Express gateway and agent bridges
-deploy/                         systemd and reverse-proxy assets
+deploy/                         Legacy service examples and current Caddy assets
 deploy/khanect/                 Production VPS configuration and phone connect guide
 docs/                           Release, readiness, contracts, delegation
 scripts/                        Deployment, release, and smoke helpers
@@ -254,10 +254,12 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 ## Production and Release
 
 - Public gateway: `https://awwal.khanect.com`
-- VPS host: `root@194.164.149.3`
+- VPS access: SSH alias `khanect-vps` as the `codex` operator
 - SSH key: `~/.ssh/codex-hostinger-admin`
-- Deploy script: `SKIP_DNS=1 DEPLOY_HOST=root@194.164.149.3 ./scripts/bootstrap-khanect-vps.sh`
-- Never commit `/etc/awwal/gateway.env` values or bake API key into normal artifacts.
+- Reverse proxy: Caddy on ports 80/443; Nginx is masked on the production VPS
+- Runtime: canonical `awwal` Docker Compose project from the private `MohsinMMK/khanect-vps-infra` repository
+- Deploy script: `DEPLOY_HOST=codex@khanect-vps ./scripts/bootstrap-khanect-vps.sh <full-git-sha>`
+- Never commit `/etc/khanect/awwal.env` values or bake API keys into normal artifacts.
 - Pairing/deployment commands: [`deploy/khanect/ANDROID_CONNECT.md`](deploy/khanect/ANDROID_CONNECT.md).
 - GitHub production APK release: push `v*` tag matching `versionName` → `.github/workflows/android-release.yml` builds signed release APK and publishes a GitHub Release.
 - Ordinary `main` pushes run CI only; they do not publish APKs. See [`docs/android-apk-release-flow.md`](docs/android-apk-release-flow.md).

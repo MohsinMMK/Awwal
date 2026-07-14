@@ -24,6 +24,11 @@ npm test
 
 Default local URL: `http://localhost:3000`.
 
+Operator probes:
+
+- `GET /healthz` reports process liveness.
+- `GET /readyz` returns `200` only when storage and every enabled bridge are ready.
+
 ## Android Phone Contract
 
 | Method | Path | Auth | Purpose |
@@ -77,7 +82,7 @@ Do not add operator routes to Android phone contract without explicit product de
 | `PORT` | HTTP port, default `3000` |
 | `GATEWAY_API_KEY` | Android/operator API authentication |
 | `PUBLIC_GATEWAY_BASE_URL` | Canonical HTTPS base URL |
-| `TRUST_PROXY` | Trust reverse-proxy headers behind nginx |
+| `TRUST_PROXY` | Trust headers from the production reverse proxy (Caddy on Khanect) |
 | `AWWAL_GATEWAY_DATA_FILE` | JSON store path |
 | `DATABASE_URL` | Optional Postgres store |
 | `TLS_KEY_PATH` / `TLS_CERT_PATH` | Optional built-in TLS |

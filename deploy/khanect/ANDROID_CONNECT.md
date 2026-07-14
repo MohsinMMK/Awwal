@@ -15,27 +15,30 @@ com.universal.messenger
 ## VPS
 
 ```bash
-SKIP_DNS=1 DEPLOY_HOST=root@194.164.149.3 ./scripts/bootstrap-khanect-vps.sh
+DEPLOY_HOST=codex@khanect-vps ./scripts/bootstrap-khanect-vps.sh <full-git-sha>
 ```
 
-Gateway service:
+Gateway and reverse-proxy status:
 
 ```bash
-ssh -i ~/.ssh/codex-hostinger-admin root@194.164.149.3 \
-  'systemctl status awwal-gateway --no-pager; systemctl status nginx --no-pager'
+ssh khanect-vps 'sudo khanect status'
 ```
+
+Caddy is the production reverse proxy and owns ports 80/443. The gateway and Hermes run in the canonical `awwal` Compose project; Nginx remains masked.
 
 Gateway secrets:
 
 ```bash
-ssh -i ~/.ssh/codex-hostinger-admin root@194.164.149.3 \
-  'sudo grep -E "^(GATEWAY_API_KEY|HERMES_BRIDGE_KEY|HERMES_UPSTREAM_URL|HERMES_UPSTREAM_KEY)=" /etc/awwal/gateway.env'
+ssh khanect-vps \
+  'sudo grep -E "^(GATEWAY_API_KEY|HERMES_BRIDGE_KEY|HERMES_UPSTREAM_URL|HERMES_UPSTREAM_KEY)=" /etc/khanect/awwal.env'
 ```
 
 ## Verify Gateway
 
 ```bash
 curl -s https://awwal.khanect.com/
+curl -s https://awwal.khanect.com/healthz
+curl -s https://awwal.khanect.com/readyz
 curl -s -H "Authorization: Bearer YOUR_GATEWAY_API_KEY" \
   https://awwal.khanect.com/api/setup/discover
 ```

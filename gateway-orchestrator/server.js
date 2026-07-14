@@ -20,6 +20,7 @@ import { registerAttachmentRoutes } from './routes/attachments.js';
 import { registerVaultRoutes } from './routes/vault.js';
 import { registerMockAgentRoutes } from './routes/mockAgents.js';
 import { registerWebConsoleRoute } from './routes/webConsole.js';
+import { registerHealthRoutes } from './lib/healthRoutes.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -49,6 +50,12 @@ app.use((req, res, next) => {
     `[${new Date().toISOString()}] ${req.method} ${req.url}${authPresent ? ' auth=present' : ''}`
   );
   next();
+});
+
+registerHealthRoutes(app, {
+  config,
+  getStore: () => pairingStore,
+  fetchWithTimeout
 });
 
 // Operator health/audit console

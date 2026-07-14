@@ -1,0 +1,7 @@
+node_modules
+npm-debug.log
+.awwal-gateway-store.json
+coverage
+test
+*.pem
+.env*
