@@ -845,6 +845,9 @@ class ChatViewModel(
                     runtimeAgentIds = discoveredAgents.mapTo(mutableSetOf()) { it.agentId }
                     _uiState.update {
                         if (revision != gatewayConfigRevision) return@update it
+                        // Do not clear `error` here. Discover refresh runs after cancelled /
+                        // restored gateway transitions and must not wipe setup failures or
+                        // other user-visible errors that raced with the background probe.
                         it.copy(
                             setupDiscover = discover,
                             setupDiscoverError = null,
@@ -852,8 +855,7 @@ class ChatViewModel(
                             availableAgents = discoveredAgents.map { agent -> agent.toAgentEntity(gatewayConfigId) },
                             activeAgentRuntimeCapabilities = discoveredAgents
                                 .map { agent -> agent.toAgentEntity(gatewayConfigId) }
-                                .runtimeCapabilitiesFor(it.activeAgentId),
-                            error = null
+                                .runtimeCapabilitiesFor(it.activeAgentId)
                         )
                     }
                     discoveredAgents.forEach { agent ->

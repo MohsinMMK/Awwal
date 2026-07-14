@@ -16,7 +16,7 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -83,11 +83,12 @@ class SetupAttemptOrderingTest {
         viewModel.handleIntent(
             ChatIntent.ApplyConnectionLink("https://new.example/setup?code=second12")
         )
-        waitForCondition {
-            viewModel.uiState.value.gatewayBaseUrl == "https://new.example"
-        }
+        advanceUntilIdle()
+        assertEquals("https://new.example", viewModel.uiState.value.gatewayBaseUrl)
+        assertEquals("new-key", viewModel.uiState.value.gatewayApiKey)
+
         releaseFirstResponse.complete(Unit)
-        delay(20)
+        advanceUntilIdle()
 
         assertEquals("https://new.example", viewModel.uiState.value.gatewayBaseUrl)
         assertEquals("new-key", viewModel.uiState.value.gatewayApiKey)
@@ -184,7 +185,15 @@ class SetupAttemptOrderingTest {
         viewModel.handleIntent(
             ChatIntent.ApplyConnectionLink("https://second.example/setup?code=second12")
         )
-        waitForCondition { viewModel.uiState.value.error?.startsWith("Setup code failed") == true }
+        // Drain setup cancel cleanup, failed redemption, retry reschedule, and discover refresh.
+        advanceUntilIdle()
+
+        assertTrue(
+            "Expected setup failure to remain visible after concurrent gateway restore/discover",
+            viewModel.uiState.value.error?.startsWith("Setup code failed") == true
+        )
+        assertTrue("Expected queued message retry work to be restored", 21 in scheduled)
+        assertEquals("http://10.0.2.2:3000", viewModel.uiState.value.gatewayBaseUrl)
 
         dao.insertMessage(
             ChatMessageEntity(
@@ -198,26 +207,13 @@ class SetupAttemptOrderingTest {
                 timestamp = 2L
             )
         )
-        waitForCondition {
+        advanceUntilIdle()
+
+        assertTrue(
+            "Expected message collectors to be restored after superseded setup cancel",
             viewModel.uiState.value.messages.any {
                 it is ChatMessage.AgentText && it.text == "collector restored"
             }
-        }
-
-        assertTrue(21 in scheduled)
-        assertEquals("http://10.0.2.2:3000", viewModel.uiState.value.gatewayBaseUrl)
-    }
-
-    private suspend fun waitForCondition(
-        timeoutMillis: Long = 1_000L,
-        predicate: () -> Boolean
-    ) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (!predicate()) {
-            if (System.currentTimeMillis() >= deadline) {
-                throw AssertionError("Timed out waiting for condition.")
-            }
-            delay(10)
-        }
+        )
     }
 }
