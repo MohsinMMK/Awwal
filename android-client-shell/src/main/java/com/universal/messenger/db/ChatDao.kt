@@ -65,6 +65,80 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAgentRun(run: AgentRunEntity)
+
+    @Query("SELECT * FROM agent_runs WHERE messageId = :messageId AND gatewayConfigId = :gatewayConfigId LIMIT 1")
+    suspend fun getAgentRunForMessage(messageId: Int, gatewayConfigId: String): AgentRunEntity?
+
+    @Query(
+        """
+        SELECT agent_runs.* FROM agent_runs
+        INNER JOIN chat_messages ON chat_messages.id = agent_runs.messageId
+        WHERE agent_runs.gatewayConfigId = :gatewayConfigId
+          AND agent_runs.runId IS NOT NULL
+          AND agent_runs.phase IN ('RUNNING', 'WAITING_APPROVAL', 'RECONNECTING')
+          AND chat_messages.deliveryStatus = 'accepted'
+        ORDER BY agent_runs.updatedAt ASC
+        """
+    )
+    suspend fun getRecoverableAgentRuns(gatewayConfigId: String): List<AgentRunEntity>
+
+    @Query(
+        """
+        UPDATE agent_runs SET runId = NULL, phase = 'SUBMITTING', updatedAt = :timestamp,
+            completedAt = NULL, currentActivity = 'Submitting to agent', activityStepsJson = '[]',
+            partialResponse = '', terminalError = NULL
+        WHERE localRunId = :localRunId AND phase IN ('FAILED', 'SUBMITTING')
+        """
+    )
+    suspend fun restartAgentRun(localRunId: String, timestamp: Long): Int
+
+    @Query(
+        """
+        UPDATE agent_runs SET
+            runId = COALESCE(:runId, runId),
+            phase = :phase,
+            currentActivity = :currentActivity,
+            activityStepsJson = :activityStepsJson,
+            partialResponse = :partialResponse,
+            terminalError = :terminalError,
+            updatedAt = :updatedAt
+        WHERE localRunId = :localRunId
+          AND phase NOT IN ('COMPLETED', 'FAILED', 'STOPPED')
+        """
+    )
+    suspend fun updateAgentRunProgress(
+        localRunId: String,
+        runId: String?,
+        phase: String,
+        currentActivity: String?,
+        activityStepsJson: String,
+        partialResponse: String,
+        terminalError: String?,
+        updatedAt: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE agent_runs SET
+            phase = :phase,
+            partialResponse = :partialResponse,
+            terminalError = :terminalError,
+            updatedAt = :timestamp,
+            completedAt = :timestamp
+        WHERE localRunId = :localRunId
+          AND phase NOT IN ('COMPLETED', 'FAILED', 'STOPPED')
+        """
+    )
+    suspend fun markAgentRunTerminal(
+        localRunId: String,
+        phase: String,
+        partialResponse: String,
+        terminalError: String?,
+        timestamp: Long
+    ): Int
+
     @Query("SELECT * FROM chat_messages WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId LIMIT 1")
     suspend fun getMessageById(messageId: Int, gatewayConfigId: String): ChatMessageEntity?
 
@@ -82,7 +156,7 @@ interface ChatDao {
     @Query("SELECT * FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND senderType = 'USER' AND deliveryStatus IN ('failed', 'queued') ORDER BY timestamp ASC")
     suspend fun getRetryableUserMessages(gatewayConfigId: String): List<ChatMessageEntity>
 
-    @Query("SELECT * FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND senderType = 'USER' AND deliveryStatus IN ('sending', 'failed', 'queued') ORDER BY timestamp ASC")
+    @Query("SELECT * FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND senderType = 'USER' AND deliveryStatus IN ('sending', 'accepted', 'failed', 'queued') ORDER BY timestamp ASC")
     suspend fun getPendingUserMessages(gatewayConfigId: String): List<ChatMessageEntity>
 
     @Query(
@@ -165,7 +239,7 @@ interface ChatDao {
           AND agentId = :agentId
           AND sessionId = :sessionId
           AND senderType = 'USER'
-          AND deliveryStatus IN ('sending', 'queued', 'failed')
+          AND deliveryStatus IN ('sending', 'accepted', 'queued', 'failed')
         """
     )
     suspend fun getPendingMessageIdsForSession(
@@ -180,7 +254,7 @@ interface ChatDao {
         WHERE gatewayConfigId = :gatewayConfigId
           AND agentId = :agentId
           AND senderType = 'USER'
-          AND deliveryStatus IN ('sending', 'queued', 'failed')
+          AND deliveryStatus IN ('sending', 'accepted', 'queued', 'failed')
         """
     )
     suspend fun getPendingMessageIdsForAgent(
@@ -195,7 +269,7 @@ interface ChatDao {
         WHERE id = :messageId
           AND gatewayConfigId = :gatewayConfigId
           AND senderType = 'USER'
-          AND deliveryStatus IN ('sending', 'queued', 'failed')
+          AND deliveryStatus IN ('sending', 'accepted', 'queued', 'failed')
         """
     )
     suspend fun markMessageGatewayChanged(messageId: Int, gatewayConfigId: String): Int
@@ -207,7 +281,7 @@ interface ChatDao {
         WHERE id = :messageId
           AND gatewayConfigId = :gatewayConfigId
           AND senderType = 'USER'
-          AND deliveryStatus = 'sending'
+          AND deliveryStatus IN ('sending', 'accepted')
           AND deliveryUpdatedAt = :claimedAt
         """
     )
@@ -224,7 +298,7 @@ interface ChatDao {
     suspend fun isMessageSending(messageId: Int, gatewayConfigId: String): Boolean
 
     @Query(
-        "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus = 'sending' AND deliveryUpdatedAt = :claimedAt)"
+        "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus IN ('sending', 'accepted') AND deliveryUpdatedAt = :claimedAt)"
     )
     suspend fun isMessageClaimActive(
         messageId: Int,
@@ -233,7 +307,7 @@ interface ChatDao {
     ): Boolean
 
     @Query(
-        "UPDATE chat_messages SET deliveryUpdatedAt = :renewedAt WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus = 'sending' AND deliveryUpdatedAt = :claimedAt"
+        "UPDATE chat_messages SET deliveryUpdatedAt = :renewedAt WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus IN ('sending', 'accepted') AND deliveryUpdatedAt = :claimedAt"
     )
     suspend fun renewMessageClaim(
         messageId: Int,
@@ -243,7 +317,7 @@ interface ChatDao {
     ): Int
 
     @Query(
-        "UPDATE chat_messages SET deliveryStatus = 'sent', deliveryUpdatedAt = :timestamp WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus = 'sending' AND deliveryUpdatedAt = :claimedAt"
+        "UPDATE chat_messages SET deliveryStatus = 'sent', deliveryUpdatedAt = :timestamp WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus IN ('sending', 'accepted') AND deliveryUpdatedAt = :claimedAt"
     )
     suspend fun markMessageSent(
         messageId: Int,
@@ -253,12 +327,22 @@ interface ChatDao {
     ): Int
 
     @Query(
+        "UPDATE chat_messages SET deliveryStatus = 'accepted', deliveryUpdatedAt = :acceptedAt WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND deliveryStatus = 'sending' AND deliveryUpdatedAt = :claimedAt"
+    )
+    suspend fun markMessageAccepted(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        acceptedAt: Long
+    ): Int
+
+    @Query(
         """
         UPDATE chat_messages
         SET deliveryStatus = 'gateway_changed'
         WHERE gatewayConfigId = :gatewayConfigId
           AND senderType = 'USER'
-          AND deliveryStatus IN ('sending', 'queued', 'failed')
+          AND deliveryStatus IN ('sending', 'accepted', 'queued', 'failed')
         """
     )
     suspend fun blockPendingMessagesForGatewayChange(gatewayConfigId: String)
@@ -362,6 +446,8 @@ interface ChatDao {
 
     @Query("UPDATE agents SET gatewayConfigId = :gatewayConfigId WHERE gatewayConfigId = '__legacy_gateway_v7__'")
     suspend fun adoptLegacyAgents(gatewayConfigId: String)
+    @Query("UPDATE agent_runs SET gatewayConfigId = :gatewayConfigId WHERE gatewayConfigId = '__legacy_gateway_v7__'")
+    suspend fun adoptLegacyAgentRuns(gatewayConfigId: String)
 
     @Query(
         """
@@ -369,7 +455,8 @@ interface ChatDao {
             (SELECT COUNT(*) FROM chat_messages WHERE gatewayConfigId = '__legacy_gateway_v7__') +
             (SELECT COUNT(*) FROM thoughts WHERE gatewayConfigId = '__legacy_gateway_v7__') +
             (SELECT COUNT(*) FROM agent_sessions WHERE gatewayConfigId = '__legacy_gateway_v7__') +
-            (SELECT COUNT(*) FROM agents WHERE gatewayConfigId = '__legacy_gateway_v7__')
+            (SELECT COUNT(*) FROM agents WHERE gatewayConfigId = '__legacy_gateway_v7__') +
+            (SELECT COUNT(*) FROM agent_runs WHERE gatewayConfigId = '__legacy_gateway_v7__')
         """
     )
     suspend fun countLegacyGatewayRows(): Int
@@ -380,7 +467,8 @@ interface ChatDao {
             (SELECT COUNT(*) FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId) +
             (SELECT COUNT(*) FROM thoughts WHERE gatewayConfigId = :gatewayConfigId) +
             (SELECT COUNT(*) FROM agent_sessions WHERE gatewayConfigId = :gatewayConfigId) +
-            (SELECT COUNT(*) FROM agents WHERE gatewayConfigId = :gatewayConfigId)
+            (SELECT COUNT(*) FROM agents WHERE gatewayConfigId = :gatewayConfigId) +
+            (SELECT COUNT(*) FROM agent_runs WHERE gatewayConfigId = :gatewayConfigId)
         """
     )
     suspend fun countGatewayRows(gatewayConfigId: String): Int
@@ -396,6 +484,8 @@ interface ChatDao {
 
     @Query("UPDATE agents SET gatewayConfigId = :newId WHERE gatewayConfigId = :oldId")
     suspend fun rekeyAgents(oldId: String, newId: String)
+    @Query("UPDATE agent_runs SET gatewayConfigId = :newId WHERE gatewayConfigId = :oldId")
+    suspend fun rekeyAgentRuns(oldId: String, newId: String)
 
     @Transaction
     suspend fun rekeyGatewayData(oldId: String, newId: String): Boolean {
@@ -408,6 +498,7 @@ interface ChatDao {
         rekeyThoughts(oldId, newId)
         rekeySessions(oldId, newId)
         rekeyAgents(oldId, newId)
+        rekeyAgentRuns(oldId, newId)
         return true
     }
 
@@ -443,6 +534,7 @@ interface ChatDao {
         adoptLegacyThoughts(gatewayConfigId)
         adoptLegacySessions(gatewayConfigId)
         adoptLegacyAgents(gatewayConfigId)
+        adoptLegacyAgentRuns(gatewayConfigId)
         return true
     }
 
@@ -455,8 +547,11 @@ interface ChatDao {
         agentId: String,
         sessionId: String,
         summary: String,
-        timestamp: Long
+        timestamp: Long,
+        localRunId: String? = null,
+        terminalPhase: String = "COMPLETED"
     ): Boolean {
+        require(terminalPhase in setOf("COMPLETED", "STOPPED"))
         if (!isMessageClaimActive(messageId, gatewayConfigId, deliveryClaimUpdatedAt)) return false
         response?.let {
             require(
@@ -464,16 +559,96 @@ interface ChatDao {
                     it.agentId == agentId &&
                     it.sessionId == sessionId
             ) { "Response identity does not match its delivery claim." }
-            insertMessage(it)
         }
+        if (localRunId != null && markAgentRunTerminal(
+                localRunId = localRunId,
+                phase = terminalPhase,
+                partialResponse = response?.textContent.orEmpty(),
+                terminalError = null,
+                timestamp = timestamp
+            ) != 1
+        ) return false
+        check(markMessageSent(messageId, gatewayConfigId, deliveryClaimUpdatedAt, timestamp) == 1)
+        response?.let { insertMessage(it) }
         if (summary.isNotBlank()) {
             updateSessionSummary(gatewayConfigId, agentId, sessionId, summary, timestamp)
         }
-        return markMessageSent(
-            messageId,
-            gatewayConfigId,
-            deliveryClaimUpdatedAt,
-            timestamp
-        ) == 1
+        return true
+    }
+
+    @Transaction
+    suspend fun acceptAgentRun(
+        localRunId: String,
+        upstreamRunId: String,
+        messageId: Int,
+        gatewayConfigId: String,
+        deliveryClaimUpdatedAt: Long,
+        acceptedAt: Long,
+        currentActivity: String,
+        activityStepsJson: String,
+        partialResponse: String
+    ): Boolean {
+        if (!isMessageClaimActive(messageId, gatewayConfigId, deliveryClaimUpdatedAt)) return false
+        if (updateAgentRunProgress(
+                localRunId = localRunId,
+                runId = upstreamRunId,
+                phase = "RUNNING",
+                currentActivity = currentActivity,
+                activityStepsJson = activityStepsJson,
+                partialResponse = partialResponse,
+                terminalError = null,
+                updatedAt = acceptedAt
+            ) != 1
+        ) return false
+        check(markMessageAccepted(messageId, gatewayConfigId, deliveryClaimUpdatedAt, acceptedAt) == 1)
+        return true
+    }
+
+    @Transaction
+    suspend fun finishAgentRunWithoutResponse(
+        localRunId: String,
+        gatewayConfigId: String,
+        messageId: Int,
+        deliveryClaimUpdatedAt: Long,
+        terminalPhase: String,
+        partialResponse: String,
+        terminalError: String?,
+        timestamp: Long
+    ): Boolean {
+        require(terminalPhase in setOf("FAILED", "STOPPED"))
+        if (!isMessageClaimActive(messageId, gatewayConfigId, deliveryClaimUpdatedAt)) return false
+        if (markAgentRunTerminal(
+                localRunId = localRunId,
+                phase = terminalPhase,
+                partialResponse = partialResponse,
+                terminalError = terminalError,
+                timestamp = timestamp
+            ) != 1
+        ) return false
+        check(markMessageSent(messageId, gatewayConfigId, deliveryClaimUpdatedAt, timestamp) == 1)
+        return true
+    }
+
+    @Transaction
+    suspend fun failAgentRunAndRequeue(
+        localRunId: String,
+        gatewayConfigId: String,
+        messageId: Int,
+        deliveryClaimUpdatedAt: Long,
+        partialResponse: String,
+        terminalError: String?,
+        timestamp: Long
+    ): Boolean {
+        if (!isMessageClaimActive(messageId, gatewayConfigId, deliveryClaimUpdatedAt)) return false
+        if (markAgentRunTerminal(
+                localRunId = localRunId,
+                phase = "FAILED",
+                partialResponse = partialResponse,
+                terminalError = terminalError,
+                timestamp = timestamp
+            ) != 1
+        ) return false
+        check(requeueMessageAfterFailure(messageId, gatewayConfigId, deliveryClaimUpdatedAt, timestamp) == 1)
+        return true
     }
 }

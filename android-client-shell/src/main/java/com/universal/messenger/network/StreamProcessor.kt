@@ -197,6 +197,17 @@ data class DeviceSummaryDto(
 @Serializable
 data class DeviceListResponse(val devices: List<DeviceSummaryDto> = emptyList())
 
+@Serializable
+data class AgentRunStatusDto(
+    val runId: String,
+    val status: String,
+    val terminal: Boolean = false,
+    val output: String? = null,
+    val error: String? = null,
+    val createdAt: String? = null,
+    val updatedAt: String? = null
+)
+
 enum class StreamSourceMode {
     LOCAL_MOCK,
     GATEWAY_WITH_FALLBACK,
@@ -211,6 +222,7 @@ enum class GatewayProbeResult {
 
 class StreamProcessor(
     private val client: HttpClient,
+    private val streamClient: HttpClient = client,
     private val json: Json,
     private val streamMode: StreamSourceMode = StreamSourceMode.LOCAL_MOCK,
     gatewayUrl: String = DEFAULT_GATEWAY_STREAM_URL,
@@ -340,7 +352,7 @@ class StreamProcessor(
         val source: StreamSource = when (selectedMode) {
             StreamSourceMode.LOCAL_MOCK -> fallbackSource
             StreamSourceMode.GATEWAY_WITH_FALLBACK -> GatewaySseStreamSource(
-                client = client,
+                client = streamClient,
                 json = json,
                 url = gatewayUrl,
                 agentId = agentId,
@@ -349,7 +361,7 @@ class StreamProcessor(
                 strict = false
             )
             StreamSourceMode.GATEWAY_STRICT -> GatewaySseStreamSource(
-                client = client,
+                client = streamClient,
                 json = json,
                 url = gatewayUrl,
                 agentId = agentId,
@@ -359,6 +371,14 @@ class StreamProcessor(
             )
         }
         return source.stream(prompt)
+    }
+
+    suspend fun getAgentRunStatus(runId: String, agentId: String = "hermes"): AgentRunStatusDto {
+        require(runId.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")))
+        val baseUrl = currentGatewayBaseUrl().trimEnd('/')
+        return client.get("$baseUrl/api/chat/runs/$runId") {
+            parameter("agentId", agentId)
+        }.body()
     }
 
     fun mockAgentEvents(prompt: String): Flow<AgentFrame> = fallbackSource.stream(prompt)

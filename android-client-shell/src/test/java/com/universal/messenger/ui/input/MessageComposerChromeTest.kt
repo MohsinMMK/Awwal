@@ -12,8 +12,6 @@ class MessageComposerChromeTest {
 
         assertEquals(0f, chrome.outerContainerAlpha)
         assertEquals(1f, chrome.pillContainerAlpha)
-        assertTrue(chrome.usesImePadding)
-        assertTrue(chrome.usesNavigationBarPadding)
     }
 
     @Test

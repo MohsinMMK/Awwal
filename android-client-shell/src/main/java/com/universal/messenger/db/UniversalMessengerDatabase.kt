@@ -6,8 +6,8 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [ChatMessageEntity::class, ThoughtEntity::class, AgentEntity::class, AgentSessionEntity::class],
-    version = 8,
+    entities = [ChatMessageEntity::class, ThoughtEntity::class, AgentEntity::class, AgentSessionEntity::class, AgentRunEntity::class],
+    version = 9,
     exportSchema = true
 )
 abstract class UniversalMessengerDatabase : RoomDatabase() {
@@ -201,13 +201,52 @@ abstract class UniversalMessengerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE thoughts ADD COLUMN category TEXT")
+                db.execSQL("ALTER TABLE thoughts ADD COLUMN runId TEXT")
+                db.execSQL("ALTER TABLE thoughts ADD COLUMN eventId TEXT")
+                db.execSQL("ALTER TABLE thoughts ADD COLUMN toolName TEXT")
+                db.execSQL("ALTER TABLE thoughts ADD COLUMN status TEXT")
+                db.execSQL("ALTER TABLE thoughts ADD COLUMN durationMs INTEGER")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS agent_runs (
+                        localRunId TEXT NOT NULL,
+                        clientRequestId TEXT NOT NULL,
+                        messageId INTEGER NOT NULL,
+                        gatewayConfigId TEXT NOT NULL,
+                        agentId TEXT NOT NULL,
+                        sessionId TEXT NOT NULL,
+                        runId TEXT,
+                        phase TEXT NOT NULL,
+                        startedAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        completedAt INTEGER,
+                        currentActivity TEXT,
+                        activityStepsJson TEXT NOT NULL,
+                        partialResponse TEXT NOT NULL,
+                        terminalError TEXT,
+                        PRIMARY KEY(localRunId),
+                        FOREIGN KEY(messageId) REFERENCES chat_messages(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_agent_runs_messageId ON agent_runs(messageId)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_agent_runs_gatewayConfigId_agentId_sessionId_updatedAt ON agent_runs(gatewayConfigId, agentId, sessionId, updatedAt)"
+                )
+            }
+        }
+
         val ALL_MIGRATIONS = arrayOf(
             MIGRATION_2_3,
             MIGRATION_3_4,
             MIGRATION_4_5,
             MIGRATION_5_6,
             MIGRATION_6_7,
-            MIGRATION_7_8
+            MIGRATION_7_8,
+            MIGRATION_8_9
         )
     }
 }

@@ -2,9 +2,9 @@ import { requirePhoneScope } from '../middleware/requireGatewayAuth.js';
 import { chatStreamRateLimiter } from '../middleware/rateLimit.js';
 import { db } from '../lib/sharedState.js';
 import { config } from '../config.js';
-import { seedDevAgents, touchSession, proxyAgentStream } from '../lib/agentRegistry.js';
+import { fetchAgentRunStatus, seedDevAgents, touchSession, proxyAgentStream } from '../lib/agentRegistry.js';
 import { attachmentStore } from '../lib/attachmentStore.js';
-import { sendSSE, sseHeaders } from '../adapters/awwalAgentContract.js';
+import { sendSSE, sseHeaders, startSseHeartbeat } from '../adapters/awwalAgentContract.js';
 import { endTextStream, fetchWithTimeout } from '../lib/helpers.js';
 
 export function registerChatRoutes(app) {
@@ -16,6 +16,7 @@ export function registerChatRoutes(app) {
     const sessionId = req.query.sessionId || 'default';
 
     res.writeHead(200, sseHeaders());
+    startSseHeartbeat(res);
 
     seedDevAgents();
     const agent = db.agents.get(agentId);
@@ -55,6 +56,7 @@ export function registerChatRoutes(app) {
   app.post('/api/chat/stream', chatStreamRateLimiter, requireChatWrite, async (req, res) => {
     const { prompt = '', agentId = 'hermes', sessionId = 'default', attachments = [] } = req.body || {};
     res.writeHead(200, sseHeaders());
+    startSseHeartbeat(res);
     seedDevAgents();
     const agent = db.agents.get(agentId);
     if (!agent) {
@@ -101,6 +103,24 @@ export function registerChatRoutes(app) {
         connector: 'hermes_gateway'
       });
       endTextStream(res, `The selected agent could not respond: ${error.message}`);
+    }
+  });
+
+  app.get('/api/chat/runs/:runId', requireChatWrite, async (req, res) => {
+    const runId = String(req.params.runId || '');
+    const agentId = String(req.query.agentId || 'hermes');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(runId)) {
+      return res.status(400).json({ success: false, error: 'Invalid run id.' });
+    }
+    seedDevAgents();
+    const agent = db.agents.get(agentId);
+    if (!agent) return res.status(404).json({ success: false, error: 'Agent not found.' });
+    try {
+      const result = await fetchAgentRunStatus({ agent, runId });
+      return res.status(result.status).json(result.body);
+    } catch (error) {
+      console.error('[Gateway] Agent run status proxy failed:', error);
+      return res.status(502).json({ success: false, error: 'Run status is unavailable.' });
     }
   });
 

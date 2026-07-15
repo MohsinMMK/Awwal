@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -23,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.NoAgentSelectedState
@@ -37,7 +37,6 @@ import com.universal.messenger.ui.GenerativeUiRenderer
 import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
 import com.universal.messenger.ui.states.OfflineModeBanner
 import com.universal.messenger.ui.motion.HermesTimelineMotionItem
-import com.universal.messenger.ui.states.StreamingErrorStateCard
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import kotlinx.serialization.json.JsonObject
 
@@ -60,14 +59,15 @@ fun ChatTimeline(
     onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
     onRetryMessage: ((Int) -> Unit)? = null,
-    onRetryFailedMessages: (() -> Unit)? = null,
     onDeleteMessage: ((Int) -> Unit)? = null,
     onCopied: (() -> Unit)? = null,
     assistantDisplayName: String = "Assistant",
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
     val tokens = LocalHermesTokens.current
-    val displayItems = if (streamingState.isActive()) {
+    val displaysTransientResponse = streamingState.isActive() ||
+        (streamingState is StreamingState.Error && streamingState.text.isNotBlank())
+    val displayItems = if (displaysTransientResponse) {
         timelineItems + ChatTimelineItem.Bubble(
             ChatMessageUi(
                 id = "streaming-assistant",
@@ -84,10 +84,9 @@ fun ChatTimeline(
     val streamingItem = (displayItems.lastOrNull() as? ChatTimelineItem.Bubble)
         ?.takeIf { it.message.isStreaming }
     val historyItems = if (streamingItem != null) displayItems.dropLast(1) else displayItems
-    val latestThoughtIsActive = thoughts.lastOrNull()?.state in setOf("RUNNING", "WAITING_APPROVAL")
     val showThoughts = when (thoughtDisplayMode) {
         ThoughtDisplayMode.Hidden -> false
-        ThoughtDisplayMode.LivePipeline -> latestThoughtIsActive
+        ThoughtDisplayMode.LivePipeline -> thoughts.isNotEmpty()
         ThoughtDisplayMode.CollapsedLogs,
         ThoughtDisplayMode.FullTimeline -> thoughts.isNotEmpty()
     }
@@ -101,7 +100,7 @@ fun ChatTimeline(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
-                .imePadding()
+                .testTag(ChatTestTags.Timeline)
                 .semantics {
                     collectionInfo = CollectionInfo(rowCount = displayItems.size, columnCount = 1)
                 },
@@ -174,17 +173,6 @@ fun ChatTimeline(
                         onDeleteMessage = onDeleteMessage,
                         onCopied = onCopied
                     )
-                }
-            }
-
-            if (streamingState is StreamingState.Error) {
-                item(key = "streaming-error") {
-                    timelineItem {
-                        StreamingErrorStateCard(
-                            state = streamingState,
-                            onRetry = onRetryFailedMessages
-                        )
-                    }
                 }
             }
 

@@ -1,12 +1,11 @@
 package com.universal.messenger.ui.states
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -14,52 +13,68 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import com.universal.messenger.ui.theme.HermesStatusPill
+import androidx.compose.ui.platform.testTag
+import com.universal.messenger.model.StreamingState
+import com.universal.messenger.ui.chat.ChatTestTags
 import com.universal.messenger.ui.theme.LocalHermesTokens
 
+internal data class ChatRecoveryUi(val headline: String, val supporting: String)
+
+internal fun chatRecoveryUi(
+    error: StreamingState.Error?,
+    queuedCount: Int,
+    failedCount: Int
+): ChatRecoveryUi? {
+    val queue = retryQueueSummary(queuedCount, failedCount)
+    if (error == null && queue.isBlank()) return null
+    return ChatRecoveryUi(
+        headline = if (error != null) "Connection interrupted" else queue,
+        supporting = listOfNotNull(
+            error?.message?.takeIf { it.isNotBlank() },
+            queue.takeIf { it.isNotBlank() && error != null }
+        ).joinToString(" · ")
+    )
+}
+
 @Composable
-fun RetryQueueBanner(
+fun ChatRecoverySurface(
+    error: StreamingState.Error?,
     queuedCount: Int,
     failedCount: Int,
-    onRetryNext: () -> Unit,
+    onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    val total = queuedCount + failedCount
-    if (total <= 0) return
+    val recovery = chatRecoveryUi(error, queuedCount, failedCount) ?: return
 
     val tokens = LocalHermesTokens.current
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = tokens.semantic.warningContainer,
+        modifier = modifier.fillMaxWidth().testTag(ChatTestTags.RecoverySurface),
+        color = if (error != null) MaterialTheme.colorScheme.errorContainer else tokens.semantic.warningContainer,
         shape = tokens.radius.largeShape
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+        Row(
+            modifier = Modifier.padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-            HermesStatusPill(
-                text = "Retry",
-                accent = tokens.semantic.warning,
-                containerColor = tokens.surfaces.panelRaised
-            )
-            Text(
-                text = retryQueueSummary(queuedCount, failedCount),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = recovery.headline,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                val detail = recovery.supporting
+                if (detail.isNotBlank()) {
+                    Text(
+                        text = detail,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
-            FilledTonalButton(
-                onClick = onRetryNext,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Retry next")
+            if (onRetry != null) {
+                TextButton(onClick = onRetry) { Text("Retry") }
             }
         }
     }

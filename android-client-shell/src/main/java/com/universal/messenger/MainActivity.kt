@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -79,6 +80,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         val viewModel = ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java]
         setupViewModel = ViewModelProvider(
             this,
@@ -423,6 +425,13 @@ private class ChatViewModelFactory(
         authProvider = gatewayAuthProvider
     )
 
+    private val streamClient = GatewayHttpClientFactory.createStreaming(
+        json = json,
+        gatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
+        gatewayBaseUrl = BuildConfig.AWWAL_GATEWAY_URL,
+        authProvider = gatewayAuthProvider
+    )
+
     private val setupClient = GatewayHttpClientFactory.create(json = json)
 
     private val database by lazy {
@@ -441,6 +450,7 @@ private class ChatViewModelFactory(
             return ChatViewModel(
                 streamProcessor = StreamProcessor(
                     client = client,
+                    streamClient = streamClient,
                     json = json,
                     streamMode = if (BuildConfig.AWWAL_ALLOW_MOCK_STREAM_FALLBACK) {
                         StreamSourceMode.GATEWAY_WITH_FALLBACK

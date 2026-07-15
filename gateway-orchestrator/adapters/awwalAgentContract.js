@@ -16,6 +16,33 @@ export const sendSSE = (res, type, data) => {
   res.write(`data: ${JSON.stringify(frame)}\n\n`);
 };
 
+export const startSseHeartbeat = (res, intervalMs = 5_000) => {
+  let stopped = false;
+  let timer;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(timer);
+    res.off?.('close', stop);
+    res.off?.('finish', stop);
+    res.off?.('error', stop);
+  };
+
+  res.flushHeaders?.();
+  timer = setInterval(() => {
+    if (res.writableEnded || res.destroyed) {
+      stop();
+      return;
+    }
+    res.write(': keepalive\n\n');
+  }, intervalMs);
+  timer.unref?.();
+  res.once?.('close', stop);
+  res.once?.('finish', stop);
+  res.once?.('error', stop);
+  return stop;
+};
+
 export const requireBridgeAuth = (expectedKey) => (req, res, next) => {
   if (!expectedKey) {
     return res.status(503).json({ error: 'Bridge API key is not configured.' });

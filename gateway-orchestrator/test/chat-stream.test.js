@@ -119,6 +119,21 @@ test('chat stream requires gateway auth', async () => {
   assert.equal(unauthorized.status, 401);
 });
 
+test('run status requires auth and validates run identifiers', async () => {
+  const unauthorized = await fetch(`${BASE_URL}/api/chat/runs/run-123`);
+  assert.equal(unauthorized.status, 401);
+
+  const invalid = await fetch(`${BASE_URL}/api/chat/runs/not%20valid`, {
+    headers: { Authorization: `Bearer ${API_KEY}` }
+  });
+  assert.equal(invalid.status, 400);
+
+  const unknownAgent = await fetch(`${BASE_URL}/api/chat/runs/run-123?agentId=missing`, {
+    headers: { Authorization: `Bearer ${API_KEY}` }
+  });
+  assert.equal(unknownAgent.status, 404);
+});
+
 test('attachment upload requires auth and rejects unsupported agent capabilities', async () => {
   const unauthorized = await fetch(`${BASE_URL}/api/chat/attachments?agentId=hermes&sessionId=default&clientAttachmentId=local-1&displayName=receipt.jpg`, {
     method: 'POST',

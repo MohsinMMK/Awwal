@@ -122,32 +122,70 @@ function parseJsonMaybe(data) {
   try { return JSON.parse(data); } catch (_) { return { message: String(data || '') }; }
 }
 
-function mapRunEvent({ eventName, data, emit, runId }) {
+function firstText(...values) {
+  return values.find((value) => typeof value === 'string' && value.trim()) || '';
+}
+
+function deltaText(payload) {
+  return firstText(
+    payload.text,
+    typeof payload.delta === 'string' ? payload.delta : null,
+    typeof payload.content === 'string' ? payload.content : null,
+    payload.message?.content,
+    payload.data?.text,
+    payload.data?.delta
+  );
+}
+
+function finalOutputText(payload) {
+  return firstText(
+    payload.output_text,
+    typeof payload.output === 'string' ? payload.output : null,
+    typeof payload.result === 'string' ? payload.result : null,
+    payload.message?.content,
+    payload.data?.output_text,
+    typeof payload.data?.output === 'string' ? payload.data.output : null,
+    payload.result?.text,
+    payload.result?.content,
+    payload.response?.output_text,
+    payload.response?.text
+  );
+}
+
+function mapRunEvent({ eventName, data, emit, runId, allowFinalOutput = true }) {
   const payload = parseJsonMaybe(data);
   const kind = String(payload.type || payload.event || eventName || '').toLowerCase();
   const eventId = String(payload.eventId || payload.event_id || payload.id || '');
   const common = { runId, eventId: eventId || undefined };
 
   if (/message.*delta|text.*delta|response.*delta/.test(kind)) {
-    const text = payload.text || payload.delta || payload.content || payload.message?.content || payload.data?.text;
-    if (text) emit.text(String(text), common);
-    return;
+    const text = deltaText(payload);
+    if (text) emit.text(text, common);
+    return { emittedText: Boolean(text), terminalState: null };
   }
   if (/tool/.test(kind)) {
     const toolName = payload.toolName || payload.tool_name || payload.tool || payload.name || payload.data?.name || 'tool';
     const detail = payload.detail || payload.message || payload.status || payload.data?.detail || 'Tool activity';
-    emit.thought('RUNNING', `Running ${toolName}`, String(detail), { ...common, category: 'tool', toolName: String(toolName) });
-    return;
+    const status = /completed|finished|succeeded/.test(kind) ? 'completed' : /failed|error/.test(kind) ? 'failed' : 'started';
+    const activity = status === 'completed' ? `${toolName} completed` : status === 'failed' ? `${toolName} failed` : `Running ${toolName}`;
+    emit.thought('RUNNING', activity, String(detail), {
+      ...common,
+      category: 'tool',
+      toolName: String(toolName),
+      status,
+      durationMs: Number(payload.durationMs || payload.duration_ms || payload.data?.duration_ms) || undefined
+    });
+    return { emittedText: false, terminalState: null };
   }
   if (/reason|thinking/.test(kind)) {
     const thought = payload.thought || payload.text || payload.message || payload.summary || 'Reasoning update';
     emit.thought('RUNNING', 'Reasoning', String(thought), { ...common, category: 'reasoning' });
-    return;
+    return { emittedText: false, terminalState: null };
   }
   if (/memory/.test(kind)) {
     const thought = payload.text || payload.message || payload.summary || 'Memory update';
     emit.thought('RUNNING', 'Memory', String(thought), { ...common, category: 'memory' });
-    return;
+    return { emittedText: false, terminalState: null };
   }
   if (/approval.*request|requires.*approval/.test(kind)) {
     const actionId = String(payload.actionId || payload.action_id || payload.approvalId || payload.approval_id || eventId || `approval_${Date.now()}`);
@@ -168,19 +206,23 @@ function mapRunEvent({ eventName, data, emit, runId }) {
       metadata: redactSecrets(payload.metadata || {})
     });
     emit.thought('WAITING_APPROVAL', 'Waiting for approval', String(prompt), { ...common, category: 'approval', actionId });
-    return;
+    return { emittedText: false, terminalState: null };
   }
   if (/completed|succeeded|success/.test(kind)) {
+    const output = allowFinalOutput ? finalOutputText(payload) : '';
+    if (output) emit.text(output, common);
     emit.thought('SUCCESS', 'Hermes run completed', payload.message || 'Run completed.', { ...common, category: 'run' });
-    return;
+    return { emittedText: Boolean(output), terminalState: 'SUCCESS' };
   }
   if (/failed|error/.test(kind)) {
     emit.thought('FAILED', 'Hermes run failed', payload.error || payload.message || 'Run failed.', { ...common, category: 'run' });
-    return;
+    return { emittedText: false, terminalState: 'FAILED' };
   }
   if (/cancelled|canceled|stopped/.test(kind)) {
     emit.thought('CANCELLED', 'Hermes run stopped', payload.message || 'Run stopped.', { ...common, category: 'run' });
+    return { emittedText: false, terminalState: 'CANCELLED' };
   }
+  return { emittedText: false, terminalState: null };
 }
 
 export function createHermesBridge({
@@ -207,7 +249,11 @@ export function createHermesBridge({
       },
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
     }, requestTimeoutMs);
-    if (!response.ok) throw new Error(`Hermes upstream returned HTTP ${response.status}.`);
+    if (!response.ok) {
+      const error = new Error(`Hermes upstream returned HTTP ${response.status}.`);
+      error.status = response.status;
+      throw error;
+    }
     if (options.raw) return response;
     return response.json();
   }
@@ -227,6 +273,7 @@ export function createHermesBridge({
     const probe = await probeHermes();
     if (!probe.runtime.runs || !probe.runtime.runEventsSse) return false;
 
+    let submittedRunId = null;
     try {
       const created = await fetchHermesJson('/v1/runs', {
         method: 'POST',
@@ -240,6 +287,7 @@ export function createHermesBridge({
       });
       const runId = normalizeRunId(created);
       if (!runId) throw new Error('Hermes run submission did not return a run id.');
+      submittedRunId = runId;
 
       emit.thought('RUNNING', 'Hermes run submitted', `Run ${runId} started.`, { runId, category: 'run' });
 
@@ -253,6 +301,7 @@ export function createHermesBridge({
       const decoder = new TextDecoder();
       let pending = '';
       let emittedText = false;
+      let terminalState = null;
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -260,8 +309,7 @@ export function createHermesBridge({
         const chunks = pending.split('\n\n');
         pending = chunks.pop() || '';
         for (const chunk of chunks) {
-          let sawText = false;
-          const wrappedEmit = { ...emit, text(text, extra) { sawText = true; emittedText = true; emit.text(text, extra); } };
+          const wrappedEmit = { ...emit, text(text, extra) { emittedText = true; emit.text(text, extra); } };
           const lines = chunk.split('\n');
           let eventName = 'message';
           const dataLines = [];
@@ -271,15 +319,35 @@ export function createHermesBridge({
           }
           const data = dataLines.join('\n').trim();
           if (!data || data === '[DONE]') continue;
-          mapRunEvent({ eventName, data, emit: wrappedEmit, runId });
-          if (sawText) emittedText = true;
+          const mapped = mapRunEvent({ eventName, data, emit: wrappedEmit, runId, allowFinalOutput: !emittedText });
+          terminalState = mapped.terminalState || terminalState;
         }
       }
-      if (pending.trim()) mapRunEvent({ eventName: 'message', data: pending.trim().replace(/^data:\s*/i, ''), emit, runId });
-      if (!emittedText) emit.text('Hermes run completed without text output.', { runId });
+      if (pending.trim()) {
+        const lines = pending.trim().split('\n');
+        const eventName = lines.find((line) => line.startsWith('event:'))?.slice(6).trim() || 'message';
+        const data = lines.filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n').trim();
+        if (data) {
+          const mapped = mapRunEvent({ eventName, data, emit, runId, allowFinalOutput: !emittedText });
+          emittedText = emittedText || mapped.emittedText;
+          terminalState = mapped.terminalState || terminalState;
+        }
+      }
+      if (terminalState === 'SUCCESS' && !emittedText) emit.text('Hermes run completed without text output.', { runId });
+      if (!terminalState) {
+        emit.thought('RUNNING', 'Hermes stream interrupted', 'The run continues on the VPS; Awwal can reconnect using its run id.', { runId, category: 'run' });
+      }
       res.end();
       return true;
     } catch (error) {
+      if (submittedRunId) {
+        emit.thought('RUNNING', 'Hermes stream interrupted', 'The run continues on the VPS; Awwal can reconnect using its run id.', {
+          runId: submittedRunId,
+          category: 'run'
+        });
+        res.end();
+        return true;
+      }
       if (/HTTP (404|405|501)/.test(error.message || '')) return false;
       throw error;
     }
@@ -307,6 +375,21 @@ export function createHermesBridge({
         ...baseManifest,
         runtimeCapabilities: probe.runtime,
         commands: commandCapabilities(probe.runtime)
+      };
+    },
+    async getRunStatus({ runId }) {
+      const payload = await fetchHermesJson(`/v1/runs/${encodeURIComponent(runId)}`);
+      const status = String(payload.status || payload.state || 'unknown').toLowerCase();
+      const output = finalOutputText(payload);
+      const error = firstText(payload.error?.message, payload.error, payload.message);
+      return {
+        runId,
+        status,
+        terminal: ['completed', 'succeeded', 'success', 'failed', 'cancelled', 'canceled', 'stopped'].includes(status),
+        ...(output ? { output: output.slice(0, 200_000) } : {}),
+        ...(error && /failed|error/.test(status) ? { error: error.slice(0, 2_000) } : {}),
+        createdAt: payload.createdAt || payload.created_at || null,
+        updatedAt: payload.updatedAt || payload.updated_at || payload.completedAt || payload.completed_at || null
       };
     },
     async customStreamHandler(ctx) {

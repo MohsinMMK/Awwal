@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { normalizeAwwalFrameData, proxyNormalizedAwwalSse, redactSecrets } from '../lib/awwalFrameNormalizer.js';
-import { buildManifest } from '../adapters/awwalAgentContract.js';
+import { buildManifest, startSseHeartbeat } from '../adapters/awwalAgentContract.js';
 import { sanitizeAgent, sanitizeRuntimeCapabilities } from '../lib/helpers.js';
 
 const runtimeCapabilities = {
@@ -126,4 +127,30 @@ test('redactSecrets recursively redacts secret-like keys', () => {
 
   assert.equal(redacted.nested.authorization, '[redacted]');
   assert.equal(redacted.nested.value, 'visible');
+});
+
+test('SSE heartbeat flushes immediately and stops when the response finishes', async () => {
+  class FakeResponse extends EventEmitter {
+    constructor() {
+      super();
+      this.writableEnded = false;
+      this.destroyed = false;
+      this.flushed = false;
+      this.writes = [];
+    }
+    flushHeaders() { this.flushed = true; }
+    write(value) { this.writes.push(String(value)); }
+  }
+
+  const response = new FakeResponse();
+  startSseHeartbeat(response, 5);
+  await new Promise((resolve) => setTimeout(resolve, 18));
+  assert.equal(response.flushed, true);
+  assert.ok(response.writes.some((item) => item === ': keepalive\n\n'));
+
+  response.writableEnded = true;
+  response.emit('finish');
+  const writesAfterFinish = response.writes.length;
+  await new Promise((resolve) => setTimeout(resolve, 12));
+  assert.equal(response.writes.length, writesAfterFinish);
 });

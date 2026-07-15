@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.universal.messenger.db.*
 import com.universal.messenger.model.*
 import com.universal.messenger.network.AgentCommandDto
+import com.universal.messenger.network.AgentRunStatusDto
 import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.network.ConnectedAgentDto
 import com.universal.messenger.network.ConnectionBundleParser
@@ -395,7 +396,14 @@ class ChatViewModel(
                         state = entity.state,
                         activity = entity.activity,
                         thought = entity.thought,
-                        connector = entity.connector
+                        connector = entity.connector,
+                        category = entity.category,
+                        runId = entity.runId,
+                        eventId = entity.eventId,
+                        toolName = entity.toolName,
+                        status = entity.status,
+                        durationMs = entity.durationMs,
+                        timestampMillis = entity.timestamp
                     )
                 }
                 _uiState.update { it.copy(activeThoughts = mappedThoughts) }
@@ -774,6 +782,7 @@ class ChatViewModel(
                     chatDao.getPendingUserMessages(nextGatewayConfigId).forEach { message ->
                         retryScheduler?.invoke(message.id, normalizedUrl, nextGatewayConfigId)
                     }
+                    resumePersistedAgentRun(nextGatewayConfigId)
                 }
                 if (configurationChanged && !rekeyedGatewayData) {
                     chatDao.blockPendingMessagesForGatewayChange(previousGatewayConfigId)
@@ -1614,7 +1623,13 @@ class ChatViewModel(
         }
         streamingJob = viewModelScope.launch {
             val streamBuffer = StringBuilder()
+            val runSteps = mutableListOf<ThoughtFramePayload>()
             var deliveryMessageId: Int? = retryMessageId
+            var localRunId: String? = null
+            var upstreamRunId: String? = null
+            var terminalRunPhase: String? = null
+            var lastUiFlushAt = 0L
+            var lastPersistenceFlushAt = 0L
             if (!usesMockStreamFallback && attachments.isNotEmpty() && prompt.isBlank()) {
                 val attachmentNotice = "Attachments are not uploaded to the connected agent yet. Add message text or wait for gateway upload support."
                 if (chatDao !== NoOpChatDao) {
@@ -1678,8 +1693,32 @@ class ChatViewModel(
                     deliveryClaim.set(retryClaimUpdatedAt ?: userMessageTimestamp)
                     activeDeliveryMessageId = deliveryMessageId
                     activeDeliveryClaim = deliveryClaim
+                    val persistedDeliveryMessageId = requireNotNull(deliveryMessageId)
+                    val persistedMessage = chatDao.getMessageById(persistedDeliveryMessageId, gatewayConfigId)
+                        ?: error("Outgoing message was not persisted.")
+                    val existingRun = chatDao.getAgentRunForMessage(persistedDeliveryMessageId, gatewayConfigId)
+                    if (existingRun == null) {
+                        val stableRunId = persistedMessage.clientRequestId.ifBlank { java.util.UUID.randomUUID().toString() }
+                        chatDao.insertAgentRun(
+                            AgentRunEntity(
+                                localRunId = stableRunId,
+                                clientRequestId = persistedMessage.clientRequestId.ifBlank { stableRunId },
+                                messageId = persistedDeliveryMessageId,
+                                gatewayConfigId = gatewayConfigId,
+                                agentId = currentAgentId,
+                                sessionId = currentSessionId,
+                                phase = "SUBMITTING",
+                                startedAt = userMessageTimestamp,
+                                updatedAt = userMessageTimestamp,
+                                currentActivity = "Submitting to agent"
+                            )
+                        )
+                        localRunId = stableRunId
+                    } else {
+                        localRunId = existingRun.localRunId
+                        chatDao.restartAgentRun(existingRun.localRunId, userMessageTimestamp)
+                    }
                     touchSession(gatewayConfigId, currentAgentId, currentSessionId, prompt, userMessageTimestamp)
-                    retryScheduler?.invoke(deliveryMessageId, gatewayBaseUrl, gatewayConfigId)
                 } catch (error: CancellationException) {
                     if (clientRequestId != null) {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
@@ -1803,6 +1842,37 @@ class ChatViewModel(
                     deliveryHeartbeatJob?.join()
                 }
             }
+            suspend fun acceptUpstreamRun(
+                candidateRunId: String?,
+                activity: String,
+                acceptedAt: Long
+            ) {
+                val normalizedRunId = candidateRunId?.trim().orEmpty()
+                if (normalizedRunId.isBlank() || upstreamRunId != null) return
+                if (chatDao !== NoOpChatDao) {
+                    val messageId = deliveryMessageId
+                    val claimedAt = deliveryClaim.get().takeUnless { it == NO_DELIVERY_CLAIM }
+                    val ledgerId = localRunId
+                    if (messageId == null || claimedAt == null || ledgerId == null) {
+                        throw CancellationException("Delivery lease is no longer available.")
+                    }
+                    val accepted = chatDao.acceptAgentRun(
+                        localRunId = ledgerId,
+                        upstreamRunId = normalizedRunId,
+                        messageId = messageId,
+                        gatewayConfigId = gatewayConfigId,
+                        deliveryClaimUpdatedAt = claimedAt,
+                        acceptedAt = acceptedAt,
+                        currentActivity = activity,
+                        activityStepsJson = Json.encodeToString(runSteps),
+                        partialResponse = streamBuffer.toString()
+                    )
+                    if (!accepted) throw CancellationException("Delivery lease was superseded.")
+                    deliveryClaim.set(acceptedAt)
+                    retryWorkCanceller?.invoke(messageId)
+                }
+                upstreamRunId = normalizedRunId
+            }
 
             try {
                 streamProcessor.streamAgentEvents(prompt, currentAgentId, currentSessionId).collect { frame ->
@@ -1810,20 +1880,74 @@ class ChatViewModel(
                         FrameType.TEXT_FRAME -> {
                             val textPayload = Json.decodeFromJsonElement<TextFramePayload>(frame.payload)
                             if (streamingRunId == runId) {
-                                val nextText = appendTextFrameChunk(streamBuffer, textPayload.text)
-                                _uiState.update { state ->
-                                    state.copy(
-                                        streamingText = nextText,
-                                        streamingState = StreamingState.Streaming(nextText),
-                                        activeRunId = textPayload.runId ?: state.activeRunId,
-                                        isLoading = false
-                                    )
+                                streamBuffer.append(textPayload.text)
+                                val now = System.currentTimeMillis()
+                                acceptUpstreamRun(
+                                    candidateRunId = textPayload.runId,
+                                    activity = runSteps.lastOrNull()?.activity ?: "Hermes is responding",
+                                    acceptedAt = now
+                                )
+                                if (now - lastUiFlushAt >= STREAM_UI_FLUSH_MILLIS) {
+                                    val nextText = streamBuffer.toString()
+                                    lastUiFlushAt = now
+                                    _uiState.update { state ->
+                                        state.copy(
+                                            streamingText = nextText,
+                                            streamingState = StreamingState.Streaming(nextText),
+                                            activeRunId = textPayload.runId ?: state.activeRunId,
+                                            isLoading = false
+                                        )
+                                    }
+                                }
+                                if (now - lastPersistenceFlushAt >= RUN_PERSISTENCE_FLUSH_MILLIS) {
+                                    localRunId?.let { ledgerId ->
+                                        chatDao.updateAgentRunProgress(
+                                            localRunId = ledgerId,
+                                            runId = upstreamRunId,
+                                            phase = "RUNNING",
+                                            currentActivity = runSteps.lastOrNull()?.activity ?: "Hermes is responding",
+                                            activityStepsJson = Json.encodeToString(runSteps),
+                                            partialResponse = streamBuffer.toString(),
+                                            terminalError = null,
+                                            updatedAt = now
+                                        )
+                                    }
+                                    lastPersistenceFlushAt = now
                                 }
                             }
                         }
                         FrameType.THOUGHT_FRAME -> {
                             val thoughtPayload = Json.decodeFromJsonElement<ThoughtFramePayload>(frame.payload)
                             val isTerminalThought = thoughtPayload.state in setOf("SUCCESS", "FAILED", "CANCELLED")
+                            val thoughtTimestamp = System.currentTimeMillis()
+                            val persistedThought = thoughtPayload.copy(timestampMillis = thoughtTimestamp)
+                            runSteps += persistedThought
+                            terminalRunPhase = when (thoughtPayload.state) {
+                                "SUCCESS" -> "COMPLETED"
+                                "FAILED" -> "FAILED"
+                                "CANCELLED" -> "STOPPED"
+                                else -> terminalRunPhase
+                            }
+                            acceptUpstreamRun(
+                                candidateRunId = thoughtPayload.runId,
+                                activity = thoughtPayload.activity,
+                                acceptedAt = thoughtTimestamp
+                            )
+                            localRunId?.let { ledgerId ->
+                                chatDao.updateAgentRunProgress(
+                                    localRunId = ledgerId,
+                                    runId = upstreamRunId,
+                                    phase = when (thoughtPayload.state) {
+                                        "WAITING_APPROVAL" -> "WAITING_APPROVAL"
+                                        else -> "RUNNING"
+                                    },
+                                    currentActivity = thoughtPayload.activity,
+                                    activityStepsJson = Json.encodeToString(runSteps),
+                                    partialResponse = streamBuffer.toString(),
+                                    terminalError = thoughtPayload.thought.takeIf { thoughtPayload.state == "FAILED" },
+                                    updatedAt = thoughtTimestamp
+                                )
+                            }
                             if (chatDao !== NoOpChatDao) {
                                 chatDao.insertThought(
                                     ThoughtEntity(
@@ -1834,7 +1958,13 @@ class ChatViewModel(
                                         activity = thoughtPayload.activity,
                                         thought = thoughtPayload.thought,
                                         connector = thoughtPayload.connector,
-                                        timestamp = System.currentTimeMillis()
+                                        category = thoughtPayload.category,
+                                        runId = thoughtPayload.runId,
+                                        eventId = thoughtPayload.eventId,
+                                        toolName = thoughtPayload.toolName,
+                                        status = thoughtPayload.status,
+                                        durationMs = thoughtPayload.durationMs,
+                                        timestamp = thoughtTimestamp
                                     )
                                 )
                                 _uiState.update { state ->
@@ -1927,6 +2057,9 @@ class ChatViewModel(
                         }
                     }
                 }
+                if (upstreamRunId != null && terminalRunPhase == null) {
+                    error("Hermes event stream ended before the run reached a terminal state.")
+                }
             } catch (e: CancellationException) {
                 stopDeliveryHeartbeat()
                 throw e
@@ -1935,14 +2068,134 @@ class ChatViewModel(
                 Log.e("ChatViewModel", "Error streaming agent events: ${e.message}")
                 val messageId = deliveryMessageId
                 val claimUpdatedAt = deliveryClaim.get().takeUnless { it == NO_DELIVERY_CLAIM }
-                if (messageId != null && claimUpdatedAt != null) {
-                    val requeued = chatDao.requeueMessageAfterFailure(
-                        messageId = messageId,
-                        gatewayConfigId = gatewayConfigId,
-                        claimedAt = claimUpdatedAt,
-                        timestamp = System.currentTimeMillis()
-                    )
-                    if (requeued == 1) {
+                val acknowledgedRunId = upstreamRunId
+                if (acknowledgedRunId != null && messageId != null && claimUpdatedAt != null) {
+                    val partialText = streamBuffer.toString().trim()
+                    val reconnectTimestamp = System.currentTimeMillis()
+                    localRunId?.let { ledgerId ->
+                        chatDao.updateAgentRunProgress(
+                            localRunId = ledgerId,
+                            runId = acknowledgedRunId,
+                            phase = "RECONNECTING",
+                            currentActivity = "Reconnecting to Hermes run",
+                            activityStepsJson = Json.encodeToString(runSteps),
+                            partialResponse = partialText,
+                            terminalError = null,
+                            updatedAt = reconnectTimestamp
+                        )
+                    }
+                    if (chatDao !== NoOpChatDao) {
+                        chatDao.insertThought(
+                            ThoughtEntity(
+                                gatewayConfigId = gatewayConfigId,
+                                agentId = currentAgentId,
+                                sessionId = currentSessionId,
+                                state = "RUNNING",
+                                activity = "Reconnecting to Hermes run",
+                                thought = "The prompt was already accepted. Awwal is checking the same run without resubmitting it.",
+                                connector = "hermes_gateway",
+                                timestamp = reconnectTimestamp
+                            )
+                        )
+                    }
+                    _uiState.update { state ->
+                        state.copy(
+                            error = null,
+                            streamingState = StreamingState.Streaming(partialText),
+                            streamingText = partialText,
+                            activeRunId = acknowledgedRunId,
+                            isLoading = true
+                        )
+                    }
+                    val recovered = pollAcceptedRun(acknowledgedRunId, currentAgentId)
+                    when (recovered?.status?.lowercase()) {
+                        "completed", "succeeded", "success" -> {
+                            recovered.output?.takeIf { it.isNotBlank() }?.let { output ->
+                                streamBuffer.clear()
+                                streamBuffer.append(output)
+                            }
+                            terminalRunPhase = "COMPLETED"
+                            if (chatDao !== NoOpChatDao) {
+                                chatDao.insertThought(
+                                    ThoughtEntity(
+                                        gatewayConfigId = gatewayConfigId,
+                                        agentId = currentAgentId,
+                                        sessionId = currentSessionId,
+                                        state = "SUCCESS",
+                                        activity = "Hermes run completed",
+                                        thought = "Recovered the final response from the existing VPS run.",
+                                        connector = "hermes_gateway",
+                                        timestamp = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        }
+                        "failed", "cancelled", "canceled", "stopped" -> {
+                            val terminalPhase = if (recovered.status.lowercase() == "failed") "FAILED" else "STOPPED"
+                            val terminalError = recovered.error ?: if (terminalPhase == "FAILED") "Hermes run failed." else "Hermes run stopped."
+                            val terminalTimestamp = System.currentTimeMillis()
+                            localRunId?.let { ledgerId ->
+                                chatDao.finishAgentRunWithoutResponse(
+                                    localRunId = ledgerId,
+                                    gatewayConfigId = gatewayConfigId,
+                                    messageId = messageId,
+                                    deliveryClaimUpdatedAt = deliveryClaim.get(),
+                                    terminalPhase = terminalPhase,
+                                    partialResponse = partialText,
+                                    terminalError = terminalError,
+                                    timestamp = terminalTimestamp
+                                )
+                            }
+                            _uiState.update { state ->
+                                state.copy(
+                                    error = null,
+                                    streamingState = if (terminalPhase == "STOPPED") {
+                                        StreamingState.Stopped(partialText, upstreamStopConfirmed = true)
+                                    } else {
+                                        StreamingState.Error(terminalError, partialText)
+                                    },
+                                    streamingText = partialText,
+                                    activeRunId = null,
+                                    isLoading = false
+                                )
+                            }
+                            activeDeliveryMessageId = null
+                            activeDeliveryClaim = null
+                            return@launch
+                        }
+                        else -> {
+                            retryScheduler?.invoke(messageId, gatewayBaseUrl, gatewayConfigId)
+                            _uiState.update { state ->
+                                state.copy(
+                                    error = null,
+                                    streamingState = StreamingState.Error(
+                                        "The run is still active on the VPS. Awwal will resume checking it when this chat reopens.",
+                                        partialText
+                                    ),
+                                    streamingText = partialText,
+                                    activeRunId = acknowledgedRunId,
+                                    isLoading = false
+                                )
+                            }
+                            activeDeliveryMessageId = null
+                            activeDeliveryClaim = null
+                            return@launch
+                        }
+                    }
+                } else if (messageId != null && claimUpdatedAt != null) {
+                    val failureTimestamp = System.currentTimeMillis()
+                    val requeued = localRunId?.let { ledgerId ->
+                        chatDao.failAgentRunAndRequeue(
+                            localRunId = ledgerId,
+                            gatewayConfigId = gatewayConfigId,
+                            messageId = messageId,
+                            deliveryClaimUpdatedAt = claimUpdatedAt,
+                            partialResponse = streamBuffer.toString().trim(),
+                            terminalError = e.message ?: "Stream failed before the VPS accepted the prompt.",
+                            timestamp = failureTimestamp
+                        )
+                    } == true
+                    if (requeued) {
                         retryScheduler?.invoke(
                             messageId,
                             gatewayBaseUrl,
@@ -1955,7 +2208,7 @@ class ChatViewModel(
                         deliveryNotifier?.invoke(agentName, prompt, true)
                     }
                 }
-                if (streamingRunId == runId) {
+                if (acknowledgedRunId == null && streamingRunId == runId) {
                     val partialText = streamBuffer.toString().trim()
                     _uiState.update { state ->
                         state.copy(
@@ -1966,16 +2219,53 @@ class ChatViewModel(
                         )
                     }
                 }
-                if (streamingRunId == runId) {
+                if (acknowledgedRunId == null && streamingRunId == runId) {
                     activeDeliveryMessageId = null
                     activeDeliveryClaim = null
                 }
-                return@launch
+                if (acknowledgedRunId == null) return@launch
             } finally {
                 stopDeliveryHeartbeat()
             }
 
             if (streamingRunId != runId) {
+                return@launch
+            }
+
+            if (terminalRunPhase == "FAILED" || terminalRunPhase == "STOPPED") {
+                val finalPartialText = streamBuffer.toString().trim()
+                val terminalTimestamp = System.currentTimeMillis()
+                val messageId = deliveryMessageId
+                val claim = deliveryClaim.get().takeUnless { it == NO_DELIVERY_CLAIM }
+                val ledgerId = localRunId
+                if (messageId != null && claim != null && ledgerId != null) {
+                    chatDao.finishAgentRunWithoutResponse(
+                        localRunId = ledgerId,
+                        gatewayConfigId = gatewayConfigId,
+                        messageId = messageId,
+                        deliveryClaimUpdatedAt = claim,
+                        terminalPhase = terminalRunPhase!!,
+                        partialResponse = finalPartialText,
+                        terminalError = runSteps.lastOrNull()?.thought,
+                        timestamp = terminalTimestamp
+                    )
+                    retryWorkCanceller?.invoke(messageId)
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        error = null,
+                        streamingText = finalPartialText,
+                        streamingState = if (terminalRunPhase == "STOPPED") {
+                            StreamingState.Stopped(finalPartialText, upstreamStopConfirmed = true)
+                        } else {
+                            StreamingState.Error(runSteps.lastOrNull()?.thought ?: "Hermes run failed.", finalPartialText)
+                        },
+                        activeRunId = null,
+                        isLoading = false
+                    )
+                }
+                activeDeliveryMessageId = null
+                activeDeliveryClaim = null
                 return@launch
             }
 
@@ -2012,7 +2302,8 @@ class ChatViewModel(
                             agentId = currentAgentId,
                             sessionId = currentSessionId,
                             summary = finalStreamingText,
-                            timestamp = finalMessageTimestamp
+                            timestamp = finalMessageTimestamp,
+                            localRunId = localRunId
                         )
                         if (completed) retryWorkCanceller?.invoke(messageId)
                     } else if (response != null) {
@@ -2072,6 +2363,160 @@ class ChatViewModel(
         return true
     }
 
+    private suspend fun pollAcceptedRun(runId: String, agentId: String): AgentRunStatusDto? {
+        val deadline = System.currentTimeMillis() + RUN_RECOVERY_WINDOW_MILLIS
+        var delayMillis = RUN_RECOVERY_INITIAL_POLL_MILLIS
+        while (System.currentTimeMillis() < deadline) {
+            kotlinx.coroutines.delay(delayMillis)
+            val status = try {
+                streamProcessor.getAgentRunStatus(runId, agentId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("ChatViewModel", "Run status check failed: ${error.message}")
+                null
+            }
+            if (status?.terminal == true || status?.status?.lowercase() in setOf(
+                    "completed", "succeeded", "success", "failed", "cancelled", "canceled", "stopped"
+                )
+            ) {
+                return status
+            }
+            if (deadline - System.currentTimeMillis() < RUN_RECOVERY_WINDOW_MILLIS - 30_000L) {
+                delayMillis = RUN_RECOVERY_BACKOFF_POLL_MILLIS
+            }
+        }
+        return null
+    }
+
+    private fun resumePersistedAgentRun(gatewayConfigId: String) {
+        if (streamingJob?.isActive == true || cancellationJob?.isActive == true) return
+        streamingJob = viewModelScope.launch {
+            val persistedRun = chatDao.getRecoverableAgentRuns(gatewayConfigId).lastOrNull() ?: return@launch
+            val upstreamRunId = persistedRun.runId ?: return@launch
+            val requestMessage = chatDao.getMessageById(persistedRun.messageId, gatewayConfigId) ?: return@launch
+            val runEpoch = ++streamingRunId
+            activeConversationRevision++
+            _uiState.update {
+                it.copy(
+                    activeAgentId = persistedRun.agentId,
+                    activeSessionId = persistedRun.sessionId,
+                    messages = emptyList(),
+                    activeThoughts = emptyList(),
+                    activeGenerativeUi = null,
+                    pendingActionApproval = null,
+                    activeAgentRuntimeCapabilities = it.availableAgents.runtimeCapabilitiesFor(persistedRun.agentId)
+                )
+            }
+            observeSessions(persistedRun.agentId)
+            observeMessagesAndThoughts(persistedRun.agentId, persistedRun.sessionId)
+            refreshAgentCommands(persistedRun.agentId)
+            activeDeliveryMessageId = persistedRun.messageId
+            activeDeliveryClaim = java.util.concurrent.atomic.AtomicLong(requestMessage.deliveryUpdatedAt)
+            _uiState.update { state ->
+                state.copy(
+                    streamingText = persistedRun.partialResponse,
+                    streamingState = StreamingState.Streaming(persistedRun.partialResponse),
+                    activeRunId = upstreamRunId,
+                    isLoading = true,
+                    error = null
+                )
+            }
+            chatDao.updateAgentRunProgress(
+                localRunId = persistedRun.localRunId,
+                runId = upstreamRunId,
+                phase = "RECONNECTING",
+                currentActivity = "Reconnecting to Hermes run",
+                activityStepsJson = persistedRun.activityStepsJson,
+                partialResponse = persistedRun.partialResponse,
+                terminalError = null,
+                updatedAt = System.currentTimeMillis()
+            )
+            val recovered = pollAcceptedRun(upstreamRunId, persistedRun.agentId)
+            if (streamingRunId != runEpoch) return@launch
+            val status = recovered?.status?.lowercase()
+            if (status in setOf("completed", "succeeded", "success")) {
+                val finalText = recovered?.output?.takeIf { it.isNotBlank() } ?: persistedRun.partialResponse
+                val timestamp = System.currentTimeMillis()
+                val response = finalText.takeIf { it.isNotBlank() }?.let {
+                    ChatMessageEntity(
+                        gatewayConfigId = gatewayConfigId,
+                        agentId = persistedRun.agentId,
+                        sessionId = persistedRun.sessionId,
+                        senderType = "AGENT",
+                        textContent = it,
+                        cardId = null,
+                        cardSchema = null,
+                        timestamp = timestamp
+                    )
+                }
+                chatDao.completeMessageWithResponse(
+                    gatewayConfigId = gatewayConfigId,
+                    messageId = persistedRun.messageId,
+                    deliveryClaimUpdatedAt = requestMessage.deliveryUpdatedAt,
+                    response = response,
+                    agentId = persistedRun.agentId,
+                    sessionId = persistedRun.sessionId,
+                    summary = finalText,
+                    timestamp = timestamp,
+                    localRunId = persistedRun.localRunId
+                )
+                retryWorkCanceller?.invoke(persistedRun.messageId)
+                _uiState.update {
+                    it.copy(
+                        streamingText = "",
+                        streamingState = StreamingState.Done(finalText),
+                        activeRunId = null,
+                        isLoading = false
+                    )
+                }
+            } else if (status in setOf("failed", "cancelled", "canceled", "stopped")) {
+                val phase = if (status == "failed") "FAILED" else "STOPPED"
+                val error = recovered?.error ?: if (phase == "FAILED") "Hermes run failed." else "Hermes run stopped."
+                val timestamp = System.currentTimeMillis()
+                chatDao.finishAgentRunWithoutResponse(
+                    localRunId = persistedRun.localRunId,
+                    gatewayConfigId = gatewayConfigId,
+                    messageId = persistedRun.messageId,
+                    deliveryClaimUpdatedAt = requestMessage.deliveryUpdatedAt,
+                    terminalPhase = phase,
+                    partialResponse = persistedRun.partialResponse,
+                    terminalError = error,
+                    timestamp = timestamp
+                )
+                _uiState.update {
+                    it.copy(
+                        streamingText = persistedRun.partialResponse,
+                        streamingState = if (phase == "STOPPED") {
+                            StreamingState.Stopped(persistedRun.partialResponse, true)
+                        } else {
+                            StreamingState.Error(error, persistedRun.partialResponse)
+                        },
+                        activeRunId = null,
+                        isLoading = false,
+                        error = null
+                    )
+                }
+            } else {
+                retryScheduler?.invoke(persistedRun.messageId, installedGatewayBaseUrl, gatewayConfigId)
+                _uiState.update {
+                    it.copy(
+                        streamingText = persistedRun.partialResponse,
+                        streamingState = StreamingState.Error(
+                            "The VPS run is still active. Reopen this chat to check it again.",
+                            persistedRun.partialResponse
+                        ),
+                        activeRunId = upstreamRunId,
+                        isLoading = false,
+                        error = null
+                    )
+                }
+            }
+            activeDeliveryMessageId = null
+            activeDeliveryClaim = null
+        }
+    }
+
     private fun cancelStreaming(
         requestUpstreamStop: Boolean = true
     ): kotlinx.coroutines.Job? {
@@ -2085,6 +2530,7 @@ class ChatViewModel(
         val agentId = state.activeAgentId
         val sessionId = state.activeSessionId
         val gatewayConfigId = installedGatewayConfigId
+        val gatewayBaseUrl = installedGatewayBaseUrl
         val deliveryMessageId = activeDeliveryMessageId
         val deliveryClaim = activeDeliveryClaim
         val runId = state.activeRunId
@@ -2096,40 +2542,7 @@ class ChatViewModel(
         activeDeliveryClaim = null
         val job = viewModelScope.launch {
             streamingJobToCancel?.join()
-            if (chatDao !== NoOpChatDao) {
-                val response = partialText.takeIf { it.isNotEmpty() }?.let {
-                    ChatMessageEntity(
-                        gatewayConfigId = gatewayConfigId,
-                        agentId = agentId,
-                        sessionId = sessionId,
-                        senderType = "AGENT",
-                        textContent = partialText,
-                        cardId = null,
-                        cardSchema = null,
-                        timestamp = cancellationTimestamp
-                    )
-                }
-                val deliveryClaimUpdatedAt = deliveryClaim?.get()
-                    ?.takeUnless { it == NO_DELIVERY_CLAIM }
-                if (deliveryMessageId != null && deliveryClaimUpdatedAt != null) {
-                    val completed = chatDao.completeMessageWithResponse(
-                        gatewayConfigId = gatewayConfigId,
-                        messageId = deliveryMessageId,
-                        deliveryClaimUpdatedAt = deliveryClaimUpdatedAt,
-                        response = response,
-                        agentId = agentId,
-                        sessionId = sessionId,
-                        summary = partialText,
-                        timestamp = cancellationTimestamp
-                    )
-                    if (completed) retryWorkCanceller?.invoke(deliveryMessageId)
-                } else if (response != null) {
-                    chatDao.insertMessage(response)
-                    touchSession(gatewayConfigId, agentId, sessionId, partialText, cancellationTimestamp)
-                }
-            }
-
-            val upstreamStopConfirmed =
+            val stopRequestAccepted =
                 if (
                     requestUpstreamStop &&
                     !runId.isNullOrBlank() &&
@@ -2143,10 +2556,107 @@ class ChatViewModel(
                 } else {
                     false
                 }
-            val stoppedState = StreamingState.Stopped(
-                text = partialText,
-                upstreamStopConfirmed = upstreamStopConfirmed
-            )
+            val observedRunStatus = if (stopRequestAccepted && !runId.isNullOrBlank()) {
+                pollAcceptedRun(runId, agentId)
+            } else {
+                null
+            }
+            val observedStatus = observedRunStatus?.status?.lowercase()
+            val terminalPhase = when {
+                runId.isNullOrBlank() -> "STOPPED"
+                observedStatus in setOf("completed", "succeeded", "success") -> "COMPLETED"
+                observedStatus == "failed" -> "FAILED"
+                observedStatus in setOf("cancelled", "canceled", "stopped") -> "STOPPED"
+                else -> null
+            }
+            val finalText = if (terminalPhase == "COMPLETED") {
+                observedRunStatus?.output?.takeIf { it.isNotBlank() } ?: partialText
+            } else {
+                partialText
+            }
+            val terminalError = observedRunStatus?.error
+            val canFinalizeLocally = terminalPhase != null
+            if (chatDao !== NoOpChatDao) {
+                val response = finalText.takeIf { it.isNotEmpty() }?.let {
+                    ChatMessageEntity(
+                        gatewayConfigId = gatewayConfigId,
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        senderType = "AGENT",
+                        textContent = finalText,
+                        cardId = null,
+                        cardSchema = null,
+                        timestamp = cancellationTimestamp
+                    )
+                }
+                val deliveryClaimUpdatedAt = deliveryClaim?.get()
+                    ?.takeUnless { it == NO_DELIVERY_CLAIM }
+                if (deliveryMessageId != null && deliveryClaimUpdatedAt != null) {
+                    val ledgerRunId = chatDao.getAgentRunForMessage(deliveryMessageId, gatewayConfigId)?.localRunId
+                    if (terminalPhase in setOf("COMPLETED", "STOPPED")) {
+                        val completed = chatDao.completeMessageWithResponse(
+                            gatewayConfigId = gatewayConfigId,
+                            messageId = deliveryMessageId,
+                            deliveryClaimUpdatedAt = deliveryClaimUpdatedAt,
+                            response = response,
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            summary = finalText,
+                            timestamp = cancellationTimestamp,
+                            localRunId = ledgerRunId,
+                            terminalPhase = terminalPhase!!
+                        )
+                        if (completed) retryWorkCanceller?.invoke(deliveryMessageId)
+                    } else if (terminalPhase == "FAILED" && ledgerRunId != null) {
+                        val completed = chatDao.finishAgentRunWithoutResponse(
+                            localRunId = ledgerRunId,
+                            gatewayConfigId = gatewayConfigId,
+                            messageId = deliveryMessageId,
+                            deliveryClaimUpdatedAt = deliveryClaimUpdatedAt,
+                            terminalPhase = "FAILED",
+                            partialResponse = partialText,
+                            terminalError = terminalError ?: "Hermes run failed.",
+                            timestamp = cancellationTimestamp
+                        )
+                        if (completed) retryWorkCanceller?.invoke(deliveryMessageId)
+                    } else if (ledgerRunId != null && !runId.isNullOrBlank()) {
+                        chatDao.updateAgentRunProgress(
+                            localRunId = ledgerRunId,
+                            runId = runId,
+                            phase = "RECONNECTING",
+                            currentActivity = if (requestUpstreamStop) {
+                                "Checking unconfirmed stop request"
+                            } else {
+                                "Run continues on the VPS"
+                            },
+                            activityStepsJson = "[]",
+                            partialResponse = partialText,
+                            terminalError = null,
+                            updatedAt = cancellationTimestamp
+                        )
+                        retryScheduler?.invoke(deliveryMessageId, gatewayBaseUrl, gatewayConfigId)
+                    }
+                } else if (response != null && terminalPhase in setOf("COMPLETED", "STOPPED")) {
+                    chatDao.insertMessage(response)
+                    touchSession(gatewayConfigId, agentId, sessionId, finalText, cancellationTimestamp)
+                }
+            }
+            val stoppedState = when (terminalPhase) {
+                "COMPLETED" -> StreamingState.Done(finalText)
+                "FAILED" -> StreamingState.Error(terminalError ?: "Hermes run failed.", partialText)
+                "STOPPED" -> StreamingState.Stopped(
+                    text = partialText,
+                    upstreamStopConfirmed = true
+                )
+                else -> StreamingState.Error(
+                    message = if (requestUpstreamStop) {
+                        "Stop was requested but is not terminal yet. Awwal will keep checking the existing VPS run."
+                    } else {
+                        "This run is continuing on the VPS. Awwal will reconnect without resubmitting it."
+                    },
+                    text = partialText
+                )
+            }
             if (chatDao === NoOpChatDao) {
                 _uiState.update { current ->
                     if (
@@ -2156,10 +2666,10 @@ class ChatViewModel(
                         current.activeSessionId != sessionId
                     ) return@update current
                     current.copy(
-                        messages = if (partialText.isNotEmpty()) current.messages + ChatMessage.AgentText(partialText) else current.messages,
-                        streamingText = "",
+                        messages = if (canFinalizeLocally && finalText.isNotEmpty()) current.messages + ChatMessage.AgentText(finalText) else current.messages,
+                        streamingText = if (canFinalizeLocally) "" else partialText,
                         streamingState = stoppedState,
-                        activeRunId = null,
+                        activeRunId = if (canFinalizeLocally) null else runId,
                         isLoading = false
                     )
                 }
@@ -2172,9 +2682,9 @@ class ChatViewModel(
                         current.activeSessionId != sessionId
                     ) return@update current
                     current.copy(
-                        streamingText = "",
+                        streamingText = if (canFinalizeLocally) "" else partialText,
                         streamingState = stoppedState,
-                        activeRunId = null,
+                        activeRunId = if (canFinalizeLocally) null else runId,
                         isLoading = false
                     )
                 }
@@ -2741,6 +3251,12 @@ internal fun appendTextFrameChunk(buffer: StringBuilder, chunk: String): String 
     buffer.append(chunk)
     return buffer.toString()
 }
+
+private const val STREAM_UI_FLUSH_MILLIS = 50L
+private const val RUN_PERSISTENCE_FLUSH_MILLIS = 250L
+private const val RUN_RECOVERY_INITIAL_POLL_MILLIS = 2_000L
+private const val RUN_RECOVERY_BACKOFF_POLL_MILLIS = 5_000L
+private const val RUN_RECOVERY_WINDOW_MILLIS = 5 * 60 * 1_000L
 
 private fun JsonObject.stringValue(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 

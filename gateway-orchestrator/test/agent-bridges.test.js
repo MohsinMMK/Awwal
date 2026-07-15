@@ -73,9 +73,16 @@ before(async () => {
       return;
     }
     if (req.url === '/v1/runs' && req.method === 'POST') {
-      req.resume();
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ id: 'run-123' }));
+      let body = '';
+      req.on('data', (chunk) => { body += chunk; });
+      req.on('end', () => {
+        const prompt = JSON.parse(body || '{}').prompt || '';
+        const id = prompt.includes('events missing')
+          ? 'run-events-missing'
+          : prompt.includes('interrupt') ? 'run-interrupted' : 'run-123';
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ id }));
+      });
       return;
     }
     if (req.url === '/v1/runs/run-123/events' && req.method === 'GET') {
@@ -95,6 +102,28 @@ before(async () => {
       res.write('event: run.completed\n');
       res.write('data: {"message":"done"}\n\n');
       res.end();
+      return;
+    }
+    if (req.url === '/v1/runs/run-interrupted/events' && req.method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive'
+      });
+      res.write('event: message.delta\n');
+      res.write('data: {"text":"Partial response"}\n\n');
+      res.end();
+      return;
+    }
+    if (req.url === '/v1/runs/run-123' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        id: 'run-123',
+        status: 'completed',
+        output: 'Final response from run status',
+        updated_at: '2026-07-15T00:00:00Z',
+        apiKey: 'must-not-leak'
+      }));
       return;
     }
     if (req.url === '/v1/runs/run-123/approval' && req.method === 'POST') {
@@ -198,6 +227,63 @@ test('hermes bridge prefers Runs API and maps runtime frames', async () => {
   assert.equal(approvalFrame.payload.metadata.apiKey, '[redacted]');
   assert.equal(approvalFrame.payload.metadata.safe, 'visible');
   assert.ok(frames.some((frame) => frame.type === 'TEXT_FRAME' && frame.payload.text.includes('Hello from Hermes Runs')));
+  assert.ok(!frames.some((frame) => JSON.stringify(frame).includes('[object Object]')));
+});
+
+test('hermes bridge marks a closed nonterminal event stream as reconnectable', async () => {
+  const response = await fetch(`${hermesBridgeApp.baseUrl}/stream?prompt=interrupt%20stream&sessionId=s1`, {
+    headers: { Authorization: `Bearer ${BRIDGE_KEY}` }
+  });
+  assert.equal(response.status, 200);
+  const frames = await collectSseFrames(response);
+  assert.ok(frames.some((frame) => frame.type === 'TEXT_FRAME' && frame.payload.text === 'Partial response'));
+  assert.ok(frames.some((frame) => (
+    frame.type === 'THOUGHT_FRAME' &&
+    frame.payload.state === 'RUNNING' &&
+    frame.payload.activity === 'Hermes stream interrupted' &&
+    frame.payload.runId === 'run-interrupted'
+  )));
+  assert.equal(frames.some((frame) => frame.type === 'THOUGHT_FRAME' && frame.payload.state === 'FAILED'), false);
+  assert.equal(frames.some((frame) => frame.type === 'THOUGHT_FRAME' && frame.payload.state === 'SUCCESS'), false);
+});
+
+test('hermes bridge never resubmits through chat fallback after a run id exists', async () => {
+  const response = await fetch(`${hermesBridgeApp.baseUrl}/stream?prompt=events%20missing&sessionId=s1`, {
+    headers: { Authorization: `Bearer ${BRIDGE_KEY}` }
+  });
+  assert.equal(response.status, 200);
+  const frames = await collectSseFrames(response);
+  assert.ok(frames.some((frame) => frame.type === 'THOUGHT_FRAME' && frame.payload.runId === 'run-events-missing'));
+  assert.ok(frames.some((frame) => (
+    frame.type === 'THOUGHT_FRAME' &&
+    frame.payload.state === 'RUNNING' &&
+    frame.payload.activity === 'Hermes stream interrupted'
+  )));
+  assert.equal(frames.some((frame) => frame.type === 'TEXT_FRAME' && frame.payload.text.includes('Hello from Hermes')), false);
+});
+
+test('hermes bridge exposes safe authenticated run status', async () => {
+  const unauthenticated = await fetch(`${hermesBridgeApp.baseUrl}/runs/run-123`);
+  assert.equal(unauthenticated.status, 401);
+
+  const response = await fetch(`${hermesBridgeApp.baseUrl}/runs/run-123`, {
+    headers: { Authorization: `Bearer ${BRIDGE_KEY}` }
+  });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.runId, 'run-123');
+  assert.equal(payload.status, 'completed');
+  assert.equal(payload.terminal, true);
+  assert.equal(payload.output, 'Final response from run status');
+  assert.equal(payload.apiKey, undefined);
+});
+
+test('hermes bridge preserves not-found status without exposing upstream details', async () => {
+  const response = await fetch(`${hermesBridgeApp.baseUrl}/runs/missing-run`, {
+    headers: { Authorization: `Bearer ${BRIDGE_KEY}` }
+  });
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { success: false, error: 'Run not found.' });
 });
 
 test('openclaw bridge streams mapped frames', async () => {
