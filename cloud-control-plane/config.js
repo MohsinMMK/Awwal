@@ -46,9 +46,10 @@ export const validateRuntimeConfig = (runtime = config) => {
   if (!runtime.google.androidClientId) missing.push('GOOGLE_ANDROID_CLIENT_ID');
   if (!runtime.google.webClientId) missing.push('GOOGLE_WEB_CLIENT_ID');
   if (!runtime.google.webClientSecret) missing.push('GOOGLE_WEB_CLIENT_SECRET');
-  if (!runtime.smtp.host) missing.push('SMTP_HOST');
-  if (!runtime.smtp.user) missing.push('SMTP_USER');
-  if (!runtime.smtp.password) missing.push('SMTP_PASSWORD');
+  const smtpValues = [runtime.smtp.host, runtime.smtp.user, runtime.smtp.password];
+  if (smtpValues.some(Boolean) && !runtime.smtp.host) missing.push('SMTP_HOST');
+  if (smtpValues.some(Boolean) && !runtime.smtp.user) missing.push('SMTP_USER');
+  if (smtpValues.some(Boolean) && !runtime.smtp.password) missing.push('SMTP_PASSWORD');
   if (!runtime.androidAppCertSha256) missing.push('AWWAL_ANDROID_APP_CERT_SHA256');
   if (missing.length > 0) {
     throw new Error(`Awwal Cloud production configuration is incomplete: ${missing.join(', ')}`);

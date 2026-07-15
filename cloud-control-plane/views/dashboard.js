@@ -5,7 +5,7 @@ const escapeHtml = (value) => String(value ?? '')
   .replaceAll('"', '&quot;')
   .replaceAll("'", '&#39;');
 
-export const renderDashboard = ({ account = null, gateways = [], signupMode = 'invite' }) => `<!doctype html>
+export const renderDashboard = ({ account = null, gateways = [], signupMode = 'invite', emailEnabled = false }) => `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -22,7 +22,7 @@ export const renderDashboard = ({ account = null, gateways = [], signupMode = 'i
     <section class="card"><h2>Add VPS</h2><form id="install-form"><label>Gateway domain<input name="domain" placeholder="awwal.example.com" required></label><label>Hermes mode<select name="mode"><option value="bundled">Install Gateway + Hermes</option><option value="existing">Connect existing Hermes</option></select></label><p class="muted">Existing-Hermes connection details are entered only in your VPS terminal and are never sent to Cloud.</p><button>Create installation command</button></form><p id="install-error" class="error"></p><code id="command"></code></section>
     <section class="card"><h2>Your gateway</h2><div class="grid">${gateways.length ? gateways.map((gateway) => `<article><strong>${escapeHtml(gateway.domain)}</strong><p><span class="status">${escapeHtml(gateway.readiness)}</span></p><p class="muted">${escapeHtml(gateway.version || 'Version pending')}</p></article>`).join('') : '<p class="muted">No VPS is claimed yet.</p>'}</div></section>
   ` : `
-    <section class="card"><h2>Sign in</h2><p><a class="button" href="/auth/google/start">Continue with Google</a></p><form id="email-form"><label>Email magic link<input type="email" name="email" required></label><button>Email me a sign-in link</button></form><p id="email-status" class="muted">${signupMode === 'invite' ? 'Invite-only beta' : 'Public signup'}</p></section>
+    <section class="card"><h2>Sign in</h2><p><a class="button" href="/auth/google/start">Continue with Google</a></p>${emailEnabled ? '<form id="email-form"><label>Email magic link<input type="email" name="email" required></label><button>Email me a sign-in link</button></form>' : ''}<p id="email-status" class="muted">${signupMode === 'invite' ? 'Invite-only beta' : 'Public signup'}${emailEnabled ? '' : ' · Google sign-in'}</p></section>
   `}
 </main><script>
 const qs=(s)=>document.querySelector(s);
