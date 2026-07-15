@@ -52,6 +52,7 @@ import com.universal.messenger.viewmodel.AwwalSetupState
 fun AwwalAccountSetupDialog(
     state: AwwalSetupState,
     googleSignInConfigured: Boolean,
+    emailSignInConfigured: Boolean = false,
     onIntent: (AwwalSetupIntent) -> Unit,
     onGoogleSignIn: () -> Unit,
     onCopyCommand: (String) -> Unit,
@@ -97,20 +98,22 @@ fun AwwalAccountSetupDialog(
                             body = "Open the Awwal link on this phone. It expires in ten minutes and works once."
                         )
                     }
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = { Text("Email address") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = { onIntent(AwwalSetupIntent.StartEmail(email)) },
-                        enabled = email.contains('@') && !state.busy,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (state.stage == AccountSetupStage.EMAIL_SENT) "Send another link" else "Email me a sign-in link")
+                    if (emailSignInConfigured) {
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = { email = it },
+                            label = { Text("Email address") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = { onIntent(AwwalSetupIntent.StartEmail(email)) },
+                            enabled = email.contains('@') && !state.busy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (state.stage == AccountSetupStage.EMAIL_SENT) "Send another link" else "Email me a sign-in link")
+                        }
                     }
                     OutlinedButton(
                         onClick = onGoogleSignIn,

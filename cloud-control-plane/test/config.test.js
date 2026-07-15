@@ -21,6 +21,7 @@ const complete = {
 
 test('production Cloud refuses a partially configured identity surface', () => {
   assert.doesNotThrow(() => validateRuntimeConfig(complete));
+  assert.doesNotThrow(() => validateRuntimeConfig({ ...complete, smtp: {} }));
   assert.throws(
     () => validateRuntimeConfig({ ...complete, smtp: { ...complete.smtp, password: '' } }),
     /SMTP_PASSWORD/

@@ -160,7 +160,12 @@ export const createCloudApp = ({
         // Expired web session renders the signed-out dashboard.
       }
     }
-    res.type('html').send(renderDashboard({ account, gateways, signupMode: config.signupMode }));
+    res.type('html').send(renderDashboard({
+      account,
+      gateways,
+      signupMode: config.signupMode,
+      emailEnabled: mailer.configured
+    }));
   });
 
   return { app, authService, keys };
