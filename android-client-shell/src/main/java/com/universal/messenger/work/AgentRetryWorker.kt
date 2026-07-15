@@ -14,6 +14,7 @@ import androidx.work.workDataOf
 import com.universal.messenger.AwwalApplication
 import com.universal.messenger.BuildConfig
 import com.universal.messenger.db.ChatMessageEntity
+import com.universal.messenger.db.AgentRunEntity
 import com.universal.messenger.db.ThoughtEntity
 import com.universal.messenger.model.FrameType
 import com.universal.messenger.model.TextFramePayload
@@ -112,21 +113,124 @@ class AgentRetryWorker(
             ?: return markGatewayChanged()
         val authProvider = GatewayAuthProvider(apiKey, normalizedBaseUrl)
         val endpoints = StreamProcessor.gatewayEndpoints(normalizedBaseUrl)
-        val streamProcessor = StreamProcessor(
-            client = GatewayHttpClientFactory.create(
+        val ordinaryClient = GatewayHttpClientFactory.create(
                 json = json,
                 gatewayApiKey = apiKey,
                 gatewayBaseUrl = normalizedBaseUrl,
                 authProvider = authProvider
-            ),
+            )
+        val workerStreamClient = if (message.deliveryStatus == "accepted") {
+            ordinaryClient
+        } else {
+            GatewayHttpClientFactory.createStreaming(
+                json = json,
+                gatewayApiKey = apiKey,
+                gatewayBaseUrl = normalizedBaseUrl,
+                authProvider = authProvider
+            )
+        }
+        try {
+        val streamProcessor = StreamProcessor(
+            client = ordinaryClient,
+            streamClient = workerStreamClient,
             json = json,
             streamMode = StreamSourceMode.GATEWAY_STRICT,
             gatewayUrl = endpoints.streamUrl,
             agentsUrl = endpoints.agentsUrl,
             actionUrl = endpoints.actionUrl,
-            vaultBaseUrl = endpoints.vaultBaseUrl
+            vaultBaseUrl = endpoints.vaultBaseUrl,
+            setupClient = ordinaryClient
         )
         if (!isExpectedGatewayCurrent()) return markGatewayChanged()
+        val existingRun = dao.getAgentRunForMessage(messageId, expectedConfigId)
+
+        suspend fun recoverAcceptedRun(run: AgentRunEntity, claimUpdatedAt: Long): Result {
+            val acceptedRunId = run.runId ?: return Result.success()
+            dao.updateAgentRunProgress(
+                run.localRunId,
+                acceptedRunId,
+                "RECONNECTING",
+                "Reconnecting to Hermes run",
+                run.activityStepsJson,
+                run.partialResponse,
+                null,
+                System.currentTimeMillis()
+            )
+            val deadline = System.currentTimeMillis() + RECOVERY_WINDOW_MILLIS
+            var pollDelay = RECOVERY_INITIAL_POLL_MILLIS
+            while (System.currentTimeMillis() < deadline) {
+                kotlinx.coroutines.delay(pollDelay)
+                if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimUpdatedAt)
+                val status = try {
+                    streamProcessor.getAgentRunStatus(acceptedRunId, message.agentId)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+                val normalizedStatus = status?.status?.lowercase()
+                val terminal = status?.terminal == true || normalizedStatus in setOf(
+                    "completed", "succeeded", "success", "failed", "cancelled", "canceled", "stopped"
+                )
+                if (terminal && normalizedStatus != null) {
+                    val finalTimestamp = System.currentTimeMillis()
+                    if (normalizedStatus in setOf("completed", "succeeded", "success")) {
+                        val finalText = status.output?.takeIf { it.isNotBlank() } ?: run.partialResponse.trim()
+                        val response = finalText.takeIf { it.isNotBlank() }?.let {
+                            ChatMessageEntity(
+                                gatewayConfigId = expectedConfigId,
+                                agentId = message.agentId,
+                                sessionId = message.sessionId,
+                                senderType = "AGENT",
+                                textContent = it,
+                                cardId = null,
+                                cardSchema = null,
+                                timestamp = finalTimestamp
+                            )
+                        }
+                        dao.completeMessageWithResponse(
+                            expectedConfigId,
+                            messageId,
+                            claimUpdatedAt,
+                            response,
+                            message.agentId,
+                            message.sessionId,
+                            finalText,
+                            finalTimestamp,
+                            run.localRunId
+                        )
+                    } else {
+                        val phase = if (normalizedStatus == "failed") "FAILED" else "STOPPED"
+                        dao.finishAgentRunWithoutResponse(
+                            localRunId = run.localRunId,
+                            gatewayConfigId = expectedConfigId,
+                            messageId = messageId,
+                            deliveryClaimUpdatedAt = claimUpdatedAt,
+                            terminalPhase = phase,
+                            partialResponse = run.partialResponse,
+                            terminalError = status.error,
+                            timestamp = finalTimestamp
+                        )
+                    }
+                    return Result.success()
+                }
+                if (deadline - System.currentTimeMillis() < RECOVERY_BACKOFF_AFTER_MILLIS) {
+                    pollDelay = RECOVERY_BACKOFF_POLL_MILLIS
+                }
+            }
+            return Result.retry()
+        }
+
+        if (message.deliveryStatus == "accepted") {
+            return if (
+                existingRun?.runId != null &&
+                existingRun.phase in setOf("RUNNING", "WAITING_APPROVAL", "RECONNECTING")
+            ) {
+                recoverAcceptedRun(existingRun, message.deliveryUpdatedAt)
+            } else {
+                Result.success()
+            }
+        }
         val claimTimestamp = System.currentTimeMillis()
         if (
             dao.claimMessageForRetry(
@@ -141,21 +245,92 @@ class AgentRetryWorker(
             ) Result.retry() else Result.success()
         }
         val streamBuffer = StringBuilder()
+        var claimUpdatedAt = claimTimestamp
+        var upstreamRunId: String? = null
+        var terminalRunPhase: String? = null
+        var terminalRunError: String? = null
+        val localRunId = existingRun?.localRunId ?: message.clientRequestId.ifBlank { java.util.UUID.randomUUID().toString() }
+        if (existingRun == null) {
+            dao.insertAgentRun(
+                AgentRunEntity(
+                    localRunId = localRunId,
+                    clientRequestId = message.clientRequestId.ifBlank { localRunId },
+                    messageId = messageId,
+                    gatewayConfigId = expectedConfigId,
+                    agentId = message.agentId,
+                    sessionId = message.sessionId,
+                    phase = "SUBMITTING",
+                    startedAt = claimTimestamp,
+                    updatedAt = claimTimestamp,
+                    currentActivity = "Submitting to agent"
+                )
+            )
+        } else {
+            dao.restartAgentRun(localRunId, claimTimestamp)
+        }
+        suspend fun acceptUpstreamRun(candidateRunId: String?, activity: String) {
+            val normalizedRunId = candidateRunId?.trim().orEmpty()
+            if (normalizedRunId.isBlank() || upstreamRunId != null) return
+            val acceptedAt = System.currentTimeMillis()
+            val accepted = dao.acceptAgentRun(
+                localRunId = localRunId,
+                upstreamRunId = normalizedRunId,
+                messageId = messageId,
+                gatewayConfigId = expectedConfigId,
+                deliveryClaimUpdatedAt = claimUpdatedAt,
+                acceptedAt = acceptedAt,
+                currentActivity = activity,
+                activityStepsJson = "[]",
+                partialResponse = streamBuffer.toString()
+            )
+            if (!accepted) throw DeliverySupersededException()
+            claimUpdatedAt = acceptedAt
+            upstreamRunId = normalizedRunId
+        }
         return try {
-            if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimTimestamp)
+            if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimUpdatedAt)
             dao.clearThoughtsForSession(expectedConfigId, message.agentId, message.sessionId)
             streamProcessor.streamAgentEvents(prompt, message.agentId, message.sessionId).collect { frame ->
                 when (frame.type) {
                     FrameType.TEXT_FRAME -> {
                         val payload = json.decodeFromJsonElement<TextFramePayload>(frame.payload)
                         streamBuffer.append(payload.text)
+                        acceptUpstreamRun(payload.runId, "Hermes is responding")
+                        dao.updateAgentRunProgress(
+                            localRunId = localRunId,
+                            runId = upstreamRunId,
+                            phase = "RUNNING",
+                            currentActivity = "Hermes is responding",
+                            activityStepsJson = "[]",
+                            partialResponse = streamBuffer.toString(),
+                            terminalError = null,
+                            updatedAt = System.currentTimeMillis()
+                        )
                     }
                     FrameType.THOUGHT_FRAME -> {
                         if (!isExpectedGatewayCurrent()) throw GatewayChangedException()
-                        if (!dao.isMessageClaimActive(messageId, expectedConfigId, claimTimestamp)) {
+                        if (!dao.isMessageClaimActive(messageId, expectedConfigId, claimUpdatedAt)) {
                             throw DeliverySupersededException()
                         }
                         val payload = json.decodeFromJsonElement<ThoughtFramePayload>(frame.payload)
+                        acceptUpstreamRun(payload.runId, payload.activity)
+                        terminalRunPhase = when (payload.state) {
+                            "SUCCESS" -> "COMPLETED"
+                            "FAILED" -> "FAILED"
+                            "CANCELLED" -> "STOPPED"
+                            else -> terminalRunPhase
+                        }
+                        if (payload.state == "FAILED") terminalRunError = payload.thought
+                        dao.updateAgentRunProgress(
+                            localRunId = localRunId,
+                            runId = upstreamRunId,
+                            phase = if (payload.state == "WAITING_APPROVAL") "WAITING_APPROVAL" else "RUNNING",
+                            currentActivity = payload.activity,
+                            activityStepsJson = "[]",
+                            partialResponse = streamBuffer.toString(),
+                            terminalError = null,
+                            updatedAt = System.currentTimeMillis()
+                        )
                         dao.insertThought(
                             ThoughtEntity(
                                 gatewayConfigId = expectedConfigId,
@@ -165,13 +340,19 @@ class AgentRetryWorker(
                                 activity = payload.activity,
                                 thought = payload.thought,
                                 connector = payload.connector,
+                                category = payload.category,
+                                runId = payload.runId,
+                                eventId = payload.eventId,
+                                toolName = payload.toolName,
+                                status = payload.status,
+                                durationMs = payload.durationMs,
                                 timestamp = System.currentTimeMillis()
                             )
                         )
                     }
                     FrameType.UI_FRAME -> {
                         if (!isExpectedGatewayCurrent()) throw GatewayChangedException()
-                        if (!dao.isMessageClaimActive(messageId, expectedConfigId, claimTimestamp)) {
+                        if (!dao.isMessageClaimActive(messageId, expectedConfigId, claimUpdatedAt)) {
                             throw DeliverySupersededException()
                         }
                         val payload = json.decodeFromJsonElement<UiFramePayload>(frame.payload)
@@ -191,10 +372,26 @@ class AgentRetryWorker(
                     FrameType.ACTION_FRAME -> Unit
                 }
             }
-            if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimTimestamp)
-            if (!dao.isMessageClaimActive(messageId, expectedConfigId, claimTimestamp)) return Result.success()
+            if (upstreamRunId != null && terminalRunPhase == null) {
+                error("Hermes event stream ended before the run reached a terminal state.")
+            }
+            if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimUpdatedAt)
+            if (!dao.isMessageClaimActive(messageId, expectedConfigId, claimUpdatedAt)) return Result.success()
             val finalText = streamBuffer.toString().trim()
             val finalTimestamp = System.currentTimeMillis()
+            if (terminalRunPhase == "FAILED" || terminalRunPhase == "STOPPED") {
+                dao.finishAgentRunWithoutResponse(
+                    localRunId = localRunId,
+                    gatewayConfigId = expectedConfigId,
+                    messageId = messageId,
+                    deliveryClaimUpdatedAt = claimUpdatedAt,
+                    terminalPhase = terminalRunPhase!!,
+                    partialResponse = finalText,
+                    terminalError = terminalRunError,
+                    timestamp = finalTimestamp
+                )
+                return Result.success()
+            }
             val response = finalText.takeIf { it.isNotEmpty() }?.let {
                 ChatMessageEntity(
                     gatewayConfigId = expectedConfigId,
@@ -207,46 +404,80 @@ class AgentRetryWorker(
                     timestamp = finalTimestamp
                 )
             }
-            if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimTimestamp)
+            if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimUpdatedAt)
             dao.completeMessageWithResponse(
                 gatewayConfigId = expectedConfigId,
                 messageId = messageId,
-                deliveryClaimUpdatedAt = claimTimestamp,
+                deliveryClaimUpdatedAt = claimUpdatedAt,
                 response = response,
                 agentId = message.agentId,
                 sessionId = message.sessionId,
                 summary = finalText,
-                timestamp = finalTimestamp
+                timestamp = finalTimestamp,
+                localRunId = localRunId
             )
             Result.success()
         } catch (error: CancellationException) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                dao.releaseRetryClaim(
-                    messageId = messageId,
-                    gatewayConfigId = expectedConfigId,
-                    claimedAt = claimTimestamp,
-                    timestamp = System.currentTimeMillis()
-                )
+                if (upstreamRunId == null) {
+                    dao.releaseRetryClaim(
+                        messageId = messageId,
+                        gatewayConfigId = expectedConfigId,
+                        claimedAt = claimUpdatedAt,
+                        timestamp = System.currentTimeMillis()
+                    )
+                } else {
+                    dao.updateAgentRunProgress(
+                        localRunId,
+                        upstreamRunId,
+                        "RECONNECTING",
+                        "Reconnecting to Hermes run",
+                        "[]",
+                        streamBuffer.toString(),
+                        null,
+                        System.currentTimeMillis()
+                    )
+                }
             }
             throw error
         } catch (_: GatewayChangedException) {
-            markGatewayChanged(claimTimestamp)
+            markGatewayChanged(claimUpdatedAt)
         } catch (_: DeliverySupersededException) {
             Result.success()
-        } catch (_: Exception) {
-            if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimTimestamp)
-            val requeued = dao.requeueMessageAfterFailure(
-                messageId = messageId,
+        } catch (error: Exception) {
+            if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimUpdatedAt)
+            val acceptedRunId = upstreamRunId
+            if (acceptedRunId != null) {
+                val persistedRun = dao.getAgentRunForMessage(messageId, expectedConfigId)
+                    ?: return Result.success()
+                return recoverAcceptedRun(
+                    persistedRun.copy(
+                        runId = acceptedRunId,
+                        partialResponse = streamBuffer.toString()
+                    ),
+                    claimUpdatedAt
+                )
+            }
+            val failureTimestamp = System.currentTimeMillis()
+            val requeued = dao.failAgentRunAndRequeue(
+                localRunId = localRunId,
                 gatewayConfigId = expectedConfigId,
-                claimedAt = claimTimestamp,
-                timestamp = System.currentTimeMillis()
+                messageId = messageId,
+                deliveryClaimUpdatedAt = claimUpdatedAt,
+                partialResponse = streamBuffer.toString(),
+                terminalError = error.message,
+                timestamp = failureTimestamp
             )
-            if (requeued == 1) {
+            if (requeued) {
                 AwwalNotificationCenter.from(applicationContext).notifyRetryScheduled(1)
                 Result.retry()
             } else {
                 Result.success()
             }
+        }
+        } finally {
+            if (workerStreamClient !== ordinaryClient) workerStreamClient.close()
+            ordinaryClient.close()
         }
     }
 
@@ -256,6 +487,10 @@ class AgentRetryWorker(
         private const val KEY_GATEWAY_CONFIG_ID = "gateway_config_id"
         private const val RETRY_TAG = "awwal_gateway_retry"
         private const val RETRY_LEASE_TIMEOUT_MILLIS = 10 * 60 * 1_000L
+        private const val RECOVERY_INITIAL_POLL_MILLIS = 2_000L
+        private const val RECOVERY_BACKOFF_POLL_MILLIS = 5_000L
+        private const val RECOVERY_BACKOFF_AFTER_MILLIS = 4 * 60 * 1_000L
+        private const val RECOVERY_WINDOW_MILLIS = 5 * 60 * 1_000L
 
         fun enqueue(context: Context, messageId: Int, gatewayBaseUrl: String, gatewayConfigId: String) {
             if (messageId <= 0) return

@@ -5,7 +5,8 @@ import {
   parseSseLines,
   requireBridgeAuth,
   sendSSE,
-  sseHeaders
+  sseHeaders,
+  startSseHeartbeat
 } from './awwalAgentContract.js';
 import { getOrCreateSessionKey } from './sessionStore.js';
 import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
@@ -51,6 +52,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     executeAction = null,
     listSessions = null,
     getLiveManifest = null,
+    getRunStatus = null,
     runningThought = { activity: `${name} is working`, thought: `Streaming from the ${name} API server.` },
     successThought = { activity: `${name} finished`, thought: `Response streamed from the VPS ${name} agent.` },
     emptyText = `${name} completed the request without text output.`
@@ -83,6 +85,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     const sessionId = String(req.query.sessionId || 'default');
 
     res.writeHead(200, sseHeaders());
+    startSseHeartbeat(res);
 
     if (!normalizedUpstream || !upstreamKey) {
       sendSSE(res, 'THOUGHT_FRAME', {
@@ -211,6 +214,27 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
         text: `${name} could not respond: ${error.message || 'unknown error'}`
       });
       res.end();
+    }
+  });
+
+  router.get('/runs/:runId', async (req, res) => {
+    if (!getRunStatus) {
+      return res.status(501).json({ success: false, error: `${name} does not expose run status.` });
+    }
+    try {
+      const result = await getRunStatus({ runId: String(req.params.runId || '') });
+      const httpStatus = Number.isInteger(result?.httpStatus)
+        ? result.httpStatus
+        : Number.isInteger(result?.status) && result?.body
+          ? result.status
+          : 200;
+      return res.status(httpStatus).json(result.body || result);
+    } catch (error) {
+      const status = Number(error.status) || 502;
+      return res.status(status).json({
+        success: false,
+        error: status === 404 ? 'Run not found.' : `${name} run status is unavailable.`
+      });
     }
   });
 

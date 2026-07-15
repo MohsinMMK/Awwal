@@ -4,6 +4,7 @@ import com.universal.messenger.TEST_GATEWAY_CONFIG_ID
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.db.AgentSessionEntity
+import com.universal.messenger.db.AgentRunEntity
 import com.universal.messenger.db.ChatDao
 import com.universal.messenger.db.ChatMessageEntity
 import com.universal.messenger.db.ThoughtEntity
@@ -765,6 +766,7 @@ internal open class FakeChatDao(
     private val sessions = MutableStateFlow(initialSessions.sortedWith(sessionComparator))
     private val messages = MutableStateFlow(initialMessages)
     private val thoughts = MutableStateFlow(initialThoughts)
+    private val runs = MutableStateFlow<List<AgentRunEntity>>(emptyList())
 
     override fun getMessages(gatewayConfigId: String, agentId: String, sessionId: String): Flow<List<ChatMessageEntity>> =
         messages.map { allMessages ->
@@ -805,6 +807,97 @@ internal open class FakeChatDao(
         val nextId = (messages.value.maxOfOrNull { it.id } ?: 0) + 1
         messages.update { it + message.copy(id = if (message.id == 0) nextId else message.id) }
         return nextId.toLong()
+    }
+
+    override suspend fun insertAgentRun(run: AgentRunEntity) {
+        check(runs.value.none { it.localRunId == run.localRunId || it.messageId == run.messageId })
+        runs.update { it + run }
+    }
+
+    override suspend fun getAgentRunForMessage(messageId: Int, gatewayConfigId: String): AgentRunEntity? =
+        runs.value.firstOrNull { it.messageId == messageId && it.gatewayConfigId == gatewayConfigId }
+
+    override suspend fun getRecoverableAgentRuns(gatewayConfigId: String): List<AgentRunEntity> =
+        runs.value.filter {
+            it.gatewayConfigId == gatewayConfigId && it.runId != null &&
+                it.phase in setOf("RUNNING", "WAITING_APPROVAL", "RECONNECTING")
+        }.sortedBy { it.updatedAt }
+
+    override suspend fun restartAgentRun(localRunId: String, timestamp: Long): Int {
+        var updated = 0
+        runs.update { rows ->
+            rows.map { row ->
+                if (row.localRunId == localRunId && row.phase in setOf("FAILED", "SUBMITTING")) {
+                    updated++
+                    row.copy(
+                        runId = null,
+                        phase = "SUBMITTING",
+                        updatedAt = timestamp,
+                        completedAt = null,
+                        currentActivity = "Submitting to agent",
+                        activityStepsJson = "[]",
+                        partialResponse = "",
+                        terminalError = null
+                    )
+                } else row
+            }
+        }
+        return updated
+    }
+
+    override suspend fun updateAgentRunProgress(
+        localRunId: String,
+        runId: String?,
+        phase: String,
+        currentActivity: String?,
+        activityStepsJson: String,
+        partialResponse: String,
+        terminalError: String?,
+        updatedAt: Long
+    ): Int {
+        var updated = 0
+        runs.update { rows ->
+            rows.map { row ->
+                if (row.localRunId == localRunId && row.phase !in setOf("COMPLETED", "FAILED", "STOPPED")) {
+                    updated++
+                    row.copy(
+                        runId = runId ?: row.runId,
+                        phase = phase,
+                        currentActivity = currentActivity,
+                        activityStepsJson = activityStepsJson,
+                        partialResponse = partialResponse,
+                        terminalError = terminalError,
+                        updatedAt = updatedAt
+                    )
+                } else row
+            }
+        }
+        return updated
+    }
+
+    override suspend fun markAgentRunTerminal(
+        localRunId: String,
+        phase: String,
+        partialResponse: String,
+        terminalError: String?,
+        timestamp: Long
+    ): Int {
+        var updated = 0
+        runs.update { rows ->
+            rows.map { row ->
+                if (row.localRunId == localRunId && row.phase !in setOf("COMPLETED", "FAILED", "STOPPED")) {
+                    updated++
+                    row.copy(
+                        phase = phase,
+                        partialResponse = partialResponse,
+                        terminalError = terminalError,
+                        updatedAt = timestamp,
+                        completedAt = timestamp
+                    )
+                } else row
+            }
+        }
+        return updated
     }
 
     override suspend fun getMessageById(messageId: Int, gatewayConfigId: String): ChatMessageEntity? =
@@ -949,7 +1042,7 @@ internal open class FakeChatDao(
         gatewayConfigId: String,
         claimedAt: Long
     ): Boolean = getMessageById(messageId, gatewayConfigId)?.let {
-        it.deliveryStatus == "sending" && it.deliveryUpdatedAt == claimedAt
+        it.deliveryStatus in setOf("sending", "accepted") && it.deliveryUpdatedAt == claimedAt
     } == true
 
     override suspend fun renewMessageClaim(
@@ -959,7 +1052,8 @@ internal open class FakeChatDao(
         renewedAt: Long
     ): Int {
         if (!isMessageClaimActive(messageId, gatewayConfigId, claimedAt)) return 0
-        return updateMessageDeliveryStatus(messageId, gatewayConfigId, "sending", renewedAt)
+        val status = getMessageById(messageId, gatewayConfigId)?.deliveryStatus ?: return 0
+        return updateMessageDeliveryStatus(messageId, gatewayConfigId, status, renewedAt)
     }
 
     override suspend fun markMessageSent(
@@ -970,6 +1064,17 @@ internal open class FakeChatDao(
     ): Int {
         if (!isMessageClaimActive(messageId, gatewayConfigId, claimedAt)) return 0
         return updateMessageDeliveryStatus(messageId, gatewayConfigId, "sent", timestamp)
+    }
+
+    override suspend fun markMessageAccepted(
+        messageId: Int,
+        gatewayConfigId: String,
+        claimedAt: Long,
+        acceptedAt: Long
+    ): Int {
+        val message = getMessageById(messageId, gatewayConfigId) ?: return 0
+        if (message.deliveryStatus != "sending" || message.deliveryUpdatedAt != claimedAt) return 0
+        return updateMessageDeliveryStatus(messageId, gatewayConfigId, "accepted", acceptedAt)
     }
 
     override suspend fun blockPendingMessagesForGatewayChange(gatewayConfigId: String) {
@@ -1162,17 +1267,25 @@ internal open class FakeChatDao(
         }
     }
 
+    override suspend fun adoptLegacyAgentRuns(gatewayConfigId: String) {
+        runs.update { rows ->
+            rows.map { if (it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID) it.copy(gatewayConfigId = gatewayConfigId) else it }
+        }
+    }
+
     override suspend fun countLegacyGatewayRows(): Int =
         messages.value.count { it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID } +
             thoughts.value.count { it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID } +
             sessions.value.count { it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID } +
-            agents.value.count { it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID }
+            agents.value.count { it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID } +
+            runs.value.count { it.gatewayConfigId == LEGACY_GATEWAY_CONFIG_ID }
 
     override suspend fun countGatewayRows(gatewayConfigId: String): Int =
         messages.value.count { it.gatewayConfigId == gatewayConfigId } +
             thoughts.value.count { it.gatewayConfigId == gatewayConfigId } +
             sessions.value.count { it.gatewayConfigId == gatewayConfigId } +
-            agents.value.count { it.gatewayConfigId == gatewayConfigId }
+            agents.value.count { it.gatewayConfigId == gatewayConfigId } +
+            runs.value.count { it.gatewayConfigId == gatewayConfigId }
 
     override suspend fun rekeyMessages(oldId: String, newId: String) {
         messages.update { rows ->
@@ -1194,6 +1307,12 @@ internal open class FakeChatDao(
 
     override suspend fun rekeyAgents(oldId: String, newId: String) {
         agents.update { rows ->
+            rows.map { if (it.gatewayConfigId == oldId) it.copy(gatewayConfigId = newId) else it }
+        }
+    }
+
+    override suspend fun rekeyAgentRuns(oldId: String, newId: String) {
+        runs.update { rows ->
             rows.map { if (it.gatewayConfigId == oldId) it.copy(gatewayConfigId = newId) else it }
         }
     }

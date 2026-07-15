@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,8 +40,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universal.messenger.model.ThoughtDisplayMode
@@ -47,6 +51,8 @@ import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.ui.theme.HermesConnectorPill
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.AwwalExpressiveLoadingIndicator
+import com.universal.messenger.ui.chat.ChatTestTags
+import kotlinx.coroutines.delay
 
 internal fun thoughtA11yDescription(thought: ThoughtFramePayload): String {
     val activity = thought.activity.ifBlank { "Agent activity" }
@@ -112,21 +118,61 @@ private fun LivePipelineCard(
 ) {
     var isExpanded by remember { mutableStateOf(false) }
     val latestThought = thoughts.last()
+    LaunchedEffect(latestThought.state) {
+        if (latestThought.state in setOf("SUCCESS", "FAILED", "CANCELLED")) isExpanded = false
+    }
+    val startedAt = thoughts.firstNotNullOfOrNull { it.timestampMillis }
+    var now by remember(latestThought.runId, startedAt) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(latestThought.state, latestThought.runId, startedAt) {
+        if (latestThought.state == "RUNNING" || latestThought.state == "WAITING_APPROVAL") {
+            while (true) {
+                delay(1_000)
+                now = System.currentTimeMillis()
+            }
+        }
+    }
+    val elapsed = startedAt?.let { formatElapsed((now - it).coerceAtLeast(0L)) }
+    val headline = if (latestThought.state == "SUCCESS" && elapsed != null) {
+        "Completed in $elapsed"
+    } else {
+        latestThought.activity
+    }
 
-    PipelineSurface(
-        latestThought = latestThought,
-        expanded = isExpanded,
-        modifier = modifier.clickable(role = Role.Button) { isExpanded = !isExpanded }
-    ) {
-        ActivityTitle(thought = latestThought)
-        FlowRow(
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .heightIn(min = 48.dp)
+                .testTag(ChatTestTags.ActivityRow)
+                .clickable(role = Role.Button) { isExpanded = !isExpanded }
+                .semantics(mergeDescendants = true) {
+                    stateDescription = buildString {
+                        append(thoughtA11yDescription(latestThought))
+                        append(if (isExpanded) ", details expanded" else ", details collapsed")
+                    }
+                    if (latestThought.state == "RUNNING") liveRegion = LiveRegionMode.Polite
+                }
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            CategoryChip(category = latestThought.category)
+            ActivityStatusIndicator(state = latestThought.state)
+            Text(
+                text = headline,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (latestThought.state != "SUCCESS" && elapsed != null) {
+                Text(
+                    text = elapsed,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
             ConnectorChip(connector = latestThought.connector)
             androidx.compose.material3.Icon(
                 imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -135,18 +181,12 @@ private fun LivePipelineCard(
                 modifier = Modifier.size(16.dp)
             )
         }
-
         AnimatedVisibility(visible = isExpanded) {
             Column(
                 modifier = Modifier
-                    .padding(top = 12.dp, start = 4.dp)
+                    .padding(start = 26.dp, bottom = 8.dp)
                     .fillMaxWidth()
             ) {
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    thickness = 1.dp,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
                 thoughts.takeLast(3).forEachIndexed { index, thought ->
                     ActivityTimelineRow(
                         thought = thought,
@@ -156,6 +196,12 @@ private fun LivePipelineCard(
             }
         }
     }
+}
+
+private fun formatElapsed(durationMillis: Long): String {
+    val seconds = durationMillis / 1_000
+    val minutes = seconds / 60
+    return if (minutes > 0) "${minutes}m ${seconds % 60}s" else "${seconds}s"
 }
 
 @Composable
@@ -363,6 +409,14 @@ private fun ActivityTimelineRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Normal,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            thought.durationMs?.takeIf { it >= 0 }?.let { duration ->
+                Text(
+                    text = if (duration >= 1_000) "${duration / 1_000}.${(duration % 1_000) / 100}s" else "${duration}ms",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }

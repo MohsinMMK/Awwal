@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
@@ -40,6 +40,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
@@ -49,12 +50,22 @@ import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.isActive
-import com.universal.messenger.model.visibleText
-import com.universal.messenger.ui.states.RetryQueueBanner
+import com.universal.messenger.ui.states.ChatRecoverySurface
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesScreenBackdrop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.json.JsonObject
+
+private data class TimelineLayoutSnapshot(
+    val viewportHeight: Int,
+    val totalItems: Int,
+    val lastVisibleIndex: Int,
+    val lastVisibleBottom: Int
+)
 
 @Composable
 fun ChatShell(
@@ -175,8 +186,10 @@ fun ChatShell(
         }
     }
 
-    LaunchedEffect(chatError) {
-        chatError?.takeIf { it.isNotBlank() }?.let { snackbarHostState.showSnackbar(it) }
+    LaunchedEffect(chatError, streamingState::class) {
+        if (streamingState !is StreamingState.Error) {
+            chatError?.takeIf { it.isNotBlank() }?.let { snackbarHostState.showSnackbar(it) }
+        }
     }
     LaunchedEffect(listState, draftKey) {
         snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
@@ -192,18 +205,31 @@ fun ChatShell(
         followLatest = true
         if (hasTimelineContent) scrollToAbsoluteEnd(animated = false)
     }
-    LaunchedEffect(
-        timelineItems.size,
-        flightPayload,
-        cardPayloads.size,
-        fileOcrPayload,
-        thoughts.size,
-        streamingState.visibleText().length,
-        streamingState::class
-    ) {
-        if (followLatest && hasTimelineContent) {
-            scrollToAbsoluteEnd(animated = false)
+    LaunchedEffect(listState, draftKey, hasTimelineContent) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            TimelineLayoutSnapshot(
+                viewportHeight = info.viewportSize.height,
+                totalItems = info.totalItemsCount,
+                lastVisibleIndex = last?.index ?: -1,
+                lastVisibleBottom = last?.let { it.offset + it.size } ?: 0
+            )
         }
+            .distinctUntilChanged()
+            .conflate()
+            .collectLatest {
+                delay(100)
+                if (
+                    followLatest &&
+                    hasTimelineContent &&
+                    !automaticScrollInProgress &&
+                    !listState.isScrollInProgress &&
+                    listState.canScrollForward
+                ) {
+                    scrollToAbsoluteEnd(animated = false)
+                }
+            }
     }
 
     Box(
@@ -228,13 +254,18 @@ fun ChatShell(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if ((queuedRetryCount + failedRetryCount) > 0 && onRetryFailedMessages != null) {
-                        RetryQueueBanner(
+                    if ((queuedRetryCount + failedRetryCount) > 0 || streamingState is StreamingState.Error) {
+                        ChatRecoverySurface(
+                            error = streamingState as? StreamingState.Error,
                             queuedCount = queuedRetryCount,
                             failedCount = failedRetryCount,
-                            onRetryNext = {
-                                onRetryFailedMessages()
-                                showChatFeedback("Retrying next message")
+                            onRetry = onRetryFailedMessages?.takeIf {
+                                (queuedRetryCount + failedRetryCount) > 0
+                            }?.let { retry ->
+                                {
+                                    retry()
+                                    showChatFeedback("Retrying message")
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -271,7 +302,8 @@ fun ChatShell(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding),
                 contentAlignment = Alignment.TopCenter
             ) {
                 Box(modifier = Modifier.fillMaxSize().widthIn(max = 720.dp)) {
@@ -299,7 +331,6 @@ fun ChatShell(
                                 showChatFeedback("Retrying message")
                             }
                         },
-                        onRetryFailedMessages = onRetryFailedMessages,
                         onDeleteMessage = onDeleteMessage,
                         onCopied = { showChatFeedback("Copied to clipboard") },
                         assistantDisplayName = activeAgentName,
@@ -321,10 +352,11 @@ fun ChatShell(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(tokens.spacing.lg)
-                            .navigationBarsPadding()
+                            .testTag(ChatTestTags.ReturnToLatest)
                     ) {
                         SmallFloatingActionButton(
                             onClick = {
+                                followLatest = true
                                 coroutineScope.launch {
                                     scrollToAbsoluteEnd(animated = true)
                                 }

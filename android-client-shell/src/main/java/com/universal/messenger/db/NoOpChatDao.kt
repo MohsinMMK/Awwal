@@ -23,6 +23,12 @@ object NoOpChatDao : ChatDao {
 
     override suspend fun insertAgent(agent: AgentEntity) {}
     override suspend fun insertMessage(message: ChatMessageEntity): Long = 0L
+    override suspend fun insertAgentRun(run: AgentRunEntity) {}
+    override suspend fun getAgentRunForMessage(messageId: Int, gatewayConfigId: String): AgentRunEntity? = null
+    override suspend fun getRecoverableAgentRuns(gatewayConfigId: String): List<AgentRunEntity> = emptyList()
+    override suspend fun restartAgentRun(localRunId: String, timestamp: Long): Int = 0
+    override suspend fun updateAgentRunProgress(localRunId: String, runId: String?, phase: String, currentActivity: String?, activityStepsJson: String, partialResponse: String, terminalError: String?, updatedAt: Long): Int = 0
+    override suspend fun markAgentRunTerminal(localRunId: String, phase: String, partialResponse: String, terminalError: String?, timestamp: Long): Int = 0
     override suspend fun getMessageById(messageId: Int, gatewayConfigId: String): ChatMessageEntity? = null
     override suspend fun getMessageByClientRequestId(gatewayConfigId: String, clientRequestId: String): ChatMessageEntity? = null
     override suspend fun deleteMessage(messageId: Int, gatewayConfigId: String) {}
@@ -46,6 +52,7 @@ object NoOpChatDao : ChatDao {
     override suspend fun isMessageClaimActive(messageId: Int, gatewayConfigId: String, claimedAt: Long): Boolean = false
     override suspend fun renewMessageClaim(messageId: Int, gatewayConfigId: String, claimedAt: Long, renewedAt: Long): Int = 0
     override suspend fun markMessageSent(messageId: Int, gatewayConfigId: String, claimedAt: Long, timestamp: Long): Int = 0
+    override suspend fun markMessageAccepted(messageId: Int, gatewayConfigId: String, claimedAt: Long, acceptedAt: Long): Int = 0
     override suspend fun blockPendingMessagesForGatewayChange(gatewayConfigId: String) {}
     override suspend fun releaseAllSendingClaims(gatewayConfigId: String, timestamp: Long): Int = 0
 
@@ -77,12 +84,14 @@ object NoOpChatDao : ChatDao {
     override suspend fun adoptLegacyThoughts(gatewayConfigId: String) {}
     override suspend fun adoptLegacySessions(gatewayConfigId: String) {}
     override suspend fun adoptLegacyAgents(gatewayConfigId: String) {}
+    override suspend fun adoptLegacyAgentRuns(gatewayConfigId: String) {}
     override suspend fun countLegacyGatewayRows(): Int = 0
     override suspend fun countGatewayRows(gatewayConfigId: String): Int = 0
     override suspend fun rekeyMessages(oldId: String, newId: String) {}
     override suspend fun rekeyThoughts(oldId: String, newId: String) {}
     override suspend fun rekeySessions(oldId: String, newId: String) {}
     override suspend fun rekeyAgents(oldId: String, newId: String) {}
+    override suspend fun rekeyAgentRuns(oldId: String, newId: String) {}
     override suspend fun rekeyGatewayData(oldId: String, newId: String): Boolean = false
     override suspend fun deleteAgentData(gatewayConfigId: String, agentId: String) {}
     override suspend fun deleteDevMockAgents(gatewayConfigId: String) {}

@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,7 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -63,6 +64,7 @@ import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesInk
 import com.universal.messenger.ui.theme.HermesStatusPill
+import com.universal.messenger.ui.chat.ChatTestTags
 
 internal data class MessageComposerChrome(
     val outerContainerAlpha: Float,
@@ -71,8 +73,6 @@ internal data class MessageComposerChrome(
     val addButtonContainerAlpha: Float,
     val actionButtonSizeDp: Int,
     val textFieldMinHeightDp: Int,
-    val usesImePadding: Boolean,
-    val usesNavigationBarPadding: Boolean,
     val sendUsesInkPrimary: Boolean
 )
 
@@ -84,8 +84,6 @@ internal fun messageComposerChrome(): MessageComposerChrome {
         addButtonContainerAlpha = 1f,
         actionButtonSizeDp = 48,
         textFieldMinHeightDp = 48,
-        usesImePadding = true,
-        usesNavigationBarPadding = true,
         sendUsesInkPrimary = false
     )
 }
@@ -118,13 +116,15 @@ fun HermesInputBar(
     val sendContainerColor = MaterialTheme.colorScheme.primary
     val sendContentColor = MaterialTheme.colorScheme.onPrimary
     val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
     fun updateDraft(next: String) {
         onTextChange(next.take(12_000))
     }
+    var previousDraftKey by remember { mutableStateOf(draftKey) }
     LaunchedEffect(draftKey) {
-        focusManager.clearFocus(force = true)
-        keyboardController?.hide()
+        if (draftKey != previousDraftKey) {
+            focusManager.clearFocus(force = true)
+        }
+        previousDraftKey = draftKey
     }
     var selectedCommandId by rememberSaveable(draftKey) { mutableStateOf<String?>(null) }
     var toolsOpen by rememberSaveable(draftKey) { mutableStateOf(false) }
@@ -145,11 +145,13 @@ fun HermesInputBar(
     }
     val exactSlashCommand = resolveSlashCommand(text.trim(), effectiveCommands)
     val unresolvedSlashCommand = slashQuery != null && selectedCommand == null && exactSlashCommand == null
-    val enabled = composerEnabled && !isStreaming
+    val canEdit = composerEnabled
+    val canUseTools = composerEnabled && !isStreaming
     val attachmentsSupported = canPickPhoto || canPickDocument
     val canSend = (text.trim().isNotEmpty() || attachments.isNotEmpty()) &&
         !unresolvedSlashCommand &&
         (attachments.isEmpty() || attachmentsSupported)
+    val canSubmit = composerEnabled && !isStreaming && canSend
     val hapticView = LocalView.current
 
     fun tapHaptic() {
@@ -168,7 +170,7 @@ fun HermesInputBar(
 
     fun submit() {
         val trimmed = text.trim()
-        if (!enabled || !canSend) return
+        if (!canSubmit) return
         confirmHaptic()
         onSend(trimmed, attachments, selectedCommand ?: exactSlashCommand)
         updateDraft("")
@@ -178,7 +180,9 @@ fun HermesInputBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding()
+            .testTag(ChatTestTags.Composer),
         color = tokens.surfaces.app.copy(alpha = chrome.outerContainerAlpha)
     ) {
         Column(
@@ -215,7 +219,7 @@ fun HermesInputBar(
                                     selectedCommandId = null
                                     updateDraft("")
                                 },
-                                enabled = enabled
+                                enabled = canUseTools
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
@@ -236,7 +240,7 @@ fun HermesInputBar(
                 ) {
                     AttachmentTraySheetContent(
                         commands = effectiveCommands,
-                        enabled = enabled,
+                        enabled = canUseTools,
                         agentLabel = agentLabel,
                         onCommandSelected = { command ->
                             tapHaptic()
@@ -286,7 +290,7 @@ fun HermesInputBar(
                     )
                     SlashCommandList(
                         commands = slashCommands,
-                        enabled = enabled,
+                        enabled = canUseTools,
                         onCommandSelected = { command ->
                             tapHaptic()
                             selectedCommandId = command.id
@@ -321,7 +325,7 @@ fun HermesInputBar(
 
             AttachmentPreviewStrip(
                 attachments = attachments,
-                enabled = enabled,
+                enabled = canUseTools,
                 onRemoveAttachment = { attachment ->
                     tapHaptic()
                     onRemoveAttachment(attachment)
@@ -358,9 +362,10 @@ fun HermesInputBar(
                     IconButton(
                         onClick = {
                             tapHaptic()
+                            focusManager.clearFocus(force = true)
                             toolsOpen = !toolsOpen
                         },
-                        enabled = enabled,
+                        enabled = canUseTools,
                         modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
                         colors = IconButtonDefaults.iconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -384,9 +389,9 @@ fun HermesInputBar(
                                 command.slashName != null && next.trim().substringBefore(" ") == "/${command.slashName}"
                             }?.id
                         },
-                        enabled = enabled,
+                        enabled = canEdit,
                         placeholder = {
-                            Text(text = if (isStreaming) "$agentLabel is responding..." else placeholder)
+                            Text(text = if (isStreaming) "Draft your next message…" else placeholder)
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -394,8 +399,7 @@ fun HermesInputBar(
                         shape = MaterialTheme.shapes.extraLarge,
                         singleLine = false,
                         maxLines = 4,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { submit() }),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent.copy(alpha = chrome.textFieldBorderAlpha),
                             unfocusedBorderColor = Color.Transparent.copy(alpha = chrome.textFieldBorderAlpha),
@@ -416,7 +420,7 @@ fun HermesInputBar(
                                 tapHaptic()
                                 voiceClick()
                             },
-                            enabled = enabled,
+                            enabled = canUseTools,
                             modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
                         ) {
                             Icon(
@@ -436,7 +440,7 @@ fun HermesInputBar(
                                 submit()
                             }
                         },
-                        enabled = isStreaming || (enabled && canSend),
+                        enabled = isStreaming || canSubmit,
                         modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = sendContainerColor,

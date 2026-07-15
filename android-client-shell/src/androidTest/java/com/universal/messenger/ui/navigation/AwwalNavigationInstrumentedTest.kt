@@ -24,6 +24,7 @@ import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
+import com.universal.messenger.viewmodel.AwwalSetupState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -54,6 +55,11 @@ class AwwalNavigationInstrumentedTest {
             UniversalMessengerTheme {
                 AwwalNavHost(
                     uiState = uiState,
+                    accountSetupState = AwwalSetupState(),
+                    googleSignInConfigured = false,
+                    onAccountSetupIntent = {},
+                    onGoogleSignIn = {},
+                    onCopyInstallationCommand = {},
                     onIntent = { intent ->
                         handledIntents += intent
                         when (intent) {

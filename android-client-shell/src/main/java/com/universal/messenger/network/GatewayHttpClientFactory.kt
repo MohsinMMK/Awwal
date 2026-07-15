@@ -11,6 +11,7 @@ import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
+import java.util.concurrent.TimeUnit
 
 /**
  * Builds the shared Ktor client used by [StreamProcessor].
@@ -22,6 +23,8 @@ import kotlinx.serialization.json.Json
  * so credential changes take effect immediately without rebuilding the client.
  */
 object GatewayHttpClientFactory {
+    private const val STREAM_IDLE_TIMEOUT_SECONDS = 45L
+
     fun create(
         json: Json,
         gatewayApiKey: String = "",
@@ -57,4 +60,21 @@ object GatewayHttpClientFactory {
         }
         return client
     }
+
+    fun createStreaming(
+        json: Json,
+        gatewayApiKey: String = "",
+        gatewayBaseUrl: String = "",
+        authProvider: GatewayAuthProvider? = null
+    ): HttpClient = create(
+        json = json,
+        gatewayApiKey = gatewayApiKey,
+        gatewayBaseUrl = gatewayBaseUrl,
+        authProvider = authProvider,
+        engine = OkHttp.create {
+            config {
+                readTimeout(STREAM_IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            }
+        }
+    )
 }

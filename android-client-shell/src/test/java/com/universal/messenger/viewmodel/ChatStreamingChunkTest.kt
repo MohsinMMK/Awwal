@@ -13,4 +13,13 @@ class ChatStreamingChunkTest {
 
         assertEquals("Hello", text)
     }
+
+    @Test
+    fun twentyThousandCharacterResponseRemainsExact() {
+        val buffer = StringBuilder()
+        repeat(2_000) { appendTextFrameChunk(buffer, "0123456789") }
+
+        assertEquals(20_000, buffer.length)
+        assertEquals("0123456789", buffer.substring(19_990))
+    }
 }

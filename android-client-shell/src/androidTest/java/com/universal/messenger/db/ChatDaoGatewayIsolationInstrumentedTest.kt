@@ -151,6 +151,159 @@ class ChatDaoGatewayIsolationInstrumentedTest {
         assertEquals(1, message.retryCount)
     }
 
+    @Test
+    fun acknowledgedRunCompletionIsAtomicAndIdempotent() = runTest {
+        dao.upsertSession(session(GATEWAY_A, "Hermes A"))
+        val messageId = dao.insertMessage(
+            ChatMessageEntity(
+                gatewayConfigId = GATEWAY_A,
+                agentId = "hermes",
+                sessionId = "default",
+                senderType = "USER",
+                textContent = "long answer please",
+                cardId = null,
+                cardSchema = null,
+                timestamp = 100L,
+                deliveryStatus = "sending",
+                clientRequestId = "request-100",
+                deliveryUpdatedAt = 100L
+            )
+        ).toInt()
+        dao.insertAgentRun(
+            AgentRunEntity(
+                localRunId = "request-100",
+                clientRequestId = "request-100",
+                messageId = messageId,
+                gatewayConfigId = GATEWAY_A,
+                agentId = "hermes",
+                sessionId = "default",
+                runId = null,
+                phase = "SUBMITTING",
+                startedAt = 100L,
+                updatedAt = 100L
+            )
+        )
+        assertTrue(
+            dao.acceptAgentRun(
+                localRunId = "request-100",
+                upstreamRunId = "run-100",
+                messageId = messageId,
+                gatewayConfigId = GATEWAY_A,
+                deliveryClaimUpdatedAt = 100L,
+                acceptedAt = 101L,
+                currentActivity = "Hermes run submitted",
+                activityStepsJson = "[]",
+                partialResponse = ""
+            )
+        )
+        assertEquals("accepted", dao.getMessageById(messageId, GATEWAY_A)?.deliveryStatus)
+        assertEquals("run-100", dao.getAgentRunForMessage(messageId, GATEWAY_A)?.runId)
+        val response = ChatMessageEntity(
+            gatewayConfigId = GATEWAY_A,
+            agentId = "hermes",
+            sessionId = "default",
+            senderType = "AGENT",
+            textContent = "one final response",
+            cardId = null,
+            cardSchema = null,
+            timestamp = 200L
+        )
+
+        assertTrue(
+            dao.completeMessageWithResponse(
+                GATEWAY_A,
+                messageId,
+                101L,
+                response,
+                "hermes",
+                "default",
+                "one final response",
+                200L,
+                "request-100"
+            )
+        )
+        assertTrue(
+            !dao.completeMessageWithResponse(
+                GATEWAY_A,
+                messageId,
+                101L,
+                response.copy(timestamp = 201L),
+                "hermes",
+                "default",
+                "duplicate",
+                201L,
+                "request-100"
+            )
+        )
+
+        val messages = dao.getMessages(GATEWAY_A, "hermes", "default").first()
+        assertEquals(1, messages.count { it.senderType == "AGENT" })
+        assertEquals("sent", dao.getMessageById(messageId, GATEWAY_A)?.deliveryStatus)
+        assertEquals("COMPLETED", dao.getAgentRunForMessage(messageId, GATEWAY_A)?.phase)
+    }
+
+    @Test
+    fun failedAcceptedRunClosesRunAndMessageAtomically() = runTest {
+        dao.upsertSession(session(GATEWAY_A, "Hermes A"))
+        val messageId = dao.insertMessage(
+            ChatMessageEntity(
+                gatewayConfigId = GATEWAY_A,
+                agentId = "hermes",
+                sessionId = "default",
+                senderType = "USER",
+                textContent = "run a tool",
+                cardId = null,
+                cardSchema = null,
+                timestamp = 300L,
+                deliveryStatus = "accepted",
+                clientRequestId = "request-300",
+                deliveryUpdatedAt = 301L
+            )
+        ).toInt()
+        dao.insertAgentRun(
+            AgentRunEntity(
+                localRunId = "request-300",
+                clientRequestId = "request-300",
+                messageId = messageId,
+                gatewayConfigId = GATEWAY_A,
+                agentId = "hermes",
+                sessionId = "default",
+                runId = "run-300",
+                phase = "RECONNECTING",
+                startedAt = 300L,
+                updatedAt = 301L,
+                partialResponse = "partial"
+            )
+        )
+
+        assertTrue(
+            dao.finishAgentRunWithoutResponse(
+                localRunId = "request-300",
+                gatewayConfigId = GATEWAY_A,
+                messageId = messageId,
+                deliveryClaimUpdatedAt = 301L,
+                terminalPhase = "FAILED",
+                partialResponse = "partial",
+                terminalError = "tool failed",
+                timestamp = 400L
+            )
+        )
+        assertEquals("sent", dao.getMessageById(messageId, GATEWAY_A)?.deliveryStatus)
+        assertEquals("FAILED", dao.getAgentRunForMessage(messageId, GATEWAY_A)?.phase)
+        assertTrue(
+            !dao.finishAgentRunWithoutResponse(
+                localRunId = "request-300",
+                gatewayConfigId = GATEWAY_A,
+                messageId = messageId,
+                deliveryClaimUpdatedAt = 301L,
+                terminalPhase = "FAILED",
+                partialResponse = "partial",
+                terminalError = "duplicate",
+                timestamp = 401L
+            )
+        )
+    }
+
     private suspend fun seedGateway(configId: String, text: String, timestamp: Long) {
         dao.insertAgent(agent(configId, if (configId == GATEWAY_A) "Hermes A" else "Hermes B"))
         dao.upsertSession(session(configId, if (configId == GATEWAY_A) "Hermes A" else "Hermes B"))

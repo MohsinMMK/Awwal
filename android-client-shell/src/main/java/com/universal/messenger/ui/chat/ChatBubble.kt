@@ -226,6 +226,20 @@ private fun MessageTextBody(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalHermesTokens.current
+    if (isStreaming) {
+        Row(modifier = modifier, verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = text,
+                color = contentColor,
+                style = MaterialTheme.typography.bodyLarge,
+                softWrap = true,
+                modifier = Modifier.weight(1f, fill = textLayoutPolicy.fillWeightedText)
+            )
+            Spacer(modifier = Modifier.width(tokens.spacing.xs))
+            StreamingCursor()
+        }
+        return
+    }
     val segments = splitFencedCodeBlocks(text)
     if (segments.size == 1 && segments.first() is MessageTextSegment.Plain) {
         Row(

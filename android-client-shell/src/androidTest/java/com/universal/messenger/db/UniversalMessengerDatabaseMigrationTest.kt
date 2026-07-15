@@ -258,8 +258,57 @@ class UniversalMessengerDatabaseMigrationTest {
     }
 
     @Test
-    fun migration2To8RunsTheCompleteProductionMigrationChain() {
-        helper.createDatabase(TEST_DB_2_TO_8, 2).apply {
+    fun migration8To9AddsRunLedgerWithoutChangingConversationRows() {
+        helper.createDatabase(TEST_DB_8_TO_9, 8).apply {
+            execSQL(
+                """
+                INSERT INTO chat_messages (
+                    id, gatewayConfigId, agentId, sessionId, senderType, textContent,
+                    cardId, cardSchema, timestamp, deliveryStatus, retryCount,
+                    clientRequestId, deliveryUpdatedAt
+                ) VALUES (77, '$LEGACY_GATEWAY_CONFIG_ID', 'hermes', 'default', 'USER',
+                    'preserve me', NULL, NULL, 700, 'accepted', 0, 'request-77', 701)
+                """.trimIndent()
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(
+            TEST_DB_8_TO_9,
+            9,
+            true,
+            UniversalMessengerDatabase.MIGRATION_8_9
+        ).apply {
+            query("SELECT textContent, deliveryStatus, deliveryUpdatedAt FROM chat_messages WHERE id = 77").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("preserve me", cursor.getString(0))
+                assertEquals("accepted", cursor.getString(1))
+                assertEquals(701L, cursor.getLong(2))
+            }
+            execSQL(
+                """
+                INSERT INTO agent_runs (
+                    localRunId, clientRequestId, messageId, gatewayConfigId, agentId,
+                    sessionId, runId, phase, startedAt, updatedAt, completedAt,
+                    currentActivity, activityStepsJson, partialResponse, terminalError
+                ) VALUES ('local-77', 'request-77', 77, '$LEGACY_GATEWAY_CONFIG_ID',
+                    'hermes', 'default', 'run-77', 'RUNNING', 700, 701, NULL,
+                    'Working', '[]', 'partial', NULL)
+                """.trimIndent()
+            )
+            execSQL("PRAGMA foreign_keys=ON")
+            execSQL("DELETE FROM chat_messages WHERE id = 77")
+            query("SELECT COUNT(*) FROM agent_runs WHERE localRunId = 'local-77'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun migration2To9RunsTheCompleteProductionMigrationChain() {
+        helper.createDatabase(TEST_DB_2_TO_9, 2).apply {
             execSQL(
                 """
                 INSERT INTO agents (agentId, name, avatarUrl, description, endpoint)
@@ -276,8 +325,8 @@ class UniversalMessengerDatabaseMigrationTest {
         }
 
         helper.runMigrationsAndValidate(
-            TEST_DB_2_TO_8,
-            8,
+            TEST_DB_2_TO_9,
+            9,
             true,
             *UniversalMessengerDatabase.ALL_MIGRATIONS
         ).apply {
@@ -305,6 +354,7 @@ class UniversalMessengerDatabaseMigrationTest {
         private const val TEST_DB_5_TO_6 = "migration-test-5-6.db"
         private const val TEST_DB_6_TO_7 = "migration-test-6-7.db"
         private const val TEST_DB_7_TO_8 = "migration-test-7-8.db"
-        private const val TEST_DB_2_TO_8 = "migration-test-2-8.db"
+        private const val TEST_DB_8_TO_9 = "migration-test-8-9.db"
+        private const val TEST_DB_2_TO_9 = "migration-test-2-9.db"
     }
 }

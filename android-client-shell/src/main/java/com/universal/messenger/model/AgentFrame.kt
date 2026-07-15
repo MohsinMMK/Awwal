@@ -40,6 +40,8 @@ data class ThoughtFramePayload(
     val eventId: String? = null,
     val toolName: String? = null,
     val status: String? = null,
+    val durationMs: Long? = null,
+    val timestampMillis: Long? = null,
     val metadata: JsonObject? = null
 )
 

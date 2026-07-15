@@ -15,7 +15,7 @@ import {
   buildAbsoluteAgentUrl,
   fetchWithTimeout
 } from './helpers.js';
-import { proxyNormalizedAwwalSse } from './awwalFrameNormalizer.js';
+import { proxyNormalizedAwwalSse, redactSecrets } from './awwalFrameNormalizer.js';
 
 export const upsertAgent = (agent) => {
   db.agents.set(agent.agentId, agent);
@@ -229,6 +229,23 @@ export const proxyAgentStream = async ({ agent, prompt, sessionId, res }) => {
     connector: agent.agentId || 'agent_stream'
   });
   res.end();
+};
+
+export const fetchAgentRunStatus = async ({ agent, runId }) => {
+  const target = buildAbsoluteAgentUrl(agent.endpoint, `./runs/${encodeURIComponent(runId)}`);
+  const response = await fetchWithTimeout(target, {
+    headers: {
+      Authorization: `Bearer ${agent.apiKey}`,
+      Accept: 'application/json'
+    }
+  });
+  let payload = {};
+  try {
+    payload = await response.json();
+  } catch (_) {
+    payload = {};
+  }
+  return { status: response.status, body: redactSecrets(payload) };
 };
 
 export const createPairingToken = ({ label, agentType, capabilities = [] }) => {

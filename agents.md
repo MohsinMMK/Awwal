@@ -20,7 +20,7 @@ Keep this file short and current. Detailed procedures belong in linked component
 | Package / `applicationId` | `com.universal.messenger` (stable; do not rename without explicit migration) |
 | Gradle / APK base name | `AwwalAndroidClient` |
 | Android version source of truth | `android-client-shell/build.gradle.kts` (`versionCode`, `versionName`) |
-| Current verified version | **versionName = 1.1.0** · **versionCode = 26** (must match Gradle in the same commit) |
+| Current verified version | **versionName = 1.1.1** · **versionCode = 27** (must match Gradle in the same commit) |
 | Product flavors | **None**. Debug vs release is build type only. Gateway is selected at runtime. |
 
 **Not the app name:**
@@ -262,7 +262,7 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 
 - Public gateway: `https://awwal.khanect.com`
 - Public account/pairing control plane: `https://cloud.awwal.khanect.com` (invite-only Google sign-in for the current beta)
-- Current production Android release: **Awwal 1.1.0** (`versionCode 26`), tag [`v1.1.0`](https://github.com/MohsinMMK/awwal/releases/tag/v1.1.0)
+- Current Android release: **Awwal 1.1.1** (`versionCode 27`); the signed production APK is published from tag `v1.1.1` after acceptance checks pass.
 - VPS access: SSH alias `khanect-vps` as the `codex` operator
 - SSH key: `~/.ssh/codex-hostinger-admin`
 - Reverse proxy: Caddy on ports 80/443; Nginx is masked on the production VPS

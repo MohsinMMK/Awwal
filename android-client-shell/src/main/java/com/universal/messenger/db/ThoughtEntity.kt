@@ -17,5 +17,11 @@ data class ThoughtEntity(
     val activity: String,
     val thought: String?,
     val connector: String?,
+    val category: String? = null,
+    val runId: String? = null,
+    val eventId: String? = null,
+    val toolName: String? = null,
+    val status: String? = null,
+    val durationMs: Long? = null,
     val timestamp: Long
 )
