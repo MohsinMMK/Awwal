@@ -8,6 +8,7 @@ Awwal is a mobile-first AI agent messaging system:
 - Express + SSE gateway: `gateway-orchestrator`
 - Server-side Hermes bridge and optional OpenClaw bridge
 - Production gateway: `https://awwal.khanect.com`
+- Production account/pairing control plane: `https://cloud.awwal.khanect.com`
 
 Keep this file short and current. Detailed procedures belong in linked component docs.
 
@@ -260,6 +261,8 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 ## Production and Release
 
 - Public gateway: `https://awwal.khanect.com`
+- Public account/pairing control plane: `https://cloud.awwal.khanect.com` (invite-only Google sign-in for the current beta)
+- Current production Android release: **Awwal 1.1.0** (`versionCode 26`), tag [`v1.1.0`](https://github.com/MohsinMMK/awwal/releases/tag/v1.1.0)
 - VPS access: SSH alias `khanect-vps` as the `codex` operator
 - SSH key: `~/.ssh/codex-hostinger-admin`
 - Reverse proxy: Caddy on ports 80/443; Nginx is masked on the production VPS
@@ -269,6 +272,8 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 - Pairing/deployment commands: [`deploy/khanect/ANDROID_CONNECT.md`](deploy/khanect/ANDROID_CONNECT.md).
 - GitHub production APK release: push `v*` tag matching `versionName` → `.github/workflows/android-release.yml` builds signed release APK and publishes a GitHub Release.
 - Ordinary `main` pushes run CI only; they do not publish APKs. See [`docs/android-apk-release-flow.md`](docs/android-apk-release-flow.md).
+- Existing owner flow: install Awwal, sign in with the Google account that owns the claimed VPS, then Awwal automatically exchanges a short-lived Cloud grant for a per-phone Gateway credential. No SSH, QR, domain entry, Gateway key, or Hermes key is needed.
+- New VPS flow: sign in, choose **Add VPS**, and run the generated one-time command with `sudo`; the phone pairs automatically once Gateway and Hermes report ready.
 
 ## Required Smoke Checks
 
@@ -283,6 +288,8 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 - TalkBack announces expandable activity state, gateway status, and actionable empty states; 200% font scale remains usable.
 - Incoming shared content reaches composer before pending share clears.
 - Account setup pairs a scoped per-device credential automatically; QR/paste recovery also issues a device credential, never the operator key.
+- An owner signing in to an already claimed VPS pairs automatically and can stream `hi` from Hermes without entering a domain or secret.
+- A Cloud outage never enters the already-paired phone → Gateway → Hermes chat/SSE path.
 - Sending `hi` streams response or presents clear error.
 - Runtime activity and approval frames render; approve/deny works.
 - Unsupported attachments fail visibly without mock OCR/cards.
@@ -294,6 +301,7 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 | No dock | Current destination may be Chat or setup sheet covers root; Chat Back must restore origin dock |
 | Empty state missing | Conversations exist; clear app data or archive/delete chats |
 | Phone cannot chat | Active device credential, Gateway readiness and Hermes registration |
+| Signed in but no VPS connects | Use the Google account that owns the claimed Gateway; a different account has no pairing grant |
 | Setup QR rejected | Generate a new five-minute local recovery code with `sudo awwal pair --local` |
 | `/setup` missing | Deploy current gateway |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Uninstall `com.universal.messenger`, then reinstall |
