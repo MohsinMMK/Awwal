@@ -60,6 +60,8 @@ sealed interface ChatIntent {
     data object ResetGatewayApiKey : Gateway
     data object RefreshGatewayConnectionStatus : Gateway
     data object RefreshAuditEvents : Gateway
+    data object RefreshDevices : Gateway
+    data class RevokeDevice(val deviceId: String) : Gateway
     data class ApplyConnectionBundle(
         val gatewayUrl: String,
         val gatewayApiKey: String,

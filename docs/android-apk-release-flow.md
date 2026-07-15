@@ -18,6 +18,10 @@ GitHub distribution follows the official **tag → GitHub Release → binary ass
 
 Ordinary pushes to `main` run CI only (`.github/workflows/ci.yml`). They do **not** publish a GitHub Release. Production APKs publish when you push a `v*` version tag.
 
+The release workflow also requires the `AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID` Actions
+secret. It passes the fixed production Cloud origin and OAuth audience as Gradle
+properties; no Gateway, Hermes, or device secret is embedded in the APK.
+
 ## Operator release (automated)
 
 1. Bump **both** fields in `android-client-shell/build.gradle.kts` (source of truth). Also update the verified version line in `agents.md` and the version bullet in `android-client-shell/README.md` in the **same commit**:
@@ -131,7 +135,7 @@ INSTALL.md
 
 1. Open the repository **Releases** page and download `Awwal.apk` (or the versioned APK).
 2. Install on Android.
-3. Complete setup QR/link or Settings with gateway URL and `GATEWAY_API_KEY`.
+3. Sign in, connect the claimed VPS and verify that a scoped device token replaces any stored legacy operator key. Use QR/manual setup only under Advanced local recovery.
 4. Add Hermes and send `hi`.
 
 If a previous install was **debug-signed**, uninstall it first before installing the production-signed APK (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).

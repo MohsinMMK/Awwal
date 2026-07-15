@@ -17,12 +17,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +38,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.universal.messenger.R
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.network.AuditEventDto
+import com.universal.messenger.network.DeviceSummaryDto
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.theme.AwwalActionRow
 import com.universal.messenger.ui.theme.AwwalGroupDivider
@@ -91,11 +97,16 @@ fun SettingsScreen(
 ) {
     var showActivityVisibility by rememberSaveable { mutableStateOf(false) }
     var showGatewayActivity by rememberSaveable { mutableStateOf(false) }
+    var showDevices by rememberSaveable { mutableStateOf(false) }
+    var pendingDeviceRevocation by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(showGatewayActivity) {
         if (showGatewayActivity) {
             onIntent(ChatIntent.RefreshAuditEvents)
         }
+    }
+    LaunchedEffect(showDevices) {
+        if (showDevices) onIntent(ChatIntent.RefreshDevices)
     }
 
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
@@ -152,6 +163,16 @@ fun SettingsScreen(
                                 }
                             }
                         )
+                        if (uiState.gatewayUsesDeviceCredential) {
+                            SettingsDivider()
+                            SettingsRow(
+                                icon = Icons.Filled.Devices,
+                                title = "Connected phones",
+                                supporting = "Review and revoke device access",
+                                onClick = { showDevices = true },
+                                trailing = { AwwalListChevron() }
+                            )
+                        }
                         SettingsDivider()
                         SettingsRow(
                             icon = Icons.Filled.Refresh,
@@ -261,7 +282,127 @@ fun SettingsScreen(
             onDismiss = { showGatewayActivity = false }
         )
     }
+
+    if (showDevices) {
+        DeviceManagementSheet(
+            devices = uiState.devices,
+            currentDeviceId = uiState.currentGatewayDeviceId,
+            loading = uiState.devicesLoading,
+            error = uiState.devicesError,
+            onRefresh = { onIntent(ChatIntent.RefreshDevices) },
+            onRevoke = { pendingDeviceRevocation = it.deviceId },
+            onDismiss = { showDevices = false }
+        )
+    }
+
+    pendingDeviceRevocation?.let { deviceId ->
+        val device = uiState.devices.firstOrNull { it.deviceId == deviceId }
+        AlertDialog(
+            onDismissRequest = { pendingDeviceRevocation = null },
+            title = { Text("Revoke ${device?.label ?: "device"}?") },
+            text = {
+                Text(
+                    if (deviceId == uiState.currentGatewayDeviceId) {
+                        "This is the current phone. Revoking it will require account sign-in or local recovery to reconnect."
+                    } else {
+                        "That phone will immediately lose access to this Gateway. Chats on other phones are unaffected."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onIntent(ChatIntent.RevokeDevice(deviceId))
+                    pendingDeviceRevocation = null
+                }) { Text("Revoke") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeviceRevocation = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeviceManagementSheet(
+    devices: List<DeviceSummaryDto>,
+    currentDeviceId: String?,
+    loading: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onRevoke: (DeviceSummaryDto) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = LocalHermesTokens.current.spacing.xl)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = LocalHermesTokens.current.spacing.lg),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Connected phones", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Each phone has an independent credential. Gateway and Hermes keys never appear here.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onRefresh, enabled = !loading) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh devices")
+                }
+            }
+            error?.let {
+                HermesFormError(
+                    message = it,
+                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                )
+            }
+            when {
+                loading && devices.isEmpty() -> Text(
+                    "Loading devices…",
+                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                )
+                devices.isEmpty() -> Text(
+                    "No active device records were returned.",
+                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                )
+                else -> LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
+                    items(devices, key = { it.deviceId }) { device ->
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    if (device.deviceId == currentDeviceId) "${device.label} (this phone)" else device.label
+                                )
+                            },
+                            supportingContent = {
+                                Text("Last used ${formatDeviceTime(device.lastSeenAt)}")
+                            },
+                            trailingContent = {
+                                IconButton(onClick = { onRevoke(device) }) {
+                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Revoke ${device.label}")
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatDeviceTime(timestamp: Long?): String = timestamp?.let {
+    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+        .format(java.util.Date(it))
+} ?: "never"
 
 @Composable
 private fun SettingsSection(
@@ -442,13 +583,15 @@ internal fun gatewayStatusShortLabel(status: GatewayConnectionStatus): String = 
     GatewayConnectionStatus.Unknown -> "Unknown"
     GatewayConnectionStatus.Checking -> "Checking"
     GatewayConnectionStatus.Online -> "Online"
+    GatewayConnectionStatus.NeedsReconnect -> "Reconnect"
     GatewayConnectionStatus.Offline -> "Offline"
 }
 
 @Composable
 private fun gatewayStatusAccent(status: GatewayConnectionStatus): Color = when (status) {
     GatewayConnectionStatus.Online -> LocalHermesTokens.current.semantic.success
-    GatewayConnectionStatus.Offline -> MaterialTheme.colorScheme.error
+    GatewayConnectionStatus.Offline,
+    GatewayConnectionStatus.NeedsReconnect -> MaterialTheme.colorScheme.error
     GatewayConnectionStatus.Checking,
     GatewayConnectionStatus.Unknown -> MaterialTheme.colorScheme.onSurfaceVariant
 }
@@ -456,7 +599,8 @@ private fun gatewayStatusAccent(status: GatewayConnectionStatus): Color = when (
 @Composable
 private fun gatewayStatusContainer(status: GatewayConnectionStatus): Color = when (status) {
     GatewayConnectionStatus.Online -> LocalHermesTokens.current.semantic.successContainer
-    GatewayConnectionStatus.Offline -> MaterialTheme.colorScheme.errorContainer
+    GatewayConnectionStatus.Offline,
+    GatewayConnectionStatus.NeedsReconnect -> MaterialTheme.colorScheme.errorContainer
     GatewayConnectionStatus.Checking,
     GatewayConnectionStatus.Unknown -> MaterialTheme.colorScheme.surfaceContainerHighest
 }

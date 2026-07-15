@@ -108,6 +108,23 @@ class ChatDaoGatewayIsolationInstrumentedTest {
     }
 
     @Test
+    fun credentialMigrationRekeysAllConversationTablesWithoutDataLoss() = runTest {
+        seedGateway(GATEWAY_A, "Before device token", 40L)
+
+        assertTrue(dao.rekeyGatewayData(GATEWAY_A, GATEWAY_B))
+        assertTrue(!dao.rekeyGatewayData(GATEWAY_A, GATEWAY_B))
+
+        assertEquals(0, dao.countGatewayRows(GATEWAY_A))
+        assertEquals("Hermes A", dao.getAgents(GATEWAY_B).first().single().name)
+        assertEquals("Hermes A", dao.getSessionsForAgent(GATEWAY_B, "hermes").first().single().title)
+        assertEquals(
+            "Before device token",
+            dao.getMessages(GATEWAY_B, "hermes", "default").first().single().textContent
+        )
+        assertEquals("Done", dao.getThoughts(GATEWAY_B, "hermes", "default").first().single().activity)
+    }
+
+    @Test
     fun retryLeaseOwnershipDoesNotRewriteConversationChronology() = runTest {
         val messageId = dao.insertMessage(
             ChatMessageEntity(

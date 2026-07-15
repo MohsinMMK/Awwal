@@ -5,14 +5,17 @@ Express gateway and server-side agent bridge layer for Awwal Android.
 Responsibilities:
 
 - bearer authentication and trusted-origin enforcement
-- setup codes, mobile pairing bundle, operator setup/admin surfaces
+- account grants, local recovery codes, compatibility setup codes and operator surfaces
 - SSE chat streaming and action routing
 - capability-gated attachment upload references
 - connected-agent registry, sessions, commands, and audit events
 - Hermes bridge and optional OpenClaw bridge
 - JSON-file persistence with optional Postgres
 
-Android stores only `GATEWAY_API_KEY`. Bridge and upstream keys remain server-side.
+Android 1.1+ stores a per-phone device token in Android Keystore. The token is scoped to
+one Gateway and can be revoked independently. `GATEWAY_API_KEY` remains an operator and
+90-day legacy-migration credential; it is never returned by the account setup flow.
+Bridge and upstream keys remain server-side.
 
 ## Run and Test
 
@@ -33,24 +36,23 @@ Operator probes:
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/setup/discover` | Bearer gateway key | Gateway and agent health |
-| `POST` | `/api/setup/codes` | Bearer gateway key | Create 15-minute setup code |
-| `GET` | `/api/setup/codes/:code` | none | Redeem setup code |
-| `POST` | `/api/setup/connect-hermes` | Bearer gateway key | Register Hermes through gateway |
-| `GET`/`POST` | `/api/chat/stream` | Bearer gateway key | SSE chat stream |
-| `POST` | `/api/chat/attachments` | Bearer gateway key | Upload capability-gated attachment |
-| `DELETE` | `/api/chat/attachments/:attachmentId` | Bearer gateway key | Delete upload reference |
-| `POST` | `/api/chat/action` | Bearer gateway key | Route SDUI/runtime action |
-| `GET` | `/api/agents` | Bearer gateway key | List connected agents |
-| `POST` | `/api/agents/connect` | Bearer key + trusted origin | Register non-Hermes agent |
-| `DELETE` | `/api/agents/:agentId` | Bearer key + trusted origin | Disconnect agent |
-| `GET` | `/api/agents/:agentId/commands` | Bearer gateway key | List commands |
-| `POST` | `/api/agents/:agentId/commands/execute` | Bearer key + trusted origin | Execute command |
-| `POST`/`GET` | `/api/vault/pairing-tokens` | Bearer key + vault access | Create/list pairing tokens |
-| `PATCH` | `/api/vault/pairing-tokens/:tokenId` | Bearer key + vault access | Update pairing token |
-| `POST` | `/api/vault/pairing-tokens/:tokenId/regenerate` | Bearer key + vault access | Rotate pairing secret |
-| `POST` | `/api/vault/revoke` | Bearer key + vault access | Revoke token |
-| `GET` | `/api/audit/events` | Bearer gateway key | Recent audit events |
+| `GET` | `/.well-known/awwal-gateway` | none | Stable Gateway identity and pairing capability |
+| `POST` | `/api/setup/exchange` | 60-second signed grant | Create one device credential |
+| `POST` | `/api/setup/local-exchange` | five-minute local code | Cloud-independent recovery |
+| `POST` | `/api/setup/migrate-device` | operator | Replace a legacy phone key with a device credential |
+| `GET` | `/api/setup/discover` | `gateway:read` | Gateway and agent health |
+| `POST` | `/api/setup/connect-hermes` | `owner:manage` | Register Hermes through Gateway |
+| `GET`/`POST` | `/api/chat/stream` | `chat:write` | SSE chat stream |
+| `POST` | `/api/chat/attachments` | `attachments:write` | Upload capability-gated attachment |
+| `DELETE` | `/api/chat/attachments/:attachmentId` | `attachments:write` | Delete upload reference |
+| `POST` | `/api/chat/action` | `chat:write` | Route SDUI/runtime action |
+| `GET` | `/api/agents` | `agents:read` | List connected agents |
+| `GET` | `/api/agents/:agentId/commands` | `agents:read` | List commands |
+| `POST` | `/api/agents/:agentId/commands/execute` | `agents:execute` | Execute command |
+| `GET` | `/api/devices` | `owner:manage` | List active phones |
+| `DELETE` | `/api/devices/:deviceId` | `owner:manage` | Revoke a phone |
+| `POST`/`GET` | `/api/vault/pairing-tokens` | `owner:manage` + vault access | Create/list agent pairing tokens |
+| `GET` | `/api/audit/events` | `owner:manage` | Recent audit events |
 
 ## Operator-Only Surface
 
@@ -59,7 +61,9 @@ Operator probes:
 | `GET` | `/` | Landing page |
 | `GET` | `/setup` | Setup wizard |
 | `GET` | `/admin` | Health/audit console |
-| `GET` | `/api/setup/mobile-bundle` | Gateway URL, key, and setup deep link |
+| `POST` | `/api/setup/local-codes` | Create a five-minute recovery code |
+| `POST` | `/api/setup/codes` | Create a legacy setup code during the compatibility window |
+| `GET` | `/api/setup/mobile-bundle` | Retired; returns `410` and never exposes the operator key |
 | `POST` | `/api/agents/claim` | Claim pre-registered agent |
 | `GET` | `/api/agents/:agentId/sessions` | Agent sessions |
 | `GET` | `/api/agents/:agentId/capabilities` | Agent capabilities |
@@ -80,7 +84,15 @@ Do not add operator routes to Android phone contract without explicit product de
 | --- | --- |
 | `NODE_ENV` | development/staging/production; staging and production disable mock/seed defaults |
 | `PORT` | HTTP port, default `3000` |
-| `GATEWAY_API_KEY` | Android/operator API authentication |
+| `GATEWAY_API_KEY` | Operator/recovery credential; legacy phone access only while compatibility is enabled |
+| `AWWAL_GATEWAY_ID` | Stable UUID generated during VPS enrollment |
+| `AWWAL_OWNER_ACCOUNT_ID` | Owning Cloud account UUID |
+| `AWWAL_CONTROL_PLANE_ISSUER` | Exact Awwal Cloud JWT issuer |
+| `AWWAL_CONTROL_PLANE_JWKS_URL` | Cloud signing-key endpoint |
+| `AWWAL_CONTROL_PLANE_JWKS_PATH` | Installer-pinned JWKS fallback |
+| `AWWAL_GATEWAY_PRIVATE_KEY_PATH` | Gateway Ed25519 identity private key |
+| `AWWAL_HEARTBEAT_URL` | Minimal signed status endpoint |
+| `AWWAL_ENABLE_LEGACY_PHONE_AUTH` | Compatibility switch; operator use remains available when `false` |
 | `PUBLIC_GATEWAY_BASE_URL` | Canonical HTTPS base URL |
 | `TRUST_PROXY` | Trust headers from the production reverse proxy (Caddy on Khanect) |
 | `AWWAL_GATEWAY_DATA_FILE` | JSON store path |
@@ -115,6 +127,7 @@ Smoke:
 
 ```bash
 curl -s https://awwal.khanect.com/
-curl -s -H "Authorization: Bearer $GATEWAY_API_KEY" \
-  https://awwal.khanect.com/api/setup/discover
+curl -s https://awwal.khanect.com/healthz
+curl -s https://awwal.khanect.com/readyz
+ssh khanect-vps 'sudo khanect doctor'
 ```

@@ -42,6 +42,8 @@ jobs:
         working-directory: android-client-shell
     env:
       AWWAL_GATEWAY_URL: ${{ inputs.gateway_url || 'https://awwal.khanect.com' }}
+      AWWAL_CLOUD_URL: https://cloud.awwal.khanect.com
+      AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID: ${{ secrets.AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID }}
       AWWAL_RELEASE_KEYSTORE_BASE64: ${{ secrets.AWWAL_RELEASE_KEYSTORE_BASE64 }}
       AWWAL_RELEASE_STORE_PASSWORD: ${{ secrets.AWWAL_RELEASE_KEYSTORE_PASSWORD }}
       AWWAL_RELEASE_KEY_ALIAS: ${{ secrets.AWWAL_RELEASE_KEY_ALIAS }}
@@ -69,7 +71,8 @@ jobs:
             AWWAL_RELEASE_KEYSTORE_BASE64 \
             AWWAL_RELEASE_STORE_PASSWORD \
             AWWAL_RELEASE_KEY_ALIAS \
-            AWWAL_RELEASE_KEY_PASSWORD
+            AWWAL_RELEASE_KEY_PASSWORD \
+            AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID
           do
             if [[ -z "${!name:-}" ]]; then
               missing+=("$name")
@@ -102,6 +105,8 @@ jobs:
           set -euo pipefail
           ./gradlew assembleRelease --no-daemon \
             -Pawwal.gateway.url="${AWWAL_GATEWAY_URL}" \
+            -Pawwal.cloud.url="${AWWAL_CLOUD_URL}" \
+            -Pawwal.cloud.googleWebClientId="${AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID}" \
             -Pawwal.requireReleaseSigning=true
 
       - name: Package APK assets
@@ -148,14 +153,15 @@ jobs:
             echo "- Package: com.universal.messenger"
             echo "- Build: signed release (minify + resource shrink)"
             echo "- Default gateway: ${AWWAL_GATEWAY_URL}"
-            echo "- API key: not baked in (use setup QR/link or Settings)"
+            echo "- Secrets: no Gateway, Hermes, or device credential is baked into the APK"
             echo ""
             echo "## Install"
             echo ""
             echo "1. Download \`${APK_NAME}\` (or \`${FRIENDLY_APK_NAME}\`) from this GitHub Release."
             echo "2. Allow install from the browser/file manager if prompted."
-            echo "3. Open Awwal and complete setup with gateway URL + GATEWAY_API_KEY."
-            echo "4. Add/refresh Hermes, then send \`hi\`."
+            echo "3. Open Awwal and sign in with Google or an email magic link."
+            echo "4. Add your VPS, run its one-time installation command, then send \`hi\`."
+            echo "5. Existing users are migrated from the stored Gateway key to a device credential once."
             echo ""
             echo "## Notes"
             echo ""

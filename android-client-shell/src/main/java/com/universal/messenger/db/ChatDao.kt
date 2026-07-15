@@ -385,6 +385,32 @@ interface ChatDao {
     )
     suspend fun countGatewayRows(gatewayConfigId: String): Int
 
+    @Query("UPDATE chat_messages SET gatewayConfigId = :newId WHERE gatewayConfigId = :oldId")
+    suspend fun rekeyMessages(oldId: String, newId: String)
+
+    @Query("UPDATE thoughts SET gatewayConfigId = :newId WHERE gatewayConfigId = :oldId")
+    suspend fun rekeyThoughts(oldId: String, newId: String)
+
+    @Query("UPDATE agent_sessions SET gatewayConfigId = :newId WHERE gatewayConfigId = :oldId")
+    suspend fun rekeySessions(oldId: String, newId: String)
+
+    @Query("UPDATE agents SET gatewayConfigId = :newId WHERE gatewayConfigId = :oldId")
+    suspend fun rekeyAgents(oldId: String, newId: String)
+
+    @Transaction
+    suspend fun rekeyGatewayData(oldId: String, newId: String): Boolean {
+        if (oldId == newId || countGatewayRows(oldId) == 0) return false
+        require(oldId.matches(Regex("[a-f0-9]{64}")) && newId.matches(Regex("[a-f0-9]{64}")))
+        check(countGatewayRows(newId) == 0) {
+            "Existing and migrated gateway data cannot be merged automatically."
+        }
+        rekeyMessages(oldId, newId)
+        rekeyThoughts(oldId, newId)
+        rekeySessions(oldId, newId)
+        rekeyAgents(oldId, newId)
+        return true
+    }
+
     @Transaction
     suspend fun deleteAgentData(gatewayConfigId: String, agentId: String) {
         val agentIds = listOf(agentId)

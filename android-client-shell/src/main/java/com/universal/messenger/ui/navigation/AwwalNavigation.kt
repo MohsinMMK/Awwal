@@ -18,6 +18,8 @@ import com.universal.messenger.ui.shell.AwwalAppSection
 import com.universal.messenger.ui.shell.AwwalAppShell
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
+import com.universal.messenger.viewmodel.AwwalSetupIntent
+import com.universal.messenger.viewmodel.AwwalSetupState
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -71,6 +73,11 @@ internal fun NavHostController.navigateToChat(agentId: String, sessionId: String
 @Composable
 internal fun AwwalNavHost(
     uiState: ChatUiState,
+    accountSetupState: AwwalSetupState,
+    googleSignInConfigured: Boolean,
+    onAccountSetupIntent: (AwwalSetupIntent) -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onCopyInstallationCommand: (String) -> Unit,
     onIntent: (ChatIntent) -> Unit,
     onUnlockVault: () -> Unit,
     onScanSetupQr: () -> Unit = {},
@@ -113,6 +120,11 @@ internal fun AwwalNavHost(
         composable<HomeDestination> {
             AwwalAppShell(
                 uiState = uiState,
+                accountSetupState = accountSetupState,
+                googleSignInConfigured = googleSignInConfigured,
+                onAccountSetupIntent = onAccountSetupIntent,
+                onGoogleSignIn = onGoogleSignIn,
+                onCopyInstallationCommand = onCopyInstallationCommand,
                 currentSection = AwwalAppSection.Home,
                 onSectionChange = ::navigate,
                 onNavigateBack = navController::navigateUp,
@@ -128,6 +140,11 @@ internal fun AwwalNavHost(
         composable<AgentsDestination> {
             AwwalAppShell(
                 uiState = uiState,
+                accountSetupState = accountSetupState,
+                googleSignInConfigured = googleSignInConfigured,
+                onAccountSetupIntent = onAccountSetupIntent,
+                onGoogleSignIn = onGoogleSignIn,
+                onCopyInstallationCommand = onCopyInstallationCommand,
                 currentSection = AwwalAppSection.Agents,
                 onSectionChange = ::navigate,
                 onNavigateBack = navController::navigateUp,
@@ -143,6 +160,11 @@ internal fun AwwalNavHost(
         composable<SettingsDestination> {
             AwwalAppShell(
                 uiState = uiState,
+                accountSetupState = accountSetupState,
+                googleSignInConfigured = googleSignInConfigured,
+                onAccountSetupIntent = onAccountSetupIntent,
+                onGoogleSignIn = onGoogleSignIn,
+                onCopyInstallationCommand = onCopyInstallationCommand,
                 currentSection = AwwalAppSection.Settings,
                 onSectionChange = ::navigate,
                 onNavigateBack = navController::navigateUp,
@@ -158,6 +180,11 @@ internal fun AwwalNavHost(
         composable<VaultDestination> {
             AwwalAppShell(
                 uiState = uiState,
+                accountSetupState = accountSetupState,
+                googleSignInConfigured = googleSignInConfigured,
+                onAccountSetupIntent = onAccountSetupIntent,
+                onGoogleSignIn = onGoogleSignIn,
+                onCopyInstallationCommand = onCopyInstallationCommand,
                 currentSection = AwwalAppSection.Vault,
                 onSectionChange = ::navigate,
                 onNavigateBack = navController::navigateUp,
@@ -205,6 +232,11 @@ internal fun AwwalNavHost(
             }
             AwwalAppShell(
                 uiState = uiState,
+                accountSetupState = accountSetupState,
+                googleSignInConfigured = googleSignInConfigured,
+                onAccountSetupIntent = onAccountSetupIntent,
+                onGoogleSignIn = onGoogleSignIn,
+                onCopyInstallationCommand = onCopyInstallationCommand,
                 currentSection = AwwalAppSection.Chat,
                 onSectionChange = ::navigate,
                 onNavigateBack = navController::navigateUp,

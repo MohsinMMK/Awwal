@@ -79,6 +79,11 @@ object NoOpChatDao : ChatDao {
     override suspend fun adoptLegacyAgents(gatewayConfigId: String) {}
     override suspend fun countLegacyGatewayRows(): Int = 0
     override suspend fun countGatewayRows(gatewayConfigId: String): Int = 0
+    override suspend fun rekeyMessages(oldId: String, newId: String) {}
+    override suspend fun rekeyThoughts(oldId: String, newId: String) {}
+    override suspend fun rekeySessions(oldId: String, newId: String) {}
+    override suspend fun rekeyAgents(oldId: String, newId: String) {}
+    override suspend fun rekeyGatewayData(oldId: String, newId: String): Boolean = false
     override suspend fun deleteAgentData(gatewayConfigId: String, agentId: String) {}
     override suspend fun deleteDevMockAgents(gatewayConfigId: String) {}
     override suspend fun adoptLegacyData(gatewayConfigId: String): Boolean = false

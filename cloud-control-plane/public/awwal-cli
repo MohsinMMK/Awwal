@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT=/srv/awwal
+STACK="$ROOT/stack"
+ENV_FILE=/etc/awwal/stack.env
+GATEWAY_ENV=/etc/awwal/gateway.env
+STATE_FILE=/etc/awwal/install.state
+
+require_install() {
+  [[ -f "$STACK/compose.yaml" && -f "$ENV_FILE" && -f "$GATEWAY_ENV" ]] || {
+    echo "Awwal is not installed on this VPS." >&2
+    exit 2
+  }
+}
+
+compose() {
+  docker compose --project-directory "$STACK" --env-file "$ENV_FILE" -f "$STACK/compose.yaml" "$@"
+}
+
+operator_key() {
+  sed -n 's/^GATEWAY_API_KEY=//p' "$GATEWAY_ENV" | head -n 1
+}
+
+operator_curl() (
+  header_file=$(mktemp)
+  trap 'rm -f "$header_file"' EXIT
+  chmod 600 "$header_file"
+  key=$(operator_key)
+  [[ -n "$key" ]] || { echo "Gateway operator credential is missing." >&2; exit 2; }
+  printf 'header = "Authorization: Bearer %s"\n' "$key" > "$header_file"
+  unset key
+  curl --config "$header_file" "$@"
+)
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  awwal status
+  awwal doctor
+  awwal pair --local [label]
+  awwal devices
+  awwal revoke <device-id>
+  awwal logs [gateway|hermes|caddy]
+  awwal install resume
+  awwal update <image@sha256:digest>
+  awwal rollback
+  awwal backup
+  awwal uninstall
+USAGE
+}
+
+command=${1:-}
+case "$command" in
+  status)
+    require_install
+    compose ps
+    echo
+    curl -fsS http://127.0.0.1:3000/healthz | jq .
+    curl -fsS http://127.0.0.1:3000/readyz | jq .
+    ;;
+  doctor)
+    require_install
+    failed=0
+    docker compose --project-directory "$STACK" --env-file "$ENV_FILE" -f "$STACK/compose.yaml" config --quiet || failed=1
+    [[ $(stat -c '%a' "$GATEWAY_ENV") == 600 ]] || { echo "gateway.env must be mode 600" >&2; failed=1; }
+    curl -fsS http://127.0.0.1:3000/healthz >/dev/null || failed=1
+    curl -fsS http://127.0.0.1:3000/readyz >/dev/null || failed=1
+    compose ps --format json | jq -e 'all(.Health == "" or .Health == "healthy")' >/dev/null || failed=1
+    if (( failed == 0 )); then echo "Awwal is healthy."; else echo "Awwal doctor found a problem." >&2; fi
+    exit "$failed"
+    ;;
+  pair)
+    require_install
+    [[ ${2:-} == --local ]] || { usage; exit 2; }
+    label=${3:-"Recovered Awwal device"}
+    payload=$(jq -n --arg label "$label" '{label:$label}')
+    response=$(operator_curl -fsS -X POST http://127.0.0.1:3000/api/setup/local-codes \
+      -H 'Content-Type: application/json' -d "$payload")
+    echo "Open this HTTPS link on the phone, or paste its one-time code into Awwal:"
+    jq -r '.httpsLink, ("Code: " + .code), ("Expires: " + (.expiresAt|tostring))' <<<"$response"
+    ;;
+  devices)
+    require_install
+    operator_curl -fsS http://127.0.0.1:3000/api/devices | jq .
+    ;;
+  revoke)
+    require_install
+    [[ ${2:-} =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "A device UUID is required." >&2; exit 2; }
+    operator_curl -fsS -X DELETE "http://127.0.0.1:3000/api/devices/$2" | jq .
+    ;;
+  logs)
+    require_install
+    service=${2:-}
+    [[ -z "$service" || "$service" =~ ^(gateway|hermes|caddy)$ ]] || { echo "Unknown service: $service" >&2; exit 2; }
+    if [[ -n "$service" ]]; then compose logs --tail=200 -f "$service"; else compose logs --tail=200 -f; fi
+    ;;
+  install)
+    [[ ${2:-} == resume ]] || { usage; exit 2; }
+    [[ -f "$STATE_FILE" ]] || { echo "No resumable installation exists." >&2; exit 2; }
+    installer_sha=$(sed -n 's/^INSTALLER_SHA256=//p' "$STATE_FILE")
+    [[ "$installer_sha" =~ ^[a-f0-9]{64}$ ]] || { echo "The trusted installer checksum is missing." >&2; exit 2; }
+    installer="/usr/local/libexec/awwal-installer-$installer_sha"
+    [[ -f "$installer" ]] || { echo "The trusted resumable installer is missing." >&2; exit 2; }
+    printf '%s  %s\n' "$installer_sha" "$installer" | sha256sum -c -
+    bash "$installer" --resume
+    ;;
+  update)
+    require_install
+    image=${2:-}
+    [[ "$image" =~ ^ghcr\.io/[A-Za-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]] || {
+      echo "Update requires an immutable GHCR image digest." >&2
+      exit 2
+    }
+    cp "$ENV_FILE" "$ENV_FILE.previous"
+    sed -i -E "s#^AWWAL_GATEWAY_IMAGE=.*#AWWAL_GATEWAY_IMAGE=$image#" "$ENV_FILE"
+    if ! compose pull gateway || ! compose up -d --remove-orphans || ! timeout 120 bash -c 'until curl -fsS http://127.0.0.1:3000/readyz >/dev/null; do sleep 3; done'; then
+      cp "$ENV_FILE.previous" "$ENV_FILE"
+      compose up -d --remove-orphans
+      echo "Update failed; previous image restored." >&2
+      exit 1
+    fi
+    echo "Awwal updated and healthy."
+    ;;
+  rollback)
+    require_install
+    [[ -f "$ENV_FILE.previous" ]] || { echo "No previous version is available." >&2; exit 2; }
+    current=$(mktemp)
+    cp "$ENV_FILE" "$current"
+    cp "$ENV_FILE.previous" "$ENV_FILE"
+    cp "$current" "$ENV_FILE.previous"
+    rm -f "$current"
+    compose up -d --remove-orphans
+    timeout 120 bash -c 'until curl -fsS http://127.0.0.1:3000/readyz >/dev/null; do sleep 3; done'
+    echo "Rollback complete."
+    ;;
+  backup)
+    require_install
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    destination="$ROOT/backups/daily/.incomplete-$stamp"
+    final_destination="$ROOT/backups/daily/$stamp"
+    mkdir -p "$destination"
+    stopped_services=()
+    running_services=$(compose ps --services --status running)
+    for service in gateway hermes; do
+      if grep -qx "$service" <<<"$running_services"; then stopped_services+=("$service"); fi
+    done
+    ((${#stopped_services[@]} == 0)) || compose stop -t 30 "${stopped_services[@]}"
+    resume_services() {
+      ((${#stopped_services[@]} == 0)) || compose start "${stopped_services[@]}" || true
+      rm -rf -- "$destination"
+    }
+    trap resume_services EXIT
+    tar -C / -czf "$destination/awwal-state.tar.gz" srv/awwal/data etc/awwal
+    sha256sum "$destination/awwal-state.tar.gz" > "$destination/SHA256SUMS"
+    ((${#stopped_services[@]} == 0)) || compose start "${stopped_services[@]}"
+    stopped_services=()
+    mv "$destination" "$final_destination"
+    destination="$final_destination"
+    trap - EXIT
+    mkdir -p "$ROOT/backups/weekly"
+    if [[ $(date -u +%u) == 7 ]]; then
+      cp -al "$final_destination" "$ROOT/backups/weekly/$stamp"
+    fi
+    mapfile -t old_daily < <(find "$ROOT/backups/daily" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | tail -n +8 | cut -d' ' -f2-)
+    mapfile -t old_weekly < <(find "$ROOT/backups/weekly" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | tail -n +5 | cut -d' ' -f2-)
+    ((${#old_daily[@]} == 0)) || rm -rf -- "${old_daily[@]}"
+    ((${#old_weekly[@]} == 0)) || rm -rf -- "${old_weekly[@]}"
+    echo "Backup created at $final_destination"
+    ;;
+  uninstall)
+    require_install
+    compose down
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    archive="$ROOT/archive/uninstall-$stamp"
+    mkdir -p "$archive"
+    tar -C / -czf "$archive/awwal-preserved.tar.gz" srv/awwal/data etc/awwal
+    sha256sum "$archive/awwal-preserved.tar.gz" > "$archive/SHA256SUMS"
+    echo "Containers stopped. Data was not deleted and an archive was written to $archive"
+    ;;
+  *) usage; exit 2 ;;
+esac

@@ -3,6 +3,11 @@ gateway-orchestrator/node_modules/
 gateway-orchestrator/npm-debug.log*
 gateway-orchestrator/.awwal-gateway-store.json
 
+# Awwal Cloud control plane
+cloud-control-plane/node_modules/
+cloud-control-plane/npm-debug.log*
+cloud-control-plane/public/*.sigstore.json
+
 # Android Client Shell
 android-client-shell/.gradle/
 android-client-shell/.kotlin/

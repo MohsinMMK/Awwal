@@ -1,4 +1,4 @@
-import { requireGatewayAuth } from '../middleware/requireGatewayAuth.js';
+import { requirePhoneScope } from '../middleware/requireGatewayAuth.js';
 import { config } from '../config.js';
 import { db, recordAuditEvent } from '../lib/sharedState.js';
 import { attachmentStore } from '../lib/attachmentStore.js';
@@ -14,9 +14,10 @@ export function attachmentCapabilitiesFor(agent, mimeType = '') {
 }
 
 export function registerAttachmentRoutes(app) {
+  const requireAttachmentWrite = requirePhoneScope('attachments:write');
   app.post(
     '/api/chat/attachments',
-    requireGatewayAuth,
+    requireAttachmentWrite,
     expressRawAttachmentBody,
     async (req, res) => {
       const agentId = String(req.query.agentId || req.get('x-awwal-agent-id') || '').trim();
@@ -62,7 +63,7 @@ export function registerAttachmentRoutes(app) {
     }
   );
 
-  app.delete('/api/chat/attachments/:attachmentId', requireGatewayAuth, async (req, res) => {
+  app.delete('/api/chat/attachments/:attachmentId', requireAttachmentWrite, async (req, res) => {
     const deleted = await attachmentStore.delete(req.params.attachmentId);
     if (!deleted) return res.status(404).json({ success: false, error: 'Attachment not found.' });
     recordAuditEvent('chat.attachment.deleted', { attachmentId: req.params.attachmentId }, req);

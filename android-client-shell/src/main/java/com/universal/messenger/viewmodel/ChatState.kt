@@ -10,6 +10,7 @@ import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.network.AuditEventDto
+import com.universal.messenger.network.DeviceSummaryDto
 import com.universal.messenger.network.SetupDiscoverResponse
 import kotlinx.serialization.json.JsonObject
 
@@ -70,6 +71,8 @@ data class GatewayState(
     val defaultGatewayBaseUrl: String = "",
     val gatewayApiKey: String = "",
     val defaultGatewayApiKey: String = "",
+    val gatewayUsesDeviceCredential: Boolean = false,
+    val currentGatewayDeviceId: String? = null,
     val gatewayConnectionStatus: GatewayConnectionStatus = GatewayConnectionStatus.Unknown,
     val showOnboarding: Boolean = false,
     val onboardingCompleted: Boolean = false,
@@ -77,7 +80,10 @@ data class GatewayState(
     val setupEntryStep: Int = 0,
     val auditEvents: List<AuditEventDto> = emptyList(),
     val auditLogLoading: Boolean = false,
-    val auditLogError: String? = null
+    val auditLogError: String? = null,
+    val devices: List<DeviceSummaryDto> = emptyList(),
+    val devicesLoading: Boolean = false,
+    val devicesError: String? = null
 )
 
 data class ChatUiState(
@@ -103,6 +109,8 @@ data class ChatUiState(
     val defaultGatewayBaseUrl: String = "",
     val gatewayApiKey: String = "",
     val defaultGatewayApiKey: String = "",
+    val gatewayUsesDeviceCredential: Boolean = false,
+    val currentGatewayDeviceId: String? = null,
     val gatewayConnectionStatus: GatewayConnectionStatus = GatewayConnectionStatus.Unknown,
     val usesMockStreamFallback: Boolean = false,
     val showOnboarding: Boolean = false,
@@ -116,6 +124,9 @@ data class ChatUiState(
     val auditEvents: List<AuditEventDto> = emptyList(),
     val auditLogLoading: Boolean = false,
     val auditLogError: String? = null,
+    val devices: List<DeviceSummaryDto> = emptyList(),
+    val devicesLoading: Boolean = false,
+    val devicesError: String? = null,
     val pendingShareText: String? = null,
     val pendingShareAttachment: InputAttachment? = null,
     val composerDrafts: Map<String, String> = emptyMap(),
@@ -175,6 +186,8 @@ data class ChatUiState(
             defaultGatewayBaseUrl = defaultGatewayBaseUrl,
             gatewayApiKey = gatewayApiKey,
             defaultGatewayApiKey = defaultGatewayApiKey,
+            gatewayUsesDeviceCredential = gatewayUsesDeviceCredential,
+            currentGatewayDeviceId = currentGatewayDeviceId,
             gatewayConnectionStatus = gatewayConnectionStatus,
             showOnboarding = showOnboarding,
             onboardingCompleted = onboardingCompleted,
@@ -182,7 +195,10 @@ data class ChatUiState(
             setupEntryStep = setupEntryStep,
             auditEvents = auditEvents,
             auditLogLoading = auditLogLoading,
-            auditLogError = auditLogError
+            auditLogError = auditLogError,
+            devices = devices,
+            devicesLoading = devicesLoading,
+            devicesError = devicesError
         )
 }
 
@@ -190,6 +206,7 @@ enum class GatewayConnectionStatus {
     Unknown,
     Checking,
     Online,
+    NeedsReconnect,
     Offline
 }
 

@@ -7,8 +7,8 @@ Current status for the Android app and gateway.
 | Area | Current state |
 | --- | --- |
 | Single Android package | `com.universal.messenger` |
-| Gateway setup | QR, paste link, deep link, manual Settings fallback |
-| Gateway secrets | User-entered `GATEWAY_API_KEY` stored with Android Keystore; baked keys are trusted-operator APKs only |
+| Gateway setup | Account sign-in, one-command VPS installation and automatic pairing; QR/paste/manual are Advanced local recovery |
+| Gateway secrets | Per-phone device token stored with Android Keystore; `GATEWAY_API_KEY` is operator/recovery and temporary 1.0.25 compatibility only |
 | Hermes connection | Gateway-managed Add Hermes flow |
 | Home | Search, filters, pin/archive rows, centered empty state |
 | Navigation | Material 3 Expressive dock on compact top-level windows, `NavigationSuiteScaffold` on larger windows, adaptive inbox/detail Chat; dock hidden in Chat |
@@ -20,7 +20,7 @@ Current status for the Android app and gateway.
 | Notifications | Local notification channels |
 | QR scanner | CameraX + ML Kit |
 | Settings | Gateway health, diagnostics export, audit events, Production Readiness Hub |
-| Gateway | Setup APIs, audit API, admin console, agent registry, Hermes bridge; setup codes are in-memory only in staging/production |
+| Gateway | Scoped-device setup APIs, audit API, admin console, agent registry and Hermes bridge; local recovery codes are hashed and single-use |
 | Release signing pipeline | Tag `v*` → signed `assembleRelease` APK → GitHub Release (`android-release.yml`). Configure Actions secrets once (see APK release flow) |
 
 ## Not Present Yet
@@ -44,7 +44,12 @@ cd android-client-shell
 ./gradlew testDebug lintDebug assembleDebug --no-daemon
 ./gradlew assembleRelease --no-daemon
 # Production CI path (requires keystore.properties or AWWAL_RELEASE_* env):
-./gradlew assembleRelease -Pawwal.gateway.url=https://awwal.khanect.com -Pawwal.requireReleaseSigning=true --no-daemon
+./gradlew assembleRelease \
+  -Pawwal.gateway.url=https://awwal.khanect.com \
+  -Pawwal.cloud.url=https://cloud.awwal.khanect.com \
+  -Pawwal.cloud.googleWebClientId="$AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID" \
+  -Pawwal.requireReleaseSigning=true \
+  --no-daemon
 ```
 
 ```bash

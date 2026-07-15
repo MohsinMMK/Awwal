@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { requireGatewayAuth } from '../middleware/requireGatewayAuth.js';
+import { requireOperatorAuth, requireOwnerAuth, requirePhoneScope } from '../middleware/requireGatewayAuth.js';
 import { requireTrustedOrigin } from '../middleware/requireTrustedOrigin.js';
 import { db, recordAuditEvent, savePersistentStore } from '../lib/sharedState.js';
 import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
@@ -24,19 +24,22 @@ import {
 } from '../lib/helpers.js';
 
 export function registerAgentRoutes(app) {
-  app.get('/api/agents', requireGatewayAuth, (_req, res) => {
+  const requireAgentsRead = requirePhoneScope('agents:read');
+  const requireAgentsExecute = requirePhoneScope('agents:execute');
+
+  app.get('/api/agents', requireAgentsRead, (_req, res) => {
     seedDevAgents();
     res.json({
       agents: Array.from(db.agents.values()).map(sanitizeAgent)
     });
   });
 
-  app.get('/api/audit/events', requireGatewayAuth, (req, res) => {
+  app.get('/api/audit/events', requireOwnerAuth, (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 250);
     res.json({ events: db.auditEvents.slice(0, limit) });
   });
 
-  app.post('/api/agents/connect', requireTrustedOrigin, requireGatewayAuth, async (req, res) => {
+  app.post('/api/agents/connect', requireTrustedOrigin, requireOperatorAuth, async (req, res) => {
     const { name, endpoint, apiKey } = req.body || {};
     try {
       const agent = await validateAgentManifest({
@@ -61,7 +64,7 @@ export function registerAgentRoutes(app) {
     }
   });
 
-  app.delete('/api/agents/:agentId', requireTrustedOrigin, requireGatewayAuth, (req, res) => {
+  app.delete('/api/agents/:agentId', requireTrustedOrigin, requireOperatorAuth, (req, res) => {
     seedDevAgents();
     const deleted = db.agents.delete(req.params.agentId);
     if (deleted) {
@@ -71,7 +74,7 @@ export function registerAgentRoutes(app) {
     res.json({ success: deleted });
   });
 
-  app.get('/api/agents/:agentId/sessions', requireGatewayAuth, async (req, res) => {
+  app.get('/api/agents/:agentId/sessions', requireAgentsRead, async (req, res) => {
     seedDevAgents();
     const agent = db.agents.get(req.params.agentId);
     const localSessions = Array.from(db.sessions.values()).filter((session) => session.agentId === req.params.agentId);
@@ -106,7 +109,7 @@ export function registerAgentRoutes(app) {
     res.json({ sessions: localSessions });
   });
 
-  app.get('/api/agents/:agentId/capabilities', requireGatewayAuth, (req, res) => {
+  app.get('/api/agents/:agentId/capabilities', requireAgentsRead, (req, res) => {
     seedDevAgents();
     const agent = db.agents.get(req.params.agentId);
     if (!agent) {
@@ -121,7 +124,7 @@ export function registerAgentRoutes(app) {
     });
   });
 
-  app.get('/api/agents/:agentId/commands', requireGatewayAuth, (req, res) => {
+  app.get('/api/agents/:agentId/commands', requireAgentsRead, (req, res) => {
     seedDevAgents();
     const agent = db.agents.get(req.params.agentId);
     if (!agent) {
@@ -133,7 +136,7 @@ export function registerAgentRoutes(app) {
     });
   });
 
-  app.post('/api/agents/:agentId/commands/execute', requireTrustedOrigin, requireGatewayAuth, async (req, res) => {
+  app.post('/api/agents/:agentId/commands/execute', requireTrustedOrigin, requireAgentsExecute, async (req, res) => {
     seedDevAgents();
     const agent = db.agents.get(req.params.agentId);
     if (!agent) {
@@ -198,7 +201,7 @@ export function registerAgentRoutes(app) {
     res.status(local.status).json(local.body);
   });
 
-  app.post('/api/agents/claim', requireGatewayAuth, async (req, res) => {
+  app.post('/api/agents/claim', requireOperatorAuth, async (req, res) => {
     const { tokenId, secret, endpoint, name, description, type, capabilities = [] } = req.body || {};
     const token = db.pairingTokens.get(tokenId);
     if (!token) {

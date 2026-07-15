@@ -4,14 +4,26 @@ import helmet from 'helmet';
 import https from 'node:https';
 import { config, validateRuntimeConfig } from './config.js';
 import { loadTlsOptions } from './lib/tls.js';
-import { requireGatewayAuth } from './middleware/requireGatewayAuth.js';
+import {
+  requireGatewayAuth,
+  requireOperatorAuth,
+  requireOwnerAuth,
+  requirePhoneScope
+} from './middleware/requireGatewayAuth.js';
 import { authRateLimiter, setupCodeRateLimiter } from './middleware/rateLimit.js';
 import { requireOperatorPageAccess } from './middleware/requireOperatorPageAccess.js';
 import { isTrustedOrigin } from './middleware/requireTrustedOrigin.js';
 import { mountAgentBridges } from './adapters/index.js';
 import { registerMobileSetupRoutes } from './setup/mobileSetupRoutes.js';
 import { renderAdminConsole } from './setup/renderAdminConsole.js';
-import { loadPersistentStore, pairingStore, db, savePersistentStore } from './lib/sharedState.js';
+import {
+  loadPersistentStore,
+  pairingStore,
+  db,
+  persistAuthState,
+  recordAuditEvent,
+  savePersistentStore
+} from './lib/sharedState.js';
 import { seedDevAgents, seedBridgeAgents, validateAgentManifest, upsertAgent, upsertDefaultSession } from './lib/agentRegistry.js';
 import { sanitizeAgent, fetchWithTimeout } from './lib/helpers.js';
 import { registerAgentRoutes } from './routes/agents.js';
@@ -21,6 +33,9 @@ import { registerVaultRoutes } from './routes/vault.js';
 import { registerMockAgentRoutes } from './routes/mockAgents.js';
 import { registerWebConsoleRoute } from './routes/webConsole.js';
 import { registerHealthRoutes } from './lib/healthRoutes.js';
+import { createPairingGrantVerifier } from './lib/pairingGrantVerifier.js';
+import { registerDeviceRoutes } from './routes/devices.js';
+import { startGatewayHeartbeat } from './lib/heartbeat.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -41,13 +56,17 @@ app.use(cors({
   }
 }));
 app.use(express.json({ limit: '1mb' }));
+app.use('/api/setup', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 app.use('/api/', authRateLimiter);
 
 // Log requests (never print bearer tokens)
 app.use((req, res, next) => {
   const authPresent = Boolean(req.get('authorization'));
   console.log(
-    `[${new Date().toISOString()}] ${req.method} ${req.url}${authPresent ? ' auth=present' : ''}`
+    `[${new Date().toISOString()}] ${req.method} ${req.path}${authPresent ? ' auth=present' : ''}`
   );
   next();
 });
@@ -57,6 +76,20 @@ registerHealthRoutes(app, {
   getStore: () => pairingStore,
   fetchWithTimeout
 });
+
+const verifyPairingGrant = (
+  config.controlPlaneIssuer &&
+  config.controlPlaneJwksUrl &&
+  config.gatewayId
+) ? createPairingGrantVerifier({
+    issuer: config.controlPlaneIssuer,
+    jwksUrl: config.controlPlaneJwksUrl,
+    jwksPath: config.controlPlaneJwksPath,
+    gatewayId: config.gatewayId,
+    ownerAccountId: config.ownerAccountId
+  }) : null;
+
+registerDeviceRoutes(app, { verifyPairingGrant });
 
 // Operator health/audit console
 app.get('/admin', requireOperatorPageAccess, (_req, res) => {
@@ -71,8 +104,13 @@ registerMobileSetupRoutes(app, {
   config,
   db,
   requireGatewayAuth,
+  requireOperatorAuth,
+  requireOwnerAuth,
+  requirePhoneScope,
   setupCodeRateLimiter,
   savePersistentStore,
+  persistAuthState,
+  recordAuditEvent,
   seedBridgeAgents,
   validateAgentManifest,
   upsertAgent,
@@ -101,6 +139,10 @@ const startGateway = async () => {
   await loadPersistentStore();
   seedDevAgents();
   seedBridgeAgents();
+  startGatewayHeartbeat({
+    config,
+    isPaired: () => Array.from(db.devices.values()).some((device) => !device.revokedAt)
+  });
 
   const tlsOptions = loadTlsOptions();
   const scheme = tlsOptions ? 'https' : 'http';

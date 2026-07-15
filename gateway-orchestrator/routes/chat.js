@@ -1,4 +1,4 @@
-import { requireGatewayAuth } from '../middleware/requireGatewayAuth.js';
+import { requirePhoneScope } from '../middleware/requireGatewayAuth.js';
 import { chatStreamRateLimiter } from '../middleware/rateLimit.js';
 import { db } from '../lib/sharedState.js';
 import { config } from '../config.js';
@@ -8,8 +8,9 @@ import { sendSSE, sseHeaders } from '../adapters/awwalAgentContract.js';
 import { endTextStream, fetchWithTimeout } from '../lib/helpers.js';
 
 export function registerChatRoutes(app) {
+  const requireChatWrite = requirePhoneScope('chat:write');
   // Stream endpoint routes client prompts to the selected connected external agent.
-  app.get('/api/chat/stream', chatStreamRateLimiter, requireGatewayAuth, async (req, res) => {
+  app.get('/api/chat/stream', chatStreamRateLimiter, requireChatWrite, async (req, res) => {
     const prompt = req.query.prompt || 'book a flight';
     const agentId = req.query.agentId || 'hermes';
     const sessionId = req.query.sessionId || 'default';
@@ -51,7 +52,7 @@ export function registerChatRoutes(app) {
     }
   });
 
-  app.post('/api/chat/stream', chatStreamRateLimiter, requireGatewayAuth, async (req, res) => {
+  app.post('/api/chat/stream', chatStreamRateLimiter, requireChatWrite, async (req, res) => {
     const { prompt = '', agentId = 'hermes', sessionId = 'default', attachments = [] } = req.body || {};
     res.writeHead(200, sseHeaders());
     seedDevAgents();
@@ -104,7 +105,7 @@ export function registerChatRoutes(app) {
   });
 
   // Interactive endpoint that receives callbacks when a user clicks a button in the Generative UI
-  app.post('/api/chat/action', requireGatewayAuth, async (req, res) => {
+  app.post('/api/chat/action', requireChatWrite, async (req, res) => {
     const { agentId = 'hermes', sessionId = 'default', action, payload } = req.body;
     console.log(`Received user action: "${action}" for agent "${agentId}" / session "${sessionId}" with payload:`, payload);
 

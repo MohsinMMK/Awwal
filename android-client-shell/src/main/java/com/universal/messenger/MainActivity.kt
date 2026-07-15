@@ -2,6 +2,9 @@ package com.universal.messenger
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -27,6 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.lifecycleScope
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
@@ -42,9 +49,12 @@ import com.universal.messenger.attachments.parseShareIntent
 import com.universal.messenger.diagnostics.buildDiagnosticsReport
 import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.prefs.GatewayPreferences
+import com.universal.messenger.prefs.CloudSessionStore
+import com.universal.messenger.network.AwwalCloudClient
 import com.universal.messenger.network.ConnectionBundleParser
 import com.universal.messenger.network.GatewayAuthProvider
 import com.universal.messenger.network.GatewayHttpClientFactory
+import com.universal.messenger.network.GatewayPairingClient
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.StreamSourceMode
 import com.universal.messenger.scanner.QrScannerActivity
@@ -52,20 +62,41 @@ import com.universal.messenger.ui.navigation.AwwalNavHost
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatViewModel
+import com.universal.messenger.viewmodel.AccountSetupStage
+import com.universal.messenger.viewmodel.AwwalSetupIntent
+import com.universal.messenger.viewmodel.AwwalSetupViewModel
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import java.security.SecureRandom
+import android.util.Base64
+import kotlinx.coroutines.launch
 import com.universal.messenger.work.AgentRetryWorker
 import kotlinx.serialization.json.Json
 
 class MainActivity : FragmentActivity() {
     private val chatViewModelFactory by lazy { ChatViewModelFactory(this) }
+    private lateinit var setupViewModel: AwwalSetupViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val viewModel = ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java]
+        setupViewModel = ViewModelProvider(
+            this,
+            AwwalSetupViewModelFactory(this, viewModel)
+        )[AwwalSetupViewModel::class.java]
         handleConnectionIntent(intent, viewModel)
+        handleCloudAuthIntent(intent, setupViewModel)
         handleShareIntent(intent, viewModel)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val setupState by setupViewModel.state.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(setupState.stage) {
+                if (setupState.stage == AccountSetupStage.PAIRED) {
+                    viewModel.handleIntent(ChatIntent.CompleteOnboarding)
+                    viewModel.handleIntent(ChatIntent.DismissOnboarding)
+                }
+            }
             val darkTheme = isSystemInDarkTheme()
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -106,6 +137,11 @@ class MainActivity : FragmentActivity() {
             UniversalMessengerTheme(darkTheme = darkTheme) {
                 AwwalNavHost(
                     uiState = uiState,
+                    accountSetupState = setupState,
+                    googleSignInConfigured = BuildConfig.AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID.isNotBlank(),
+                    onAccountSetupIntent = setupViewModel::handleIntent,
+                    onGoogleSignIn = { launchGoogleSignIn(setupViewModel) },
+                    onCopyInstallationCommand = ::copyInstallationCommand,
                     onIntent = viewModel::handleIntent,
                     onUnlockVault = {
                         promptVaultUnlock { unlocked ->
@@ -165,6 +201,7 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java].let { viewModel ->
             handleConnectionIntent(intent, viewModel)
+            if (::setupViewModel.isInitialized) handleCloudAuthIntent(intent, setupViewModel)
             handleShareIntent(intent, viewModel)
         }
     }
@@ -220,6 +257,75 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun handleCloudAuthIntent(intent: Intent?, setupViewModel: AwwalSetupViewModel) {
+        val data = intent?.data ?: return
+        if (
+            data.scheme == "https" &&
+            data.host == "cloud.awwal.khanect.com" &&
+            data.path == "/auth/email/complete"
+        ) {
+            val token = data.getQueryParameter("token").orEmpty()
+            if (token.isNotBlank()) {
+                setupViewModel.handleIntent(AwwalSetupIntent.CompleteEmail(token))
+                intent.data = null
+            }
+        }
+    }
+
+    private fun launchGoogleSignIn(setupViewModel: AwwalSetupViewModel) {
+        val clientId = BuildConfig.AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID
+        if (clientId.isBlank()) {
+            setupViewModel.handleIntent(
+                AwwalSetupIntent.ExternalError("Google sign-in is not configured for this build.")
+            )
+            return
+        }
+        val nonce = secureNonce()
+        lifecycleScope.launch {
+            try {
+                val option = GetSignInWithGoogleOption.Builder(clientId)
+                    .setNonce(nonce)
+                    .build()
+                val result = CredentialManager.create(this@MainActivity).getCredential(
+                    context = this@MainActivity,
+                    request = GetCredentialRequest.Builder()
+                        .addCredentialOption(option)
+                        .build()
+                )
+                val credential = result.credential
+                check(
+                    credential is CustomCredential &&
+                        credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) { "Google did not return an ID token." }
+                val google = GoogleIdTokenCredential.createFrom(credential.data)
+                setupViewModel.handleIntent(
+                    AwwalSetupIntent.CompleteGoogle(google.idToken, nonce)
+                )
+            } catch (error: Exception) {
+                setupViewModel.handleIntent(
+                    AwwalSetupIntent.ExternalError(
+                        error.message?.takeIf { it.isNotBlank() }
+                            ?: "Google sign-in was cancelled or unavailable."
+                    )
+                )
+            }
+        }
+    }
+
+    private fun secureNonce(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.encodeToString(
+            bytes,
+            Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING
+        )
+    }
+
+    private fun copyInstallationCommand(command: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Awwal VPS installation command", command))
+    }
+
     private fun shareDiagnosticsReport(uiState: com.universal.messenger.viewmodel.ChatUiState) {
         val report = buildDiagnosticsReport(
             uiState = uiState,
@@ -272,6 +378,28 @@ class MainActivity : FragmentActivity() {
     private companion object {
         const val NOTIFICATION_PERMISSION_PREFERENCES = "awwal_notification_permission"
         const val NOTIFICATION_PERMISSION_REQUESTED = "requested"
+    }
+}
+
+private class AwwalSetupViewModelFactory(
+    private val activity: FragmentActivity,
+    private val chatViewModel: ChatViewModel
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+        if (modelClass.isAssignableFrom(AwwalSetupViewModel::class.java)) {
+            val context = activity.applicationContext
+            return AwwalSetupViewModel(
+                cloud = AwwalCloudClient(BuildConfig.AWWAL_CLOUD_URL),
+                pairing = GatewayPairingClient(),
+                cloudSessionStore = CloudSessionStore(context),
+                gatewayPreferences = GatewayPreferences(context),
+                defaultGatewayUrl = BuildConfig.AWWAL_GATEWAY_URL,
+                defaultGatewayCredential = BuildConfig.AWWAL_GATEWAY_API_KEY,
+                activateDeviceCredential = chatViewModel::activateDeviceCredential
+            ) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class ${modelClass.name}")
     }
 }
 

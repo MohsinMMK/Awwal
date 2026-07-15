@@ -26,11 +26,10 @@ ssh khanect-vps 'sudo khanect status'
 
 Caddy is the production reverse proxy and owns ports 80/443. The gateway and Hermes run in the canonical `awwal` Compose project; Nginx remains masked.
 
-Gateway secrets:
+Confirm root-only secret permissions without printing their contents:
 
 ```bash
-ssh khanect-vps \
-  'sudo grep -E "^(GATEWAY_API_KEY|HERMES_BRIDGE_KEY|HERMES_UPSTREAM_URL|HERMES_UPSTREAM_KEY)=" /etc/khanect/awwal.env'
+ssh khanect-vps 'sudo stat -c "%a %U:%G %n" /etc/khanect/awwal.env'
 ```
 
 ## Verify Gateway
@@ -39,8 +38,7 @@ ssh khanect-vps \
 curl -s https://awwal.khanect.com/
 curl -s https://awwal.khanect.com/healthz
 curl -s https://awwal.khanect.com/readyz
-curl -s -H "Authorization: Bearer YOUR_GATEWAY_API_KEY" \
-  https://awwal.khanect.com/api/setup/discover
+ssh khanect-vps 'sudo khanect doctor'
 ```
 
 ## Get the production APK
@@ -60,6 +58,8 @@ Local release build (requires `keystore.properties`):
 cd android-client-shell
 ./gradlew assembleRelease \
   -Pawwal.gateway.url=https://awwal.khanect.com \
+  -Pawwal.cloud.url=https://cloud.awwal.khanect.com \
+  -Pawwal.cloud.googleWebClientId="$AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID" \
   -Pawwal.requireReleaseSigning=true
 ```
 
@@ -73,19 +73,29 @@ adb install android-client-shell/build/outputs/apk/release/AwwalAndroidClient-re
 adb shell am start -n com.universal.messenger/com.universal.messenger.MainActivity
 ```
 
-## Phone Setup
+## Phone Setup (Awwal 1.1+)
 
-1. Open `https://awwal.khanect.com/setup`.
-2. Enter `GATEWAY_API_KEY`.
-3. Generate a 15-minute setup QR/link.
-4. In the Android app, scan or paste the setup link.
-5. Tap Connect/Add Hermes when prompted; the app calls `/api/setup/connect-hermes` through the gateway.
+1. Sign in with Google or request an email magic link.
+2. Existing owner: tap **Connect**. New owner: tap **Add VPS**, enter the domain and choose bundled or existing Hermes.
+3. Run the one checksum-verified installation command with `sudo` on the VPS.
+4. Keep Awwal open while it watches enrollment, DNS, TLS, Gateway and Hermes readiness.
+5. Awwal exchanges a 60-second signed grant directly with the Gateway and stores a per-phone token in Android Keystore.
 6. Open Hermes chat and send `hi`.
 
-Manual fallback:
+No Gateway or Hermes secret is copied, and normal setup uses no QR. Cloud is not in the chat or SSE path after pairing.
 
-1. Settings -> Server address: `https://awwal.khanect.com`
-2. Settings -> Access key: `GATEWAY_API_KEY`
-3. Save.
-4. Reopen setup from the dock `+` or Agents screen and connect Hermes through the guided flow.
-5. Open Hermes chat and send `hi`.
+## Local Recovery
+
+Use this only if account pairing is unavailable:
+
+```bash
+ssh khanect-vps 'sudo khanect pair awwal --local "Mohsin phone"'
+```
+
+Open or paste the returned five-minute link/code under **Advanced / local recovery**. For diagnostics:
+
+```bash
+ssh khanect-vps 'sudo khanect status && sudo khanect doctor'
+```
+
+Manual URL/operator-key entry remains temporarily available for 1.0.25 compatibility and is not the normal setup path.

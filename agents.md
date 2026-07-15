@@ -19,7 +19,7 @@ Keep this file short and current. Detailed procedures belong in linked component
 | Package / `applicationId` | `com.universal.messenger` (stable; do not rename without explicit migration) |
 | Gradle / APK base name | `AwwalAndroidClient` |
 | Android version source of truth | `android-client-shell/build.gradle.kts` (`versionCode`, `versionName`) |
-| Current verified version | **versionName = 1.0.25** · **versionCode = 25** (must match Gradle in the same commit) |
+| Current verified version | **versionName = 1.1.0** · **versionCode = 26** (must match Gradle in the same commit) |
 | Product flavors | **None**. Debug vs release is build type only. Gateway is selected at runtime. |
 
 **Not the app name:**
@@ -71,18 +71,22 @@ Keep this file short and current. Detailed procedures belong in linked component
 ```mermaid
 flowchart LR
   Phone["Android\ncom.universal.messenger"]
+  Cloud["Awwal Cloud\nidentity + enrollment only"]
   Gateway["Awwal Gateway\nHTTPS + SSE"]
   Hermes["Hermes\n127.0.0.1:8642"]
   OpenClaw["OpenClaw\n127.0.0.1:18789"]
 
-  Phone -->|"Bearer GATEWAY_API_KEY"| Gateway
+  Phone -.->|"sign in + 60s pairing grant"| Cloud
+  Cloud -.->|"signed grant + minimal status"| Gateway
+  Phone -->|"scoped device token"| Gateway
   Gateway -->|"server-side bridge keys"| Hermes
   Gateway -.->|"optional bridge"| OpenClaw
 ```
 
 | Layer | Responsibility | Phone secrets |
 | --- | --- | --- |
-| Android | Chat UI, inbox, setup, settings, diagnostics | `GATEWAY_API_KEY` only |
+| Android | Chat UI, account setup, inbox, settings, diagnostics | Cloud session + scoped Gateway device token |
+| Awwal Cloud | Identity, enrollment, signed pairing grants, coarse status | Never receives chat or Gateway/Hermes secrets |
 | Gateway | Auth, SSE, actions, agents, setup, bridges | Bridge/upstream keys stay here |
 | Hermes/OpenClaw | Inference and tools behind gateway | Never exposed to phone |
 
@@ -92,6 +96,7 @@ flowchart LR
 android-client-shell/           Root Android application module (Awwal)
 android-client-shell/benchmark/ Macrobenchmark + Baseline Profile producer
 gateway-orchestrator/           Express gateway and agent bridges
+cloud-control-plane/            Account, enrollment, pairing grants, installer and CLI
 deploy/                         Legacy service examples and current Caddy assets
 deploy/khanect/                 Production VPS configuration and phone connect guide
 docs/                           Release, readiness, contracts, delegation
@@ -114,6 +119,7 @@ Authoritative component docs:
 - Android: [`android-client-shell/README.md`](android-client-shell/README.md)
 - Performance: [`android-client-shell/benchmark/README.md`](android-client-shell/benchmark/README.md)
 - Gateway/API/env: [`gateway-orchestrator/README.md`](gateway-orchestrator/README.md)
+- Cloud/enrollment/installer: [`cloud-control-plane/README.md`](cloud-control-plane/README.md)
 - Khanect deploy/pairing: [`deploy/khanect/ANDROID_CONNECT.md`](deploy/khanect/ANDROID_CONNECT.md)
 - APK release flow: [`docs/android-apk-release-flow.md`](docs/android-apk-release-flow.md)
 - Attachment contract: [`docs/hermes-attachment-upload-contract.md`](docs/hermes-attachment-upload-contract.md)
@@ -173,7 +179,7 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 - Chat uses `ListDetailPaneScaffold`: one pane on compact windows, inbox + detail when space permits. App `NavHost`—not pane navigator—owns system/gesture Back so Chat returns to its route origin. Dock remains hidden in Chat.
 - Agents, Settings, and Vault share the adaptive readable-width wrapper.
 - Vault opens from Settings -> Advanced.
-- Setup flow: Agent -> QR -> Verify -> Chat.
+- Setup flow: Sign in -> Add VPS/Connect -> Install -> Verify -> Chat. QR/manual key setup is Advanced recovery only.
 - Chat supports SSE activity frames, approvals, commands, run stop, attachments, retry, and sharing.
 
 ### Material 3 Expressive UI
@@ -276,7 +282,7 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 - Light and dark themes keep text, field focus, cards, status, and FAB contrast readable.
 - TalkBack announces expandable activity state, gateway status, and actionable empty states; 200% font scale remains usable.
 - Incoming shared content reaches composer before pending share clears.
-- Setup QR/paste saves gateway URL/key and connects Hermes through gateway.
+- Account setup pairs a scoped per-device credential automatically; QR/paste recovery also issues a device credential, never the operator key.
 - Sending `hi` streams response or presents clear error.
 - Runtime activity and approval frames render; approve/deny works.
 - Unsupported attachments fail visibly without mock OCR/cards.
@@ -287,8 +293,8 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 | --- | --- |
 | No dock | Current destination may be Chat or setup sheet covers root; Chat Back must restore origin dock |
 | Empty state missing | Conversations exist; clear app data or archive/delete chats |
-| Phone cannot chat | Gateway URL/key, gateway health, Hermes registration |
-| Setup QR rejected | Generate new 15-minute setup code |
+| Phone cannot chat | Active device credential, Gateway readiness and Hermes registration |
+| Setup QR rejected | Generate a new five-minute local recovery code with `sudo awwal pair --local` |
 | `/setup` missing | Deploy current gateway |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Uninstall `com.universal.messenger`, then reinstall |
 | Gateway upstream unhealthy | Hermes key and service on `127.0.0.1:8642` |

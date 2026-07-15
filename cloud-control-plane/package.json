@@ -1,0 +1,26 @@
+{
+  "name": "awwal-cloud-control-plane",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Awwal account, VPS enrollment, and pairing control plane. It never relays chat traffic.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.5.2",
+    "google-auth-library": "^10.9.0",
+    "helmet": "^8.3.0",
+    "jose": "^6.2.3",
+    "nodemailer": "^9.0.3",
+    "pg": "^8.22.0"
+  }
+}

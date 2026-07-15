@@ -17,19 +17,32 @@ private val Context.gatewaySettingsDataStore: DataStore<Preferences> by preferen
 
 data class GatewayConnectionConfig(
     val baseUrlOverride: String? = null,
-    val apiKeyOverride: String? = null
+    val apiKeyOverride: String? = null,
+    val gatewayId: String? = null,
+    val deviceId: String? = null,
+    val credentialKind: GatewayCredentialKind = GatewayCredentialKind.LEGACY_OPERATOR
 )
+
+enum class GatewayCredentialKind {
+    LEGACY_OPERATOR,
+    DEVICE
+}
 
 class GatewayPreferences(
     private val context: Context
 ) {
-    private val keystoreSecrets = KeystoreSecretStore(context)
+    private val legacyKeystoreSecrets = KeystoreSecretStore(context, "awwal_gateway_api_key_v1")
+    private val deviceKeystoreSecrets = KeystoreSecretStore(context, "awwal_gateway_device_token_v1")
 
     val connectionConfig: Flow<GatewayConnectionConfig> = context.gatewaySettingsDataStore.data.map { prefs ->
         GatewayConnectionConfig(
             baseUrlOverride = prefs[GATEWAY_BASE_URL_KEY]?.trim()?.takeIf { it.isNotEmpty() },
-            apiKeyOverride = decryptStoredApiKey(prefs[GATEWAY_API_KEY_ENCRYPTED_KEY])
-                ?: prefs[GATEWAY_API_KEY_KEY]?.trim()?.takeIf { it.isNotEmpty() }
+            apiKeyOverride = decryptStoredCredential(prefs),
+            gatewayId = prefs[GATEWAY_ID_KEY]?.trim()?.takeIf { it.isNotEmpty() },
+            deviceId = prefs[DEVICE_ID_KEY]?.trim()?.takeIf { it.isNotEmpty() },
+            credentialKind = prefs[CREDENTIAL_KIND_KEY]
+                ?.let { runCatching { GatewayCredentialKind.valueOf(it) }.getOrNull() }
+                ?: GatewayCredentialKind.LEGACY_OPERATOR
         )
     }
         .distinctUntilChanged()
@@ -51,30 +64,76 @@ class GatewayPreferences(
     }
 
     suspend fun setGatewayApiKeyOverride(apiKey: String) {
-        val encrypted = keystoreSecrets.encrypt(apiKey.trim())
+        val encrypted = legacyKeystoreSecrets.encrypt(apiKey.trim())
         context.gatewaySettingsDataStore.edit { prefs ->
             prefs[GATEWAY_API_KEY_ENCRYPTED_KEY] = encrypted
+            prefs[CREDENTIAL_KIND_KEY] = GatewayCredentialKind.LEGACY_OPERATOR.name
+            prefs.remove(DEVICE_TOKEN_ENCRYPTED_KEY)
+            prefs.remove(GATEWAY_ID_KEY)
+            prefs.remove(DEVICE_ID_KEY)
             prefs.remove(GATEWAY_API_KEY_KEY)
         }
     }
 
     suspend fun setGatewayCredentialsOverride(url: String, apiKey: String) {
-        val encrypted = keystoreSecrets.encrypt(apiKey.trim())
+        val encrypted = legacyKeystoreSecrets.encrypt(apiKey.trim())
         context.gatewaySettingsDataStore.edit { prefs ->
             prefs[GATEWAY_BASE_URL_KEY] = url.trim()
             prefs[GATEWAY_API_KEY_ENCRYPTED_KEY] = encrypted
+            prefs[CREDENTIAL_KIND_KEY] = GatewayCredentialKind.LEGACY_OPERATOR.name
+            prefs.remove(DEVICE_TOKEN_ENCRYPTED_KEY)
+            prefs.remove(GATEWAY_ID_KEY)
+            prefs.remove(DEVICE_ID_KEY)
             prefs.remove(GATEWAY_API_KEY_KEY)
         }
     }
 
+    suspend fun setDeviceCredentialsOverride(
+        url: String,
+        gatewayId: String,
+        deviceId: String,
+        deviceToken: String
+    ) {
+        require(gatewayId.isNotBlank() && deviceId.isNotBlank() && deviceToken.isNotBlank())
+        val encrypted = deviceKeystoreSecrets.encrypt(deviceToken.trim())
+        context.gatewaySettingsDataStore.edit { prefs ->
+            prefs[GATEWAY_BASE_URL_KEY] = url.trim()
+            prefs[GATEWAY_ID_KEY] = gatewayId.trim()
+            prefs[DEVICE_ID_KEY] = deviceId.trim()
+            prefs[CREDENTIAL_KIND_KEY] = GatewayCredentialKind.DEVICE.name
+            prefs[DEVICE_TOKEN_ENCRYPTED_KEY] = encrypted
+            prefs.remove(GATEWAY_API_KEY_ENCRYPTED_KEY)
+            prefs.remove(GATEWAY_API_KEY_KEY)
+        }
+        clearLegacyEncryptedSharedPreferences()
+    }
+
     /** Restore an exact previously observed override state after a superseded atomic install. */
     suspend fun restoreConnectionConfig(config: GatewayConnectionConfig) {
-        val encrypted = config.apiKeyOverride?.let { keystoreSecrets.encrypt(it.trim()) }
+        val encrypted = config.apiKeyOverride?.let {
+            when (config.credentialKind) {
+                GatewayCredentialKind.DEVICE -> deviceKeystoreSecrets.encrypt(it.trim())
+                GatewayCredentialKind.LEGACY_OPERATOR -> legacyKeystoreSecrets.encrypt(it.trim())
+            }
+        }
         context.gatewaySettingsDataStore.edit { prefs ->
             config.baseUrlOverride?.let { prefs[GATEWAY_BASE_URL_KEY] = it.trim() }
                 ?: prefs.remove(GATEWAY_BASE_URL_KEY)
-            encrypted?.let { prefs[GATEWAY_API_KEY_ENCRYPTED_KEY] = it }
-                ?: prefs.remove(GATEWAY_API_KEY_ENCRYPTED_KEY)
+            prefs.remove(GATEWAY_API_KEY_ENCRYPTED_KEY)
+            prefs.remove(DEVICE_TOKEN_ENCRYPTED_KEY)
+            if (encrypted != null) {
+                val key = if (config.credentialKind == GatewayCredentialKind.DEVICE) {
+                    DEVICE_TOKEN_ENCRYPTED_KEY
+                } else {
+                    GATEWAY_API_KEY_ENCRYPTED_KEY
+                }
+                prefs[key] = encrypted
+            }
+            config.gatewayId?.let { prefs[GATEWAY_ID_KEY] = it }
+                ?: prefs.remove(GATEWAY_ID_KEY)
+            config.deviceId?.let { prefs[DEVICE_ID_KEY] = it }
+                ?: prefs.remove(DEVICE_ID_KEY)
+            prefs[CREDENTIAL_KIND_KEY] = config.credentialKind.name
             prefs.remove(GATEWAY_API_KEY_KEY)
         }
         clearLegacyEncryptedSharedPreferences()
@@ -82,7 +141,7 @@ class GatewayPreferences(
 
     suspend fun migrateGatewayApiKeyToEncryptedStore() {
         val prefs = context.gatewaySettingsDataStore.data.first()
-        val existing = decryptStoredApiKey(prefs[GATEWAY_API_KEY_ENCRYPTED_KEY])
+        val existing = decryptLegacyApiKey(prefs[GATEWAY_API_KEY_ENCRYPTED_KEY])
         if (!existing.isNullOrBlank()) {
             context.gatewaySettingsDataStore.edit { store -> store.remove(GATEWAY_API_KEY_KEY) }
             return
@@ -106,6 +165,10 @@ class GatewayPreferences(
         context.gatewaySettingsDataStore.edit { prefs ->
             prefs.remove(GATEWAY_BASE_URL_KEY)
             prefs.remove(GATEWAY_API_KEY_ENCRYPTED_KEY)
+            prefs.remove(DEVICE_TOKEN_ENCRYPTED_KEY)
+            prefs.remove(GATEWAY_ID_KEY)
+            prefs.remove(DEVICE_ID_KEY)
+            prefs.remove(CREDENTIAL_KIND_KEY)
             prefs.remove(GATEWAY_API_KEY_KEY)
         }
         clearLegacyEncryptedSharedPreferences()
@@ -114,14 +177,35 @@ class GatewayPreferences(
     suspend fun clearGatewayApiKeyOverride() {
         context.gatewaySettingsDataStore.edit { prefs ->
             prefs.remove(GATEWAY_API_KEY_ENCRYPTED_KEY)
+            prefs.remove(DEVICE_TOKEN_ENCRYPTED_KEY)
+            prefs.remove(GATEWAY_ID_KEY)
+            prefs.remove(DEVICE_ID_KEY)
+            prefs.remove(CREDENTIAL_KIND_KEY)
             prefs.remove(GATEWAY_API_KEY_KEY)
         }
         clearLegacyEncryptedSharedPreferences()
     }
 
-    private fun decryptStoredApiKey(payload: String?): String? =
+    private fun decryptStoredCredential(prefs: Preferences): String? {
+        val kind = prefs[CREDENTIAL_KIND_KEY]
+            ?.let { runCatching { GatewayCredentialKind.valueOf(it) }.getOrNull() }
+            ?: GatewayCredentialKind.LEGACY_OPERATOR
+        return when (kind) {
+            GatewayCredentialKind.DEVICE -> decryptDeviceToken(prefs[DEVICE_TOKEN_ENCRYPTED_KEY])
+            GatewayCredentialKind.LEGACY_OPERATOR -> decryptLegacyApiKey(
+                prefs[GATEWAY_API_KEY_ENCRYPTED_KEY]
+            ) ?: prefs[GATEWAY_API_KEY_KEY]?.trim()?.takeIf { it.isNotEmpty() }
+        }
+    }
+
+    private fun decryptLegacyApiKey(payload: String?): String? =
         runCatching {
-            payload?.trim()?.takeIf { it.isNotEmpty() }?.let { keystoreSecrets.decrypt(it) }
+            payload?.trim()?.takeIf { it.isNotEmpty() }?.let { legacyKeystoreSecrets.decrypt(it) }
+        }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun decryptDeviceToken(payload: String?): String? =
+        runCatching {
+            payload?.trim()?.takeIf { it.isNotEmpty() }?.let { deviceKeystoreSecrets.decrypt(it) }
         }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
 
     @Suppress("DEPRECATION")
@@ -152,6 +236,10 @@ class GatewayPreferences(
         private val GATEWAY_BASE_URL_KEY = stringPreferencesKey("gateway_base_url")
         private val GATEWAY_API_KEY_KEY = stringPreferencesKey("gateway_api_key")
         private val GATEWAY_API_KEY_ENCRYPTED_KEY = stringPreferencesKey("gateway_api_key_keystore")
+        private val DEVICE_TOKEN_ENCRYPTED_KEY = stringPreferencesKey("gateway_device_token_keystore")
+        private val GATEWAY_ID_KEY = stringPreferencesKey("gateway_id")
+        private val DEVICE_ID_KEY = stringPreferencesKey("gateway_device_id")
+        private val CREDENTIAL_KIND_KEY = stringPreferencesKey("gateway_credential_kind")
         private val ONBOARDING_COMPLETED_KEY = androidx.datastore.preferences.core.booleanPreferencesKey("onboarding_completed")
     }
 }

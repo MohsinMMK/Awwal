@@ -15,7 +15,8 @@ Goal: let Awwal send files to Hermes without putting Hermes or upstream secrets 
 
 `POST /api/chat/attachments`
 
-Auth: same Bearer `GATEWAY_API_KEY` used by app.
+Auth: scoped per-device Bearer credential with `attachments:write`. The operator
+`GATEWAY_API_KEY` and Hermes keys remain server-side.
 
 Request: `multipart/form-data`
 
