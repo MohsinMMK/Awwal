@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
+import { createDeviceCredential } from '../lib/deviceCredentials.js';
 import { renderSetupPage } from './renderSetupPage.js';
 
 const CODE_TTL_MS = 15 * 60 * 1000;
+const hashCode = (value) => crypto.createHash('sha256').update(String(value || '')).digest('hex');
 
 const pruneExpiredSetupCodes = (setupCodes) => {
   const now = Date.now();
@@ -17,8 +19,13 @@ export function registerMobileSetupRoutes(app, deps) {
     config,
     db,
     requireGatewayAuth,
+    requireOperatorAuth = requireGatewayAuth,
+    requireOwnerAuth = requireGatewayAuth,
+    requirePhoneScope = () => requireGatewayAuth,
     setupCodeRateLimiter,
     savePersistentStore,
+    persistAuthState,
+    recordAuditEvent,
     seedBridgeAgents,
     validateAgentManifest,
     upsertAgent,
@@ -31,8 +38,12 @@ export function registerMobileSetupRoutes(app, deps) {
   db.setupCodes = setupCodes;
   pruneExpiredSetupCodes(setupCodes);
 
-  const persistSetupCodes = () => {
+  const persistSetupCodes = async () => {
     pruneExpiredSetupCodes(setupCodes);
+    if (typeof persistAuthState === 'function') {
+      await persistAuthState();
+      return;
+    }
     if (typeof savePersistentStore === 'function') {
       savePersistentStore();
     }
@@ -70,7 +81,7 @@ export function registerMobileSetupRoutes(app, deps) {
     }));
   });
 
-  app.get('/api/setup/discover', requireGatewayAuth, async (_req, res) => {
+  app.get('/api/setup/discover', requirePhoneScope('gateway:read'), async (_req, res) => {
     seedBridgeAgents();
     const hermesAgent = db.agents.get('hermes') || null;
     res.json({
@@ -87,30 +98,39 @@ export function registerMobileSetupRoutes(app, deps) {
     });
   });
 
-  app.get('/api/setup/mobile-bundle', requireGatewayAuth, (_req, res) => {
-    const gatewayUrl = publicGatewayBase();
-    res.json({
-      gatewayUrl,
-      gatewayApiKey: config.gatewayApiKey || '',
-      agentId: 'hermes',
-      deepLink: `awwal://connect?gw=${encodeURIComponent(gatewayUrl)}&key=${encodeURIComponent(config.gatewayApiKey || '')}&agent=hermes`
+  app.get('/api/setup/mobile-bundle', requireOperatorAuth, (_req, res) => {
+    res.status(410).json({
+      error: 'Master-key mobile bundles are retired. Use Awwal Cloud pairing or a local recovery code.'
     });
   });
 
-  app.post('/api/setup/codes', setupCodeRateLimiter, requireGatewayAuth, (_req, res) => {
-    if (!config.gatewayApiKey) {
-      return res.status(400).json({ error: 'GATEWAY_API_KEY is not configured on this server.' });
+  app.post('/api/setup/codes', setupCodeRateLimiter, requireOperatorAuth, async (_req, res) => {
+    if (config.enableLegacyPhoneAuth === false) {
+      return res.status(410).json({
+        error: 'Legacy setup codes are disabled. Use /api/setup/local-codes.'
+      });
+    }
+    const gatewayId = db.gatewayIdentity?.gatewayId || config.gatewayId;
+    if (!gatewayId) {
+      return res.status(503).json({ error: 'Gateway identity is not enrolled yet.' });
     }
     const code = crypto.randomBytes(12).toString('hex');
+    const codeHash = hashCode(code);
     const expiresAt = Date.now() + CODE_TTL_MS;
     const gatewayUrl = publicGatewayBase();
-    setupCodes.set(code, {
+    setupCodes.set(codeHash, {
+      codeHash,
       gatewayUrl,
-      gatewayApiKey: config.gatewayApiKey,
+      label: 'Awwal setup device',
       agentId: 'hermes',
       expiresAt
     });
-    persistSetupCodes();
+    try {
+      await persistSetupCodes();
+    } catch {
+      setupCodes.delete(codeHash);
+      return res.status(500).json({ error: 'Unable to persist the setup code.' });
+    }
     const deepLink = `awwal://connect?code=${code}&gw=${encodeURIComponent(gatewayUrl)}`;
     res.status(201).json({
       code,
@@ -121,25 +141,50 @@ export function registerMobileSetupRoutes(app, deps) {
     });
   });
 
-  app.get('/api/setup/codes/:code', setupCodeRateLimiter, (req, res) => {
+  app.get('/api/setup/codes/:code', setupCodeRateLimiter, async (req, res) => {
     pruneExpiredSetupCodes(setupCodes);
-    const entry = setupCodes.get(String(req.params.code || ''));
+    const codeHash = hashCode(req.params.code);
+    const entry = setupCodes.get(codeHash);
     if (!entry || Date.now() > entry.expiresAt) {
-      setupCodes.delete(String(req.params.code || ''));
-      persistSetupCodes();
+      setupCodes.delete(codeHash);
+      await persistSetupCodes().catch(() => {});
       return res.status(404).json({ error: 'Setup code is invalid or expired.' });
     }
-    setupCodes.delete(String(req.params.code || ''));
-    persistSetupCodes();
+    const gatewayId = db.gatewayIdentity?.gatewayId || config.gatewayId;
+    if (!gatewayId) return res.status(503).json({ error: 'Gateway identity is not enrolled yet.' });
+    const deviceId = crypto.randomUUID();
+    setupCodes.delete(codeHash);
+    const created = createDeviceCredential({
+      devices: db.devices,
+      deviceId,
+      label: entry.label,
+      accountId: db.gatewayIdentity?.ownerAccountId || config.ownerAccountId
+    });
+    try {
+      await persistSetupCodes();
+    } catch {
+      setupCodes.set(codeHash, entry);
+      db.devices.delete(deviceId);
+      return res.status(500).json({ error: 'Unable to persist the device credential.' });
+    }
+    if (typeof recordAuditEvent === 'function') {
+      recordAuditEvent('device.paired', { deviceId, method: 'legacy_setup_code' }, req);
+    }
     res.json({
       gatewayUrl: entry.gatewayUrl,
-      gatewayApiKey: entry.gatewayApiKey,
+      // Awwal 1.0.x reads this compatibility field as its bearer credential. It is a
+      // scoped device token, never the operator GATEWAY_API_KEY.
+      gatewayApiKey: created.token,
+      gatewayId,
+      deviceId,
+      deviceToken: created.token,
+      scopes: created.device.scopes,
       agentId: entry.agentId,
       connectHermes: true
     });
   });
 
-  app.post('/api/setup/connect-hermes', requireGatewayAuth, async (_req, res) => {
+  app.post('/api/setup/connect-hermes', requireOwnerAuth, async (_req, res) => {
     seedBridgeAgents();
     const existing = db.agents.get('hermes');
     if (existing) {

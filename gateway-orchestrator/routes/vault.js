@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import { requireVaultAccess } from '../middleware/requireVaultAccess.js';
-import { db, recordAuditEvent, savePersistentStore } from '../lib/sharedState.js';
+import { db, persistAuthState, recordAuditEvent, savePersistentStore } from '../lib/sharedState.js';
 import { createPairingToken, publicPairingToken } from '../lib/agentRegistry.js';
 import { sanitizeCapabilities } from '../lib/helpers.js';
 
 export function registerVaultRoutes(app) {
-  app.post('/api/vault/pairing-tokens', requireVaultAccess, (req, res) => {
+  app.post('/api/vault/pairing-tokens', requireVaultAccess, async (req, res) => {
     const { label, agentType, capabilities = [] } = req.body || {};
     if (!label || !agentType) {
       return res.status(400).json({ error: 'label and agentType are required.' });
@@ -21,6 +21,7 @@ export function registerVaultRoutes(app) {
       agentType: token.agentType,
       capabilities: token.capabilities
     }, req);
+    await persistAuthState();
     res.status(201).json(publicPairingToken(token, { includeSecret: true }));
   });
 
@@ -30,7 +31,7 @@ export function registerVaultRoutes(app) {
     });
   });
 
-  app.patch('/api/vault/pairing-tokens/:tokenId', requireVaultAccess, (req, res) => {
+  app.patch('/api/vault/pairing-tokens/:tokenId', requireVaultAccess, async (req, res) => {
     const token = db.pairingTokens.get(req.params.tokenId);
     if (!token) {
       return res.status(404).json({ success: false, error: 'Pairing token not found.' });
@@ -52,10 +53,11 @@ export function registerVaultRoutes(app) {
       capabilities: token.capabilities
     }, req);
     savePersistentStore();
+    await persistAuthState();
     res.json({ success: true, token: publicPairingToken(token) });
   });
 
-  app.post('/api/vault/pairing-tokens/:tokenId/regenerate', requireVaultAccess, (req, res) => {
+  app.post('/api/vault/pairing-tokens/:tokenId/regenerate', requireVaultAccess, async (req, res) => {
     const token = db.pairingTokens.get(req.params.tokenId);
     if (!token) {
       return res.status(404).json({ success: false, error: 'Pairing token not found.' });
@@ -70,10 +72,11 @@ export function registerVaultRoutes(app) {
       agentType: token.agentType
     }, req);
     savePersistentStore();
+    await persistAuthState();
     res.json({ success: true, token: publicPairingToken(token, { includeSecret: true }) });
   });
 
-  app.post('/api/vault/revoke', requireVaultAccess, (req, res) => {
+  app.post('/api/vault/revoke', requireVaultAccess, async (req, res) => {
     const { tokenId } = req.body || {};
     const token = db.pairingTokens.get(tokenId);
     if (!token) {
@@ -87,6 +90,7 @@ export function registerVaultRoutes(app) {
       agentType: token.agentType
     }, req);
     savePersistentStore();
+    await persistAuthState();
     res.json({ success: true });
   });
 }

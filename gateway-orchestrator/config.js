@@ -11,6 +11,44 @@ export const validateRuntimeConfig = (runtimeConfig = config) => {
   if (strictEnv && missingGatewayKeyValues.has(String(runtimeConfig.gatewayApiKey || '').trim())) {
     throw new Error('GATEWAY_API_KEY must be set in staging/production. Refusing to start with open gateway auth.');
   }
+  const cloudValues = [
+    runtimeConfig.gatewayId,
+    runtimeConfig.ownerAccountId,
+    runtimeConfig.controlPlaneIssuer,
+    runtimeConfig.controlPlaneJwksUrl,
+    runtimeConfig.heartbeatUrl,
+    runtimeConfig.gatewayPrivateKeyPath
+  ];
+  if (cloudValues.some(Boolean) && cloudValues.some((value) => !value)) {
+    throw new Error('Awwal Cloud enrollment configuration must be complete or entirely unset.');
+  }
+  if (cloudValues.every(Boolean)) {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuid.test(runtimeConfig.gatewayId) || !uuid.test(runtimeConfig.ownerAccountId)) {
+      throw new Error('Awwal Gateway and owner identities must be UUIDs.');
+    }
+    let issuer;
+    let jwks;
+    let heartbeat;
+    try {
+      issuer = new URL(runtimeConfig.controlPlaneIssuer);
+      jwks = new URL(runtimeConfig.controlPlaneJwksUrl);
+      heartbeat = new URL(runtimeConfig.heartbeatUrl);
+    } catch {
+      throw new Error('Awwal Cloud URLs are invalid.');
+    }
+    if (
+      issuer.protocol !== 'https:' ||
+      issuer.origin !== jwks.origin ||
+      issuer.origin !== heartbeat.origin ||
+      !heartbeat.pathname.endsWith(`/v1/gateways/${runtimeConfig.gatewayId}/heartbeat`)
+    ) {
+      throw new Error('Awwal Cloud issuer, JWKS, and heartbeat URLs must share one HTTPS origin.');
+    }
+  }
+  if (runtimeConfig.enableLegacyPhoneAuth === false && !runtimeConfig.gatewayId) {
+    throw new Error('Legacy phone authentication cannot be disabled before Gateway enrollment.');
+  }
 };
 
 export const config = {
@@ -19,6 +57,16 @@ export const config = {
   requestTimeoutMs: Number(process.env.HERMES_REQUEST_TIMEOUT_MS || 15000),
   gatewayDataFile: process.env.AWWAL_GATEWAY_DATA_FILE || join(process.cwd(), '.awwal-gateway-store.json'),
   gatewayApiKey: String(process.env.GATEWAY_API_KEY || '').trim(),
+  gatewayId: String(process.env.AWWAL_GATEWAY_ID || '').trim(),
+  ownerAccountId: String(process.env.AWWAL_OWNER_ACCOUNT_ID || '').trim(),
+  controlPlaneIssuer: String(process.env.AWWAL_CONTROL_PLANE_ISSUER || '').trim().replace(/\/+$/, ''),
+  controlPlaneJwksUrl: String(process.env.AWWAL_CONTROL_PLANE_JWKS_URL || '').trim(),
+  controlPlaneJwksPath: String(process.env.AWWAL_CONTROL_PLANE_JWKS_PATH || '').trim(),
+  enableLegacyPhoneAuth: process.env.AWWAL_ENABLE_LEGACY_PHONE_AUTH !== 'false',
+  heartbeatUrl: String(process.env.AWWAL_HEARTBEAT_URL || '').trim(),
+  heartbeatIntervalMs: Number(process.env.AWWAL_HEARTBEAT_INTERVAL_MS || 5 * 60 * 1000),
+  gatewayPrivateKeyPath: String(process.env.AWWAL_GATEWAY_PRIVATE_KEY_PATH || '').trim(),
+  gatewayVersion: String(process.env.AWWAL_GATEWAY_VERSION || 'unknown').trim(),
   databaseUrl: String(process.env.DATABASE_URL || '').trim(),
   trustProxy: process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true',
   tlsKeyPath: String(process.env.TLS_KEY_PATH || '').trim(),

@@ -3,11 +3,11 @@
 Native mobile-first Jetpack Compose app for **Awwal** (A-W-W-A-L). Hermes/OpenClaw are optional agents connected through the gateway, not the app name.
 
 - Package: `com.universal.messenger`
-- Version: `1.0.25` (`versionCode = 25`) — source of truth: `build.gradle.kts`; keep in lockstep with `agents.md` on every bump
+- Version: `1.1.0` (`versionCode = 26`) — source of truth: `build.gradle.kts`; keep in lockstep with `agents.md` on every bump
 - Min SDK: 26
 - Target/compile SDK: 37
 - Root Gradle project is application module; benchmark producer is `:benchmark`.
-- No dev/staging/prod product flavors. Setup QR/link or Settings selects gateway.
+- No dev/staging/prod product flavors. Account onboarding selects the Gateway; QR/manual entry is Advanced recovery.
 - APK base name: `AwwalAndroidClient`
 
 ## Build
@@ -37,7 +37,7 @@ Production distribution is a **signed release** APK on GitHub Releases (tag `v*`
 - Chat is separate typed destination, hides dock, and uses `ListDetailPaneScaffold` for one-pane or inbox + detail presentation; app `NavHost` retains system/gesture Back ownership.
 - Home, Agents, Settings, and Vault use shared adaptive readable-width behavior.
 - Vault opens from Settings -> Advanced; it is not a dock destination.
-- Setup sheet: Agent -> QR -> Verify -> Chat, with website, QR scan, and paste fallback.
+- Setup sheet: Sign in -> Add VPS/Connect -> Install -> Verify -> Chat. QR, setup-link paste and manual URL entry live under Advanced local recovery.
 - Setup header adapts to Hermes/OpenClaw and can copy AI-assisted VPS setup brief.
 
 ## Material 3 Expressive Contract

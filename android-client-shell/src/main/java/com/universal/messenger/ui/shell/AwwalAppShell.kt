@@ -95,6 +95,9 @@ import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.toAgentPickerModel
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
 import com.universal.messenger.ui.onboarding.OnboardingWizardDialog
+import com.universal.messenger.ui.onboarding.AwwalAccountSetupDialog
+import com.universal.messenger.viewmodel.AwwalSetupIntent
+import com.universal.messenger.viewmodel.AwwalSetupState
 import com.universal.messenger.ui.settings.SettingsScreen
 import com.universal.messenger.ui.theme.AwwalExpressiveFloatingDock
 import com.universal.messenger.ui.theme.AwwalExpressiveFloatingDockDefaults
@@ -132,6 +135,11 @@ enum class AwwalAppSection {
 @Composable
 fun AwwalAppShell(
     uiState: ChatUiState,
+    accountSetupState: AwwalSetupState,
+    googleSignInConfigured: Boolean,
+    onAccountSetupIntent: (AwwalSetupIntent) -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onCopyInstallationCommand: (String) -> Unit,
     currentSection: AwwalAppSection,
     onSectionChange: (AwwalAppSection) -> Unit,
     onNavigateBack: () -> Unit,
@@ -158,12 +166,25 @@ fun AwwalAppShell(
         onSectionChange(section)
     }
 
-    OnboardingWizardDialog(
-        uiState = uiState,
-        onIntent = onIntent,
-        onDismiss = { onIntent(ChatIntent.DismissOnboarding) },
-        onScanSetupQr = onScanSetupQr
-    )
+    if (uiState.showOnboarding && !accountSetupState.showAdvancedRecovery) {
+        AwwalAccountSetupDialog(
+            state = accountSetupState,
+            googleSignInConfigured = googleSignInConfigured,
+            onIntent = onAccountSetupIntent,
+            onGoogleSignIn = onGoogleSignIn,
+            onCopyCommand = onCopyInstallationCommand,
+            onDismiss = { onIntent(ChatIntent.DismissOnboarding) }
+        )
+    } else if (accountSetupState.showAdvancedRecovery) {
+        OnboardingWizardDialog(
+            uiState = uiState,
+            onIntent = onIntent,
+            onDismiss = {
+                onAccountSetupIntent(AwwalSetupIntent.ShowAdvancedRecovery(false))
+            },
+            onScanSetupQr = onScanSetupQr
+        )
+    }
 
     val tokens = LocalHermesTokens.current
     val standardTabBottomPadding = tokens.spacing.lg

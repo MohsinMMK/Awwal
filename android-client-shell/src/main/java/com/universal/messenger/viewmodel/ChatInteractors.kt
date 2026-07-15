@@ -88,6 +88,8 @@ internal class ChatGatewayInteractor(
     private val onResetGatewayApiKey: () -> Unit,
     private val onRefreshGatewayConnectionStatus: () -> Unit,
     private val onRefreshAuditEvents: () -> Unit,
+    private val onRefreshDevices: () -> Unit,
+    private val onRevokeDevice: (ChatIntent.RevokeDevice) -> Unit,
     private val onApplyConnectionBundle: (ChatIntent.ApplyConnectionBundle) -> Unit,
     private val onApplyConnectionLink: (ChatIntent.ApplyConnectionLink) -> Unit,
     private val onStageConnectionLink: (ChatIntent.StageConnectionLink) -> Unit,
@@ -105,6 +107,8 @@ internal class ChatGatewayInteractor(
             ChatIntent.ResetGatewayApiKey -> onResetGatewayApiKey()
             ChatIntent.RefreshGatewayConnectionStatus -> onRefreshGatewayConnectionStatus()
             ChatIntent.RefreshAuditEvents -> onRefreshAuditEvents()
+            ChatIntent.RefreshDevices -> onRefreshDevices()
+            is ChatIntent.RevokeDevice -> onRevokeDevice(intent)
             is ChatIntent.ApplyConnectionBundle -> onApplyConnectionBundle(intent)
             is ChatIntent.ApplyConnectionLink -> onApplyConnectionLink(intent)
             is ChatIntent.StageConnectionLink -> onStageConnectionLink(intent)

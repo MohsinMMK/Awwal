@@ -29,3 +29,17 @@ test('postgres import script drops legacy pairing token plaintext secrets', asyn
   assert.match(source, /secret:\s*''/);
   assert.doesNotMatch(source, /secret:\s*token\.secret/);
 });
+
+test('device and recovery stores persist hashes without plaintext credentials', async () => {
+  const fileSource = await readSource('store/fileStore.js');
+  const postgresSource = await readSource('store/postgresStore.js');
+
+  assert.match(fileSource, /secretHash: device\.secretHash/);
+  assert.match(fileSource, /codeHash: entry\.codeHash/);
+  assert.doesNotMatch(fileSource, /gatewayApiKey: entry\.gatewayApiKey/);
+  assert.doesNotMatch(fileSource, /deviceToken:/);
+  assert.match(postgresSource, /secret_hash TEXT NOT NULL/);
+  assert.match(postgresSource, /code_hash TEXT PRIMARY KEY/);
+  assert.doesNotMatch(postgresSource, /device_token TEXT/);
+  assert.match(postgresSource, /UPDATE setup_codes SET gateway_api_key = ''/);
+});

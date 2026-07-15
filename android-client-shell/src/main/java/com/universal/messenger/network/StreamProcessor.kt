@@ -5,6 +5,7 @@ import com.universal.messenger.model.AgentFrame
 import com.universal.messenger.model.AgentRuntimeCapabilities
 import com.universal.messenger.model.FrameType
 import io.ktor.client.*
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.call.body
 import io.ktor.client.plugins.sse.*
 import io.ktor.client.request.*
@@ -128,7 +129,11 @@ data class SetupConnectHermesResponse(
 @Serializable
 data class SetupCodeRedeemResponse(
     val gatewayUrl: String,
-    val gatewayApiKey: String,
+    val gatewayApiKey: String = "",
+    val gatewayId: String = "",
+    val deviceId: String = "",
+    val deviceToken: String = "",
+    val scopes: List<String> = emptyList(),
     val agentId: String = "hermes",
     val connectHermes: Boolean = true
 )
@@ -178,10 +183,30 @@ data class AuditEventListResponse(
     val events: List<AuditEventDto> = emptyList()
 )
 
+@Serializable
+data class DeviceSummaryDto(
+    val deviceId: String,
+    val label: String,
+    val accountId: String = "",
+    val scopes: List<String> = emptyList(),
+    val createdAt: Long,
+    val lastSeenAt: Long? = null,
+    val revokedAt: Long? = null
+)
+
+@Serializable
+data class DeviceListResponse(val devices: List<DeviceSummaryDto> = emptyList())
+
 enum class StreamSourceMode {
     LOCAL_MOCK,
     GATEWAY_WITH_FALLBACK,
     GATEWAY_STRICT
+}
+
+enum class GatewayProbeResult {
+    ONLINE,
+    UNAUTHENTICATED,
+    OFFLINE
 }
 
 class StreamProcessor(
@@ -211,19 +236,39 @@ class StreamProcessor(
     }
 
     suspend fun probeGatewayHealth(): Boolean {
+        return probeGatewayStatus() == GatewayProbeResult.ONLINE
+    }
+
+    suspend fun probeGatewayStatus(): GatewayProbeResult {
         val baseUrl = currentGatewayBaseUrl().trimEnd('/')
-        return runCatching {
+        return try {
             client.get("$baseUrl/api/setup/discover").body<SetupDiscoverResponse>()
-            true
-        }.onFailure { error ->
+            GatewayProbeResult.ONLINE
+        } catch (error: Throwable) {
             error.rethrowIfCancellation()
             Log.w("StreamProcessor", "Authenticated gateway probe failed: ${error.message}")
-        }.getOrDefault(false)
+            if (error is ClientRequestException && error.response.status.value in setOf(401, 403)) {
+                GatewayProbeResult.UNAUTHENTICATED
+            } else {
+                GatewayProbeResult.OFFLINE
+            }
+        }
     }
 
     suspend fun fetchSetupDiscover(): SetupDiscoverResponse {
         val baseUrl = currentGatewayBaseUrl().trimEnd('/')
         return client.get("$baseUrl/api/setup/discover").body()
+    }
+
+    suspend fun fetchDevices(): List<DeviceSummaryDto> {
+        val baseUrl = currentGatewayBaseUrl().trimEnd('/')
+        return client.get("$baseUrl/api/devices").body<DeviceListResponse>().devices
+    }
+
+    suspend fun revokeDevice(deviceId: String) {
+        require(deviceId.matches(Regex("[0-9a-fA-F-]{36}")))
+        val baseUrl = currentGatewayBaseUrl().trimEnd('/')
+        client.delete("$baseUrl/api/devices/$deviceId")
     }
 
     suspend fun connectHermesViaGateway(): ConnectedAgentDto {
@@ -251,17 +296,32 @@ class StreamProcessor(
         for (baseUrl in listOf(confirmedBaseUrl)) {
             if (baseUrl.isBlank()) continue
             try {
-                val response: SetupCodeRedeemResponse =
+                val response: SetupCodeRedeemResponse = try {
+                    setupClient.post("$baseUrl/api/setup/local-exchange") {
+                        contentType(ContentType.Application.Json)
+                        setBody(buildJsonObject {
+                            put("code", normalizedCode)
+                            put("label", "Recovered Awwal Android")
+                        })
+                    }.body()
+                } catch (localRecoveryError: Throwable) {
+                    localRecoveryError.rethrowIfCancellation()
                     setupClient.get("$baseUrl/api/setup/codes/$normalizedCode").body()
+                }
                 val redeemedBaseUrl = GatewayUrlPolicy.normalizeBaseUrl(response.gatewayUrl)
                     ?: throw IllegalStateException("Setup response contains an invalid gateway URL.")
                 if (redeemedBaseUrl != baseUrl) {
                     throw SecurityException("Setup response origin does not match the confirmed gateway.")
                 }
-                if (response.gatewayApiKey.isBlank()) {
+                val credential = response.deviceToken.ifBlank { response.gatewayApiKey }
+                if (credential.isBlank()) {
                     throw IllegalStateException("Setup response did not include a gateway access key.")
                 }
-                return response.copy(gatewayUrl = redeemedBaseUrl)
+                return response.copy(
+                    gatewayUrl = redeemedBaseUrl,
+                    gatewayApiKey = credential,
+                    deviceToken = response.deviceToken.ifBlank { credential }
+                )
             } catch (error: Throwable) {
                 error.rethrowIfCancellation()
                 lastError = error

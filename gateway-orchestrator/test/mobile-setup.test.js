@@ -9,7 +9,16 @@ const BRIDGE_KEY = 'bridge-setup-test-key';
 const createHarness = () => {
   const app = express();
   app.use(express.json());
-  const db = { agents: new Map(), sessions: new Map(), setupCodes: new Map() };
+  const db = {
+    agents: new Map(),
+    sessions: new Map(),
+    setupCodes: new Map(),
+    devices: new Map(),
+    gatewayIdentity: {
+      gatewayId: 'b979c684-82ed-48b6-8f48-b3cae3d53b27',
+      ownerAccountId: '4d26d97c-7f58-44d9-8775-da2308d55034'
+    }
+  };
   let persistedCodes = [];
 
   const sanitizeAgent = (agent) => ({
@@ -39,6 +48,8 @@ const createHarness = () => {
     config: {
       port: 3000,
       gatewayApiKey: GATEWAY_KEY,
+      gatewayId: db.gatewayIdentity.gatewayId,
+      ownerAccountId: db.gatewayIdentity.ownerAccountId,
       publicGatewayBaseUrl: 'https://awwal.test',
       hermesBridge: {
         enabled: true,
@@ -103,7 +114,7 @@ test('setup discover requires gateway auth', async () => {
 });
 
 test('setup code redeem is single use', async () => {
-  const { app } = createHarness();
+  const { app, db } = createHarness();
   const server = app.listen(0);
   const port = server.address().port;
   try {
@@ -119,7 +130,12 @@ test('setup code redeem is single use', async () => {
     assert.equal(redeemed.status, 200);
     const bundle = await redeemed.json();
     assert.equal(bundle.gatewayUrl, 'https://awwal.test');
-    assert.equal(bundle.gatewayApiKey, GATEWAY_KEY);
+    assert.match(bundle.gatewayApiKey, /^awd_/);
+    assert.equal(bundle.gatewayApiKey, bundle.deviceToken);
+    assert.notEqual(bundle.gatewayApiKey, GATEWAY_KEY);
+    assert.equal(bundle.gatewayId, 'b979c684-82ed-48b6-8f48-b3cae3d53b27');
+    assert.equal(db.devices.get(bundle.deviceId).secretHash.length, 64);
+    assert.equal(JSON.stringify(db.devices.get(bundle.deviceId)).includes(bundle.deviceToken), false);
     assert.equal(bundle.agentId, 'hermes');
 
     const second = await fetch(`http://127.0.0.1:${port}/api/setup/codes/${code}`);
@@ -160,13 +176,16 @@ test('setup codes persist until redeemed', async () => {
     assert.equal(created.status, 201);
     const { code } = await created.json();
     assert.equal(getPersistedCodes().length, 1);
-    assert.equal(getPersistedCodes()[0].code, code);
+    assert.notEqual(getPersistedCodes()[0].code, code);
+    assert.match(getPersistedCodes()[0].code, /^[a-f0-9]{64}$/);
+    assert.equal(JSON.stringify(getPersistedCodes()[0]).includes(GATEWAY_KEY), false);
 
     const saved = getPersistedCodes()[0];
     db.setupCodes.clear();
     db.setupCodes.set(saved.code, {
+      codeHash: saved.code,
       gatewayUrl: saved.gatewayUrl,
-      gatewayApiKey: saved.gatewayApiKey,
+      label: saved.label,
       agentId: saved.agentId,
       expiresAt: saved.expiresAt
     });

@@ -5,7 +5,6 @@ name: CI
 
 permissions:
   contents: read
-  packages: write
 
 on:
   push:
@@ -24,6 +23,22 @@ jobs:
     defaults:
       run:
         working-directory: gateway-orchestrator
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: awwal_gateway
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: awwal_gateway_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U awwal_gateway -d awwal_gateway_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_GATEWAY_DATABASE_URL: postgresql://awwal_gateway:test-only@127.0.0.1:5432/awwal_gateway_test
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,6 +55,60 @@ jobs:
 
       - name: Run gateway unit tests
         run: npm test
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
+
+  cloud:
+    name: Cloud control-plane tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloud-control-plane
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: awwal_cloud
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: awwal_cloud_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U awwal_cloud -d awwal_cloud_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://awwal_cloud:test-only@127.0.0.1:5432/awwal_cloud_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cloud-control-plane/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run control-plane tests
+        run: npm test
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
+
+      - name: Validate installer and CLI syntax
+        run: bash -n public/install.sh && bash -n public/awwal-cli
+
+      - name: Verify installer pins the bundled CLI
+        run: |
+          expected=$(sed -n 's/^CLI_SHA256=//p' public/install.sh)
+          actual=$(sha256sum public/awwal-cli | awk '{print $1}')
+          test "$expected" = "$actual"
 
   android:
     name: Android unit tests + debug build
@@ -61,16 +130,13 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Run unit tests
-        run: ./gradlew testDebug --no-daemon
-
-      - name: Verify debug build
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Test, lint, and build debug APK
+        run: ./gradlew testDebug lintDebug assembleDebug --no-daemon
 
   integration:
     name: Gateway smoke (test.sh)
     runs-on: ubuntu-latest
-    needs: [gateway, android]
+    needs: [gateway, cloud, android]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -108,12 +174,22 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     needs: [gateway, integration]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3.9.2
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -123,10 +199,78 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and publish immutable image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: gateway-orchestrator
           push: true
           tags: ghcr.io/mohsinmmk/awwal-gateway:${{ github.sha }}
+          platforms: linux/amd64
+          sbom: true
+          provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Sign gateway image digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/mohsinmmk/awwal-gateway@${DIGEST}"
+
+  cloud-image:
+    name: Publish Awwal Cloud image and signed installer
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: [cloud, gateway-image]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3.9.2
+
+      - name: Pin the published Gateway digest in the installer
+        working-directory: cloud-control-plane
+        env:
+          GATEWAY_DIGEST: ${{ needs.gateway-image.outputs.digest }}
+        run: |
+          test -n "$GATEWAY_DIGEST"
+          sed -i "s#^GATEWAY_IMAGE_DEFAULT=.*#GATEWAY_IMAGE_DEFAULT=ghcr.io/mohsinmmk/awwal-gateway@${GATEWAY_DIGEST}#" public/install.sh
+
+      - name: Sign installer and CLI blobs
+        working-directory: cloud-control-plane
+        run: |
+          cosign sign-blob --yes --bundle public/install.sh.sigstore.json public/install.sh
+          cosign sign-blob --yes --bundle public/awwal-cli.sigstore.json public/awwal-cli
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish immutable cloud image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: cloud-control-plane
+          push: true
+          tags: ghcr.io/mohsinmmk/awwal-cloud:${{ github.sha }}
+          platforms: linux/amd64
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Sign cloud image digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/mohsinmmk/awwal-cloud@${DIGEST}"

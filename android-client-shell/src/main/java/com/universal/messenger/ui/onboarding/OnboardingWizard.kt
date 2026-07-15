@@ -122,6 +122,7 @@ fun OnboardingWizardDialog(
     val isGatewayOnline = uiState.gatewayConnectionStatus == GatewayConnectionStatus.Online
     val gatewayAccessVerified = isGatewayOnline && (
         uiState.gatewayApiKey.isNotBlank() ||
+            uiState.gatewayUsesDeviceCredential ||
             GatewayUrlPolicy.isApprovedLocalDevelopmentBaseUrl(uiState.gatewayBaseUrl)
         )
     val selectedAgentReady = gatewayAccessVerified && (

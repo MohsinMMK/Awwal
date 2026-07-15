@@ -10,6 +10,7 @@ class SettingsPresentationTest {
         assertEquals("Unknown", gatewayStatusShortLabel(GatewayConnectionStatus.Unknown))
         assertEquals("Checking", gatewayStatusShortLabel(GatewayConnectionStatus.Checking))
         assertEquals("Online", gatewayStatusShortLabel(GatewayConnectionStatus.Online))
+        assertEquals("Reconnect", gatewayStatusShortLabel(GatewayConnectionStatus.NeedsReconnect))
         assertEquals("Offline", gatewayStatusShortLabel(GatewayConnectionStatus.Offline))
     }
 }

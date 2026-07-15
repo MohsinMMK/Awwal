@@ -53,11 +53,13 @@ export function createPostgresStore(databaseUrl) {
         CREATE TABLE IF NOT EXISTS setup_codes (
           code TEXT PRIMARY KEY,
           gateway_url TEXT NOT NULL,
-          gateway_api_key TEXT NOT NULL,
+          gateway_api_key TEXT NOT NULL DEFAULT '',
           agent_id TEXT NOT NULL DEFAULT 'hermes',
           expires_at BIGINT NOT NULL
         )
       `);
+      await pool.query("ALTER TABLE setup_codes ALTER COLUMN gateway_api_key SET DEFAULT ''");
+      await pool.query("UPDATE setup_codes SET gateway_api_key = '' WHERE gateway_api_key <> ''");
       await pool.query(`
         CREATE TABLE IF NOT EXISTS connected_agents (
           agent_id TEXT PRIMARY KEY,
@@ -76,8 +78,51 @@ export function createPostgresStore(databaseUrl) {
           validated_at TEXT NOT NULL
         )
       `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS awwal_devices (
+          device_id TEXT PRIMARY KEY,
+          label TEXT NOT NULL,
+          account_id TEXT NOT NULL DEFAULT '',
+          secret_hash TEXT NOT NULL,
+          scopes JSONB NOT NULL DEFAULT '[]'::jsonb,
+          created_at BIGINT NOT NULL,
+          last_seen_at BIGINT,
+          revoked_at BIGINT
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS used_pairing_grants (
+          jti TEXT PRIMARY KEY,
+          expires_at BIGINT NOT NULL
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS local_setup_codes (
+          code_hash TEXT PRIMARY KEY,
+          gateway_url TEXT NOT NULL,
+          label TEXT NOT NULL,
+          expires_at BIGINT NOT NULL
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS gateway_identity (
+          singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+          gateway_id TEXT NOT NULL DEFAULT '',
+          owner_account_id TEXT NOT NULL DEFAULT '',
+          enrolled_at TEXT
+        )
+      `);
     },
-    async load({ pairingTokens, agents, auditEvents, setupCodes }, { sanitizeCapabilities }) {
+    async load({
+      pairingTokens,
+      agents,
+      auditEvents,
+      setupCodes,
+      devices,
+      usedGrants,
+      localSetupCodes,
+      gatewayIdentity
+    }, { sanitizeCapabilities }) {
       const { rows } = await pool.query(
         'SELECT * FROM pairing_tokens WHERE revoked_at IS NULL ORDER BY created_at ASC'
       );
@@ -95,19 +140,66 @@ export function createPostgresStore(databaseUrl) {
         const codeRows = await pool.query('SELECT * FROM setup_codes WHERE expires_at > $1', [now]);
         setupCodes.clear();
         codeRows.rows.forEach((row) => {
+          if (!/^[a-f0-9]{64}$/.test(row.code)) return;
           setupCodes.set(row.code, {
+            codeHash: row.code,
             gatewayUrl: row.gateway_url,
-            gatewayApiKey: row.gateway_api_key,
+            label: 'Awwal setup device',
             agentId: row.agent_id || 'hermes',
             expiresAt: Number(row.expires_at)
           });
         });
       }
-      if (!agents) return;
-      const agentRows = await pool.query('SELECT * FROM connected_agents ORDER BY validated_at ASC');
-      agents.clear();
-      agentRows.rows.forEach((row) => {
-        agents.set(row.agent_id, {
+      if (devices) {
+        const deviceRows = await pool.query('SELECT * FROM awwal_devices WHERE revoked_at IS NULL ORDER BY created_at ASC');
+        devices.clear();
+        deviceRows.rows.forEach((row) => {
+          devices.set(row.device_id, {
+            deviceId: row.device_id,
+            label: row.label,
+            accountId: row.account_id || '',
+            secretHash: row.secret_hash,
+            scopes: Array.isArray(row.scopes) ? row.scopes : [],
+            createdAt: Number(row.created_at),
+            lastSeenAt: row.last_seen_at == null ? null : Number(row.last_seen_at),
+            revokedAt: null
+          });
+        });
+      }
+      const now = Date.now();
+      if (usedGrants) {
+        await pool.query('DELETE FROM used_pairing_grants WHERE expires_at <= $1', [now]);
+        const grantRows = await pool.query('SELECT * FROM used_pairing_grants WHERE expires_at > $1', [now]);
+        usedGrants.clear();
+        grantRows.rows.forEach((row) => usedGrants.set(row.jti, Number(row.expires_at)));
+      }
+      if (localSetupCodes) {
+        await pool.query('DELETE FROM local_setup_codes WHERE expires_at <= $1', [now]);
+        const localRows = await pool.query('SELECT * FROM local_setup_codes WHERE expires_at > $1', [now]);
+        localSetupCodes.clear();
+        localRows.rows.forEach((row) => {
+          localSetupCodes.set(row.code_hash, {
+            codeHash: row.code_hash,
+            gatewayUrl: row.gateway_url,
+            label: row.label,
+            expiresAt: Number(row.expires_at)
+          });
+        });
+      }
+      if (gatewayIdentity) {
+        const identityResult = await pool.query('SELECT * FROM gateway_identity WHERE singleton = TRUE LIMIT 1');
+        const row = identityResult.rows[0];
+        if (row) {
+          gatewayIdentity.gatewayId ||= row.gateway_id || '';
+          gatewayIdentity.ownerAccountId ||= row.owner_account_id || '';
+          gatewayIdentity.enrolledAt ||= row.enrolled_at || null;
+        }
+      }
+      if (agents) {
+        const agentRows = await pool.query('SELECT * FROM connected_agents ORDER BY validated_at ASC');
+        agents.clear();
+        agentRows.rows.forEach((row) => {
+          agents.set(row.agent_id, {
           agentId: row.agent_id,
           name: row.name,
           avatarUrl: row.avatar_url || '',
@@ -122,10 +214,20 @@ export function createPostgresStore(databaseUrl) {
           actionUrl: row.action_url,
           commandUrl: row.command_url,
           validatedAt: row.validated_at
+          });
         });
-      });
+      }
     },
-    async persist({ pairingTokens, agents, auditEvents, setupCodes }) {
+    async persist({
+      pairingTokens,
+      agents,
+      auditEvents,
+      setupCodes,
+      devices,
+      usedGrants,
+      localSetupCodes,
+      gatewayIdentity
+    }) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -212,7 +314,7 @@ export function createPostgresStore(databaseUrl) {
                  gateway_api_key = EXCLUDED.gateway_api_key,
                  agent_id = EXCLUDED.agent_id,
                  expires_at = EXCLUDED.expires_at`,
-              [code, entry.gatewayUrl, entry.gatewayApiKey, entry.agentId || 'hermes', entry.expiresAt]
+              [code, entry.gatewayUrl, '', entry.agentId || 'hermes', entry.expiresAt]
             );
           }
         }
@@ -264,6 +366,83 @@ export function createPostgresStore(databaseUrl) {
               ]
             );
           }
+        }
+        if (devices) {
+          const activeDeviceIds = Array.from(devices.values())
+            .filter((device) => !device.revokedAt)
+            .map((device) => device.deviceId);
+          if (activeDeviceIds.length === 0) {
+            await client.query('DELETE FROM awwal_devices WHERE revoked_at IS NULL');
+          } else {
+            await client.query(
+              'DELETE FROM awwal_devices WHERE revoked_at IS NULL AND device_id <> ALL($1::text[])',
+              [activeDeviceIds]
+            );
+          }
+          for (const device of devices.values()) {
+            if (device.revokedAt) continue;
+            await client.query(
+              `INSERT INTO awwal_devices (
+                device_id, label, account_id, secret_hash, scopes, created_at, last_seen_at, revoked_at
+              ) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,NULL)
+              ON CONFLICT (device_id) DO UPDATE SET
+                label = EXCLUDED.label,
+                account_id = EXCLUDED.account_id,
+                secret_hash = EXCLUDED.secret_hash,
+                scopes = EXCLUDED.scopes,
+                created_at = EXCLUDED.created_at,
+                last_seen_at = EXCLUDED.last_seen_at,
+                revoked_at = NULL`,
+              [
+                device.deviceId,
+                device.label,
+                device.accountId || '',
+                device.secretHash,
+                JSON.stringify(device.scopes || []),
+                device.createdAt,
+                device.lastSeenAt
+              ]
+            );
+          }
+        }
+        if (usedGrants) {
+          const now = Date.now();
+          await client.query('DELETE FROM used_pairing_grants WHERE expires_at <= $1', [now]);
+          for (const [jti, expiresAt] of usedGrants.entries()) {
+            if (Number(expiresAt) <= now) continue;
+            await client.query(
+              `INSERT INTO used_pairing_grants (jti, expires_at) VALUES ($1,$2)
+               ON CONFLICT (jti) DO UPDATE SET expires_at = EXCLUDED.expires_at`,
+              [jti, expiresAt]
+            );
+          }
+        }
+        if (localSetupCodes) {
+          const now = Date.now();
+          await client.query('DELETE FROM local_setup_codes');
+          for (const entry of localSetupCodes.values()) {
+            if (Number(entry.expiresAt) <= now) continue;
+            await client.query(
+              `INSERT INTO local_setup_codes (code_hash, gateway_url, label, expires_at)
+               VALUES ($1,$2,$3,$4)`,
+              [entry.codeHash, entry.gatewayUrl, entry.label, entry.expiresAt]
+            );
+          }
+        }
+        if (gatewayIdentity) {
+          await client.query(
+            `INSERT INTO gateway_identity (singleton, gateway_id, owner_account_id, enrolled_at)
+             VALUES (TRUE,$1,$2,$3)
+             ON CONFLICT (singleton) DO UPDATE SET
+               gateway_id = EXCLUDED.gateway_id,
+               owner_account_id = EXCLUDED.owner_account_id,
+               enrolled_at = EXCLUDED.enrolled_at`,
+            [
+              gatewayIdentity.gatewayId || '',
+              gatewayIdentity.ownerAccountId || '',
+              gatewayIdentity.enrolledAt || null
+            ]
+          );
         }
         await client.query('COMMIT');
       } catch (error) {

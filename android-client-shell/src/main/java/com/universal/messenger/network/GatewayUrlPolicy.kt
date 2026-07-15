@@ -18,10 +18,23 @@ data class GatewayOrigin(
 }
 
 object GatewayConnectionIdentity {
-    fun id(baseUrl: String, apiKey: String): String {
+    /** Stable identity for device credentials. Token rotation must not move local conversations. */
+    fun id(gatewayId: String): String = digest("gateway\u0000${gatewayId.trim().lowercase()}")
+
+    /** Legacy identity retained only long enough to migrate 1.0.x local data. */
+    fun legacyId(baseUrl: String, apiKey: String): String {
         val normalized = GatewayUrlPolicy.normalizeBaseUrl(baseUrl).orEmpty()
+        // This byte-for-byte matches the identity shipped in 1.0.x. Changing it would
+        // orphan the Room rows that must be re-keyed after the master-key exchange.
+        return digest("$normalized\u0000${apiKey.trim()}")
+    }
+
+    @Deprecated("Use id(gatewayId) for device credentials or legacyId for migration")
+    fun id(baseUrl: String, apiKey: String): String = legacyId(baseUrl, apiKey)
+
+    private fun digest(value: String): String {
         val bytes = MessageDigest.getInstance("SHA-256")
-            .digest("$normalized\u0000${apiKey.trim()}".toByteArray(Charsets.UTF_8))
+            .digest(value.toByteArray(Charsets.UTF_8))
         return bytes.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 }

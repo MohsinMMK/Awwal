@@ -60,7 +60,8 @@ class AgentRetryWorker(
             }
             val normalizedBaseUrl = GatewayUrlPolicy.normalizeBaseUrl(baseUrl)
             val configId = normalizedBaseUrl?.let {
-                GatewayConnectionIdentity.id(it, apiKey)
+                config.gatewayId?.let(GatewayConnectionIdentity::id)
+                    ?: GatewayConnectionIdentity.legacyId(it, apiKey)
             }
             return normalizedBaseUrl to configId
         }

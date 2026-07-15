@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const serializePairingToken = (token) => ({
@@ -20,10 +20,10 @@ const serializeAuditEvent = (event) => ({
   details: event.details || {}
 });
 
-const serializeSetupCode = (code, entry) => ({
-  code,
+const serializeSetupCode = (codeHash, entry) => ({
+  codeHash,
   gatewayUrl: entry.gatewayUrl,
-  gatewayApiKey: entry.gatewayApiKey,
+  label: entry.label,
   agentId: entry.agentId,
   expiresAt: entry.expiresAt
 });
@@ -45,10 +45,37 @@ const serializeConnectedAgent = (agent) => ({
   validatedAt: agent.validatedAt
 });
 
+const serializeDevice = (device) => ({
+  deviceId: device.deviceId,
+  label: device.label,
+  accountId: device.accountId || '',
+  secretHash: device.secretHash,
+  scopes: device.scopes || [],
+  createdAt: device.createdAt,
+  lastSeenAt: device.lastSeenAt || null,
+  revokedAt: device.revokedAt || null
+});
+
+const serializeLocalSetupCode = (entry) => ({
+  codeHash: entry.codeHash,
+  gatewayUrl: entry.gatewayUrl,
+  label: entry.label,
+  expiresAt: entry.expiresAt
+});
+
 export function createFileStore(filePath) {
   return {
     kind: 'file',
-    async load({ pairingTokens, agents, auditEvents, setupCodes }, { sanitizeCapabilities }) {
+    async load({
+      pairingTokens,
+      agents,
+      auditEvents,
+      setupCodes,
+      devices,
+      usedGrants,
+      localSetupCodes,
+      gatewayIdentity
+    }, { sanitizeCapabilities }) {
       try {
         const store = JSON.parse(readFileSync(filePath, 'utf8'));
         if (Array.isArray(store.pairingTokens)) {
@@ -76,11 +103,13 @@ export function createFileStore(filePath) {
         if (Array.isArray(store.setupCodes) && setupCodes) {
           const now = Date.now();
           store.setupCodes.forEach((entry) => {
-            if (!entry?.code || !entry?.gatewayUrl || !entry?.gatewayApiKey || !entry?.expiresAt) return;
+            const codeHash = String(entry?.codeHash || entry?.code || '');
+            if (!/^[a-f0-9]{64}$/.test(codeHash) || !entry?.gatewayUrl || !entry?.expiresAt) return;
             if (now > entry.expiresAt) return;
-            setupCodes.set(entry.code, {
+            setupCodes.set(codeHash, {
+              codeHash,
               gatewayUrl: entry.gatewayUrl,
-              gatewayApiKey: entry.gatewayApiKey,
+              label: String(entry.label || 'Awwal setup device'),
               agentId: entry.agentId || 'hermes',
               expiresAt: Number(entry.expiresAt)
             });
@@ -107,13 +136,62 @@ export function createFileStore(filePath) {
             });
           });
         }
+        if (Array.isArray(store.devices) && devices) {
+          store.devices.forEach((device) => {
+            if (!device?.deviceId || !device?.secretHash || device.revokedAt) return;
+            devices.set(device.deviceId, {
+              deviceId: device.deviceId,
+              label: String(device.label || 'Awwal device'),
+              accountId: String(device.accountId || ''),
+              secretHash: device.secretHash,
+              scopes: Array.isArray(device.scopes) ? device.scopes.map(String) : ['gateway:access'],
+              createdAt: Number(device.createdAt) || Date.now(),
+              lastSeenAt: device.lastSeenAt ? Number(device.lastSeenAt) : null,
+              revokedAt: null
+            });
+          });
+        }
+        if (Array.isArray(store.usedGrants) && usedGrants) {
+          const now = Date.now();
+          store.usedGrants.forEach((entry) => {
+            if (entry?.jti && Number(entry.expiresAt) > now) {
+              usedGrants.set(String(entry.jti), Number(entry.expiresAt));
+            }
+          });
+        }
+        if (Array.isArray(store.localSetupCodes) && localSetupCodes) {
+          const now = Date.now();
+          store.localSetupCodes.forEach((entry) => {
+            if (!entry?.codeHash || Number(entry.expiresAt) <= now) return;
+            localSetupCodes.set(entry.codeHash, {
+              codeHash: entry.codeHash,
+              gatewayUrl: String(entry.gatewayUrl || ''),
+              label: String(entry.label || 'Recovered Awwal device'),
+              expiresAt: Number(entry.expiresAt)
+            });
+          });
+        }
+        if (store.gatewayIdentity && gatewayIdentity) {
+          gatewayIdentity.gatewayId ||= String(store.gatewayIdentity.gatewayId || '');
+          gatewayIdentity.ownerAccountId ||= String(store.gatewayIdentity.ownerAccountId || '');
+          gatewayIdentity.enrolledAt ||= store.gatewayIdentity.enrolledAt || null;
+        }
       } catch (error) {
         if (error.code !== 'ENOENT') {
           console.warn(`[store:file] Unable to load ${filePath}: ${error.message}`);
         }
       }
     },
-    async persist({ pairingTokens, agents, auditEvents, setupCodes }) {
+    async persist({
+      pairingTokens,
+      agents,
+      auditEvents,
+      setupCodes,
+      devices,
+      usedGrants,
+      localSetupCodes,
+      gatewayIdentity
+    }) {
       const now = Date.now();
       const activeSetupCodes = setupCodes
         ? Array.from(setupCodes.entries())
@@ -121,17 +199,34 @@ export function createFileStore(filePath) {
           .map(([code, entry]) => serializeSetupCode(code, entry))
         : [];
       const store = {
-        version: 4,
+        version: 5,
         pairingTokens: Array.from(pairingTokens.values()).map(serializePairingToken),
         connectedAgents: agents ? Array.from(agents.values()).map(serializeConnectedAgent) : [],
         auditEvents: Array.isArray(auditEvents) ? auditEvents.slice(0, 250).map(serializeAuditEvent) : [],
-        setupCodes: activeSetupCodes
+        setupCodes: activeSetupCodes,
+        devices: devices ? Array.from(devices.values()).filter((device) => !device.revokedAt).map(serializeDevice) : [],
+        usedGrants: usedGrants
+          ? Array.from(usedGrants.entries())
+            .filter(([, expiresAt]) => Number(expiresAt) > now)
+            .map(([jti, expiresAt]) => ({ jti, expiresAt }))
+          : [],
+        localSetupCodes: localSetupCodes
+          ? Array.from(localSetupCodes.values())
+            .filter((entry) => Number(entry.expiresAt) > now)
+            .map(serializeLocalSetupCode)
+          : [],
+        gatewayIdentity: gatewayIdentity || null
       };
       mkdirSync(dirname(filePath), { recursive: true });
-      writeFileSync(filePath, `${JSON.stringify(store, null, 2)}\n`, {
+      const tempPath = `${filePath}.${process.pid}.tmp`;
+      writeFileSync(tempPath, `${JSON.stringify(store, null, 2)}\n`, {
         encoding: 'utf8',
         mode: 0o600
       });
+      const descriptor = openSync(tempPath, 'r');
+      fsyncSync(descriptor);
+      closeSync(descriptor);
+      renameSync(tempPath, filePath);
       chmodSync(filePath, 0o600);
     }
   };

@@ -1178,6 +1178,30 @@ internal open class FakeChatDao(
             sessions.value.count { it.gatewayConfigId == gatewayConfigId } +
             agents.value.count { it.gatewayConfigId == gatewayConfigId }
 
+    override suspend fun rekeyMessages(oldId: String, newId: String) {
+        messages.update { rows ->
+            rows.map { if (it.gatewayConfigId == oldId) it.copy(gatewayConfigId = newId) else it }
+        }
+    }
+
+    override suspend fun rekeyThoughts(oldId: String, newId: String) {
+        thoughts.update { rows ->
+            rows.map { if (it.gatewayConfigId == oldId) it.copy(gatewayConfigId = newId) else it }
+        }
+    }
+
+    override suspend fun rekeySessions(oldId: String, newId: String) {
+        sessions.update { rows ->
+            rows.map { if (it.gatewayConfigId == oldId) it.copy(gatewayConfigId = newId) else it }
+        }
+    }
+
+    override suspend fun rekeyAgents(oldId: String, newId: String) {
+        agents.update { rows ->
+            rows.map { if (it.gatewayConfigId == oldId) it.copy(gatewayConfigId = newId) else it }
+        }
+    }
+
     override suspend fun deleteDevMockAgents(gatewayConfigId: String) {
         val agentIds = getDevMockAgentIds(gatewayConfigId)
         if (agentIds.isEmpty()) return

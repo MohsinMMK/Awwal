@@ -60,6 +60,7 @@ fun buildProductionReadinessReport(
             status = when (uiState.gatewayConnectionStatus) {
                 GatewayConnectionStatus.Online -> ReadinessStatus.Ready
                 GatewayConnectionStatus.Checking -> ReadinessStatus.InProgress
+                GatewayConnectionStatus.NeedsReconnect -> ReadinessStatus.NeedsSetup
                 GatewayConnectionStatus.Offline -> ReadinessStatus.NeedsSetup
                 GatewayConnectionStatus.Unknown -> ReadinessStatus.NeedsSetup
             },
@@ -282,6 +283,7 @@ private fun gatewayReachableDetail(uiState: ChatUiState): String {
     return when (uiState.gatewayConnectionStatus) {
         GatewayConnectionStatus.Online -> "Gateway responded at $base."
         GatewayConnectionStatus.Checking -> "Checking $base…"
+        GatewayConnectionStatus.NeedsReconnect -> "The VPS is online, but this phone must sign in again or use local recovery."
         GatewayConnectionStatus.Offline -> "Cannot reach $base. Verify URL, TLS, and VPS service."
         GatewayConnectionStatus.Unknown -> "Tap Check connection to probe the gateway."
     }

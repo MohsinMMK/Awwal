@@ -100,6 +100,7 @@ class SetupRedemptionSecurityTest {
         }
 
         assertTrue(result.isFailure)
-        assertEquals(listOf("new.example"), requestedHosts)
+        assertEquals(listOf("new.example", "new.example"), requestedHosts)
+        assertTrue(requestedHosts.none { it == "current.example" })
     }
 }

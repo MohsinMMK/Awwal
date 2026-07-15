@@ -179,12 +179,14 @@ private fun AgentsEmptyState(
     val statusLabel = when (gatewayStatus) {
         GatewayConnectionStatus.Online -> stringResource(R.string.agents_gateway_online_empty)
         GatewayConnectionStatus.Checking -> stringResource(R.string.agents_gateway_checking)
+        GatewayConnectionStatus.NeedsReconnect -> "This phone needs to reconnect"
         GatewayConnectionStatus.Offline -> stringResource(R.string.agents_gateway_offline)
         GatewayConnectionStatus.Unknown -> stringResource(R.string.agents_gateway_unknown)
     }
     val statusColor = when (gatewayStatus) {
         GatewayConnectionStatus.Online -> LocalHermesTokens.current.semantic.success
-        GatewayConnectionStatus.Offline -> MaterialTheme.colorScheme.error
+        GatewayConnectionStatus.Offline,
+        GatewayConnectionStatus.NeedsReconnect -> MaterialTheme.colorScheme.error
         GatewayConnectionStatus.Checking,
         GatewayConnectionStatus.Unknown -> MaterialTheme.colorScheme.outline
     }

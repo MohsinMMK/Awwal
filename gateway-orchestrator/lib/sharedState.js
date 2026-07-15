@@ -10,19 +10,40 @@ export const db = {
   sessions: new Map(),
   pairingTokens: new Map(),
   auditEvents: [],
-  setupCodes: new Map()
+  setupCodes: new Map(),
+  devices: new Map(),
+  usedGrants: new Map(),
+  localSetupCodes: new Map(),
+  gatewayIdentity: {
+    gatewayId: config.gatewayId,
+    ownerAccountId: config.ownerAccountId,
+    enrolledAt: null
+  }
 };
 
 export let pairingStore = null;
+let persistQueue = Promise.resolve();
+
+const persistentState = () => ({
+  pairingTokens: db.pairingTokens,
+  agents: db.agents,
+  auditEvents: db.auditEvents,
+  setupCodes: config.persistSetupCodes ? db.setupCodes : null,
+  devices: db.devices,
+  usedGrants: db.usedGrants,
+  localSetupCodes: db.localSetupCodes,
+  gatewayIdentity: db.gatewayIdentity
+});
+
+export const persistAuthState = () => {
+  if (!pairingStore) return Promise.resolve();
+  persistQueue = persistQueue.then(() => pairingStore.persist(persistentState()));
+  return persistQueue;
+};
 
 export const savePersistentStore = () => {
   if (!pairingStore) return;
-  pairingStore.persist({
-    pairingTokens: db.pairingTokens,
-    agents: db.agents,
-    auditEvents: db.auditEvents,
-    setupCodes: config.persistSetupCodes ? db.setupCodes : null
-  }).catch((error) => {
+  persistAuthState().catch((error) => {
     console.error(`[store] Persist failed: ${error.message}`);
   });
 };
@@ -33,7 +54,11 @@ export const loadPersistentStore = async () => {
     pairingTokens: db.pairingTokens,
     agents: db.agents,
     auditEvents: db.auditEvents,
-    setupCodes: config.persistSetupCodes ? db.setupCodes : null
+    setupCodes: config.persistSetupCodes ? db.setupCodes : null,
+    devices: db.devices,
+    usedGrants: db.usedGrants,
+    localSetupCodes: db.localSetupCodes,
+    gatewayIdentity: db.gatewayIdentity
   }, { sanitizeCapabilities });
   console.log(`[store] Loaded pairing tokens and agents via ${pairingStore.kind}`);
 };

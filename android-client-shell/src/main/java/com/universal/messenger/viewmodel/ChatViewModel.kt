@@ -11,6 +11,8 @@ import com.universal.messenger.network.ConnectedAgentDto
 import com.universal.messenger.network.ConnectionBundleParser
 import com.universal.messenger.network.GatewayUrlPolicy
 import com.universal.messenger.network.GatewayConnectionIdentity
+import com.universal.messenger.network.GatewayCredentialBundle
+import com.universal.messenger.network.GatewayProbeResult
 import com.universal.messenger.network.SetupDiscoverResponse
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.prefs.GatewayPreferences
@@ -68,7 +70,8 @@ class ChatViewModel(
     private var gatewayConfigRevision: Long = 0L
     private var installedGatewayBaseUrl: String = resolvedDefaultGatewayBaseUrl
     private var installedGatewayApiKey: String = defaultGatewayApiKey
-    private var installedGatewayConfigId: String = GatewayConnectionIdentity.id(
+    private var installedGatewayDeviceId: String? = null
+    private var installedGatewayConfigId: String = GatewayConnectionIdentity.legacyId(
         resolvedDefaultGatewayBaseUrl,
         defaultGatewayApiKey
     )
@@ -137,6 +140,8 @@ class ChatViewModel(
             onResetGatewayApiKey = { resetGatewayApiKey() },
             onRefreshGatewayConnectionStatus = { refreshGatewayConnectionStatus() },
             onRefreshAuditEvents = { refreshAuditEvents() },
+            onRefreshDevices = { refreshDevices() },
+            onRevokeDevice = { revokeDevice(it.deviceId) },
             onApplyConnectionBundle = { applyConnectionBundle(it.gatewayUrl, it.gatewayApiKey, it.agentId) },
             onApplyConnectionLink = { applyConnectionLink(it.rawLink) },
             onStageConnectionLink = { stageConnectionLink(it.rawLink) },
@@ -214,7 +219,14 @@ class ChatViewModel(
                             config.baseUrlOverride == null -> defaultGatewayApiKey
                             else -> ""
                         }
-                        runCatching { installGatewayCredentials(effectiveUrl, effectiveKey) }
+                        runCatching {
+                            installGatewayCredentials(
+                                baseUrl = effectiveUrl,
+                                apiKey = effectiveKey,
+                                gatewayId = config.gatewayId,
+                                deviceId = config.deviceId
+                            )
+                        }
                             .onFailure { error ->
                                 _uiState.update {
                                     it.copy(error = "Stored gateway configuration is invalid: ${error.message}")
@@ -564,6 +576,8 @@ class ChatViewModel(
     private suspend fun installGatewayCredentials(
         baseUrl: String,
         apiKey: String,
+        gatewayId: String? = null,
+        deviceId: String? = null,
         activationAllowed: () -> Boolean = { true },
         persistCredentials: suspend () -> Unit = {}
     ) {
@@ -572,6 +586,8 @@ class ChatViewModel(
             installGatewayCredentialsLocked(
                 baseUrl = baseUrl,
                 apiKey = apiKey,
+                gatewayId = gatewayId,
+                deviceId = deviceId,
                 activationAllowed = activationAllowed,
                 persistCredentials = persistCredentials
             )
@@ -580,9 +596,32 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * Activates a verified, origin-bound device token. The preferences write and Room identity
+     * migration complete before the legacy operator credential is no longer reachable by the app.
+     */
+    suspend fun activateDeviceCredential(bundle: GatewayCredentialBundle) {
+        installGatewayCredentials(
+            baseUrl = bundle.gatewayUrl,
+            apiKey = bundle.deviceToken,
+            gatewayId = bundle.gatewayId,
+            deviceId = bundle.deviceId,
+            persistCredentials = {
+                gatewayPreferences?.setDeviceCredentialsOverride(
+                    url = bundle.gatewayUrl,
+                    gatewayId = bundle.gatewayId,
+                    deviceId = bundle.deviceId,
+                    deviceToken = bundle.deviceToken
+                )
+            }
+        )
+    }
+
     private suspend fun installGatewayCredentialsLocked(
         baseUrl: String,
         apiKey: String,
+        gatewayId: String?,
+        deviceId: String?,
         activationAllowed: () -> Boolean,
         persistCredentials: suspend () -> Unit
     ) {
@@ -597,13 +636,17 @@ class ChatViewModel(
         ) {
             throw IllegalArgumentException("A gateway access key is required for HTTPS connections.")
         }
-        val nextGatewayConfigId = GatewayConnectionIdentity.id(normalizedUrl, normalizedKey)
+        val normalizedGatewayId = gatewayId?.trim()?.takeIf { it.isNotEmpty() }
+        val nextGatewayConfigId = normalizedGatewayId?.let(GatewayConnectionIdentity::id)
+            ?: GatewayConnectionIdentity.legacyId(normalizedUrl, normalizedKey)
         val isInitialHydration = !gatewayConfigurationReady
         val previousGatewayBaseUrl = installedGatewayBaseUrl
         val previousGatewayConfigId = installedGatewayConfigId
         val credentialsMatch =
             installedGatewayBaseUrl == normalizedUrl &&
-            installedGatewayApiKey == normalizedKey
+            installedGatewayApiKey == normalizedKey &&
+            installedGatewayDeviceId == deviceId &&
+            installedGatewayConfigId == nextGatewayConfigId
         if (!activationAllowed()) throw CancellationException("Superseded gateway activation")
         if (!isInitialHydration && credentialsMatch) {
             persistCredentials()
@@ -613,7 +656,13 @@ class ChatViewModel(
             return
         }
 
-        val configurationChanged = !isInitialHydration && !credentialsMatch
+        val configurationChanged = !isInitialHydration && (
+            installedGatewayBaseUrl != normalizedUrl ||
+                installedGatewayConfigId != nextGatewayConfigId
+            )
+        val shouldRekeyGatewayData = configurationChanged &&
+            installedGatewayBaseUrl == normalizedUrl &&
+            normalizedGatewayId != null
         val hasLegacyData = chatDao.countLegacyGatewayRows() > 0
         if (hasLegacyData) {
             check(chatDao.countGatewayRows(nextGatewayConfigId) == 0) {
@@ -623,6 +672,7 @@ class ChatViewModel(
         val previousPersistedConfig = gatewayPreferences?.connectionConfig?.first()
         if (!activationAllowed()) throw CancellationException("Superseded gateway activation")
         var gatewayCommitCompleted = false
+        var rekeyedGatewayData = false
         gatewayTransitionInProgress = true
         gatewayConfigRevision++
         try {
@@ -663,10 +713,17 @@ class ChatViewModel(
                     }
                     throw CancellationException("Superseded gateway activation")
                 }
+                if (shouldRekeyGatewayData) {
+                    rekeyedGatewayData = chatDao.rekeyGatewayData(
+                        oldId = previousGatewayConfigId,
+                        newId = nextGatewayConfigId
+                    )
+                }
                 gatewayAuthProvider.setCredentials(normalizedUrl, normalizedKey)
                 streamProcessor.updateGatewayBaseUrl(normalizedUrl)
                 installedGatewayBaseUrl = normalizedUrl
                 installedGatewayApiKey = normalizedKey
+                installedGatewayDeviceId = deviceId
                 installedGatewayConfigId = nextGatewayConfigId
                 gatewayConfigurationReady = true
                 runtimeAgentIds = emptySet()
@@ -675,7 +732,9 @@ class ChatViewModel(
                 _uiState.update { state ->
                     state.copy(
                         gatewayBaseUrl = normalizedUrl,
-                        gatewayApiKey = normalizedKey,
+                        gatewayApiKey = if (normalizedGatewayId == null) normalizedKey else "",
+                        gatewayUsesDeviceCredential = normalizedGatewayId != null,
+                        currentGatewayDeviceId = deviceId,
                         gatewayConnectionStatus = GatewayConnectionStatus.Unknown,
                         setupDiscover = null,
                         setupDiscoverError = null,
@@ -716,7 +775,7 @@ class ChatViewModel(
                         retryScheduler?.invoke(message.id, normalizedUrl, nextGatewayConfigId)
                     }
                 }
-                if (configurationChanged) {
+                if (configurationChanged && !rekeyedGatewayData) {
                     chatDao.blockPendingMessagesForGatewayChange(previousGatewayConfigId)
                 }
             }
@@ -724,6 +783,9 @@ class ChatViewModel(
             val ownsActivation = activationAllowed()
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 if (!gatewayCommitCompleted) {
+                    if (previousPersistedConfig != null) {
+                        gatewayPreferences?.restoreConnectionConfig(previousPersistedConfig)
+                    }
                     gatewayConfigurationReady = !isInitialHydration
                     gatewayConfigIdFlow.value = installedGatewayConfigId.takeUnless { isInitialHydration }
                     if (configurationChanged) {
@@ -815,19 +877,82 @@ class ChatViewModel(
                 if (revision != gatewayConfigRevision) return@update it
                 it.copy(gatewayConnectionStatus = GatewayConnectionStatus.Checking)
             }
-            val online = runCatching { streamProcessor.probeGatewayHealth() }.getOrDefault(false)
+            val result = runCatching { streamProcessor.probeGatewayStatus() }
+                .getOrDefault(GatewayProbeResult.OFFLINE)
             _uiState.update {
                 if (revision != gatewayConfigRevision) return@update it
                 it.copy(
-                    gatewayConnectionStatus = if (online) {
-                        GatewayConnectionStatus.Online
-                    } else {
-                        GatewayConnectionStatus.Offline
+                    gatewayConnectionStatus = when (result) {
+                        GatewayProbeResult.ONLINE -> GatewayConnectionStatus.Online
+                        GatewayProbeResult.UNAUTHENTICATED -> GatewayConnectionStatus.NeedsReconnect
+                        GatewayProbeResult.OFFLINE -> GatewayConnectionStatus.Offline
                     }
                 )
             }
-            if (online && revision == gatewayConfigRevision) {
+            if (result == GatewayProbeResult.ONLINE && revision == gatewayConfigRevision) {
                 refreshSetupDiscover(revision)
+            }
+        }
+    }
+
+    private fun refreshDevices() {
+        val revision = gatewayConfigRevision
+        launchConnectionScoped {
+            _uiState.update { it.copy(devicesLoading = true, devicesError = null) }
+            try {
+                val devices = streamProcessor.fetchDevices()
+                _uiState.update {
+                    if (revision != gatewayConfigRevision) it else it.copy(
+                        devices = devices,
+                        devicesLoading = false,
+                        devicesError = null
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update {
+                    if (revision != gatewayConfigRevision) it else it.copy(
+                        devicesLoading = false,
+                        devicesError = error.message ?: "Unable to load devices."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun revokeDevice(deviceId: String) {
+        val revision = gatewayConfigRevision
+        launchConnectionScoped {
+            _uiState.update { it.copy(devicesLoading = true, devicesError = null) }
+            try {
+                streamProcessor.revokeDevice(deviceId)
+                if (deviceId == installedGatewayDeviceId) {
+                    _uiState.update {
+                        if (revision != gatewayConfigRevision) it else it.copy(
+                            devices = it.devices.filterNot { device -> device.deviceId == deviceId },
+                            devicesLoading = false,
+                            gatewayConnectionStatus = GatewayConnectionStatus.NeedsReconnect
+                        )
+                    }
+                    return@launchConnectionScoped
+                }
+                val devices = streamProcessor.fetchDevices()
+                _uiState.update {
+                    if (revision != gatewayConfigRevision) it else it.copy(
+                        devices = devices,
+                        devicesLoading = false
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update {
+                    if (revision != gatewayConfigRevision) it else it.copy(
+                        devicesLoading = false,
+                        devicesError = error.message ?: "Unable to revoke device."
+                    )
+                }
             }
         }
     }
@@ -1123,12 +1248,31 @@ class ChatViewModel(
                     gatewayBaseHint = parsed.gatewayUrl
                 )
                 if (generation != setupAttemptGeneration) return@launch
-                applyConnectionBundleInternal(
-                    gatewayUrl = redeemed.gatewayUrl,
-                    gatewayApiKey = redeemed.gatewayApiKey,
-                    agentId = redeemed.agentId,
-                    setupGeneration = generation
-                )
+                if (
+                    redeemed.gatewayId.isNotBlank() &&
+                    redeemed.deviceId.isNotBlank() &&
+                    redeemed.deviceToken.isNotBlank()
+                ) {
+                    activateDeviceCredential(
+                        GatewayCredentialBundle(
+                            gatewayId = redeemed.gatewayId,
+                            gatewayUrl = redeemed.gatewayUrl,
+                            deviceId = redeemed.deviceId,
+                            deviceToken = redeemed.deviceToken,
+                            scopes = redeemed.scopes,
+                            agentId = redeemed.agentId,
+                            connectHermes = redeemed.connectHermes
+                        )
+                    )
+                    _uiState.update { it.copy(isLoading = false, error = null) }
+                } else {
+                    applyConnectionBundleInternal(
+                        gatewayUrl = redeemed.gatewayUrl,
+                        gatewayApiKey = redeemed.gatewayApiKey,
+                        agentId = redeemed.agentId,
+                        setupGeneration = generation
+                    )
+                }
                 _uiState.update {
                     if (generation != setupAttemptGeneration) return@update it
                     it.copy(pendingConnectionLink = null)

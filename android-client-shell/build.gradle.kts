@@ -22,6 +22,10 @@ val keystoreProperties = Properties().apply {
 val gatewayApiKey = providers.gradleProperty("awwal.gateway.apiKey").getOrElse("")
 val gatewayUrlOverride = providers.gradleProperty("awwal.gateway.url").getOrElse("")
 val defaultGatewayUrl = gatewayUrlOverride.ifBlank { "http://10.0.2.2:3000" }
+val cloudUrl = providers.gradleProperty("awwal.cloud.url")
+    .getOrElse("https://cloud.awwal.khanect.com")
+val cloudGoogleWebClientId = providers.gradleProperty("awwal.cloud.googleWebClientId")
+    .getOrElse("")
 val mockStreamFallbackOverride = providers.gradleProperty("awwal.allowMockStreamFallback").orNull
 fun mockStreamFallbackValue(defaultValue: Boolean): String =
     (mockStreamFallbackOverride?.toBooleanStrictOrNull() ?: defaultValue).toString()
@@ -62,10 +66,12 @@ android {
         applicationId = "com.universal.messenger"
         minSdk = 26
         targetSdk = 37
-        versionCode = 25
-        versionName = "1.0.25"
+        versionCode = 26
+        versionName = "1.1.0"
         buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$defaultGatewayUrl\"")
         buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
+        buildConfigField("String", "AWWAL_CLOUD_URL", "\"$cloudUrl\"")
+        buildConfigField("String", "AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID", "\"$cloudGoogleWebClientId\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -165,6 +171,9 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.datastore:datastore-preferences:1.2.1")
     implementation("androidx.security:security-crypto:1.1.0")
+    implementation("androidx.credentials:credentials:1.7.0-alpha02")
+    implementation("androidx.credentials:credentials-play-services-auth:1.7.0-alpha02")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.0")
     implementation("androidx.camera:camera-camera2:1.6.1")
     implementation("androidx.camera:camera-lifecycle:1.6.1")
     implementation("androidx.camera:camera-view:1.6.1")

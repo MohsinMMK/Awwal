@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import express from 'express';
+import test from 'node:test';
+import {
+  authenticateDeviceToken,
+  createDeviceCredential,
+  createLocalRecoveryCode,
+  consumeLocalRecoveryCode
+} from '../lib/deviceCredentials.js';
+import { createPairingGrantVerifier } from '../lib/pairingGrantVerifier.js';
+import { db } from '../lib/sharedState.js';
+import { registerDeviceRoutes } from '../routes/devices.js';
+
+const resetDeviceState = () => {
+  db.devices.clear();
+  db.usedGrants.clear();
+  db.localSetupCodes.clear();
+  db.auditEvents.splice(0, db.auditEvents.length);
+  db.gatewayIdentity.gatewayId = '';
+  db.gatewayIdentity.ownerAccountId = '';
+  db.gatewayIdentity.enrolledAt = null;
+};
+
+test('device token plaintext is returned once and only its hash is retained', () => {
+  const devices = new Map();
+  const created = createDeviceCredential({ devices, label: 'Pixel' });
+  const stored = devices.get(created.device.deviceId);
+
+  assert.match(created.token, /^awd_/);
+  assert.ok(stored.secretHash);
+  assert.equal(JSON.stringify(stored).includes(created.token), false);
+  assert.equal(authenticateDeviceToken({ devices, token: created.token })?.deviceId, stored.deviceId);
+  assert.equal(authenticateDeviceToken({ devices, token: `${created.token}bad` }), null);
+});
+
+test('an explicitly empty grant scope set never expands to owner access', () => {
+  const devices = new Map();
+  const created = createDeviceCredential({ devices, scopes: [] });
+  assert.deepEqual(created.device.scopes, []);
+  assert.deepEqual(authenticateDeviceToken({ devices, token: created.token }).scopes, []);
+});
+
+test('local recovery codes are hashed, expire, and can only be consumed once', () => {
+  const localSetupCodes = new Map();
+  const created = createLocalRecoveryCode({
+    localSetupCodes,
+    gatewayUrl: 'https://gateway.test',
+    now: 1000,
+    ttlMs: 5000
+  });
+  const stored = Array.from(localSetupCodes.values())[0];
+
+  assert.equal(JSON.stringify(stored).includes(created.code), false);
+  assert.ok(consumeLocalRecoveryCode({ localSetupCodes, code: created.code, now: 2000 }));
+  assert.equal(consumeLocalRecoveryCode({ localSetupCodes, code: created.code, now: 2000 }), null);
+
+  const expired = createLocalRecoveryCode({ localSetupCodes, gatewayUrl: 'https://gateway.test', now: 1000, ttlMs: 5 });
+  assert.equal(consumeLocalRecoveryCode({ localSetupCodes, code: expired.code, now: 2000 }), null);
+});
+
+test('EdDSA pairing grants enforce issuer, audience, owner, lifetime, and signature', async () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const publicJwk = publicKey.export({ format: 'jwk' });
+  const issuer = 'https://cloud.awwal.test';
+  const gatewayId = crypto.randomUUID();
+  const ownerId = crypto.randomUUID();
+  const now = 1_800_000_000;
+
+  const sign = (overrides = {}) => {
+    const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', kid: 'test-key', typ: 'awwal-pairing+jwt' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({
+      iss: issuer,
+      aud: gatewayId,
+      sub: ownerId,
+      jti: crypto.randomUUID(),
+      deviceId: crypto.randomUUID(),
+      iat: now,
+      exp: now + 60,
+      scopes: ['gateway:read'],
+      ...overrides
+    })).toString('base64url');
+    const signed = `${header}.${payload}`;
+    return `${signed}.${crypto.sign(null, Buffer.from(signed), privateKey).toString('base64url')}`;
+  };
+
+  const verify = createPairingGrantVerifier({
+    issuer,
+    gatewayId,
+    ownerAccountId: ownerId,
+    jwksUrl: `${issuer}/.well-known/jwks.json`,
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ keys: [{ ...publicJwk, kid: 'test-key', alg: 'EdDSA', use: 'sig' }] })
+    })
+  });
+
+  const claims = await verify(sign(), { now: now * 1000 });
+  assert.equal(claims.sub, ownerId);
+  await assert.rejects(() => verify(sign({ aud: crypto.randomUUID() }), { now: now * 1000 }), /different gateway/);
+  await assert.rejects(() => verify(sign({ sub: crypto.randomUUID() }), { now: now * 1000 }), /owner/);
+  await assert.rejects(() => verify(sign({ exp: now + 61 }), { now: now * 1000 }), /lifetime/);
+  await assert.rejects(() => verify(sign({ iat: now + 10, exp: now + 60 }), { now: now * 1000 }), /lifetime/);
+});
+
+test('cloud grant exchange is single use and the issued token can manage devices', async () => {
+  resetDeviceState();
+  const gatewayId = crypto.randomUUID();
+  const ownerId = crypto.randomUUID();
+  const jti = crypto.randomUUID();
+  const deviceId = crypto.randomUUID();
+  db.gatewayIdentity.gatewayId = gatewayId;
+  db.gatewayIdentity.ownerAccountId = ownerId;
+
+  const app = express();
+  app.use(express.json());
+  registerDeviceRoutes(app, {
+    verifyPairingGrant: async () => ({
+      jti,
+      sub: ownerId,
+      deviceId,
+      exp: Math.floor(Date.now() / 1000) + 60,
+      scopes: ['gateway:read', 'owner:manage']
+    })
+  });
+  const server = app.listen(0);
+  const port = server.address().port;
+  try {
+    const first = await fetch(`http://127.0.0.1:${port}/api/setup/exchange`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant: 'signed-test-grant', label: 'Pixel' })
+    });
+    assert.equal(first.status, 201);
+    const bundle = await first.json();
+    assert.equal(bundle.gatewayId, gatewayId);
+    assert.match(bundle.deviceToken, /^awd_/);
+    assert.equal(Object.hasOwn(bundle, 'gatewayApiKey'), false);
+
+    const replay = await fetch(`http://127.0.0.1:${port}/api/setup/exchange`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant: 'signed-test-grant' })
+    });
+    assert.equal(replay.status, 409);
+
+    const listed = await fetch(`http://127.0.0.1:${port}/api/devices`, {
+      headers: { Authorization: `Bearer ${bundle.deviceToken}` }
+    });
+    assert.equal(listed.status, 200);
+    const devices = await listed.json();
+    assert.equal(devices.devices.length, 1);
+    assert.equal(JSON.stringify(devices).includes('secretHash'), false);
+  } finally {
+    server.close();
+    resetDeviceState();
+  }
+});
