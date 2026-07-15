@@ -303,29 +303,25 @@ class ChatViewModelSessionTest {
             )
         )
         val viewModel = createViewModel(dao)
-        advanceUntilIdle()
-        assertTrue(
+        waitForCondition {
             viewModel.uiState.value.messages.any {
                 it is ChatMessage.AgentText && it.text == "Only gateway A can see this"
             }
-        )
+        }
 
         viewModel.handleIntent(
             ChatIntent.UpdateGatewayCredentials("http://127.0.0.1:3001", "")
         )
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.messages.isEmpty())
+        waitForCondition { viewModel.uiState.value.messages.isEmpty() }
 
         viewModel.handleIntent(
             ChatIntent.UpdateGatewayCredentials("http://10.0.2.2:3000", "")
         )
-        advanceUntilIdle()
-
-        assertTrue(
+        waitForCondition {
             viewModel.uiState.value.messages.any {
                 it is ChatMessage.AgentText && it.text == "Only gateway A can see this"
             }
-        )
+        }
     }
 
     @Test
