@@ -62,6 +62,23 @@ const signInWithEmail = async (harness, email = 'owner@example.com') => {
   return completed.json();
 };
 
+test('signed-out dashboard renders with Google-only authentication', async () => {
+  const store = createMemoryStore();
+  await store.init();
+  const built = createCloudApp({ config: baseConfig, store });
+  const server = built.app.listen(0);
+  const port = server.address().port;
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /Continue with Google/);
+    assert.doesNotMatch(html, /Email magic link/);
+  } finally {
+    server.close();
+  }
+});
+
 test('magic links are single-use and refresh tokens rotate', async () => {
   const harness = await startHarness();
   try {

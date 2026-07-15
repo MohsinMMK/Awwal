@@ -89,12 +89,13 @@ export const createCloudApp = ({
     privateKey: keys.privateKey,
     keyId: config.pairingKeyId
   });
+  const resolvedMailer = mailer || createMailer({ smtp: config.smtp });
 
   registerAuthRoutes(app, {
     config,
     store,
     authService,
-    mailer: mailer || createMailer({ smtp: config.smtp }),
+    mailer: resolvedMailer,
     googleClient,
     rateLimiter: apiRateLimiter
   });
@@ -164,7 +165,7 @@ export const createCloudApp = ({
       account,
       gateways,
       signupMode: config.signupMode,
-      emailEnabled: mailer.configured
+      emailEnabled: resolvedMailer.configured
     }));
   });
 
