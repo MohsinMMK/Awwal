@@ -11,8 +11,8 @@ if [ -d "$source_dir" ]; then
     fi
   done
 fi
-chown -R node:node "$runtime_dir"
 chmod 0700 "$runtime_dir"
 find "$runtime_dir" -type f -exec chmod 0600 {} \;
+chown -R node:node "$runtime_dir"
 
 exec su-exec node:node "$@"
