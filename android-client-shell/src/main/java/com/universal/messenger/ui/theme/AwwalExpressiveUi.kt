@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -216,15 +217,21 @@ fun AwwalExpressiveLoadingIndicator(
     label: String,
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
-    color: Color = MaterialTheme.colorScheme.primary
+    color: Color = MaterialTheme.colorScheme.primary,
+    announce: Boolean = false
 ) {
+    val accessibilityModifier = if (announce) {
+        Modifier.semantics {
+            liveRegion = LiveRegionMode.Polite
+            stateDescription = label
+        }
+    } else {
+        Modifier.clearAndSetSemantics { }
+    }
     LoadingIndicator(
         modifier = modifier
             .size(size)
-            .semantics {
-                liveRegion = LiveRegionMode.Polite
-                stateDescription = label
-            },
+            .then(accessibilityModifier),
         color = color
     )
 }

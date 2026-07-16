@@ -6,14 +6,15 @@ import com.universal.messenger.db.AgentSessionEntity
 import com.universal.messenger.model.AgentRuntimeCapabilities
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
+import com.universal.messenger.model.RunActivityUiState
 import com.universal.messenger.model.StreamingState
-import com.universal.messenger.model.ThoughtDisplayMode
-import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.network.DeviceSummaryDto
 import com.universal.messenger.network.SetupDiscoverResponse
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class PendingActionApproval(
     val action: String,
     val payload: Map<String, String>,
@@ -27,7 +28,7 @@ data class PendingActionApproval(
 
 data class ChatStreamState(
     val messages: List<ChatMessage> = emptyList(),
-    val activeThoughts: List<ThoughtFramePayload> = emptyList(),
+    val runActivity: RunActivityUiState? = null,
     val activeGenerativeUi: JsonObject? = null,
     val streamingText: String = "",
     val streamingState: StreamingState = StreamingState.Idle,
@@ -37,7 +38,6 @@ data class ChatStreamState(
     val pendingShareText: String? = null,
     val pendingShareAttachment: InputAttachment? = null,
     val composerDrafts: Map<String, String> = emptyMap(),
-    val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     val activeRunId: String? = null
 )
 
@@ -88,7 +88,7 @@ data class GatewayState(
 
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
-    val activeThoughts: List<ThoughtFramePayload> = emptyList(),
+    val runActivity: RunActivityUiState? = null,
     val activeGenerativeUi: JsonObject? = null,
     val streamingText: String = "",
     val streamingState: StreamingState = StreamingState.Idle,
@@ -104,7 +104,6 @@ data class ChatUiState(
     val lastGeneratedPairingToken: String? = null,
     val activeAgentCommands: List<InputCommandChip> = emptyList(),
     val activeAgentRuntimeCapabilities: AgentRuntimeCapabilities = AgentRuntimeCapabilities(),
-    val thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
     val gatewayBaseUrl: String = "",
     val defaultGatewayBaseUrl: String = "",
     val gatewayApiKey: String = "",
@@ -138,7 +137,7 @@ data class ChatUiState(
     val chatStreamState: ChatStreamState
         get() = ChatStreamState(
             messages = messages,
-            activeThoughts = activeThoughts,
+            runActivity = runActivity,
             activeGenerativeUi = activeGenerativeUi,
             streamingText = streamingText,
             streamingState = streamingState,
@@ -148,7 +147,6 @@ data class ChatUiState(
             pendingShareText = pendingShareText,
             pendingShareAttachment = pendingShareAttachment,
             composerDrafts = composerDrafts,
-            thoughtDisplayMode = thoughtDisplayMode,
             activeRunId = activeRunId
         )
 

@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.ui.input.HermesInputBar
+import com.universal.messenger.ui.input.ComposerActionsUiState
 
 @Composable
 fun ChatInputAnchor(
@@ -32,11 +33,6 @@ fun ChatInputAnchor(
         placeholder = placeholder,
         attachments = attachments,
         isStreaming = isStreaming,
-        onAddAttachment = onAttachClick,
-        onPickPhoto = onPickPhoto,
-        onPickDocument = onPickDocument,
-        canPickPhoto = canPickPhoto,
-        canPickDocument = canPickDocument,
         composerEnabled = composerEnabled,
         draftKey = draftKey,
         text = text,
@@ -44,7 +40,7 @@ fun ChatInputAnchor(
         onRemoveAttachment = onRemoveAttachment,
         onSend = onSendClick,
         onStop = onStopClick,
-        commands = commands,
+        actions = ComposerActionsUiState(commands = commands),
         onVoiceMockClick = onVoiceMockClick,
         agentName = agentName,
         modifier = modifier

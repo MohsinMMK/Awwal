@@ -28,11 +28,11 @@ import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.model.StreamingState
-import com.universal.messenger.model.ThoughtDisplayMode
-import com.universal.messenger.model.ThoughtFramePayload
+import com.universal.messenger.model.RunActivityUiState
+import com.universal.messenger.model.RunPhaseUi
 import com.universal.messenger.model.isActive
 import com.universal.messenger.model.visibleText
-import com.universal.messenger.ui.CognitivePipeline
+import com.universal.messenger.ui.RunActivityRow
 import com.universal.messenger.ui.GenerativeUiRenderer
 import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
 import com.universal.messenger.ui.states.OfflineModeBanner
@@ -49,46 +49,47 @@ fun ChatTimeline(
     flightPayload: JsonObject? = null,
     cardPayloads: List<JsonObject> = emptyList(),
     fileOcrPayload: JsonObject? = null,
-    thoughts: List<ThoughtFramePayload> = emptyList(),
+    runActivity: RunActivityUiState? = null,
+    isRunPolling: Boolean = false,
     streamingState: StreamingState = StreamingState.Idle,
     offlineModeState: OfflineModeState = OfflineModeState(),
     noAgentSelectedState: NoAgentSelectedState? = null,
     onChooseAgent: () -> Unit = {},
     onSuggestionClick: (String) -> Unit = {},
-    thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
-    onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
     onRetryMessage: ((Int) -> Unit)? = null,
+    onRetryRun: ((Int) -> Unit)? = null,
+    onCheckRun: ((Int) -> Unit)? = null,
     onDeleteMessage: ((Int) -> Unit)? = null,
     onCopied: (() -> Unit)? = null,
     assistantDisplayName: String = "Assistant",
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
     val tokens = LocalHermesTokens.current
-    val displaysTransientResponse = streamingState.isActive() ||
-        (streamingState is StreamingState.Error && streamingState.text.isNotBlank())
-    val displayItems = if (displaysTransientResponse) {
-        timelineItems + ChatTimelineItem.Bubble(
+    val restoredPartialResponse = runActivity
+        ?.takeIf { it.phase in setOf(RunPhaseUi.RECONNECTING, RunPhaseUi.FAILED, RunPhaseUi.STOPPED) }
+        ?.partialResponse
+        ?.takeIf { partial -> !timelineItems.hasAssistantResponseAfterPrompt(runActivity.messageId, partial) }
+        .orEmpty()
+    val responseText = streamingState.visibleText().ifBlank { restoredPartialResponse }
+    val showsTransientResponse = shouldRenderTransientResponse(streamingState, restoredPartialResponse)
+    val historyItems = timelineItems.withRunActivity(runActivity)
+    val streamingItem = if (showsTransientResponse) {
+        ChatTimelineItem.Bubble(
             ChatMessageUi(
                 id = "streaming-assistant",
                 author = ChatMessageAuthor.Assistant,
-                text = streamingState.visibleText(),
+                text = responseText,
                 timestamp = "now",
-                isStreaming = true,
+                isStreaming = streamingState.isActive(),
+                showStreamingCursor = streamingState.isActive() &&
+                    (streamingState as? StreamingState.Streaming)?.cursorVisible != false &&
+                    runActivity?.phase != RunPhaseUi.RECONNECTING,
                 authorLabel = assistantDisplayName
             )
         )
     } else {
-        timelineItems
-    }
-    val streamingItem = (displayItems.lastOrNull() as? ChatTimelineItem.Bubble)
-        ?.takeIf { it.message.isStreaming }
-    val historyItems = if (streamingItem != null) displayItems.dropLast(1) else displayItems
-    val showThoughts = when (thoughtDisplayMode) {
-        ThoughtDisplayMode.Hidden -> false
-        ThoughtDisplayMode.LivePipeline -> thoughts.isNotEmpty()
-        ThoughtDisplayMode.CollapsedLogs,
-        ThoughtDisplayMode.FullTimeline -> thoughts.isNotEmpty()
+        null
     }
 
     Box(
@@ -102,7 +103,10 @@ fun ChatTimeline(
                 .widthIn(max = 720.dp)
                 .testTag(ChatTestTags.Timeline)
                 .semantics {
-                    collectionInfo = CollectionInfo(rowCount = displayItems.size, columnCount = 1)
+                    collectionInfo = CollectionInfo(
+                        rowCount = historyItems.size + if (streamingItem != null) 1 else 0,
+                        columnCount = 1
+                    )
                 },
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.md),
             contentPadding = PaddingValues(
@@ -141,6 +145,17 @@ fun ChatTimeline(
                                 onCopied = onCopied
                             )
                             is ChatTimelineItem.CommandEvent -> CommandEventRow(text = item.text)
+                            is ChatTimelineItem.RunActivity -> RunActivityRow(
+                                activity = item.activity,
+                                hasVisibleReply = responseText.isNotBlank(),
+                                isPolling = isRunPolling,
+                                onRetry = onRetryRun?.let { retry ->
+                                    { retry(item.activity.messageId) }
+                                },
+                                onCheckRun = onCheckRun?.let { check ->
+                                    { check(item.activity.messageId) }
+                                }
+                            )
                             is ChatTimelineItem.SduiCard -> GenerativeUiRenderer(
                                 schema = item.schema,
                                 onActionClick = onUiAction
@@ -148,20 +163,11 @@ fun ChatTimeline(
                         }
                     }
                 }
-            } else if (noAgentSelectedState == null && displayItems.isEmpty()) {
+            } else if (noAgentSelectedState == null && historyItems.isEmpty() && streamingItem == null) {
                 item(key = "empty-timeline") {
                     timelineItem {
                         EmptyTimelinePlaceholder(onSuggestionClick = onSuggestionClick)
                     }
-                }
-            }
-
-            if (noAgentSelectedState == null && showThoughts) {
-                item(key = "active-thought-pipeline-${thoughts.size}-${thoughts.last().state}") {
-                    CognitivePipeline(
-                        thoughts = thoughts,
-                        displayMode = thoughtDisplayMode
-                    )
                 }
             }
 
@@ -173,26 +179,6 @@ fun ChatTimeline(
                         onDeleteMessage = onDeleteMessage,
                         onCopied = onCopied
                     )
-                }
-            }
-
-            if (streamingState is StreamingState.Stopped) {
-                item(key = "streaming-stopped") {
-                    Surface(
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer,
-                        shape = androidx.compose.material3.MaterialTheme.shapes.extraLarge
-                    ) {
-                        Text(
-                            text = if (streamingState.upstreamStopConfirmed) {
-                                "Response stopped"
-                            } else {
-                                "Local stream ended; upstream stop was unavailable"
-                            },
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(tokens.spacing.md)
-                        )
-                    }
                 }
             }
 
@@ -224,6 +210,49 @@ fun ChatTimeline(
             }
 
         }
+    }
+}
+
+internal fun shouldRenderTransientResponse(
+    streamingState: StreamingState,
+    restoredPartialResponse: String = ""
+): Boolean =
+    (streamingState.visibleText().isNotBlank() || restoredPartialResponse.isNotBlank()) &&
+        (restoredPartialResponse.isNotBlank() || streamingState.isActive() ||
+            streamingState is StreamingState.Error ||
+            streamingState is StreamingState.Stopped)
+
+internal fun List<ChatTimelineItem>.hasAssistantResponseAfterPrompt(
+    messageId: Int,
+    responseText: String
+): Boolean {
+    val promptIndex = indexOfLast { item ->
+        item is ChatTimelineItem.Bubble &&
+            item.message.author == ChatMessageAuthor.User &&
+            item.message.messageId == messageId
+    }
+    if (promptIndex < 0) return false
+    return drop(promptIndex + 1).any { item ->
+        item is ChatTimelineItem.Bubble &&
+            item.message.author == ChatMessageAuthor.Assistant &&
+            item.message.text == responseText
+    }
+}
+
+internal fun List<ChatTimelineItem>.withRunActivity(
+    activity: RunActivityUiState?
+): List<ChatTimelineItem> {
+    activity ?: return this
+    val runItem = ChatTimelineItem.RunActivity(activity)
+    val promptIndex = indexOfLast { item ->
+        item is ChatTimelineItem.Bubble &&
+            item.message.author == ChatMessageAuthor.User &&
+            item.message.messageId == activity.messageId
+    }
+    return if (promptIndex >= 0) {
+        toMutableList().apply { add(promptIndex + 1, runItem) }
+    } else {
+        this + runItem
     }
 }
 

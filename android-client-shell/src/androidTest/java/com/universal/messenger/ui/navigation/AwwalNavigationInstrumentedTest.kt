@@ -21,7 +21,6 @@ import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.universal.messenger.ui.shell.AwwalAppSection
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
-import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.AwwalSetupState
@@ -80,9 +79,6 @@ class AwwalNavigationInstrumentedTest {
                             }
                             is ChatIntent.SetInboxFilter -> {
                                 uiState = uiState.copy(inboxFilter = intent.filter)
-                            }
-                            is ChatIntent.SetThoughtDisplayMode -> {
-                                uiState = uiState.copy(thoughtDisplayMode = intent.mode)
                             }
                             is ChatIntent.UpdateComposerDraft -> {
                                 val key = "${intent.agentId}:${intent.sessionId}"
@@ -150,21 +146,11 @@ class AwwalNavigationInstrumentedTest {
 
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
         composeRule.onNodeWithText("Awwal gateway").assertIsDisplayed()
-        composeRule.onNodeWithText("Agent activity").assertIsDisplayed()
+        composeRule.onNodeWithText("Delivery notifications").assertIsDisplayed()
         composeRule.onNodeWithText("Advanced").assertIsDisplayed()
         composeRule.onNodeWithText("Production readiness").assertIsNotDisplayed()
         composeRule.onNodeWithText("Gateway server").assertIsNotDisplayed()
         assertTrue(handledIntents.none { it == ChatIntent.RefreshAuditEvents })
-
-        composeRule.onNodeWithText("Agent activity").performClick()
-        composeRule.onNodeWithText("Choose how much reasoning and tool activity appears in chat.")
-            .assertIsDisplayed()
-        composeRule.onNodeWithText("Compact").performClick()
-        assertTrue(
-            handledIntents.contains(
-                ChatIntent.SetThoughtDisplayMode(ThoughtDisplayMode.CollapsedLogs)
-            )
-        )
 
         composeRule.onNodeWithText("Gateway activity").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {

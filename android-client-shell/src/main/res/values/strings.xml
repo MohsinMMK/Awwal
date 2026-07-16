@@ -31,8 +31,6 @@
     <string name="settings_checking_connection">Checking connection…</string>
     <string name="settings_check_connection_supporting">Refresh gateway and agent availability</string>
     <string name="settings_chat_section">Chat</string>
-    <string name="settings_activity_visibility_title">Agent activity</string>
-    <string name="settings_activity_visibility_sheet_supporting">Choose how much reasoning and tool activity appears in chat.</string>
     <string name="settings_delivery_notifications_title">Delivery notifications</string>
     <string name="settings_delivery_notifications_enabled">Queued and failed send alerts are enabled</string>
     <string name="settings_delivery_notifications_disabled">Allow alerts for queued and failed sends</string>

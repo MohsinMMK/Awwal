@@ -11,12 +11,14 @@ import kotlinx.coroutines.flow.flowOf
 object NoOpChatDao : ChatDao {
     private val emptyMessages: Flow<List<ChatMessageEntity>> = flowOf(emptyList())
     private val emptyThoughts: Flow<List<ThoughtEntity>> = flowOf(emptyList())
+    private val emptyAgentRun: Flow<AgentRunEntity?> = flowOf(null)
     private val emptyAgents: Flow<List<AgentEntity>> = flowOf(emptyList())
     private val emptySessions: Flow<List<AgentSessionEntity>> = flowOf(emptyList())
     private val emptyInbox: Flow<List<AgentInboxSummary>> = flowOf(emptyList())
 
     override fun getMessages(gatewayConfigId: String, agentId: String, sessionId: String): Flow<List<ChatMessageEntity>> = emptyMessages
     override fun getThoughts(gatewayConfigId: String, agentId: String, sessionId: String): Flow<List<ThoughtEntity>> = emptyThoughts
+    override fun observeLatestAgentRun(gatewayConfigId: String, agentId: String, sessionId: String): Flow<AgentRunEntity?> = emptyAgentRun
     override fun getAgents(gatewayConfigId: String): Flow<List<AgentEntity>> = emptyAgents
     override fun getSessionsForAgent(gatewayConfigId: String, agentId: String): Flow<List<AgentSessionEntity>> = emptySessions
     override fun getInboxSummaries(gatewayConfigId: String): Flow<List<AgentInboxSummary>> = emptyInbox
@@ -28,6 +30,7 @@ object NoOpChatDao : ChatDao {
     override suspend fun getRecoverableAgentRuns(gatewayConfigId: String): List<AgentRunEntity> = emptyList()
     override suspend fun restartAgentRun(localRunId: String, timestamp: Long): Int = 0
     override suspend fun updateAgentRunProgress(localRunId: String, runId: String?, phase: String, currentActivity: String?, activityStepsJson: String, partialResponse: String, terminalError: String?, updatedAt: Long): Int = 0
+    override suspend fun updateAgentRunPhase(localRunId: String, phase: String, currentActivity: String, updatedAt: Long): Int = 0
     override suspend fun markAgentRunTerminal(localRunId: String, phase: String, partialResponse: String, terminalError: String?, timestamp: Long): Int = 0
     override suspend fun getMessageById(messageId: Int, gatewayConfigId: String): ChatMessageEntity? = null
     override suspend fun getMessageByClientRequestId(gatewayConfigId: String, clientRequestId: String): ChatMessageEntity? = null

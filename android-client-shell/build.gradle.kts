@@ -66,8 +66,8 @@ android {
         applicationId = "com.universal.messenger"
         minSdk = 26
         targetSdk = 37
-        versionCode = 27
-        versionName = "1.1.1"
+        versionCode = 28
+        versionName = "1.1.2"
         buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$defaultGatewayUrl\"")
         buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
         buildConfigField("String", "AWWAL_CLOUD_URL", "\"$cloudUrl\"")
@@ -158,7 +158,7 @@ dependencies {
     val composeBomArtifact = "androidx.compose:compose-bom:2026.06.01"
     // Product decision: Awwal uses Material 3 Expressive alpha wrappers while
     // the app shell migrates to the official expressive toolbar APIs.
-    val material3ExpressiveVersion = "1.5.0-alpha23"
+    val material3ExpressiveVersion = "1.5.0-alpha24"
     val material3AdaptiveNavigationSuiteVersion = material3ExpressiveVersion
 
     // Platform Core
