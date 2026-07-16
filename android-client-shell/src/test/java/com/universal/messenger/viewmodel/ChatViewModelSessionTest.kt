@@ -46,6 +46,19 @@ class ChatViewModelSessionTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun requiredUpdateBlocksNewRunBeforeGatewaySubmission() = runTest {
+        val viewModel = createViewModel(
+            chatDao = FakeChatDao(),
+            newRunBlockReason = { "Update Awwal before starting another agent run." }
+        )
+
+        viewModel.handleIntent(ChatIntent.SendMessage("hello"))
+        advanceUntilIdle()
+
+        assertEquals("Update Awwal before starting another agent run.", viewModel.uiState.value.error)
+    }
+
+    @Test
     fun initCreatesDefaultSessionForSeededAgentWithoutSessions() = runTest {
         val dao = FakeChatDao(
             initialAgents = listOf(
@@ -705,6 +718,7 @@ class ChatViewModelSessionTest {
     private fun createViewModel(
         chatDao: ChatDao,
         retryScheduler: ((messageId: Int, gatewayBaseUrl: String, gatewayConfigId: String) -> Unit)? = null,
+        newRunBlockReason: () -> String? = { null },
         onActionCall: () -> Unit = {}
     ): ChatViewModel {
         val streamProcessor = StreamProcessor(
@@ -738,7 +752,8 @@ class ChatViewModelSessionTest {
             streamProcessor = streamProcessor,
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = chatDao,
-            retryScheduler = retryScheduler
+            retryScheduler = retryScheduler,
+            newRunBlockReason = newRunBlockReason
         )
     }
 

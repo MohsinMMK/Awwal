@@ -162,6 +162,7 @@ fun ChatIntegrationRoute(
     onVoiceMockClick: (() -> Unit)? = null,
     onShareConversation: (String) -> Unit = {},
     consumePendingShare: Boolean = true,
+    newRunsBlocked: Boolean = false,
     offlineModeState: OfflineModeState = OfflineModeState(
         enabled = false,
         label = "Agent gateway",

@@ -1,0 +1,220 @@
+name: Promote Android in-app update
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: Existing stable source release tag, for example v1.1.4
+        required: true
+        type: string
+      rollout_percent:
+        description: Deterministic stable rollout percentage
+        required: true
+        default: "10"
+        type: string
+      minimum_supported_version:
+        description: Lowest versionCode allowed to continue starting new runs
+        required: true
+        default: "1"
+        type: string
+      required_after:
+        description: RFC3339 enforcement time; required when raising the minimum
+        required: false
+        type: string
+      release_notes:
+        description: One release-note item per line
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-stable-promotion
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: android-stable-promotion
+    env:
+      PUBLIC_REPO: MohsinMMK/awwal-releases
+      SOURCE_TAG: ${{ inputs.source_tag }}
+      ROLLOUT_PERCENT: ${{ inputs.rollout_percent }}
+      MINIMUM_SUPPORTED_VERSION: ${{ inputs.minimum_supported_version }}
+      REQUIRED_AFTER: ${{ inputs.required_after }}
+      RELEASE_NOTES: ${{ inputs.release_notes }}
+    steps:
+      - name: Checkout trusted promotion code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Validate promotion request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AWWAL_RELEASES_TOKEN: ${{ secrets.AWWAL_RELEASES_TOKEN }}
+          UPDATE_SIGNING_KEY: ${{ secrets.AWWAL_UPDATE_SIGNING_PRIVATE_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$ROLLOUT_PERCENT" =~ ^[0-9]+$ ]] && ((ROLLOUT_PERCENT >= 0 && ROLLOUT_PERCENT <= 100))
+          [[ "$MINIMUM_SUPPORTED_VERSION" =~ ^[0-9]+$ ]] && ((MINIMUM_SUPPORTED_VERSION >= 1))
+          [[ -n "$AWWAL_RELEASES_TOKEN" ]] || { echo 'AWWAL_RELEASES_TOKEN is missing.' >&2; exit 1; }
+          [[ -n "$UPDATE_SIGNING_KEY" ]] || { echo 'AWWAL_UPDATE_SIGNING_PRIVATE_KEY_PEM is missing.' >&2; exit 1; }
+          meta=$(gh release view "$SOURCE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease)
+          [[ $(jq -r .tagName <<<"$meta") == "$SOURCE_TAG" ]]
+          [[ $(jq -r .isDraft <<<"$meta") == false && $(jq -r .isPrerelease <<<"$meta") == false ]]
+          git fetch --no-tags origin "refs/tags/$SOURCE_TAG:refs/tags/$SOURCE_TAG"
+          git merge-base --is-ancestor "$SOURCE_TAG^{commit}" HEAD || {
+            echo "$SOURCE_TAG is not based on the trusted main branch." >&2
+            exit 1
+          }
+
+      - name: Set up Android verification tools
+        uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4.0.1
+
+      - name: Download and verify private source release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/source"
+          gh release download "$SOURCE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/source" \
+            --pattern 'AwwalAndroidClient-*.apk' --pattern 'AwwalAndroidClient-*.apk.sha256'
+          APK=$(find "$RUNNER_TEMP/source" -maxdepth 1 -name 'AwwalAndroidClient-*.apk' -type f | head -n1)
+          CHECKSUM="$APK.sha256"
+          [[ -f "$APK" && -f "$CHECKSUM" ]]
+          (cd "$RUNNER_TEMP/source" && sha256sum -c "$(basename "$CHECKSUM")")
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apksigner.txt"
+          grep -Fq 'Number of signers: 1' "$RUNNER_TEMP/apksigner.txt"
+          grep -Fqi 'acf3cd0d4e72ba432845face619cedebd2cb9f87ab65d02330cf60acca1abb4c' "$RUNNER_TEMP/apksigner.txt"
+          BADGING=$($BT/aapt dump badging "$APK" | head -n1)
+          PACKAGE=$(sed -n "s/.*name='\([^']*\)'.*/\1/p" <<<"$BADGING")
+          VERSION_CODE=$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<<"$BADGING")
+          VERSION_NAME=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<<"$BADGING")
+          [[ "$PACKAGE" == com.universal.messenger ]]
+          [[ "$SOURCE_TAG" == "v$VERSION_NAME" ]]
+          ((MINIMUM_SUPPORTED_VERSION <= VERSION_CODE))
+          if ((MINIMUM_SUPPORTED_VERSION > 1)); then
+            [[ -n "$REQUIRED_AFTER" ]] || { echo 'required_after is mandatory when raising the minimum.' >&2; exit 1; }
+            date -d "$REQUIRED_AFTER" --iso-8601=seconds >/dev/null
+          fi
+          {
+            echo "APK=$APK"
+            echo "VERSION_CODE=$VERSION_CODE"
+            echo "VERSION_NAME=$VERSION_NAME"
+          } >> "$GITHUB_ENV"
+
+      - name: Clone public distribution repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.AWWAL_RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh repo clone "$PUBLIC_REPO" "$RUNNER_TEMP/public"
+          git -C "$RUNNER_TEMP/public" config user.name github-actions
+          git -C "$RUNNER_TEMP/public" config user.email 41898282+github-actions[bot]@users.noreply.github.com
+
+      - name: Publish immutable public release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.AWWAL_RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK_NAME="AwwalAndroidClient-$VERSION_NAME.apk"
+          cp "$APK" "$RUNNER_TEMP/$APK_NAME"
+          (cd "$RUNNER_TEMP" && sha256sum "$APK_NAME" > "$APK_NAME.sha256")
+          printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/RELEASE_NOTES.md"
+          if ! gh release view "$SOURCE_TAG" --repo "$PUBLIC_REPO" >/dev/null 2>&1; then
+            gh release create "$SOURCE_TAG" --repo "$PUBLIC_REPO" --target main --draft \
+              --title "Awwal $VERSION_NAME" --notes-file "$RUNNER_TEMP/RELEASE_NOTES.md"
+            gh release upload "$SOURCE_TAG" --repo "$PUBLIC_REPO" \
+              "$RUNNER_TEMP/$APK_NAME" "$RUNNER_TEMP/$APK_NAME.sha256"
+            gh release edit "$SOURCE_TAG" --repo "$PUBLIC_REPO" --draft=false --latest
+          fi
+          gh release download "$SOURCE_TAG" --repo "$PUBLIC_REPO" --dir "$RUNNER_TEMP/public-check" \
+            --pattern "$APK_NAME" --pattern "$APK_NAME.sha256"
+          (cd "$RUNNER_TEMP/public-check" && sha256sum -c "$APK_NAME.sha256")
+          cmp "$RUNNER_TEMP/$APK_NAME" "$RUNNER_TEMP/public-check/$APK_NAME"
+
+      - name: Sign and publish stable feed
+        shell: bash
+        env:
+          AWWAL_RELEASES_TOKEN: ${{ secrets.AWWAL_RELEASES_TOKEN }}
+          UPDATE_SIGNING_KEY: ${{ secrets.AWWAL_UPDATE_SIGNING_PRIVATE_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          KEY_FILE="$RUNNER_TEMP/update-signing-key.pem"
+          printf '%s' "$UPDATE_SIGNING_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          PUBLIC_KEY="$GITHUB_WORKSPACE/scripts/keys/awwal-update-2026-01-public.pem"
+          FEED="$RUNNER_TEMP/public/site/v1/android/stable.json"
+          mkdir -p "$(dirname "$FEED")"
+          ROLLOUT_SALT=""
+          if [[ -f "$FEED" ]]; then
+            current=$(node scripts/verify-update-feed.mjs "$FEED" "$PUBLIC_KEY" || true)
+            if [[ $(jq -r '.versionName // empty' <<<"$current") == "$VERSION_NAME" ]]; then
+              ROLLOUT_SALT=$(jq -r .rolloutSalt <<<"$current")
+            fi
+          fi
+          ROLLOUT_SALT=${ROLLOUT_SALT:-$(openssl rand -hex 16)}
+          printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.txt"
+          node scripts/generate-update-feed.mjs \
+            --apk "$APK" \
+            --output "$FEED" \
+            --private-key "$KEY_FILE" \
+            --public-key "$PUBLIC_KEY" \
+            --key-id awwal-update-2026-01 \
+            --version-code "$VERSION_CODE" \
+            --version-name "$VERSION_NAME" \
+            --minimum-supported-version "$MINIMUM_SUPPORTED_VERSION" \
+            --rollout-percent "$ROLLOUT_PERCENT" \
+            --rollout-salt "$ROLLOUT_SALT" \
+            --published-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --required-after "${REQUIRED_AFTER:-null}" \
+            --notes-file "$RUNNER_TEMP/release-notes.txt" > "$RUNNER_TEMP/payload.json"
+          node scripts/verify-update-feed.mjs "$FEED" "$PUBLIC_KEY"
+          git -C "$RUNNER_TEMP/public" add site/v1/android/stable.json
+          if ! git -C "$RUNNER_TEMP/public" diff --cached --quiet; then
+            git -C "$RUNNER_TEMP/public" commit -m "Promote Awwal $VERSION_NAME to $ROLLOUT_PERCENT%"
+            GH_TOKEN="$AWWAL_RELEASES_TOKEN" gh auth setup-git
+            git -C "$RUNNER_TEMP/public" push origin main
+          fi
+          rm -f "$KEY_FILE"
+
+      - name: Verify public update path
+        shell: bash
+        run: |
+          set -euo pipefail
+          FEED_URL=https://updates.awwal.khanect.com/v1/android/stable.json
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "$FEED_URL" -o "$RUNNER_TEMP/live-feed.json"; then
+              if node scripts/verify-update-feed.mjs "$RUNNER_TEMP/live-feed.json" \
+                scripts/keys/awwal-update-2026-01-public.pem | jq -e --arg version "$VERSION_NAME" '.versionName == $version' >/dev/null; then
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo 'Public update feed did not converge to the promoted version.' >&2
+          exit 1
+
+      - name: Retain three public recovery releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.AWWAL_RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release list --repo "$PUBLIC_REPO" --limit 100 \
+            --json tagName,publishedAt,isDraft,isPrerelease \
+            --jq 'map(select(.isDraft == false and .isPrerelease == false)) | sort_by(.publishedAt) | reverse | .[3:] | .[].tagName' \
+            | while IFS= read -r old_tag; do
+                [[ -n "$old_tag" ]] || continue
+                gh release delete "$old_tag" --repo "$PUBLIC_REPO" --cleanup-tag --yes
+              done

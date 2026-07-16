@@ -17,6 +17,7 @@ import com.universal.messenger.MainActivity
 object AwwalNotificationChannels {
     const val MESSAGE_DELIVERY = "awwal_message_delivery"
     const val AGENT_ACTIVITY = "awwal_agent_activity"
+    const val APP_UPDATES = "awwal_app_updates"
 }
 
 class AwwalNotificationCenter(private val context: Context) {
@@ -38,7 +39,14 @@ class AwwalNotificationCenter(private val context: Context) {
         ).apply {
             description = "Background agent responses when chat is not open."
         }
-        notificationManager.createNotificationChannels(listOf(delivery, activity))
+        val updates = NotificationChannel(
+            AwwalNotificationChannels.APP_UPDATES,
+            "App updates",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Android confirmation needed to finish an Awwal update."
+        }
+        notificationManager.createNotificationChannels(listOf(delivery, activity, updates))
     }
 
     fun canPostNotifications(): Boolean {
@@ -91,6 +99,34 @@ class AwwalNotificationCenter(private val context: Context) {
         postNotification(NOTIFY_RETRY, notification)
     }
 
+    fun notifyUpdateConfirmation(confirmation: Intent): Boolean {
+        if (!canPostNotifications()) return false
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            NOTIFY_UPDATE_CONFIRMATION,
+            confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, AwwalNotificationChannels.APP_UPDATES)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Finish updating Awwal")
+            .setContentText("Android needs your confirmation to install the verified update.")
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        return try {
+            manager.notify(NOTIFY_UPDATE_CONFIRMATION, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun cancelUpdateConfirmation() {
+        manager.cancel(NOTIFY_UPDATE_CONFIRMATION)
+    }
+
     private fun postNotification(id: Int, notification: Notification) {
         if (!canPostNotifications()) return
         try {
@@ -116,6 +152,7 @@ class AwwalNotificationCenter(private val context: Context) {
         private const val NOTIFY_QUEUED = 4101
         private const val NOTIFY_FAILED = 4102
         private const val NOTIFY_RETRY = 4103
+        private const val NOTIFY_UPDATE_CONFIRMATION = 4104
 
         fun from(context: Context): AwwalNotificationCenter = AwwalNotificationCenter(context.applicationContext)
     }

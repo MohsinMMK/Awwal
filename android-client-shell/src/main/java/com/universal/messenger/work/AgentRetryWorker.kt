@@ -30,6 +30,7 @@ import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.StreamSourceMode
 import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.prefs.GatewayPreferences
+import com.universal.messenger.updater.UpdatePreferences
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -235,6 +236,9 @@ class AgentRetryWorker(
             } else {
                 Result.success()
             }
+        }
+        if (UpdatePreferences(applicationContext).blocksNewRuns(BuildConfig.VERSION_CODE)) {
+            return Result.retry()
         }
         val claimTimestamp = System.currentTimeMillis()
         if (

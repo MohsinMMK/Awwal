@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.R
+import com.universal.messenger.BuildConfig
 import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.network.DeviceSummaryDto
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
@@ -71,6 +73,10 @@ import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesTabLayout
 import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.update.UpdateUiBindings
+import com.universal.messenger.ui.update.updateStatusText
+import com.universal.messenger.updater.UpdateAction
+import com.universal.messenger.updater.UpdatePhase
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
@@ -92,7 +98,8 @@ fun SettingsScreen(
     onRequestDeliveryNotifications: () -> Unit,
     bottomPadding: Dp,
     includeStatusBarsPadding: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    updateBindings: UpdateUiBindings = UpdateUiBindings()
 ) {
     var showGatewayActivity by rememberSaveable { mutableStateOf(false) }
     var showDevices by rememberSaveable { mutableStateOf(false) }
@@ -251,6 +258,48 @@ fun SettingsScreen(
                         )
                     }
                 }
+
+                item {
+                    SettingsSection(title = "About") {
+                        SettingsRow(
+                            icon = Icons.Filled.SystemUpdateAlt,
+                            title = when (updateBindings.state.phase) {
+                                UpdatePhase.CHECKING -> "Checking for updates…"
+                                UpdatePhase.AVAILABLE,
+                                UpdatePhase.PERMISSION_REQUIRED,
+                                UpdatePhase.DOWNLOADING,
+                                UpdatePhase.VERIFYING,
+                                UpdatePhase.READY,
+                                UpdatePhase.INSTALLING,
+                                UpdatePhase.FAILED -> "App update"
+                                else -> "Check for updates"
+                            },
+                            supporting = "${updateStatusText(updateBindings.state)} · ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            onClick = {
+                                if (updateBindings.state.available != null) {
+                                    updateBindings.onAction(UpdateAction.ShowDetails)
+                                } else {
+                                    updateBindings.onAction(UpdateAction.CheckNow)
+                                }
+                            },
+                            trailing = {
+                                HermesStatusPill(
+                                    text = updateSettingsStatus(updateBindings.state.phase),
+                                    accent = if (updateBindings.state.phase == UpdatePhase.FAILED) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    containerColor = if (updateBindings.state.phase == UpdatePhase.FAILED) {
+                                        MaterialTheme.colorScheme.errorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -301,6 +350,20 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+private fun updateSettingsStatus(phase: UpdatePhase): String = when (phase) {
+    UpdatePhase.CHECKING -> "Checking"
+    UpdatePhase.AVAILABLE -> "Available"
+    UpdatePhase.DOWNLOADING -> "Downloading"
+    UpdatePhase.VERIFYING -> "Verifying"
+    UpdatePhase.PERMISSION_REQUIRED -> "Permission"
+    UpdatePhase.READY -> "Ready"
+    UpdatePhase.INSTALLING -> "Installing"
+    UpdatePhase.COMPLETED,
+    UpdatePhase.UP_TO_DATE -> "Current"
+    UpdatePhase.FAILED -> "Retry"
+    UpdatePhase.IDLE -> "Stable"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

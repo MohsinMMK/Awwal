@@ -16,6 +16,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.universal.messenger.ui.shell.AwwalAppSection
 import com.universal.messenger.ui.shell.AwwalAppShell
+import com.universal.messenger.ui.update.AwwalUpdateDetailsSheet
+import com.universal.messenger.ui.update.UpdateUiBindings
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.AwwalSetupIntent
@@ -85,6 +87,7 @@ internal fun AwwalNavHost(
     onShareConversation: (String) -> Unit = {},
     deliveryNotificationsEnabled: Boolean = true,
     onRequestDeliveryNotifications: () -> Unit = {},
+    updateBindings: UpdateUiBindings = UpdateUiBindings(),
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
@@ -134,7 +137,8 @@ internal fun AwwalNavHost(
                 onExportDiagnostics = onExportDiagnostics,
                 onShareConversation = onShareConversation,
                 deliveryNotificationsEnabled = deliveryNotificationsEnabled,
-                onRequestDeliveryNotifications = onRequestDeliveryNotifications
+                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                updateBindings = updateBindings
             )
         }
         composable<AgentsDestination> {
@@ -154,7 +158,8 @@ internal fun AwwalNavHost(
                 onExportDiagnostics = onExportDiagnostics,
                 onShareConversation = onShareConversation,
                 deliveryNotificationsEnabled = deliveryNotificationsEnabled,
-                onRequestDeliveryNotifications = onRequestDeliveryNotifications
+                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                updateBindings = updateBindings
             )
         }
         composable<SettingsDestination> {
@@ -174,7 +179,8 @@ internal fun AwwalNavHost(
                 onExportDiagnostics = onExportDiagnostics,
                 onShareConversation = onShareConversation,
                 deliveryNotificationsEnabled = deliveryNotificationsEnabled,
-                onRequestDeliveryNotifications = onRequestDeliveryNotifications
+                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                updateBindings = updateBindings
             )
         }
         composable<VaultDestination> {
@@ -194,7 +200,8 @@ internal fun AwwalNavHost(
                 onExportDiagnostics = onExportDiagnostics,
                 onShareConversation = onShareConversation,
                 deliveryNotificationsEnabled = deliveryNotificationsEnabled,
-                onRequestDeliveryNotifications = onRequestDeliveryNotifications
+                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                updateBindings = updateBindings
             )
         }
         composable<ChatDestination> { backStackEntry ->
@@ -247,6 +254,7 @@ internal fun AwwalNavHost(
                 onShareConversation = onShareConversation,
                 deliveryNotificationsEnabled = deliveryNotificationsEnabled,
                 onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                updateBindings = updateBindings,
                 consumePendingShare = destinationApplied &&
                     destination.agentId == "hermes" &&
                     destination.agentId == uiState.activeAgentId &&
@@ -255,6 +263,8 @@ internal fun AwwalNavHost(
             )
         }
     }
+
+    AwwalUpdateDetailsSheet(updateBindings)
 
     LaunchedEffect(
         uiState.pendingShareText,

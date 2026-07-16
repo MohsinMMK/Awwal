@@ -122,6 +122,8 @@ import com.universal.messenger.ui.theme.HermesTertiaryAction
 import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.ui.theme.themedAgentVisualIdentityFor
 import com.universal.messenger.ui.theme.QuietWarning
+import com.universal.messenger.ui.update.AwwalUpdateBanner
+import com.universal.messenger.ui.update.UpdateUiBindings
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.VaultPairingTokenUi
@@ -140,6 +142,7 @@ internal fun HomeInboxScreen(
     hasConnectedAgents: Boolean,
     bottomPadding: Dp,
     includeStatusBarsPadding: Boolean,
+    updateBindings: UpdateUiBindings = UpdateUiBindings(),
     modifier: Modifier = Modifier
 ) {
     var searchExpanded by rememberSaveable { mutableStateOf(inboxSearchQuery.isNotBlank()) }
@@ -185,6 +188,14 @@ internal fun HomeInboxScreen(
                     onIntent(ChatIntent.SetInboxFilter(filter))
                     homeMenuExpanded = false
                 }
+            )
+
+            AwwalUpdateBanner(
+                bindings = updateBindings,
+                modifier = Modifier.padding(
+                    horizontal = HermesTabLayout.horizontalPadding,
+                    vertical = LocalHermesTokens.current.spacing.xs
+                )
             )
 
             if (summaries.isEmpty()) {

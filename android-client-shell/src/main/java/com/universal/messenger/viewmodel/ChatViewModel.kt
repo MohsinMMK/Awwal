@@ -17,6 +17,7 @@ import com.universal.messenger.network.GatewayProbeResult
 import com.universal.messenger.network.SetupDiscoverResponse
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.prefs.GatewayPreferences
+import com.universal.messenger.prefs.ComposerDraftStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +52,9 @@ class ChatViewModel(
     private val retryScheduler: ((messageId: Int, gatewayBaseUrl: String, gatewayConfigId: String) -> Unit)? = null,
     private val retryWorkCanceller: (suspend (messageId: Int) -> Unit)? = null,
     private val onGatewayChanged: (suspend () -> Unit)? = null,
-    private val deliveryNotifier: ((agentName: String, preview: String, queued: Boolean) -> Unit)? = null
+    private val deliveryNotifier: ((agentName: String, preview: String, queued: Boolean) -> Unit)? = null,
+    private val composerDraftStore: ComposerDraftStore? = null,
+    private val newRunBlockReason: () -> String? = { null }
 ) : ViewModel() {
 
     private val resolvedDefaultGatewayBaseUrl =
@@ -93,6 +96,7 @@ class ChatViewModel(
     )
     private var setupRedemptionJob: kotlinx.coroutines.Job? = null
     private var setupAttemptGeneration: Long = 0L
+    private var draftPersistenceJob: kotlinx.coroutines.Job? = null
 
     private val streamInteractor by lazy {
         ChatStreamInteractor(
@@ -210,6 +214,15 @@ class ChatViewModel(
                 gatewayApiKey = defaultGatewayApiKey,
                 usesMockStreamFallback = usesMockStreamFallback
             )
+        }
+        composerDraftStore?.let { store ->
+            viewModelScope.launch {
+                store.drafts.collectLatest { persisted ->
+                    _uiState.update { state ->
+                        state.copy(composerDrafts = persisted + state.composerDrafts)
+                    }
+                }
+            }
         }
         gatewayPreferences?.let { preferences ->
             viewModelScope.launch {
@@ -1527,6 +1540,14 @@ class ChatViewModel(
                 }
             )
         }
+        composerDraftStore?.let { store ->
+            val snapshot = _uiState.value.composerDrafts
+            draftPersistenceJob?.cancel()
+            draftPersistenceJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(250)
+                store.save(snapshot)
+            }
+        }
     }
 
     private fun deleteMessage(messageId: Int) {
@@ -1657,6 +1678,10 @@ class ChatViewModel(
         retryClaimUpdatedAt: Long? = null,
         preserveComposerDraft: Boolean = false
     ): Boolean {
+        newRunBlockReason()?.let { reason ->
+            _uiState.update { it.copy(error = reason) }
+            return false
+        }
         if (!requireConnectedActiveAgent()) return false
         if (streamingJob?.isActive == true || cancellationJob?.isActive == true) {
             _uiState.update {
@@ -3308,6 +3333,10 @@ class ChatViewModel(
         command: InputCommandChip,
         args: Map<String, String> = emptyMap()
     ) {
+        newRunBlockReason()?.let { reason ->
+            _uiState.update { it.copy(error = reason) }
+            return
+        }
         if (!requireConnectedActiveAgent()) return
         if (streamingJob?.isActive == true || cancellationJob?.isActive == true) {
             _uiState.update {
