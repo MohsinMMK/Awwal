@@ -5,6 +5,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -57,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.InputAttachment
+import com.universal.messenger.model.CommandCompletionUi
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.ui.chat.ChatTestTags
 import com.universal.messenger.ui.theme.LocalHermesTokens
@@ -66,7 +70,9 @@ import kotlinx.coroutines.launch
 data class ComposerActionsUiState(
     val commands: List<InputCommandChip> = emptyList()
 ) {
-    val hasActions: Boolean get() = commands.isNotEmpty()
+    val visibleCommands: List<InputCommandChip>
+        get() = commands.filterNot { it.surface.equals("unavailable", ignoreCase = true) }
+    val hasActions: Boolean get() = visibleCommands.isNotEmpty()
 }
 
 internal data class MessageComposerChrome(
@@ -104,6 +110,8 @@ fun HermesInputBar(
     isStreaming: Boolean = false,
     onStop: () -> Unit = {},
     actions: ComposerActionsUiState = ComposerActionsUiState(),
+    completions: List<CommandCompletionUi> = emptyList(),
+    completionReplaceFrom: Int = 0,
     onVoiceMockClick: (() -> Unit)? = null,
     agentName: String = "connected agent"
 ) {
@@ -123,6 +131,7 @@ fun HermesInputBar(
     var composerFocused by remember { mutableStateOf(false) }
     var restoreComposerFocus by remember { mutableStateOf(false) }
     val commands = actions.commands
+    val visibleCommands = actions.visibleCommands
     val selectedCommand = commands.firstOrNull { it.id == selectedCommandId }
     val exactSlashCommand = resolveSlashCommand(text, commands)
     val agentLabel = agentName.trim().takeIf { it.isNotBlank() } ?: "connected agent"
@@ -222,25 +231,29 @@ fun HermesInputBar(
             )
         }
 
-        TextField(
-            value = text,
-            onValueChange = { next ->
-                updateDraft(next)
-                selectedCommandId = resolveSlashCommand(next, commands)?.id ?: selectedCommandId
-            },
-            enabled = composerEnabled,
-            placeholder = { Text(if (isStreaming) "Draft your next message…" else placeholder) },
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 720.dp)
-                .heightIn(min = chrome.textFieldMinHeightDp.dp)
-                .focusRequester(focusRequester)
-                .onFocusChanged { composerFocused = it.isFocused },
-            shape = MaterialTheme.shapes.extraLarge,
-            singleLine = false,
-            maxLines = 4,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-            leadingIcon = if (actions.hasActions) {
+        ) {
+            TextField(
+                value = text,
+                onValueChange = { next ->
+                    updateDraft(next)
+                    selectedCommandId = resolveSlashCommand(next, commands)?.id ?: selectedCommandId
+                },
+                enabled = composerEnabled,
+                placeholder = { Text(if (isStreaming) "Draft your next message…" else placeholder) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = chrome.textFieldMinHeightDp.dp)
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { composerFocused = it.isFocused },
+                shape = MaterialTheme.shapes.extraLarge,
+                singleLine = false,
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                leadingIcon = if (actions.hasActions) {
                 {
                     IconButton(
                         onClick = {
@@ -255,10 +268,10 @@ fun HermesInputBar(
                         Icon(Icons.Default.Add, contentDescription = "Open commands")
                     }
                 }
-            } else {
-                null
-            },
-            trailingIcon = {
+                } else {
+                    null
+                },
+                trailingIcon = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     onVoiceMockClick?.let { voiceClick ->
                         IconButton(
@@ -296,16 +309,46 @@ fun HermesInputBar(
                         )
                     }
                 }
-            },
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent
+                },
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent
+                )
             )
-        )
+            DropdownMenu(
+                expanded = completions.isNotEmpty() && text.trimStart().startsWith('/'),
+                onDismissRequest = {},
+                modifier = Modifier.widthIn(min = 280.dp, max = 520.dp)
+            ) {
+                completions.take(6).forEach { completion ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(completion.display, style = MaterialTheme.typography.bodyLarge)
+                                if (completion.description.isNotBlank()) {
+                                    Text(
+                                        completion.description,
+                                        maxLines = 2,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        },
+                        enabled = composerEnabled,
+                        onClick = {
+                            val replaceAt = completionReplaceFrom.coerceIn(0, text.length)
+                            updateDraft(text.take(replaceAt) + completion.text)
+                            focusRequester.requestFocus()
+                        }
+                    )
+                }
+            }
+        }
     }
 
     if (toolsOpen && actions.hasActions) {
@@ -323,11 +366,18 @@ fun HermesInputBar(
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
             ) {
                 Text("$agentLabel commands", style = MaterialTheme.typography.titleMedium)
-                commands.forEach { command ->
+                visibleCommands.forEach { command ->
                     ListItem(
                         headlineContent = { Text(command.label) },
-                        supportingContent = command.description.takeIf { it.isNotBlank() }?.let { description ->
-                            { Text(description) }
+                        supportingContent = {
+                            Text(
+                                listOfNotNull(
+                                    command.category.takeIf { it.isNotBlank() },
+                                    command.description.takeIf { it.isNotBlank() },
+                                    "Requires confirmation".takeIf { command.risk.equals("dangerous", true) },
+                                    "Unavailable on mobile".takeIf { command.surface.equals("unavailable", true) }
+                                ).joinToString(" · ")
+                            )
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -356,5 +406,8 @@ internal fun resolveSlashCommand(
         ?.lowercase()
         ?: return null
     if (token.isBlank()) return null
-    return commands.firstOrNull { command -> command.slashName == token }
+    return commands.firstOrNull { command ->
+        command.slashName.equals(token, ignoreCase = true) ||
+            command.aliases.any { it.equals(token, ignoreCase = true) }
+    }
 }

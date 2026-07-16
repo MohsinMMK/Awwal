@@ -10,8 +10,8 @@ export function mountAgentBridges(app, bridgeConfig) {
       basePath,
       createHermesBridge({
         bridgeKey: bridgeConfig.hermes.bridgeKey,
-        upstreamUrl: bridgeConfig.hermes.upstreamUrl,
-        upstreamKey: bridgeConfig.hermes.upstreamKey,
+        rpcUrl: bridgeConfig.hermes.rpcUrl,
+        rpcToken: bridgeConfig.hermes.rpcToken,
         requestTimeoutMs: bridgeConfig.requestTimeoutMs,
         publicBasePath: basePath
       })

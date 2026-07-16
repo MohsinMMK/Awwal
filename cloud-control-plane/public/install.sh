@@ -12,9 +12,9 @@ STATE_FILE="$ETC/install.state"
 CURRENT_INSTALLER_SHA256=$(sha256sum "$0" | awk '{print $1}')
 INSTALLER_SHA256=$CURRENT_INSTALLER_SHA256
 GATEWAY_IMAGE_DEFAULT=ghcr.io/mohsinmmk/awwal-gateway:83805dc1af3d333ea3699eb9946b2fe5f5a90545
-HERMES_IMAGE=nousresearch/hermes-agent@sha256:48993c57d70ef280ed729a94aee349a9f4b1e500b9ae488c74e4d67132a4531c
+HERMES_IMAGE=nousresearch/hermes-agent@sha256:9c841866021c54c4596849f6135717e8a4d52ba510b7f52c50aef1de1a283973
 CADDY_IMAGE=caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
-CLI_SHA256=204e0a6880e9bbeb4aedda6d94c8477cc59f52abe99abf7607acdcdbd7959e8c
+CLI_SHA256=2793967d667982de6ca6c983ec00b236ab2c190d40e4535d9df2c4fe5ef03a97
 
 ENROLLMENT_TOKEN=
 DOMAIN=
@@ -234,6 +234,8 @@ HERMES_BRIDGE_KEY=$(openssl rand -hex 32)
 if [[ "$MODE" == bundled ]]; then
   HERMES_UPSTREAM_URL=http://hermes:8642
   HERMES_UPSTREAM_KEY=$(openssl rand -hex 32)
+  HERMES_RPC_URL=ws://127.0.0.1:9119/api/ws
+  HERMES_RPC_TOKEN=$(openssl rand -hex 32)
   cat > "$ETC/hermes.env" <<EOF
 API_SERVER_ENABLED=true
 API_SERVER_HOST=0.0.0.0
@@ -241,12 +243,22 @@ API_SERVER_PORT=8642
 API_SERVER_KEY=$HERMES_UPSTREAM_KEY
 EOF
   chmod 600 "$ETC/hermes.env"
+  cat > "$ETC/hermes-rpc.env" <<EOF
+HERMES_DASHBOARD_SESSION_TOKEN=$HERMES_RPC_TOKEN
+GATEWAY_HEALTH_URL=http://hermes:8642
+GATEWAY_HEALTH_TIMEOUT=3
+EOF
+  chmod 600 "$ETC/hermes-rpc.env"
 else
   if [[ ! -r /dev/tty ]]; then echo "Existing Hermes setup requires an interactive terminal." >&2; exit 2; fi
   read -r -p "Container-reachable Hermes URL: " HERMES_UPSTREAM_URL < /dev/tty
   read -r -s -p "Hermes API key: " HERMES_UPSTREAM_KEY < /dev/tty; echo > /dev/tty
+  read -r -p "Container-reachable Hermes RPC WebSocket URL (ending in /api/ws): " HERMES_RPC_URL < /dev/tty
+  read -r -s -p "Hermes dashboard session token: " HERMES_RPC_TOKEN < /dev/tty; echo > /dev/tty
   [[ "$HERMES_UPSTREAM_URL" =~ ^https?://[^[:space:]]+$ ]] || { echo "Hermes URL must be a single HTTP or HTTPS URL." >&2; exit 2; }
   [[ "$HERMES_UPSTREAM_KEY" =~ ^[A-Za-z0-9._~-]{16,512}$ ]] || { echo "Hermes API key contains unsupported characters." >&2; exit 2; }
+  [[ "$HERMES_RPC_URL" =~ ^wss?://[^[:space:]]+/api/ws$ ]] || { echo "Hermes RPC URL must be a single WS or WSS URL ending in /api/ws." >&2; exit 2; }
+  [[ "$HERMES_RPC_TOKEN" =~ ^[A-Za-z0-9._~-]{32,512}$ ]] || { echo "Hermes dashboard session token is missing or contains unsupported characters." >&2; exit 2; }
 fi
 
 cat > "$ETC/gateway.env" <<EOF
@@ -265,6 +277,8 @@ HERMES_BRIDGE_KEY=$HERMES_BRIDGE_KEY
 HERMES_UPSTREAM_URL=$HERMES_UPSTREAM_URL
 HERMES_UPSTREAM_KEY=$HERMES_UPSTREAM_KEY
 HERMES_BRIDGE_BASE_PATH=/agents/hermes
+HERMES_RPC_URL=$HERMES_RPC_URL
+HERMES_RPC_TOKEN=$HERMES_RPC_TOKEN
 AWWAL_GATEWAY_ID=$GATEWAY_ID
 AWWAL_OWNER_ACCOUNT_ID=$OWNER_ACCOUNT_ID
 AWWAL_CONTROL_PLANE_ISSUER=$CLOUD_URL
@@ -335,6 +349,23 @@ if [[ "$MODE" == bundled ]]; then
     mem_limit: 2g
     cpus: 1.0
     pids_limit: 512
+  hermes-rpc:
+    image: ${HERMES_IMAGE}
+    restart: unless-stopped
+    command: ["serve", "--host", "127.0.0.1", "--port", "9119"]
+    env_file: /etc/awwal/hermes-rpc.env
+    network_mode: "service:gateway"
+    volumes: ["/srv/awwal/data/hermes:/opt/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9119/api/status"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    mem_limit: 768m
+    cpus: 0.5
+    pids_limit: 256
+    security_opt: ["no-new-privileges:true"]
 YAML
 fi
 if [[ "$PROXY_MODE" == managed ]]; then
@@ -376,6 +407,33 @@ fi
 fi
 docker compose --project-directory "$STACK" --env-file "$ETC/stack.env" -f "$STACK/compose.yaml" pull
 docker compose --project-directory "$STACK" --env-file "$ETC/stack.env" -f "$STACK/compose.yaml" up -d --remove-orphans
+
+rpc_probe() {
+  docker compose --project-directory "$STACK" --env-file "$ETC/stack.env" -f "$STACK/compose.yaml" \
+    exec -T gateway node -e '
+      const raw = String(process.env.HERMES_RPC_URL || "");
+      const token = String(process.env.HERMES_RPC_TOKEN || "");
+      if (!raw || !token) process.exit(2);
+      const url = new URL(raw);
+      url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+      url.pathname = "/api/sessions";
+      url.search = "";
+      fetch(url, { headers: { "X-Hermes-Session-Token": token } })
+        .then((response) => process.exit(response.ok ? 0 : 1))
+        .catch(() => process.exit(1));
+    ' >/dev/null 2>&1
+}
+
+rpc_ready=0
+for _ in $(seq 1 60); do
+  if rpc_probe; then rpc_ready=1; break; fi
+  sleep 3
+done
+if (( ! rpc_ready )); then
+  status_update failed hermes_rpc_timeout
+  echo "Hermes RPC did not become ready. Run: sudo awwal logs hermes-rpc" >&2
+  exit 1
+fi
 
 PROXY_MODE=$(sed -n 's/^PROXY_MODE=//p' "$ETC/stack.env")
 if [[ "$PROXY_MODE" == external ]]; then

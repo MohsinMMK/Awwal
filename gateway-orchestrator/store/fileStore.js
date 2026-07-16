@@ -63,6 +63,18 @@ const serializeLocalSetupCode = (entry) => ({
   expiresAt: entry.expiresAt
 });
 
+const serializeHermesSessionBinding = (binding) => ({
+  aliasId: binding.aliasId,
+  storedSessionId: binding.storedSessionId,
+  liveSessionId: binding.liveSessionId || '',
+  title: binding.title || '',
+  source: binding.source || 'awwal',
+  connectionState: binding.connectionState || 'disconnected',
+  parentSessionId: binding.parentSessionId || '',
+  createdAt: Number(binding.createdAt) || Date.now(),
+  updatedAt: Number(binding.updatedAt) || Date.now()
+});
+
 export function createFileStore(filePath) {
   return {
     kind: 'file',
@@ -74,6 +86,7 @@ export function createFileStore(filePath) {
       devices,
       usedGrants,
       localSetupCodes,
+      hermesSessionBindings,
       gatewayIdentity
     }, { sanitizeCapabilities }) {
       try {
@@ -171,6 +184,25 @@ export function createFileStore(filePath) {
             });
           });
         }
+        if (Array.isArray(store.hermesSessionBindings) && hermesSessionBindings) {
+          hermesSessionBindings.clear();
+          store.hermesSessionBindings.forEach((binding) => {
+            const aliasId = String(binding?.aliasId || '').trim();
+            const storedSessionId = String(binding?.storedSessionId || '').trim();
+            if (!aliasId || !storedSessionId) return;
+            hermesSessionBindings.set(aliasId, {
+              aliasId,
+              storedSessionId,
+              liveSessionId: String(binding.liveSessionId || ''),
+              title: String(binding.title || ''),
+              source: String(binding.source || 'awwal'),
+              connectionState: String(binding.connectionState || 'disconnected'),
+              parentSessionId: String(binding.parentSessionId || ''),
+              createdAt: Number(binding.createdAt) || Date.now(),
+              updatedAt: Number(binding.updatedAt) || Date.now()
+            });
+          });
+        }
         if (store.gatewayIdentity && gatewayIdentity) {
           gatewayIdentity.gatewayId ||= String(store.gatewayIdentity.gatewayId || '');
           gatewayIdentity.ownerAccountId ||= String(store.gatewayIdentity.ownerAccountId || '');
@@ -190,6 +222,7 @@ export function createFileStore(filePath) {
       devices,
       usedGrants,
       localSetupCodes,
+      hermesSessionBindings,
       gatewayIdentity
     }) {
       const now = Date.now();
@@ -199,7 +232,7 @@ export function createFileStore(filePath) {
           .map(([code, entry]) => serializeSetupCode(code, entry))
         : [];
       const store = {
-        version: 5,
+        version: 6,
         pairingTokens: Array.from(pairingTokens.values()).map(serializePairingToken),
         connectedAgents: agents ? Array.from(agents.values()).map(serializeConnectedAgent) : [],
         auditEvents: Array.isArray(auditEvents) ? auditEvents.slice(0, 250).map(serializeAuditEvent) : [],
@@ -214,6 +247,9 @@ export function createFileStore(filePath) {
           ? Array.from(localSetupCodes.values())
             .filter((entry) => Number(entry.expiresAt) > now)
             .map(serializeLocalSetupCode)
+          : [],
+        hermesSessionBindings: hermesSessionBindings
+          ? Array.from(hermesSessionBindings.values()).map(serializeHermesSessionBinding)
           : [],
         gatewayIdentity: gatewayIdentity || null
       };

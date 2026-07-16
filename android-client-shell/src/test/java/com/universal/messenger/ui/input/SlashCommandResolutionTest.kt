@@ -3,6 +3,7 @@ package com.universal.messenger.ui.input
 import com.universal.messenger.model.InputCommandChip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SlashCommandResolutionTest {
@@ -28,10 +29,44 @@ class SlashCommandResolutionTest {
     }
 
     @Test
+    fun gatewayAliasResolvesToCanonicalCommand() {
+        val command = resolveSlashCommand(
+            "/resume",
+            testCommands + InputCommandChip(
+                id = "slash_sessions",
+                label = "/sessions",
+                prompt = "/sessions",
+                slashName = "sessions",
+                aliases = listOf("resume"),
+                surface = "session_picker"
+            )
+        )
+
+        assertEquals("sessions", command?.slashName)
+        assertEquals("session_picker", command?.surface)
+    }
+
+    @Test
     fun slashCommandDoesNotFallBackWhenAgentExposesNoCommands() {
         val command = resolveSlashCommand("/help", emptyList())
 
         assertNull(command)
+    }
+
+    @Test
+    fun unavailableCommandIsHiddenFromMenuButStillResolvesForExplanation() {
+        val unavailable = InputCommandChip(
+            id = "slash_logs",
+            label = "/logs",
+            prompt = "/logs",
+            description = "Available only in Hermes Desktop or the terminal.",
+            slashName = "logs",
+            surface = "unavailable"
+        )
+        val actions = ComposerActionsUiState(testCommands + unavailable)
+
+        assertTrue(actions.visibleCommands.none { it.slashName == "logs" })
+        assertEquals("unavailable", resolveSlashCommand("/logs", actions.commands)?.surface)
     }
 }
 

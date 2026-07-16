@@ -68,8 +68,8 @@ android {
         applicationId = "com.universal.messenger"
         minSdk = 26
         targetSdk = 37
-        versionCode = 29
-        versionName = "1.1.3"
+        versionCode = 30
+        versionName = "1.1.4"
         buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$defaultGatewayUrl\"")
         buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
         buildConfigField("String", "AWWAL_CLOUD_URL", "\"$cloudUrl\"")

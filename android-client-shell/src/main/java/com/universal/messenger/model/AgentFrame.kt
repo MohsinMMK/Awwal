@@ -25,6 +25,7 @@ data class TextFramePayload(
     val runId: String? = null,
     val sessionId: String? = null,
     val messageId: String? = null,
+    val remoteMessageId: String? = null,
     val delta: Boolean = true,
     val final: Boolean = false
 )
@@ -38,6 +39,7 @@ data class ThoughtFramePayload(
     val category: String? = null,
     val runId: String? = null,
     val eventId: String? = null,
+    val remoteMessageId: String? = null,
     val toolName: String? = null,
     val status: String? = null,
     val durationMs: Long? = null,

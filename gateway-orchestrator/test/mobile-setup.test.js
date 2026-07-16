@@ -54,6 +54,8 @@ const createHarness = () => {
       hermesBridge: {
         enabled: true,
         bridgeKey: BRIDGE_KEY,
+        rpcUrl: 'ws://127.0.0.1:8642/api/ws',
+        rpcToken: 'rpc-token',
         upstreamUrl: 'http://127.0.0.1:8642',
         upstreamKey: 'upstream-key',
         publicBasePath: '/agents/hermes'
@@ -83,7 +85,8 @@ const createHarness = () => {
     upsertAgent,
     upsertDefaultSession: () => {},
     sanitizeAgent,
-    fetchWithTimeout: async () => ({ ok: false })
+    fetchWithTimeout: async () => ({ ok: false }),
+    hermesRpcProbe: async () => true
   });
 
   return {

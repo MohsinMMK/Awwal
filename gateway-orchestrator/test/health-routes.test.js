@@ -7,11 +7,12 @@ const startHarness = ({ store = { kind: 'json' }, hermesEnabled = true, upstream
   const app = express();
   registerHealthRoutes(app, {
     config: {
-      hermesBridge: { enabled: hermesEnabled, upstreamUrl: 'http://hermes:8642' },
+      hermesBridge: { enabled: hermesEnabled, rpcUrl: 'ws://hermes:8642/api/ws', rpcToken: 'test-token' },
       openclawBridge: { enabled: false, upstreamUrl: '' }
     },
     getStore: () => store,
-    fetchWithTimeout: async () => ({ ok: upstreamHealthy })
+    fetchWithTimeout: async () => ({ ok: upstreamHealthy }),
+    hermesRpcProbe: async () => upstreamHealthy
   });
   const server = app.listen(0);
   return { server, baseUrl: `http://127.0.0.1:${server.address().port}` };

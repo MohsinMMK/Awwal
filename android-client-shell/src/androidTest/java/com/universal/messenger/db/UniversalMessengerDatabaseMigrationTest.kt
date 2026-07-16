@@ -307,8 +307,58 @@ class UniversalMessengerDatabaseMigrationTest {
     }
 
     @Test
-    fun migration2To9RunsTheCompleteProductionMigrationChain() {
-        helper.createDatabase(TEST_DB_2_TO_9, 2).apply {
+    fun migration9To10PreservesLocalChatsAndAddsRemoteIdentityColumns() {
+        helper.createDatabase(TEST_DB_9_TO_10, 9).apply {
+            execSQL(
+                """
+                INSERT INTO agent_sessions (
+                    gatewayConfigId, agentId, sessionId, title, summary, status,
+                    createdAt, lastActivityAt, pinned, archived
+                ) VALUES ('$LEGACY_GATEWAY_CONFIG_ID', 'hermes', 'legacy-local',
+                    'Legacy', 'Readable history', 'active', 800, 801, 1, 0)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO chat_messages (
+                    gatewayConfigId, agentId, sessionId, senderType, textContent,
+                    cardId, cardSchema, timestamp, deliveryStatus, retryCount,
+                    clientRequestId, deliveryUpdatedAt
+                ) VALUES ('$LEGACY_GATEWAY_CONFIG_ID', 'hermes', 'legacy-local', 'USER',
+                    'keep me', NULL, NULL, 801, 'sent', 0, '', 801)
+                """.trimIndent()
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(
+            TEST_DB_9_TO_10,
+            10,
+            true,
+            UniversalMessengerDatabase.MIGRATION_9_10
+        ).apply {
+            query(
+                "SELECT source, isRemote, canDelete, remoteSyncedAt, messageCount FROM agent_sessions"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("awwal_local", cursor.getString(0))
+                assertEquals(0, cursor.getInt(1))
+                assertEquals(1, cursor.getInt(2))
+                assertTrue(cursor.isNull(3))
+                assertEquals(0, cursor.getInt(4))
+            }
+            query("SELECT textContent, remoteMessageId FROM chat_messages").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("keep me", cursor.getString(0))
+                assertTrue(cursor.isNull(1))
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun migration2To10RunsTheCompleteProductionMigrationChain() {
+        helper.createDatabase(TEST_DB_2_TO_10, 2).apply {
             execSQL(
                 """
                 INSERT INTO agents (agentId, name, avatarUrl, description, endpoint)
@@ -325,8 +375,8 @@ class UniversalMessengerDatabaseMigrationTest {
         }
 
         helper.runMigrationsAndValidate(
-            TEST_DB_2_TO_9,
-            9,
+            TEST_DB_2_TO_10,
+            10,
             true,
             *UniversalMessengerDatabase.ALL_MIGRATIONS
         ).apply {
@@ -355,6 +405,7 @@ class UniversalMessengerDatabaseMigrationTest {
         private const val TEST_DB_6_TO_7 = "migration-test-6-7.db"
         private const val TEST_DB_7_TO_8 = "migration-test-7-8.db"
         private const val TEST_DB_8_TO_9 = "migration-test-8-9.db"
-        private const val TEST_DB_2_TO_9 = "migration-test-2-9.db"
+        private const val TEST_DB_9_TO_10 = "migration-test-9-10.db"
+        private const val TEST_DB_2_TO_10 = "migration-test-2-10.db"
     }
 }

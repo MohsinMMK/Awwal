@@ -22,8 +22,8 @@ export const sanitizeCommandName = (value) => String(value || '')
   .trim()
   .replace(/^\/+/, '')
   .toLowerCase()
-  .replace(/[^a-z0-9_]/g, '')
-  .slice(0, 32);
+  .replace(/[^a-z0-9_-]/g, '')
+  .slice(0, 64);
 
 export const redactAuditDetails = (details = {}) => Object.fromEntries(
   Object.entries(details).map(([key, value]) => {

@@ -102,6 +102,7 @@ import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.model.InboxFilter
 import com.universal.messenger.model.filterInboxSummaries
+import com.universal.messenger.model.sessionSourceLabel
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.toAgentPickerModel
@@ -525,6 +526,10 @@ internal fun SummaryRow(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
+                HermesStatusPill(
+                    text = sessionSourceLabel(summary.source),
+                    accent = MaterialTheme.colorScheme.primary
+                )
                 if (summary.pinned) {
                     HermesStatusPill(text = "Pinned", accent = MaterialTheme.colorScheme.primary)
                 }

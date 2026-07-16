@@ -14,11 +14,15 @@ import com.universal.messenger.network.GatewayUrlPolicy
 import com.universal.messenger.network.GatewayConnectionIdentity
 import com.universal.messenger.network.GatewayCredentialBundle
 import com.universal.messenger.network.GatewayProbeResult
+import com.universal.messenger.network.HermesSessionDto
+import com.universal.messenger.network.HermesSessionMessageDto
+import com.universal.messenger.network.SlashCommandResponse
 import com.universal.messenger.network.SetupDiscoverResponse
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.prefs.ComposerDraftStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,11 +101,13 @@ class ChatViewModel(
     private var setupRedemptionJob: kotlinx.coroutines.Job? = null
     private var setupAttemptGeneration: Long = 0L
     private var draftPersistenceJob: kotlinx.coroutines.Job? = null
+    private var commandCompletionJob: kotlinx.coroutines.Job? = null
+    private var nativeSessionPreparationJob: kotlinx.coroutines.Job? = null
 
     private val streamInteractor by lazy {
         ChatStreamInteractor(
-            onSendMessage = { startAgentTask(it.prompt, it.attachments) },
-            onExecuteSlashCommand = { executeSlashCommand(it.rawText, it.command, it.args) },
+            onSendMessage = { sendMessage(it.prompt, it.attachments) },
+            onExecuteSlashCommand = { executeCommand(it.rawText, it.command, it.args) },
             onRequestActionApproval = { requestActionApproval(it.action, it.payload) },
             onExecuteUiAction = { dispatchAction(it.action, it.payload) },
             onApprovePendingAction = { approvePendingAction() },
@@ -114,20 +120,23 @@ class ChatViewModel(
             onApplySharedContent = { applySharedContent(it.text, it.attachment) },
             onClearPendingShare = { clearPendingShare() },
             onUpdateComposerDraft = { updateComposerDraft(it.agentId, it.sessionId, it.text) },
-            onCancelStreaming = { cancelStreaming() }
+            onCancelStreaming = { cancelStreaming() },
+            onShowInlineMessage = { _uiState.update { state -> state.copy(error = it.message) } }
         )
     }
 
     private val sessionInteractor by lazy {
         ChatSessionInteractor(
-            onOpenChat = { switchAgent(it.agentId, it.sessionId) },
+            onOpenChat = { openChat(it.agentId, it.sessionId) },
             onStartNewSession = { startNewSession(it.agentId) },
             onRenameSession = { renameSession(it.agentId, it.sessionId, it.title) },
             onDeleteSession = { deleteSession(it.agentId, it.sessionId) },
             onSetInboxSearchQuery = { intent -> _uiState.update { it.copy(inboxSearchQuery = intent.query) } },
             onSetInboxFilter = { intent -> _uiState.update { it.copy(inboxFilter = intent.filter) } },
             onSetSessionPinned = { setSessionPinned(it.agentId, it.sessionId, it.pinned) },
-            onSetSessionArchived = { setSessionArchived(it.agentId, it.sessionId, it.archived) }
+            onSetSessionArchived = { setSessionArchived(it.agentId, it.sessionId, it.archived) },
+            onOpenSessionPicker = { _uiState.update { it.copy(showSessionPicker = true) } },
+            onDismissSessionPicker = { _uiState.update { it.copy(showSessionPicker = false) } }
         )
     }
 
@@ -312,6 +321,7 @@ class ChatViewModel(
                                     )
                                 }
                                 refreshAgentCommands(activeAgentId)
+                                if (activeAgentId == HERMES_AGENT_ID) syncHermesSessions()
                             } else {
                                 _uiState.update { it.copy(activeAgentCommands = emptyList()) }
                             }
@@ -346,7 +356,13 @@ class ChatViewModel(
 
         sessionCollectionJob?.cancel()
         sessionCollectionJob = viewModelScope.launch {
-            if (!ensureSessionExists(gatewayConfigId, agentId)) return@launch
+            val usesNativeSessions = agentId == HERMES_AGENT_ID && shouldUseNativeHermesSessions(agentId)
+            if (usesNativeSessions) {
+                runCatching { streamProcessor.listHermesSessions() }
+                    .getOrDefault(emptyList())
+                    .forEach { remote -> upsertHermesSession(gatewayConfigId, remote) }
+            }
+            if (!usesNativeSessions && !ensureSessionExists(gatewayConfigId, agentId)) return@launch
             dao.getSessionsForAgent(gatewayConfigId, agentId).collect { sessions ->
                 if (gatewayConfigId != installedGatewayConfigId) return@collect
                 val currentState = _uiState.value
@@ -470,6 +486,9 @@ class ChatViewModel(
                 streamingState = StreamingState.Idle,
                 activeRunId = null,
                 pendingActionApproval = null,
+                commandCompletions = emptyList(),
+                commandCompletionReplaceFrom = 0,
+                showSessionPicker = false,
                 isLoading = false,
                 error = null,
                 activeAgentRuntimeCapabilities = it.availableAgents.runtimeCapabilitiesFor(agentId)
@@ -478,6 +497,38 @@ class ChatViewModel(
         observeSessions(agentId)
         observeMessagesAndThoughts(agentId, nextSessionId)
         refreshAgentCommands(agentId)
+    }
+
+    private fun openChat(agentId: String, sessionId: String?) {
+        val targetSessionId = sessionId ?: run {
+            switchAgent(agentId, null)
+            return
+        }
+        if (chatDao === NoOpChatDao || agentId != HERMES_AGENT_ID) {
+            switchAgent(agentId, targetSessionId)
+            return
+        }
+        val revision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
+        launchConnectionScoped {
+            val local = chatDao.getSession(gatewayConfigId, agentId, targetSessionId)
+            if (local?.isRemote == true) {
+                runCatching {
+                    val activated = streamProcessor.activateHermesSession(targetSessionId)
+                    upsertHermesSession(gatewayConfigId, activated)
+                    syncHermesSessionHistory(gatewayConfigId, activated)
+                }.onFailure { error ->
+                    if (revision == gatewayConfigRevision) {
+                        _uiState.update {
+                            it.copy(error = "This Hermes session opened from local history, but remote refresh failed: ${error.message}")
+                        }
+                    }
+                }
+            }
+            if (revision == gatewayConfigRevision && !gatewayTransitionInProgress) {
+                switchAgent(agentId, targetSessionId)
+            }
+        }
     }
 
     private fun beginConversationTransition(): kotlinx.coroutines.Job? {
@@ -496,6 +547,24 @@ class ChatViewModel(
                 .toInputCommandChips()
             if (revision == gatewayConfigRevision && _uiState.value.activeAgentId == agentId) {
                 _uiState.update { it.copy(activeAgentCommands = commands) }
+            }
+        }
+    }
+
+    private fun syncHermesSessions(revision: Long = gatewayConfigRevision) {
+        if (chatDao === NoOpChatDao) return
+        val gatewayConfigId = installedGatewayConfigId
+        launchConnectionScoped {
+            val sessions = runCatching { streamProcessor.listHermesSessions() }
+                .getOrElse { return@launchConnectionScoped }
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            sessions.forEach { session -> upsertHermesSession(gatewayConfigId, session) }
+            val active = _uiState.value
+            val activeRemote = sessions.firstOrNull {
+                it.agentId == active.activeAgentId && it.sessionId == active.activeSessionId
+            }
+            if (activeRemote != null) {
+                runCatching { syncHermesSessionHistory(gatewayConfigId, activeRemote) }
             }
         }
     }
@@ -532,6 +601,7 @@ class ChatViewModel(
                     )
                 }
                 refreshAgentCommands(agentId, revision)
+                if (agentId == HERMES_AGENT_ID) syncHermesSessions(revision)
             }.onFailure { error ->
                 if (revision != gatewayConfigRevision) return@onFailure
                 _uiState.update {
@@ -594,6 +664,7 @@ class ChatViewModel(
                     observeSessions(nextAgentId)
                     observeMessagesAndThoughts(nextAgentId, _uiState.value.activeSessionId)
                     refreshAgentCommands(nextAgentId)
+                    if (nextAgentId == HERMES_AGENT_ID) syncHermesSessions(revision)
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -1401,6 +1472,27 @@ class ChatViewModel(
         }
         launchConnectionScoped {
             if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            if (agentId == HERMES_AGENT_ID && shouldUseNativeHermesSessions(agentId)) {
+                _uiState.update { it.copy(isLoading = true, error = null) }
+                runCatching { streamProcessor.createHermesSession("New chat") }
+                    .onSuccess { remote ->
+                        if (revision != gatewayConfigRevision) return@onSuccess
+                        upsertHermesSession(gatewayConfigId, remote)
+                        _uiState.update { it.copy(isLoading = false, error = null) }
+                        switchAgent(agentId, remote.sessionId)
+                    }
+                    .onFailure { error ->
+                        if (revision == gatewayConfigRevision) {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    error = "Unable to create a Hermes session: ${error.message ?: "Gateway unavailable"}"
+                                )
+                            }
+                        }
+                    }
+                return@launchConnectionScoped
+            }
             val now = System.currentTimeMillis()
             val sessionId = "session_$now"
             dao.upsertSession(
@@ -1445,6 +1537,13 @@ class ChatViewModel(
                 _uiState.value.activeSessionId == sessionId
         launchConnectionScoped {
             if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            val session = dao.getSession(gatewayConfigId, agentId, sessionId)
+            if (session?.canDelete == false) {
+                _uiState.update {
+                    it.copy(error = "This conversation belongs to ${sessionSourceLabel(session.source)} and cannot be deleted from Awwal.")
+                }
+                return@launchConnectionScoped
+            }
             cancelPendingRetryWork(
                 dao.getPendingMessageIdsForSession(gatewayConfigId, agentId, sessionId)
             )
@@ -1546,6 +1645,42 @@ class ChatViewModel(
             draftPersistenceJob = viewModelScope.launch {
                 kotlinx.coroutines.delay(250)
                 store.save(snapshot)
+            }
+        }
+        requestCommandCompletions(agentId, sessionId, text)
+    }
+
+    private fun requestCommandCompletions(agentId: String, sessionId: String, text: String) {
+        commandCompletionJob?.cancel()
+        val query = text.take(12_000)
+        if (!query.trimStart().startsWith('/') || agentId != _uiState.value.activeAgentId) {
+            _uiState.update { it.copy(commandCompletions = emptyList(), commandCompletionReplaceFrom = 0) }
+            return
+        }
+        val revision = gatewayConfigRevision
+        commandCompletionJob = viewModelScope.launch {
+            delay(150)
+            val response = runCatching {
+                streamProcessor.completeAgentCommand(agentId, sessionId, query)
+            }.getOrElse {
+                if (revision == gatewayConfigRevision) {
+                    _uiState.update { it.copy(commandCompletions = emptyList(), commandCompletionReplaceFrom = 0) }
+                }
+                return@launch
+            }
+            if (
+                revision == gatewayConfigRevision &&
+                _uiState.value.activeAgentId == agentId &&
+                _uiState.value.activeSessionId == sessionId
+            ) {
+                _uiState.update {
+                    it.copy(
+                        commandCompletions = response.items.map { item ->
+                            CommandCompletionUi(item.text, item.display, item.description)
+                        },
+                        commandCompletionReplaceFrom = response.replaceFrom.coerceIn(0, query.length)
+                    )
+                }
             }
         }
     }
@@ -1671,12 +1806,101 @@ class ChatViewModel(
         }
     }
 
+    private fun sendMessage(prompt: String, attachments: List<InputAttachment>) {
+        if (requiresFreshNativeHermesSession()) {
+            prepareFreshNativeHermesSession { session ->
+                startAgentTask(
+                    prompt = prompt,
+                    attachments = attachments,
+                    targetAgentId = session.agentId,
+                    targetSessionId = session.sessionId
+                )
+            }
+        } else {
+            startAgentTask(prompt, attachments)
+        }
+    }
+
+    private fun executeCommand(
+        rawText: String,
+        command: InputCommandChip,
+        args: Map<String, String>
+    ) {
+        when (command.surface.lowercase()) {
+            "new_session" -> startNewSession(_uiState.value.activeAgentId)
+            "session_picker" -> _uiState.update { it.copy(showSessionPicker = true) }
+            "unavailable" -> _uiState.update {
+                it.copy(error = command.description.ifBlank { "This command is unavailable on mobile." })
+            }
+            else -> {
+                if (requiresFreshNativeHermesSession()) {
+                    prepareFreshNativeHermesSession { session ->
+                        executeSlashCommand(
+                            rawText,
+                            command,
+                            args,
+                            targetAgentId = session.agentId,
+                            targetSessionId = session.sessionId
+                        )
+                    }
+                } else {
+                    executeSlashCommand(rawText, command, args)
+                }
+            }
+        }
+    }
+
+    private fun requiresFreshNativeHermesSession(): Boolean {
+        val state = _uiState.value
+        if (!shouldUseNativeHermesSessions(state.activeAgentId)) return false
+        return state.availableSessions.firstOrNull {
+            it.agentId == state.activeAgentId && it.sessionId == state.activeSessionId
+        }?.isRemote != true
+    }
+
+    private fun shouldUseNativeHermesSessions(agentId: String): Boolean =
+        agentId == HERMES_AGENT_ID &&
+            !usesMockStreamFallback &&
+            _uiState.value.availableAgents.runtimeCapabilitiesFor(agentId).sessions
+
+    private fun prepareFreshNativeHermesSession(afterCreate: (HermesSessionDto) -> Unit) {
+        if (nativeSessionPreparationJob?.isActive == true) {
+            _uiState.update { it.copy(error = "A new Hermes session is already being prepared.") }
+            return
+        }
+        val revision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
+        nativeSessionPreparationJob = launchConnectionScoped {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            runCatching { streamProcessor.createHermesSession("New chat") }
+                .onSuccess { session ->
+                    if (revision != gatewayConfigRevision) return@onSuccess
+                    upsertHermesSession(gatewayConfigId, session)
+                    switchAgent(HERMES_AGENT_ID, session.sessionId)
+                    _uiState.update { it.copy(isLoading = false, error = null) }
+                    afterCreate(session)
+                }
+                .onFailure { error ->
+                    if (revision == gatewayConfigRevision) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                error = "A fresh Hermes session is required before sending: ${error.message ?: "Gateway unavailable"}"
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
     private fun startAgentTask(
         prompt: String,
         attachments: List<InputAttachment> = emptyList(),
         retryMessageId: Int? = null,
         retryClaimUpdatedAt: Long? = null,
-        preserveComposerDraft: Boolean = false
+        preserveComposerDraft: Boolean = false,
+        targetAgentId: String? = null,
+        targetSessionId: String? = null
     ): Boolean {
         newRunBlockReason()?.let { reason ->
             _uiState.update { it.copy(error = reason) }
@@ -1690,8 +1914,8 @@ class ChatViewModel(
             return false
         }
         val taskState = _uiState.value
-        val currentAgentId = taskState.activeAgentId
-        val currentSessionId = taskState.activeSessionId
+        val currentAgentId = targetAgentId ?: taskState.activeAgentId
+        val currentSessionId = targetSessionId ?: taskState.activeSessionId
         val gatewayConfigId = installedGatewayConfigId
         val gatewayBaseUrl = installedGatewayBaseUrl
         val conversationRevision = activeConversationRevision
@@ -1722,6 +1946,7 @@ class ChatViewModel(
             var deliveryMessageId: Int? = retryMessageId
             var localRunId: String? = null
             var upstreamRunId: String? = null
+            var remoteAssistantMessageId: String? = null
             var terminalRunPhase: String? = null
             var lastUiFlushAt = 0L
             var lastPersistenceFlushAt = 0L
@@ -1981,6 +2206,10 @@ class ChatViewModel(
                         FrameType.TEXT_FRAME -> {
                             val textPayload = Json.decodeFromJsonElement<TextFramePayload>(frame.payload)
                             if (streamingRunId == runId) {
+                                (textPayload.remoteMessageId ?: textPayload.messageId)
+                                    ?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                    remoteAssistantMessageId = it
+                                }
                                 streamBuffer.append(textPayload.text)
                                 val now = System.currentTimeMillis()
                                 acceptUpstreamRun(
@@ -2019,6 +2248,11 @@ class ChatViewModel(
                         }
                         FrameType.THOUGHT_FRAME -> {
                             val thoughtPayload = Json.decodeFromJsonElement<ThoughtFramePayload>(frame.payload)
+                            thoughtPayload.remoteMessageId?.trim()?.takeIf { it.isNotEmpty() }?.let { remoteId ->
+                                deliveryMessageId?.let { localMessageId ->
+                                    runCatching { chatDao.linkRemoteMessageId(localMessageId, remoteId) }
+                                }
+                            }
                             val isTerminalThought = thoughtPayload.state in setOf("SUCCESS", "FAILED", "CANCELLED")
                             val thoughtTimestamp = System.currentTimeMillis()
                             val persistedThought = thoughtPayload.copy(
@@ -2440,7 +2674,8 @@ class ChatViewModel(
                             textContent = finalStreamingText,
                             cardId = null,
                             cardSchema = null,
-                            timestamp = finalMessageTimestamp
+                            timestamp = finalMessageTimestamp,
+                            remoteMessageId = remoteAssistantMessageId
                         )
                     }
                     val messageId = deliveryMessageId
@@ -3331,7 +3566,9 @@ class ChatViewModel(
     private fun executeSlashCommand(
         rawText: String,
         command: InputCommandChip,
-        args: Map<String, String> = emptyMap()
+        args: Map<String, String> = emptyMap(),
+        targetAgentId: String? = null,
+        targetSessionId: String? = null
     ) {
         newRunBlockReason()?.let { reason ->
             _uiState.update { it.copy(error = reason) }
@@ -3354,8 +3591,8 @@ class ChatViewModel(
             )
         }
         streamingJob = viewModelScope.launch {
-            val currentAgentId = _uiState.value.activeAgentId
-            val currentSessionId = _uiState.value.activeSessionId
+            val currentAgentId = targetAgentId ?: _uiState.value.activeAgentId
+            val currentSessionId = targetSessionId ?: _uiState.value.activeSessionId
             val gatewayConfigId = installedGatewayConfigId
             val commandName = command.slashName ?: command.id.removePrefix("slash_")
             val canonicalCommand = "/$commandName"
@@ -3396,7 +3633,7 @@ class ChatViewModel(
             }
 
             try {
-                val resultText = streamProcessor.executeSlashCommand(
+                val result = streamProcessor.executeSlashCommand(
                     agentId = currentAgentId,
                     sessionId = currentSessionId,
                     command = commandName,
@@ -3404,37 +3641,63 @@ class ChatViewModel(
                     args = args
                 )
                 if (streamingRunId != runId) return@launch
-                if (chatDao !== NoOpChatDao) {
-                    val timestamp = System.currentTimeMillis()
-                    chatDao.insertMessage(
-                        ChatMessageEntity(
-                            gatewayConfigId = gatewayConfigId,
-                            agentId = currentAgentId,
-                            sessionId = currentSessionId,
-                            senderType = "AGENT",
-                            textContent = resultText,
-                            cardId = null,
-                            cardSchema = null,
-                            timestamp = timestamp
-                        )
+                when (result.type.lowercase()) {
+                    "send" -> {
+                        val message = result.message ?: result.prompt ?: result.text
+                        if (message.isNullOrBlank()) {
+                            persistInlineCommandResult(
+                                gatewayConfigId,
+                                currentAgentId,
+                                currentSessionId,
+                                "Hermes did not provide a message for this command."
+                            )
+                        } else {
+                            streamingJob = null
+                            _uiState.update {
+                                it.copy(isLoading = false, streamingText = "", streamingState = StreamingState.Idle)
+                            }
+                            startAgentTask(message)
+                        }
+                    }
+                    "session_changed" -> {
+                        val remote = result.session
+                        if (remote == null) {
+                            persistInlineCommandResult(
+                                gatewayConfigId,
+                                currentAgentId,
+                                currentSessionId,
+                                result.message ?: "Hermes did not return the selected session."
+                            )
+                        } else {
+                            upsertHermesSession(gatewayConfigId, remote)
+                            runCatching { syncHermesSessionHistory(gatewayConfigId, remote) }
+                            streamingJob = null
+                            switchAgent(remote.agentId, remote.sessionId)
+                        }
+                    }
+                    "session_picker" -> {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                streamingText = "",
+                                streamingState = StreamingState.Idle,
+                                showSessionPicker = true,
+                                error = result.message
+                            )
+                        }
+                    }
+                    "unavailable" -> persistInlineCommandResult(
+                        gatewayConfigId,
+                        currentAgentId,
+                        currentSessionId,
+                        result.message ?: result.error ?: result.text ?: "This command is unavailable on mobile."
                     )
-                    touchSession(gatewayConfigId, currentAgentId, currentSessionId, resultText, timestamp)
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            streamingText = "",
-                            streamingState = StreamingState.Done(resultText)
-                        )
-                    }
-                } else {
-                    _uiState.update { state ->
-                        state.copy(
-                            messages = state.messages + ChatMessage.AgentText(resultText),
-                            isLoading = false,
-                            streamingText = "",
-                            streamingState = StreamingState.Done(resultText)
-                        )
-                    }
+                    else -> persistInlineCommandResult(
+                        gatewayConfigId,
+                        currentAgentId,
+                        currentSessionId,
+                        result.text ?: result.prompt ?: result.message ?: "Command /$commandName completed."
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -3450,6 +3713,44 @@ class ChatViewModel(
                     )
                 }
             }
+        }
+    }
+
+    private suspend fun persistInlineCommandResult(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        text: String
+    ) {
+        val resultText = text.trim().ifBlank { "Command completed." }
+        val timestamp = System.currentTimeMillis()
+        if (chatDao !== NoOpChatDao) {
+            chatDao.insertMessage(
+                ChatMessageEntity(
+                    gatewayConfigId = gatewayConfigId,
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    senderType = "AGENT",
+                    textContent = resultText,
+                    cardId = null,
+                    cardSchema = null,
+                    timestamp = timestamp
+                )
+            )
+            touchSession(gatewayConfigId, agentId, sessionId, resultText, timestamp)
+        }
+        _uiState.update { state ->
+            state.copy(
+                messages = if (chatDao === NoOpChatDao) {
+                    state.messages + ChatMessage.AgentText(resultText, timestamp)
+                } else {
+                    state.messages
+                },
+                isLoading = false,
+                streamingText = "",
+                streamingState = StreamingState.Done(resultText),
+                error = null
+            )
         }
     }
 
@@ -3486,6 +3787,103 @@ class ChatViewModel(
         )
     }
 
+    private suspend fun upsertHermesSession(
+        gatewayConfigId: String,
+        remote: HermesSessionDto
+    ): AgentSessionEntity {
+        require(remote.sessionId.isNotBlank()) { "Hermes returned a blank stored session ID." }
+        val existing = chatDao.getSession(gatewayConfigId, remote.agentId, remote.sessionId)
+        val now = System.currentTimeMillis()
+        val entity = AgentSessionEntity(
+            gatewayConfigId = gatewayConfigId,
+            agentId = remote.agentId,
+            sessionId = remote.sessionId,
+            title = remote.title.ifBlank { existing?.title ?: "Hermes conversation" },
+            summary = remote.summary.ifBlank { existing?.summary.orEmpty() },
+            status = remote.status.ifBlank { existing?.status ?: "active" },
+            createdAt = remote.createdAt.remoteTimestampOrNull() ?: existing?.createdAt ?: now,
+            lastActivityAt = remote.lastActivityAt.remoteTimestampOrNull()
+                ?: existing?.lastActivityAt
+                ?: remote.createdAt.remoteTimestampOrNull()
+                ?: now,
+            pinned = existing?.pinned ?: false,
+            archived = existing?.archived ?: false,
+            source = remote.source.ifBlank { "awwal" },
+            parentSessionId = remote.parentSessionId,
+            messageCount = remote.messageCount,
+            isRemote = remote.isRemote,
+            canDelete = remote.canDelete,
+            remoteSyncedAt = existing?.remoteSyncedAt
+        )
+        chatDao.upsertSession(entity)
+        return entity
+    }
+
+    private suspend fun syncHermesSessionHistory(
+        gatewayConfigId: String,
+        session: HermesSessionDto
+    ) {
+        var offset = 0
+        var pageCount = 0
+        var observedMessages = 0
+        while (pageCount++ < MAX_REMOTE_HISTORY_PAGES) {
+            val page = streamProcessor.getHermesSessionMessages(
+                sessionId = session.sessionId,
+                offset = offset,
+                limit = REMOTE_HISTORY_PAGE_SIZE
+            )
+            if (page.sessionId != session.sessionId) {
+                throw IllegalStateException("Hermes history returned a different stored session ID.")
+            }
+            val entities = page.messages.mapIndexedNotNull { index, message ->
+                message.toChatMessageEntity(
+                    gatewayConfigId = gatewayConfigId,
+                    agentId = session.agentId,
+                    sessionId = session.sessionId,
+                    fallbackTimestamp = (session.createdAt.remoteTimestampOrNull() ?: 0L) + offset + index
+                )
+            }
+            entities.forEach { entity -> reconcileRemoteMessage(entity) }
+            observedMessages += page.messages.size
+            if (!page.hasMore) break
+            val next = page.nextOffset ?: (offset + page.messages.size)
+            if (next <= offset) throw IllegalStateException("Hermes history pagination did not advance.")
+            offset = next
+        }
+        chatDao.markSessionRemoteSynced(
+            gatewayConfigId = gatewayConfigId,
+            agentId = session.agentId,
+            sessionId = session.sessionId,
+            remoteSyncedAt = System.currentTimeMillis(),
+            messageCount = maxOf(session.messageCount, observedMessages)
+        )
+    }
+
+    private suspend fun reconcileRemoteMessage(remote: ChatMessageEntity) {
+        val remoteId = remote.remoteMessageId ?: return
+        if (
+            chatDao.getMessageByRemoteId(
+                remote.gatewayConfigId,
+                remote.agentId,
+                remote.sessionId,
+                remoteId
+            ) != null
+        ) return
+        val localMatch = chatDao.findUnlinkedMatchingMessage(
+            gatewayConfigId = remote.gatewayConfigId,
+            agentId = remote.agentId,
+            sessionId = remote.sessionId,
+            senderType = remote.senderType,
+            textContent = remote.textContent.orEmpty()
+        )
+        if (localMatch != null) {
+            runCatching { chatDao.linkRemoteMessageId(localMatch.id, remoteId) }
+                .onFailure { chatDao.insertRemoteMessages(listOf(remote)) }
+        } else {
+            chatDao.insertRemoteMessages(listOf(remote))
+        }
+    }
+
     private suspend fun ensureSessionExists(gatewayConfigId: String, agentId: String): Boolean {
         val dao = chatDao
         if (dao.getSessionsForAgent(gatewayConfigId, agentId).first().isNotEmpty()) return true
@@ -3511,12 +3909,48 @@ class ChatViewModel(
     companion object {
         private const val NO_DELIVERY_CLAIM = Long.MIN_VALUE
         private const val DELIVERY_CLAIM_HEARTBEAT_MILLIS = 60_000L
+        private const val HERMES_AGENT_ID = "hermes"
+        private const val REMOTE_HISTORY_PAGE_SIZE = 200
+        private const val MAX_REMOTE_HISTORY_PAGES = 100
         private val Json = kotlinx.serialization.json.Json {
             ignoreUnknownKeys = true
             coerceInputValues = true
         }
 
     }
+}
+
+private fun HermesSessionMessageDto.toChatMessageEntity(
+    gatewayConfigId: String,
+    agentId: String,
+    sessionId: String,
+    fallbackTimestamp: Long
+): ChatMessageEntity? {
+    val stableId = id.trim().takeIf { it.isNotEmpty() } ?: return null
+    val content = text.trim().takeIf { it.isNotEmpty() } ?: return null
+    val sender = when (role.trim().lowercase()) {
+        "user", "human" -> "USER"
+        "command" -> "COMMAND"
+        else -> "AGENT"
+    }
+    return ChatMessageEntity(
+        gatewayConfigId = gatewayConfigId,
+        agentId = agentId,
+        sessionId = sessionId,
+        senderType = sender,
+        textContent = content,
+        cardId = null,
+        cardSchema = null,
+        timestamp = createdAt.remoteTimestampOrNull() ?: fallbackTimestamp,
+        deliveryStatus = "sent",
+        remoteMessageId = stableId
+    )
+}
+
+private fun JsonElement?.remoteTimestampOrNull(): Long? {
+    val raw = this?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return raw.toLongOrNull()
+        ?: runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrNull()
 }
 
 private fun AgentEntity.isLegacyDevSeed(): Boolean =
@@ -3561,6 +3995,10 @@ private fun List<AgentCommandDto>.toInputCommandChips(): List<InputCommandChip> 
             prompt = "/${command.name}",
             description = command.description,
             slashName = command.name,
+            category = command.category,
+            aliases = command.aliases,
+            surface = command.surface,
+            risk = command.risk,
             args = command.args.map { arg ->
                 CommandArgSpec(
                     name = arg.name,

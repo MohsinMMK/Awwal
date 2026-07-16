@@ -53,6 +53,12 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     listSessions = null,
     getLiveManifest = null,
     getRunStatus = null,
+    listCommands = null,
+    completeCommands = null,
+    createSession = null,
+    activateSession = null,
+    sessionMessages = null,
+    isConfigured = null,
     runningThought = { activity: `${name} is working`, thought: `Streaming from the ${name} API server.` },
     successThought = { activity: `${name} finished`, thought: `Response streamed from the VPS ${name} agent.` },
     emptyText = `${name} completed the request without text output.`
@@ -61,6 +67,9 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
   const router = express.Router({ mergeParams: true });
   const normalizedUpstream = String(upstreamUrl || '').replace(/\/+$/, '');
   const connector = agentId;
+  const bridgeConfigured = typeof isConfigured === 'function'
+    ? Boolean(isConfigured())
+    : Boolean(normalizedUpstream && upstreamKey);
 
   router.use(requireBridgeAuth(bridgeKey));
   router.use(express.json({ limit: '1mb' }));
@@ -87,7 +96,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     res.writeHead(200, sseHeaders());
     startSseHeartbeat(res);
 
-    if (!normalizedUpstream || !upstreamKey) {
+    if (!bridgeConfigured) {
       sendSSE(res, 'THOUGHT_FRAME', {
         state: 'FAILED',
         activity: `${name} bridge misconfigured`,
@@ -257,7 +266,18 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
   router.post('/commands/execute', async (req, res) => {
     const command = String(req.body?.command || '').replace(/^\/+/, '').toLowerCase();
     const rawText = String(req.body?.rawText || '');
-    const knownCommand = commands.some((item) => item.name === command);
+    let availableCommands = commands;
+    if (listCommands) {
+      try {
+        const listed = await listCommands({ query: req.query || {}, body: req.body || {} });
+        availableCommands = Array.isArray(listed?.commands) ? listed.commands : availableCommands;
+      } catch (_) {
+        // Execution reports the live RPC failure through executeCommand below.
+      }
+    }
+    const knownCommand = availableCommands.some((item) => (
+      item.name === command || (Array.isArray(item.aliases) && item.aliases.includes(command))
+    ));
     if (!knownCommand) {
       return res.status(404).json({ success: false, error: `${name} does not expose /${command || 'command'} through this bridge.` });
     }
@@ -276,6 +296,24 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     return res.json({ success: true, text: `${name} accepted /${command}.`, prompt: rawText || `/${command}` });
   });
 
+  router.get('/commands', async (req, res) => {
+    if (!listCommands) return res.json({ commands });
+    try {
+      return res.json(await listCommands({ query: req.query || {} }));
+    } catch (error) {
+      return res.status(502).json({ success: false, error: `${name} command catalog failed: ${error.message || 'unknown error'}` });
+    }
+  });
+
+  router.get('/commands/complete', async (req, res) => {
+    if (!completeCommands) return res.json({ items: [], replaceFrom: 1 });
+    try {
+      return res.json(await completeCommands({ query: req.query || {} }));
+    } catch (error) {
+      return res.status(502).json({ success: false, error: `${name} command completion failed: ${error.message || 'unknown error'}` });
+    }
+  });
+
   router.get('/sessions', async (req, res) => {
     if (!listSessions) return res.json({ sessions: [] });
     try {
@@ -283,6 +321,36 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       return res.json(result);
     } catch (error) {
       return res.status(502).json({ success: false, error: `${name} sessions failed: ${error.message || 'unknown error'}` });
+    }
+  });
+
+  router.post('/sessions', async (req, res) => {
+    if (!createSession) return res.status(501).json({ success: false, error: `${name} does not create native sessions.` });
+    try {
+      const result = await createSession({ body: req.body || {} });
+      return res.status(201).json(result);
+    } catch (error) {
+      return res.status(502).json({ success: false, error: `${name} session creation failed: ${error.message || 'unknown error'}` });
+    }
+  });
+
+  router.post('/sessions/:sessionId/activate', async (req, res) => {
+    if (!activateSession) return res.status(501).json({ success: false, error: `${name} does not activate native sessions.` });
+    try {
+      return res.json(await activateSession({ sessionId: String(req.params.sessionId || ''), body: req.body || {} }));
+    } catch (error) {
+      const status = Number(error.status) || (Number(error.code) === 4007 ? 404 : 502);
+      return res.status(status).json({ success: false, error: status === 404 ? 'Session not found.' : `${name} session activation failed: ${error.message || 'unknown error'}` });
+    }
+  });
+
+  router.get('/sessions/:sessionId/messages', async (req, res) => {
+    if (!sessionMessages) return res.status(501).json({ success: false, error: `${name} does not expose native session history.` });
+    try {
+      return res.json(await sessionMessages({ sessionId: String(req.params.sessionId || ''), query: req.query || {} }));
+    } catch (error) {
+      const status = Number(error.status) || (Number(error.code) === 4007 ? 404 : 502);
+      return res.status(status).json({ success: false, error: status === 404 ? 'Session not found.' : `${name} session history failed: ${error.message || 'unknown error'}` });
     }
   });
 

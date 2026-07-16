@@ -46,6 +46,95 @@ class ChatViewModelSessionTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun legacyHermesSendCreatesCanonicalRemoteSessionBeforePersistingPrompt() = runTest {
+        val dao = FakeChatDao(
+            initialAgents = listOf(nativeHermesAgent()),
+            initialSessions = listOf(
+                AgentSessionEntity(
+                    agentId = "hermes",
+                    sessionId = "legacy-local",
+                    title = "Legacy local"
+                )
+            )
+        )
+        val processor = nativeSessionProcessor { request ->
+            when {
+                request.url.encodedPath.endsWith("/sessions") && request.method.value == "GET" ->
+                    """{"sessions":[]}"""
+                request.url.encodedPath.endsWith("/sessions") && request.method.value == "POST" ->
+                    """{"session":{"agentId":"hermes","sessionId":"stored-new","title":"New chat","source":"awwal","isRemote":true,"canDelete":false}}"""
+                request.url.encodedPath.endsWith("/commands") -> """{"agentId":"hermes","commands":[]}"""
+                request.url.encodedPath == "/api/agents" ->
+                    """{"agents":[{"agentId":"hermes","name":"Hermes","endpoint":"http://localhost/hermes","capabilities":["chat","commands","sessions"],"runtimeCapabilities":{"streaming":true,"commands":true,"sessions":true}}]}"""
+                else -> """{"hermes":{"bridgeReady":true},"agents":[{"agentId":"hermes","name":"Hermes","endpoint":"http://localhost/hermes","capabilities":["chat","commands","sessions"],"runtimeCapabilities":{"streaming":true,"commands":true,"sessions":true}}]}"""
+            }
+        }
+        val viewModel = createViewModel(dao, streamProcessor = processor)
+        advanceUntilIdle()
+        viewModel.handleIntent(ChatIntent.OpenChat("hermes", "legacy-local"))
+        advanceUntilIdle()
+
+        viewModel.handleIntent(ChatIntent.SendMessage("hello canonical session"))
+        advanceUntilIdle()
+        waitForCondition(timeoutMillis = 2_000) {
+            dao.messagesSnapshot().any { it.senderType == "USER" } || viewModel.uiState.value.error != null
+        }
+
+        assertTrue(
+            "Expected a persisted user message, state=${viewModel.uiState.value}",
+            dao.messagesSnapshot().any { it.senderType == "USER" }
+        )
+        val user = dao.messagesSnapshot().first { it.senderType == "USER" }
+        assertEquals("stored-new", user.sessionId)
+        assertEquals("stored-new", viewModel.uiState.value.activeSessionId)
+        assertTrue(viewModel.uiState.value.availableSessions.any { it.sessionId == "legacy-local" })
+    }
+
+    @Test
+    fun remoteHistoryLinksLocallyStreamedTurnWithoutDuplicatingMessages() = runTest {
+        val remoteSession = com.universal.messenger.db.AgentSessionEntity(
+            gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
+            agentId = "hermes",
+            sessionId = "stored-existing",
+            title = "External thread",
+            source = "telegram",
+            isRemote = true,
+            canDelete = false
+        )
+        val dao = FakeChatDao(
+            initialAgents = listOf(nativeHermesAgent()),
+            initialSessions = listOf(remoteSession),
+            initialMessages = listOf(
+                ChatMessageEntity(id = 1, sessionId = "stored-existing", senderType = "USER", textContent = "hello", cardId = null, cardSchema = null, timestamp = 10),
+                ChatMessageEntity(id = 2, sessionId = "stored-existing", senderType = "AGENT", textContent = "hi there", cardId = null, cardSchema = null, timestamp = 20)
+            )
+        )
+        val processor = nativeSessionProcessor { request ->
+            when {
+                request.url.encodedPath.endsWith("/sessions") && request.method.value == "GET" ->
+                    """{"sessions":[{"agentId":"hermes","sessionId":"stored-existing","title":"External thread","source":"telegram","messageCount":2,"isRemote":true,"canDelete":false}]}"""
+                request.url.encodedPath.endsWith("/activate") ->
+                    """{"session":{"agentId":"hermes","sessionId":"stored-existing","title":"External thread","source":"telegram","messageCount":2,"isRemote":true,"canDelete":false}}"""
+                request.url.encodedPath.endsWith("/messages") ->
+                    """{"sessionId":"stored-existing","messages":[{"id":"remote-user","role":"user","text":"hello","createdAt":"2026-01-01T00:00:00Z"},{"id":"remote-agent","role":"assistant","text":"hi there","createdAt":"2026-01-01T00:00:01Z"}],"hasMore":false}"""
+                request.url.encodedPath.endsWith("/commands") -> """{"agentId":"hermes","commands":[]}"""
+                request.url.encodedPath == "/api/agents" ->
+                    """{"agents":[{"agentId":"hermes","name":"Hermes","endpoint":"http://localhost/hermes","capabilities":["chat","commands","sessions"],"runtimeCapabilities":{"streaming":true,"commands":true,"sessions":true}}]}"""
+                else -> """{"hermes":{"bridgeReady":true},"agents":[{"agentId":"hermes","name":"Hermes","endpoint":"http://localhost/hermes","capabilities":["chat","commands","sessions"],"runtimeCapabilities":{"streaming":true,"commands":true,"sessions":true}}]}"""
+            }
+        }
+        val viewModel = createViewModel(dao, streamProcessor = processor)
+        advanceUntilIdle()
+
+        viewModel.handleIntent(ChatIntent.OpenChat("hermes", "stored-existing"))
+        advanceUntilIdle()
+
+        val messages = dao.messagesSnapshot().filter { it.sessionId == "stored-existing" }
+        assertEquals(2, messages.size)
+        assertEquals(setOf("remote-user", "remote-agent"), messages.mapNotNull { it.remoteMessageId }.toSet())
+    }
+
+    @Test
     fun requiredUpdateBlocksNewRunBeforeGatewaySubmission() = runTest {
         val viewModel = createViewModel(
             chatDao = FakeChatDao(),
@@ -715,13 +804,39 @@ class ChatViewModelSessionTest {
         assertTrue(state.availableSessions.any { it.sessionId == "session_latest" })
     }
 
+    private fun nativeHermesAgent(): AgentEntity = AgentEntity(
+        agentId = "hermes",
+        name = "Hermes",
+        avatarUrl = "",
+        description = "Native Hermes",
+        endpoint = "http://localhost/hermes",
+        runtimeCapabilitiesJson = """{"streaming":true,"commands":true,"sessions":true}"""
+    )
+
+    private fun nativeSessionProcessor(
+        responseBody: (io.ktor.client.request.HttpRequestData) -> String
+    ): StreamProcessor {
+        val json = Json { ignoreUnknownKeys = true }
+        val client = HttpClient(MockEngine { request ->
+            respond(
+                content = responseBody(request),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }) {
+            install(ContentNegotiation) { json(json) }
+        }
+        return StreamProcessor(client = client, json = json)
+    }
+
     private fun createViewModel(
         chatDao: ChatDao,
         retryScheduler: ((messageId: Int, gatewayBaseUrl: String, gatewayConfigId: String) -> Unit)? = null,
         newRunBlockReason: () -> String? = { null },
+        streamProcessor: StreamProcessor? = null,
         onActionCall: () -> Unit = {}
     ): ChatViewModel {
-        val streamProcessor = StreamProcessor(
+        val resolvedStreamProcessor = streamProcessor ?: StreamProcessor(
             client = HttpClient(
                 MockEngine { request ->
                     if (request.method.value == "POST") {
@@ -749,7 +864,7 @@ class ChatViewModelSessionTest {
             json = Json { ignoreUnknownKeys = true },
         )
         return ChatViewModel(
-            streamProcessor = streamProcessor,
+            streamProcessor = resolvedStreamProcessor,
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = chatDao,
             retryScheduler = retryScheduler,
@@ -821,6 +936,14 @@ internal open class FakeChatDao(
                 .sortedWith(sessionComparator)
         }
 
+    override suspend fun getSession(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String
+    ): AgentSessionEntity? = sessions.value.firstOrNull {
+        it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId
+    }
+
     override fun getInboxSummaries(gatewayConfigId: String): Flow<List<AgentInboxSummary>> = flowOf(emptyList())
 
     override suspend fun insertAgent(agent: AgentEntity) {
@@ -837,6 +960,19 @@ internal open class FakeChatDao(
         messages.update { it + message.copy(id = if (message.id == 0) nextId else message.id) }
         return nextId.toLong()
     }
+
+    override suspend fun insertRemoteMessages(messages: List<ChatMessageEntity>): List<Long> =
+        messages.map { message ->
+            val duplicate = message.remoteMessageId?.let { remoteId ->
+                this.messages.value.any {
+                    it.gatewayConfigId == message.gatewayConfigId &&
+                        it.agentId == message.agentId &&
+                        it.sessionId == message.sessionId &&
+                        it.remoteMessageId == remoteId
+                }
+            } == true
+            if (duplicate) -1L else insertMessage(message)
+        }
 
     override suspend fun insertAgentRun(run: AgentRunEntity) {
         check(runs.value.none { it.localRunId == run.localRunId || it.messageId == run.messageId })
@@ -961,6 +1097,43 @@ internal open class FakeChatDao(
         clientRequestId: String
     ): ChatMessageEntity? = messages.value.firstOrNull {
         it.gatewayConfigId == gatewayConfigId && it.clientRequestId == clientRequestId
+    }
+
+    override suspend fun getMessageByRemoteId(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        remoteMessageId: String
+    ): ChatMessageEntity? = messages.value.firstOrNull {
+        it.gatewayConfigId == gatewayConfigId && it.agentId == agentId &&
+            it.sessionId == sessionId && it.remoteMessageId == remoteMessageId
+    }
+
+    override suspend fun findUnlinkedMatchingMessage(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        senderType: String,
+        textContent: String
+    ): ChatMessageEntity? = messages.value
+        .filter {
+            it.gatewayConfigId == gatewayConfigId && it.agentId == agentId &&
+                it.sessionId == sessionId && it.senderType == senderType &&
+                it.textContent == textContent && it.remoteMessageId == null
+        }
+        .minWithOrNull(compareBy<ChatMessageEntity> { it.timestamp }.thenBy { it.id })
+
+    override suspend fun linkRemoteMessageId(messageId: Int, remoteMessageId: String): Int {
+        var updated = 0
+        messages.update { rows ->
+            rows.map { row ->
+                if (row.id == messageId && row.remoteMessageId == null) {
+                    updated++
+                    row.copy(remoteMessageId = remoteMessageId)
+                } else row
+            }
+        }
+        return updated
     }
 
     override suspend fun deleteMessage(messageId: Int, gatewayConfigId: String) {
@@ -1195,6 +1368,22 @@ internal open class FakeChatDao(
                     session
                 }
             }.sortedWith(sessionComparator)
+        }
+    }
+
+    override suspend fun markSessionRemoteSynced(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        remoteSyncedAt: Long,
+        messageCount: Int
+    ) {
+        sessions.update { rows ->
+            rows.map { row ->
+                if (row.gatewayConfigId == gatewayConfigId && row.agentId == agentId && row.sessionId == sessionId) {
+                    row.copy(remoteSyncedAt = remoteSyncedAt, messageCount = maxOf(row.messageCount, messageCount))
+                } else row
+            }
         }
     }
 

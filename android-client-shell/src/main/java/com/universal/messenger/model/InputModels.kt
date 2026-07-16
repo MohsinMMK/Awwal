@@ -37,7 +37,17 @@ data class InputCommandChip(
     val prompt: String,
     val description: String = "",
     val slashName: String? = null,
-    val args: List<CommandArgSpec> = emptyList()
+    val args: List<CommandArgSpec> = emptyList(),
+    val category: String = "General",
+    val aliases: List<String> = emptyList(),
+    val surface: String = "execute",
+    val risk: String = "normal"
+)
+
+data class CommandCompletionUi(
+    val text: String,
+    val display: String,
+    val description: String = ""
 )
 
 val HermesMockAttachments = listOf(

@@ -11,5 +11,8 @@ data class AgentInboxSummary(
     val lastActivityAt: Long,
     val unreadCount: Int = 0,
     val pinned: Boolean = false,
-    val archived: Boolean = false
+    val archived: Boolean = false,
+    val source: String = "awwal_local",
+    val isRemote: Boolean = false,
+    val canDelete: Boolean = true
 )

@@ -94,7 +94,8 @@ class StreamProcessorCommandTest {
             args = mapOf("topic" to "tools")
         )
 
-        assertEquals("Hermes help text", result)
+        assertEquals("Hermes help text", result.text)
+        assertEquals("output", result.type)
     }
 
     @Test

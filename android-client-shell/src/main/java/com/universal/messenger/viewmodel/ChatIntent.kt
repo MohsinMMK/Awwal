@@ -36,6 +36,7 @@ sealed interface ChatIntent {
         val text: String
     ) : Stream
     data object CancelStreaming : Stream
+    data class ShowInlineMessage(val message: String) : Stream
 
     data class OpenChat(val agentId: String, val sessionId: String? = null) : Session
     data class StartNewSession(val agentId: String) : Session
@@ -45,6 +46,8 @@ sealed interface ChatIntent {
     data class SetInboxFilter(val filter: com.universal.messenger.model.InboxFilter) : Session
     data class SetSessionPinned(val agentId: String, val sessionId: String, val pinned: Boolean) : Session
     data class SetSessionArchived(val agentId: String, val sessionId: String, val archived: Boolean) : Session
+    data object OpenSessionPicker : Session
+    data object DismissSessionPicker : Session
 
     data class SwitchAgent(val agentId: String) : Agent
     data class RegisterAgent(val name: String, val endpoint: String, val description: String) : Agent

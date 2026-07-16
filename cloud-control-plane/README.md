@@ -52,3 +52,20 @@ set to public before a customer beta.
 
 The customer installer supports Ubuntu 22.04/24.04 and Debian 12 on amd64. It never changes
 SSH or firewall rules, preserves data under `/srv/awwal`, and provides resumable DNS/proxy setup.
+
+Bundled installs pin the official Hermes `v2026.7.7.2` multi-platform manifest and run two
+containers against the same `/srv/awwal/data/hermes` state:
+
+- `hermes` keeps the messaging/API gateway on the private Compose network.
+- `hermes-rpc` runs `hermes serve` on `127.0.0.1:9119` inside the Gateway container's network
+  namespace. It publishes no port and is reachable only as
+  `ws://127.0.0.1:9119/api/ws` from Gateway.
+
+The installer creates a 256-bit dashboard session token in root-only
+`/etc/awwal/hermes-rpc.env` and writes the same value to root-only
+`/etc/awwal/gateway.env`. The phone and Cloud never receive this token. Existing-Hermes mode
+requires an operator-supplied container-reachable RPC WebSocket URL and dashboard session token;
+installation fails closed when authenticated RPC readiness cannot be proven.
+
+`sudo awwal doctor`, update, rollback, and backup all verify or preserve the RPC sidecar. Backups
+stop `hermes-rpc` before the Gateway namespace and archive both Hermes state and `/etc/awwal`.

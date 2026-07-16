@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.InputAttachment
+import com.universal.messenger.model.CommandCompletionUi
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.OfflineModeState
@@ -80,6 +81,8 @@ fun ChatShell(
     runActivity: RunActivityUiState? = null,
     attachments: List<InputAttachment> = emptyList(),
     commands: List<InputCommandChip> = emptyList(),
+    commandCompletions: List<CommandCompletionUi> = emptyList(),
+    commandCompletionReplaceFrom: Int = 0,
     isStreaming: Boolean = false,
     streamingState: StreamingState = StreamingState.Idle,
     chatError: String? = null,
@@ -267,6 +270,8 @@ fun ChatShell(
                         onStopClick = onStopStreaming,
                         onVoiceMockClick = onVoiceMockClick,
                         commands = commands,
+                        completions = commandCompletions,
+                        completionReplaceFrom = commandCompletionReplaceFrom,
                         agentName = activeAgentName
                     )
                 }

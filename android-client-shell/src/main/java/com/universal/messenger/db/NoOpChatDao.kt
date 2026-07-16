@@ -21,10 +21,12 @@ object NoOpChatDao : ChatDao {
     override fun observeLatestAgentRun(gatewayConfigId: String, agentId: String, sessionId: String): Flow<AgentRunEntity?> = emptyAgentRun
     override fun getAgents(gatewayConfigId: String): Flow<List<AgentEntity>> = emptyAgents
     override fun getSessionsForAgent(gatewayConfigId: String, agentId: String): Flow<List<AgentSessionEntity>> = emptySessions
+    override suspend fun getSession(gatewayConfigId: String, agentId: String, sessionId: String): AgentSessionEntity? = null
     override fun getInboxSummaries(gatewayConfigId: String): Flow<List<AgentInboxSummary>> = emptyInbox
 
     override suspend fun insertAgent(agent: AgentEntity) {}
     override suspend fun insertMessage(message: ChatMessageEntity): Long = 0L
+    override suspend fun insertRemoteMessages(messages: List<ChatMessageEntity>): List<Long> = emptyList()
     override suspend fun insertAgentRun(run: AgentRunEntity) {}
     override suspend fun getAgentRunForMessage(messageId: Int, gatewayConfigId: String): AgentRunEntity? = null
     override suspend fun getRecoverableAgentRuns(gatewayConfigId: String): List<AgentRunEntity> = emptyList()
@@ -34,6 +36,9 @@ object NoOpChatDao : ChatDao {
     override suspend fun markAgentRunTerminal(localRunId: String, phase: String, partialResponse: String, terminalError: String?, timestamp: Long): Int = 0
     override suspend fun getMessageById(messageId: Int, gatewayConfigId: String): ChatMessageEntity? = null
     override suspend fun getMessageByClientRequestId(gatewayConfigId: String, clientRequestId: String): ChatMessageEntity? = null
+    override suspend fun getMessageByRemoteId(gatewayConfigId: String, agentId: String, sessionId: String, remoteMessageId: String): ChatMessageEntity? = null
+    override suspend fun findUnlinkedMatchingMessage(gatewayConfigId: String, agentId: String, sessionId: String, senderType: String, textContent: String): ChatMessageEntity? = null
+    override suspend fun linkRemoteMessageId(messageId: Int, remoteMessageId: String): Int = 0
     override suspend fun deleteMessage(messageId: Int, gatewayConfigId: String) {}
     override suspend fun getRetryableUserMessages(gatewayConfigId: String): List<ChatMessageEntity> = emptyList()
     override suspend fun getPendingUserMessages(gatewayConfigId: String): List<ChatMessageEntity> = emptyList()
@@ -67,6 +72,13 @@ object NoOpChatDao : ChatDao {
         sessionId: String,
         summary: String,
         lastActivityAt: Long
+    ) {}
+    override suspend fun markSessionRemoteSynced(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        remoteSyncedAt: Long,
+        messageCount: Int
     ) {}
 
     override suspend fun clearMessagesForSession(gatewayConfigId: String, agentId: String, sessionId: String) {}

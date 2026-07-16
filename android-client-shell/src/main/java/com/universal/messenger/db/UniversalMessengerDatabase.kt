@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ChatMessageEntity::class, ThoughtEntity::class, AgentEntity::class, AgentSessionEntity::class, AgentRunEntity::class],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class UniversalMessengerDatabase : RoomDatabase() {
@@ -239,6 +239,22 @@ abstract class UniversalMessengerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN remoteMessageId TEXT")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_chat_messages_gatewayConfigId_agentId_sessionId_remoteMessageId " +
+                        "ON chat_messages(gatewayConfigId, agentId, sessionId, remoteMessageId)"
+                )
+                db.execSQL("ALTER TABLE agent_sessions ADD COLUMN source TEXT NOT NULL DEFAULT 'awwal_local'")
+                db.execSQL("ALTER TABLE agent_sessions ADD COLUMN parentSessionId TEXT")
+                db.execSQL("ALTER TABLE agent_sessions ADD COLUMN messageCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE agent_sessions ADD COLUMN isRemote INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE agent_sessions ADD COLUMN canDelete INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE agent_sessions ADD COLUMN remoteSyncedAt INTEGER")
+            }
+        }
+
         val ALL_MIGRATIONS = arrayOf(
             MIGRATION_2_3,
             MIGRATION_3_4,
@@ -246,7 +262,8 @@ abstract class UniversalMessengerDatabase : RoomDatabase() {
             MIGRATION_5_6,
             MIGRATION_6_7,
             MIGRATION_7_8,
-            MIGRATION_8_9
+            MIGRATION_8_9,
+            MIGRATION_9_10
         )
     }
 }

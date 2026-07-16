@@ -4,6 +4,7 @@ import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.db.AgentSessionEntity
 import com.universal.messenger.model.AgentRuntimeCapabilities
+import com.universal.messenger.model.CommandCompletionUi
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.RunActivityUiState
@@ -103,6 +104,9 @@ data class ChatUiState(
     val vaultPairingTokens: List<VaultPairingTokenUi> = emptyList(),
     val lastGeneratedPairingToken: String? = null,
     val activeAgentCommands: List<InputCommandChip> = emptyList(),
+    val commandCompletions: List<CommandCompletionUi> = emptyList(),
+    val commandCompletionReplaceFrom: Int = 0,
+    val showSessionPicker: Boolean = false,
     val activeAgentRuntimeCapabilities: AgentRuntimeCapabilities = AgentRuntimeCapabilities(),
     val gatewayBaseUrl: String = "",
     val defaultGatewayBaseUrl: String = "",

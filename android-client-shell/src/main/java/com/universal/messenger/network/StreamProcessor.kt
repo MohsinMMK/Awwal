@@ -12,6 +12,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
 import io.ktor.sse.ServerSentEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -61,8 +63,12 @@ data class AgentCommandArgDto(
 data class AgentCommandDto(
     val name: String,
     val description: String,
+    val category: String = "General",
+    val aliases: List<String> = emptyList(),
     val args: List<AgentCommandArgDto> = emptyList(),
-    val scope: List<String> = emptyList()
+    val scope: List<String> = emptyList(),
+    val surface: String = "execute",
+    val risk: String = "normal"
 )
 
 @Serializable
@@ -93,7 +99,64 @@ data class SlashCommandResponse(
     val success: Boolean,
     val text: String? = null,
     val error: String? = null,
-    val prompt: String? = null
+    val prompt: String? = null,
+    val type: String = "output",
+    val message: String? = null,
+    val session: HermesSessionDto? = null
+)
+
+@Serializable
+data class HermesSessionDto(
+    val agentId: String = "hermes",
+    val sessionId: String,
+    val title: String = "",
+    val summary: String = "",
+    val status: String = "active",
+    val source: String = "awwal",
+    val parentSessionId: String? = null,
+    val messageCount: Int = 0,
+    val createdAt: JsonElement? = null,
+    val lastActivityAt: JsonElement? = null,
+    val isRemote: Boolean = true,
+    val canDelete: Boolean = false
+)
+
+@Serializable
+data class HermesSessionListResponse(val sessions: List<HermesSessionDto> = emptyList())
+
+@Serializable
+data class HermesSessionResponse(val session: HermesSessionDto)
+
+@Serializable
+data class CreateHermesSessionRequest(val title: String? = null)
+
+@Serializable
+data class HermesSessionMessageDto(
+    val id: String,
+    val role: String,
+    val text: String,
+    val createdAt: JsonElement? = null
+)
+
+@Serializable
+data class HermesSessionMessagesResponse(
+    val sessionId: String,
+    val messages: List<HermesSessionMessageDto> = emptyList(),
+    val nextOffset: Int? = null,
+    val hasMore: Boolean = false
+)
+
+@Serializable
+data class CommandCompletionItemDto(
+    val text: String,
+    val display: String = text,
+    val description: String = ""
+)
+
+@Serializable
+data class CommandCompletionResponse(
+    val items: List<CommandCompletionItemDto> = emptyList(),
+    val replaceFrom: Int = 0
 )
 
 data class UiActionResult(
@@ -398,6 +461,49 @@ class StreamProcessor(
             client.get("$baseUrl/$agentId/commands").body<AgentCommandListResponse>().commands
         }
 
+    suspend fun listHermesSessions(): List<HermesSessionDto> =
+        retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
+            client.get("$baseUrl/hermes/sessions").body<HermesSessionListResponse>().sessions
+        }
+
+    suspend fun createHermesSession(title: String? = null): HermesSessionDto =
+        retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
+            client.post("$baseUrl/hermes/sessions") {
+                contentType(ContentType.Application.Json)
+                setBody(CreateHermesSessionRequest(title?.trim()?.takeIf { it.isNotEmpty() }))
+            }.body<HermesSessionResponse>().session
+        }
+
+    suspend fun activateHermesSession(sessionId: String): HermesSessionDto =
+        retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
+            client.post("$baseUrl/hermes/sessions/${sessionId.encodeURLPathPart()}/activate")
+                .body<HermesSessionResponse>().session
+        }
+
+    suspend fun getHermesSessionMessages(
+        sessionId: String,
+        offset: Int = 0,
+        limit: Int = 200
+    ): HermesSessionMessagesResponse =
+        retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
+            client.get("$baseUrl/hermes/sessions/${sessionId.encodeURLPathPart()}/messages") {
+                parameter("offset", offset.coerceAtLeast(0))
+                parameter("limit", limit.coerceIn(1, 200))
+            }.body()
+        }
+
+    suspend fun completeAgentCommand(
+        agentId: String,
+        sessionId: String,
+        text: String
+    ): CommandCompletionResponse =
+        retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
+            client.get("$baseUrl/$agentId/commands/complete") {
+                parameter("sessionId", sessionId)
+                parameter("text", text.take(12_000))
+            }.body()
+        }
+
     suspend fun deleteAgent(agentId: String) {
         retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
             client.delete("$baseUrl/$agentId")
@@ -410,7 +516,7 @@ class StreamProcessor(
         command: String,
         rawText: String,
         args: Map<String, String> = emptyMap()
-    ): String {
+    ): SlashCommandResponse {
         var response: SlashCommandResponse? = null
         var lastError: Throwable? = null
         for (baseUrl in candidateGatewayUrls(agentsUrl)) {
@@ -436,7 +542,7 @@ class StreamProcessor(
         if (!response.success) {
             throw IllegalStateException(response.error ?: "Slash command failed.")
         }
-        return response.text ?: response.prompt ?: "Command /$command completed."
+        return response
     }
 
     /**
