@@ -112,6 +112,23 @@ export function createPostgresStore(databaseUrl) {
           enrolled_at TEXT
         )
       `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS hermes_session_bindings (
+          alias_id TEXT PRIMARY KEY,
+          stored_session_id TEXT NOT NULL,
+          live_session_id TEXT NOT NULL DEFAULT '',
+          title TEXT NOT NULL DEFAULT '',
+          source TEXT NOT NULL DEFAULT 'awwal',
+          connection_state TEXT NOT NULL DEFAULT 'disconnected',
+          parent_session_id TEXT NOT NULL DEFAULT '',
+          created_at BIGINT NOT NULL,
+          updated_at BIGINT NOT NULL
+        )
+      `);
+      await pool.query("ALTER TABLE hermes_session_bindings ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'awwal'");
+      await pool.query("ALTER TABLE hermes_session_bindings ADD COLUMN IF NOT EXISTS connection_state TEXT NOT NULL DEFAULT 'disconnected'");
+      await pool.query("ALTER TABLE hermes_session_bindings ADD COLUMN IF NOT EXISTS parent_session_id TEXT NOT NULL DEFAULT ''");
+      await pool.query('CREATE INDEX IF NOT EXISTS hermes_session_bindings_stored_idx ON hermes_session_bindings (stored_session_id)');
     },
     async load({
       pairingTokens,
@@ -121,6 +138,7 @@ export function createPostgresStore(databaseUrl) {
       devices,
       usedGrants,
       localSetupCodes,
+      hermesSessionBindings,
       gatewayIdentity
     }, { sanitizeCapabilities }) {
       const { rows } = await pool.query(
@@ -186,6 +204,23 @@ export function createPostgresStore(databaseUrl) {
           });
         });
       }
+      if (hermesSessionBindings) {
+        const bindingRows = await pool.query('SELECT * FROM hermes_session_bindings ORDER BY created_at ASC');
+        hermesSessionBindings.clear();
+        bindingRows.rows.forEach((row) => {
+          hermesSessionBindings.set(row.alias_id, {
+            aliasId: row.alias_id,
+            storedSessionId: row.stored_session_id,
+            liveSessionId: row.live_session_id || '',
+            title: row.title || '',
+            source: row.source || 'awwal',
+            connectionState: row.connection_state || 'disconnected',
+            parentSessionId: row.parent_session_id || '',
+            createdAt: Number(row.created_at),
+            updatedAt: Number(row.updated_at)
+          });
+        });
+      }
       if (gatewayIdentity) {
         const identityResult = await pool.query('SELECT * FROM gateway_identity WHERE singleton = TRUE LIMIT 1');
         const row = identityResult.rows[0];
@@ -226,6 +261,7 @@ export function createPostgresStore(databaseUrl) {
       devices,
       usedGrants,
       localSetupCodes,
+      hermesSessionBindings,
       gatewayIdentity
     }) {
       const client = await pool.connect();
@@ -426,6 +462,45 @@ export function createPostgresStore(databaseUrl) {
               `INSERT INTO local_setup_codes (code_hash, gateway_url, label, expires_at)
                VALUES ($1,$2,$3,$4)`,
               [entry.codeHash, entry.gatewayUrl, entry.label, entry.expiresAt]
+            );
+          }
+        }
+        if (hermesSessionBindings) {
+          const activeAliases = Array.from(hermesSessionBindings.keys());
+          if (activeAliases.length === 0) {
+            await client.query('DELETE FROM hermes_session_bindings');
+          } else {
+            await client.query(
+              'DELETE FROM hermes_session_bindings WHERE alias_id <> ALL($1::text[])',
+              [activeAliases]
+            );
+          }
+          for (const binding of hermesSessionBindings.values()) {
+            await client.query(
+              `INSERT INTO hermes_session_bindings (
+                alias_id, stored_session_id, live_session_id, title, source,
+                connection_state, parent_session_id, created_at, updated_at
+              ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+              ON CONFLICT (alias_id) DO UPDATE SET
+                stored_session_id = EXCLUDED.stored_session_id,
+                live_session_id = EXCLUDED.live_session_id,
+                title = EXCLUDED.title,
+                source = EXCLUDED.source,
+                connection_state = EXCLUDED.connection_state,
+                parent_session_id = EXCLUDED.parent_session_id,
+                created_at = EXCLUDED.created_at,
+                updated_at = EXCLUDED.updated_at`,
+              [
+                binding.aliasId,
+                binding.storedSessionId,
+                binding.liveSessionId || '',
+                binding.title || '',
+                binding.source || 'awwal',
+                binding.connectionState || 'disconnected',
+                binding.parentSessionId || '',
+                Number(binding.createdAt) || Date.now(),
+                Number(binding.updatedAt) || Date.now()
+              ]
             );
           }
         }

@@ -14,6 +14,7 @@ export const db = {
   devices: new Map(),
   usedGrants: new Map(),
   localSetupCodes: new Map(),
+  hermesSessionBindings: new Map(),
   gatewayIdentity: {
     gatewayId: config.gatewayId,
     ownerAccountId: config.ownerAccountId,
@@ -32,6 +33,7 @@ const persistentState = () => ({
   devices: db.devices,
   usedGrants: db.usedGrants,
   localSetupCodes: db.localSetupCodes,
+  hermesSessionBindings: db.hermesSessionBindings,
   gatewayIdentity: db.gatewayIdentity
 });
 
@@ -58,6 +60,7 @@ export const loadPersistentStore = async () => {
     devices: db.devices,
     usedGrants: db.usedGrants,
     localSetupCodes: db.localSetupCodes,
+    hermesSessionBindings: db.hermesSessionBindings,
     gatewayIdentity: db.gatewayIdentity
   }, { sanitizeCapabilities });
   console.log(`[store] Loaded pairing tokens and agents via ${pairingStore.kind}`);

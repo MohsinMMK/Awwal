@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { createDeviceCredential } from '../lib/deviceCredentials.js';
+import { probeHermesRpcReady } from '../lib/hermesRpcHealth.js';
 import { renderSetupPage } from './renderSetupPage.js';
 
 const CODE_TTL_MS = 15 * 60 * 1000;
@@ -31,7 +32,8 @@ export function registerMobileSetupRoutes(app, deps) {
     upsertAgent,
     upsertDefaultSession,
     sanitizeAgent,
-    fetchWithTimeout
+    fetchWithTimeout,
+    hermesRpcProbe = probeHermesRpcReady
   } = deps;
 
   const setupCodes = db.setupCodes || new Map();
@@ -53,24 +55,19 @@ export function registerMobileSetupRoutes(app, deps) {
     config.publicGatewayBaseUrl || `http://localhost:${config.port}`;
 
   const probeHermesUpstream = async () => {
-    const upstream = String(config.hermesBridge.upstreamUrl || '').replace(/\/+$/, '');
-    if (!upstream) return false;
-    try {
-      const response = await fetchWithTimeout(`${upstream}/health`, { method: 'GET' });
-      return response.ok;
-    } catch {
-      return false;
-    }
+    return hermesRpcProbe(config.hermesBridge);
   };
 
   const hermesBridgeReady = () => {
     const bridge = config.hermesBridge;
-    const upstreamKey = String(bridge.upstreamKey || '');
+    const rpcUrl = String(bridge.rpcUrl || '');
+    const rpcToken = String(bridge.rpcToken || '');
     return Boolean(
       bridge.enabled &&
       bridge.bridgeKey &&
-      upstreamKey &&
-      !upstreamKey.includes('REPLACE_WITH')
+      rpcUrl &&
+      rpcToken &&
+      !rpcToken.includes('REPLACE_WITH')
     );
   };
 
@@ -200,6 +197,12 @@ export function registerMobileSetupRoutes(app, deps) {
       return res.status(400).json({
         success: false,
         error: 'Hermes bridge is not enabled on this gateway.'
+      });
+    }
+    if (!await hermesRpcProbe(bridge)) {
+      return res.status(503).json({
+        success: false,
+        error: 'Native Hermes RPC is unavailable.'
       });
     }
 

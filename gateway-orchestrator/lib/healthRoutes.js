@@ -1,10 +1,13 @@
+import { probeHermesRpcReady } from './hermesRpcHealth.js';
+
 const bridgeChecks = [
   ['hermes', 'hermesBridge'],
   ['openclaw', 'openclawBridge']
 ];
 
-const probeBridge = async (bridge, fetchWithTimeout) => {
+const probeBridge = async (name, bridge, fetchWithTimeout, hermesRpcProbe) => {
   if (!bridge?.enabled) return true;
+  if (name === 'hermes') return hermesRpcProbe(bridge);
   const upstreamUrl = String(bridge.upstreamUrl || '').trim().replace(/\/+$/, '');
   if (!upstreamUrl) return false;
   try {
@@ -15,7 +18,12 @@ const probeBridge = async (bridge, fetchWithTimeout) => {
   }
 };
 
-export function registerHealthRoutes(app, { config, getStore, fetchWithTimeout }) {
+export function registerHealthRoutes(app, {
+  config,
+  getStore,
+  fetchWithTimeout,
+  hermesRpcProbe = probeHermesRpcReady
+}) {
   app.get('/healthz', (_req, res) => {
     res.json({ status: 'ok', service: 'awwal-gateway' });
   });
@@ -26,7 +34,7 @@ export function registerHealthRoutes(app, { config, getStore, fetchWithTimeout }
     };
 
     await Promise.all(bridgeChecks.map(async ([name, configKey]) => {
-      checks[name] = await probeBridge(config[configKey], fetchWithTimeout);
+      checks[name] = await probeBridge(name, config[configKey], fetchWithTimeout, hermesRpcProbe);
     }));
 
     const ready = Object.values(checks).every(Boolean);

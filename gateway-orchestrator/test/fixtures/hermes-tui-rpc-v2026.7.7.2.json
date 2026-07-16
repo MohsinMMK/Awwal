@@ -1,0 +1,95 @@
+{
+  "provenance": {
+    "repository": "https://github.com/NousResearch/hermes-agent",
+    "tag": "v2026.7.7.2",
+    "commit": "9de9c25f620ff7f1ce0fd5457d596052d5159596",
+    "transportSource": "tui_gateway/ws.py",
+    "methodSource": "tui_gateway/server.py",
+    "slashPipelineSource": "web/src/lib/slashExec.ts",
+    "notes": "Envelope keys, method names, parameter names, response fields, event shapes, and slash fallback ordering are captured from the stable tag. IDs and text values are deterministic fixture substitutions."
+  },
+  "gatewayReady": {
+    "jsonrpc": "2.0",
+    "method": "event",
+    "params": {
+      "type": "gateway.ready",
+      "payload": { "skin": {} }
+    }
+  },
+  "sessionCreateResult": {
+    "session_id": "live-1",
+    "stored_session_id": "stored-1",
+    "message_count": 0,
+    "messages": []
+  },
+  "sessionListResult": {
+    "sessions": [
+      {
+        "id": "stored-1",
+        "title": "Phone session",
+        "preview": "",
+        "started_at": 1720000000,
+        "message_count": 0,
+        "source": "awwal"
+      }
+    ]
+  },
+  "commandsCatalogResult": {
+    "pairs": [
+      ["/help", "Show help"],
+      ["/new", "New session"],
+      ["/reset", "Reset session"],
+      ["/resume", "Resume session"],
+      ["/model", "Select a model"],
+      ["/branch", "Branch this session"],
+      ["/compress", "Compress this session"],
+      ["/debug-skill", "Run debug skill"],
+      ["/yolo", "Disable safeguards"],
+      ["/logs", "Terminal logs"]
+    ],
+    "canon": { "/h": "/help" },
+    "categories": [
+      { "name": "Session", "pairs": [["/new", "New session"], ["/resume", "Resume session"]] },
+      { "name": "Skills", "pairs": [["/debug-skill", "Run debug skill"]] }
+    ],
+    "skill_count": 1,
+    "warning": ""
+  },
+  "completionResult": {
+    "items": [
+      { "text": "/help", "display": "/help", "meta": "Show help" },
+      { "text": "/logs", "display": "/logs", "meta": "Terminal logs" }
+    ],
+    "replace_from": 1
+  },
+  "argumentCompletionResult": {
+    "items": [
+      { "text": "openai/gpt-5.5", "display": "openai/gpt-5.5", "meta": "OpenAI" }
+    ],
+    "replace_from": 7
+  },
+  "skillDispatchResult": {
+    "type": "skill",
+    "name": "debug-skill",
+    "message": "Use skill debug-skill: inspect"
+  },
+  "promptSubmitResult": { "status": "streaming" },
+  "promptEvents": [
+    {
+      "type": "tool.start",
+      "payload": { "tool_id": "tool-1", "name": "terminal", "context": "Checking files" }
+    },
+    {
+      "type": "approval.request",
+      "payload": { "request_id": "approval-1", "command": "echo [secret]", "choices": ["once", "deny"] }
+    },
+    {
+      "type": "message.delta",
+      "payload": { "text": "Hello " }
+    },
+    {
+      "type": "message.complete",
+      "payload": { "text": "Hello from native Hermes" }
+    }
+  ]
+}

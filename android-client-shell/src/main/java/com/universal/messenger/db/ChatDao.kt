@@ -38,6 +38,9 @@ interface ChatDao {
     @Query("SELECT * FROM agent_sessions WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId ORDER BY lastActivityAt DESC, createdAt DESC")
     fun getSessionsForAgent(gatewayConfigId: String, agentId: String): Flow<List<AgentSessionEntity>>
 
+    @Query("SELECT * FROM agent_sessions WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId LIMIT 1")
+    suspend fun getSession(gatewayConfigId: String, agentId: String, sessionId: String): AgentSessionEntity?
+
     @Query(
         """
         SELECT
@@ -45,32 +48,38 @@ interface ChatDao {
             a.name AS agentName,
             a.description AS agentDescription,
             a.status AS agentStatus,
-            m.sessionId AS sessionId,
-            COALESCE(s.title, a.name) AS sessionTitle,
-            m.textContent AS previewText,
-            m.timestamp AS lastActivityAt,
+            s.sessionId AS sessionId,
+            COALESCE(NULLIF(s.title, ''), a.name) AS sessionTitle,
+            COALESCE((
+                SELECT latest.textContent
+                FROM chat_messages latest
+                WHERE latest.gatewayConfigId = s.gatewayConfigId
+                  AND latest.agentId = s.agentId
+                  AND latest.sessionId = s.sessionId
+                ORDER BY latest.timestamp DESC, latest.id DESC
+                LIMIT 1
+            ), s.summary, '') AS previewText,
+            MAX(s.lastActivityAt, COALESCE((
+                SELECT latest.timestamp
+                FROM chat_messages latest
+                WHERE latest.gatewayConfigId = s.gatewayConfigId
+                  AND latest.agentId = s.agentId
+                  AND latest.sessionId = s.sessionId
+                ORDER BY latest.timestamp DESC, latest.id DESC
+                LIMIT 1
+            ), 0)) AS lastActivityAt,
             0 AS unreadCount,
-            COALESCE(s.pinned, 0) AS pinned,
-            COALESCE(s.archived, 0) AS archived
-        FROM chat_messages m
+            s.pinned AS pinned,
+            s.archived AS archived,
+            s.source AS source,
+            s.isRemote AS isRemote,
+            s.canDelete AS canDelete
+        FROM agent_sessions s
         INNER JOIN agents a
-            ON a.gatewayConfigId = m.gatewayConfigId
-           AND a.agentId = m.agentId
-        LEFT JOIN agent_sessions s
-            ON s.gatewayConfigId = m.gatewayConfigId
-           AND s.agentId = m.agentId
-           AND s.sessionId = m.sessionId
-        WHERE m.gatewayConfigId = :gatewayConfigId
-          AND m.id = (
-            SELECT latest.id
-            FROM chat_messages latest
-            WHERE latest.gatewayConfigId = m.gatewayConfigId
-              AND latest.agentId = m.agentId
-              AND latest.sessionId = m.sessionId
-            ORDER BY latest.timestamp DESC
-            LIMIT 1
-        )
-        ORDER BY m.timestamp DESC
+            ON a.gatewayConfigId = s.gatewayConfigId
+           AND a.agentId = s.agentId
+        WHERE s.gatewayConfigId = :gatewayConfigId
+        ORDER BY s.lastActivityAt DESC, s.createdAt DESC
         """
     )
     fun getInboxSummaries(gatewayConfigId: String): Flow<List<AgentInboxSummary>>
@@ -80,6 +89,9 @@ interface ChatDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertRemoteMessages(messages: List<ChatMessageEntity>): List<Long>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAgentRun(run: AgentRunEntity)
@@ -183,6 +195,33 @@ interface ChatDao {
         gatewayConfigId: String,
         clientRequestId: String
     ): ChatMessageEntity?
+
+    @Query(
+        "SELECT * FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId " +
+            "AND sessionId = :sessionId AND remoteMessageId = :remoteMessageId LIMIT 1"
+    )
+    suspend fun getMessageByRemoteId(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        remoteMessageId: String
+    ): ChatMessageEntity?
+
+    @Query(
+        "SELECT * FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId " +
+            "AND sessionId = :sessionId AND senderType = :senderType AND textContent = :textContent " +
+            "AND remoteMessageId IS NULL ORDER BY timestamp ASC, id ASC LIMIT 1"
+    )
+    suspend fun findUnlinkedMatchingMessage(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        senderType: String,
+        textContent: String
+    ): ChatMessageEntity?
+
+    @Query("UPDATE chat_messages SET remoteMessageId = :remoteMessageId WHERE id = :messageId AND remoteMessageId IS NULL")
+    suspend fun linkRemoteMessageId(messageId: Int, remoteMessageId: String): Int
 
     @Query("DELETE FROM chat_messages WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId")
     suspend fun deleteMessage(messageId: Int, gatewayConfigId: String)
@@ -412,6 +451,18 @@ interface ChatDao {
         sessionId: String,
         summary: String,
         lastActivityAt: Long
+    )
+
+    @Query(
+        "UPDATE agent_sessions SET remoteSyncedAt = :remoteSyncedAt, messageCount = MAX(messageCount, :messageCount) " +
+            "WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId"
+    )
+    suspend fun markSessionRemoteSynced(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        remoteSyncedAt: Long,
+        messageCount: Int
     )
 
     @Query("DELETE FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId")

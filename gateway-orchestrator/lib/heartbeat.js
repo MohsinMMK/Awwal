@@ -1,27 +1,22 @@
 import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { probeHermesRpcReady } from './hermesRpcHealth.js';
 
-const hermesReady = async (config, fetchImpl) => {
+const hermesReady = async (config, hermesRpcProbe) => {
   if (!config.hermesBridge?.enabled) return true;
-  const upstream = String(config.hermesBridge.upstreamUrl || '').replace(/\/+$/, '');
-  if (!upstream) return false;
-  try {
-    const response = await fetchImpl(`${upstream}/health`, { signal: AbortSignal.timeout(5000) });
-    return response.ok;
-  } catch {
-    return false;
-  }
+  return hermesRpcProbe(config.hermesBridge, { timeoutMs: 5_000 });
 };
 
 export const sendGatewayHeartbeat = async ({
   config,
   fetchImpl = globalThis.fetch,
-  paired = false
+  paired = false,
+  hermesRpcProbe = probeHermesRpcReady
 }) => {
   if (!config.heartbeatUrl || !config.gatewayPrivateKeyPath || !config.gatewayId) return false;
   const privateKey = crypto.createPrivateKey(readFileSync(config.gatewayPrivateKeyPath, 'utf8'));
   const timestamp = Date.now();
-  const ready = await hermesReady(config, fetchImpl);
+  const ready = await hermesReady(config, hermesRpcProbe);
   const body = JSON.stringify({
     version: config.gatewayVersion,
     readiness: ready ? (paired ? 'paired' : 'hermes_ready') : 'gateway_ready',

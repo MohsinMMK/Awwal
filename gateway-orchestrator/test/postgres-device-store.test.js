@@ -14,6 +14,7 @@ const state = () => ({
   devices: new Map(),
   usedGrants: new Map(),
   localSetupCodes: new Map(),
+  hermesSessionBindings: new Map(),
   gatewayIdentity: { gatewayId: '', ownerAccountId: '', enrolledAt: null }
 });
 
@@ -47,6 +48,17 @@ test('Postgres persists only device and recovery hashes', {
     expiresAt: Date.now() + 60_000
   });
   source.usedGrants.set(grantId, Date.now() + 60_000);
+  source.hermesSessionBindings.set('phone-alias', {
+    aliasId: 'phone-alias',
+    storedSessionId: 'stored-native-session',
+    liveSessionId: 'live-native-session',
+    title: 'Native Hermes',
+    source: 'desktop',
+    connectionState: 'connected',
+    parentSessionId: 'parent-session',
+    createdAt: Date.now(),
+    updatedAt: Date.now()
+  });
   Object.assign(source.gatewayIdentity, { gatewayId, ownerAccountId, enrolledAt: new Date().toISOString() });
 
   try {
@@ -59,6 +71,9 @@ test('Postgres persists only device and recovery hashes', {
     assert.ok(restored.setupCodes.has(codeHash));
     assert.ok(restored.localSetupCodes.has(localCodeHash));
     assert.ok(restored.usedGrants.has(grantId));
+    assert.equal(restored.hermesSessionBindings.get('phone-alias').source, 'desktop');
+    assert.equal(restored.hermesSessionBindings.get('phone-alias').connectionState, 'connected');
+    assert.equal(restored.hermesSessionBindings.get('phone-alias').parentSessionId, 'parent-session');
     assert.equal(restored.gatewayIdentity.gatewayId, gatewayId);
     assert.equal(restored.gatewayIdentity.ownerAccountId, ownerAccountId);
   } finally {

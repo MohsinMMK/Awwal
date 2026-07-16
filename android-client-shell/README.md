@@ -3,7 +3,7 @@
 Native mobile-first Jetpack Compose app for **Awwal** (A-W-W-A-L). Hermes/OpenClaw are optional agents connected through the gateway, not the app name.
 
 - Package: `com.universal.messenger`
-- Version: `1.1.3` (`versionCode = 29`) — one-time sideload bootstrap for in-app updates; source of truth: `build.gradle.kts`; keep in lockstep with `agents.md` on every bump
+- Version: `1.1.4` (`versionCode = 30`) — native Hermes sessions and command discovery; source of truth: `build.gradle.kts`; keep in lockstep with `agents.md` on every bump
 - Min SDK: 26
 - Target/compile SDK: 37
 - Root Gradle project is application module; benchmark producer is `:benchmark`.
@@ -82,6 +82,8 @@ Rules:
 - Agents -> Chat -> Back returns Agents.
 - Root Back delegates to Android and exits to launcher.
 - Chat-to-Chat agent/session changes replace current Chat entry.
+- Hermes inbox rows synchronize stored sessions from Awwal, Telegram, desktop, and other user-facing Hermes sources. The source badge identifies each origin; external sessions can be resumed but not deleted from Awwal.
+- Hermes slash commands and argument suggestions come from the Gateway's live native catalog. New/resume/session-changing results are handled as typed actions rather than English prompts.
 - Dock is visible on Home/Agents/Settings/Vault and hidden on Chat.
 - Top-level navigation uses `popUpTo(start)`, state save/restore, and `launchSingleTop`.
 - Incoming share payload is consumed only after target Hermes route and active identity stabilize.

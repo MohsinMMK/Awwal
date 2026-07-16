@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -52,6 +53,7 @@ import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.model.isActive
+import com.universal.messenger.model.sessionSourceLabel
 import com.universal.messenger.ui.theme.AwwalActionRow
 import com.universal.messenger.ui.theme.AwwalGroupDivider
 import com.universal.messenger.ui.theme.AwwalSelectableRow
@@ -74,6 +76,11 @@ data class ChatShellState(
     val fileOcrPayload: JsonObject?,
     val offlineModeState: OfflineModeState,
     val noAgentSelectedState: NoAgentSelectedState?
+)
+
+private data class PendingDangerousCommand(
+    val rawText: String,
+    val command: InputCommandChip
 )
 
 fun ChatUiState.toChatShellState(
@@ -174,13 +181,17 @@ fun ChatIntegrationRoute(
     var renameTarget by remember(uiState.activeSessionId) { mutableStateOf<AgentSessionEntity?>(null) }
     var renameDraft by remember(uiState.activeSessionId) { mutableStateOf("") }
     var deleteTarget by remember(uiState.activeSessionId) { mutableStateOf<AgentSessionEntity?>(null) }
+    var pendingDangerousCommand by remember(uiState.activeSessionId) {
+        mutableStateOf<PendingDangerousCommand?>(null)
+    }
 
     BackHandler(
-        enabled = renameTarget != null || deleteTarget != null
+        enabled = renameTarget != null || deleteTarget != null || pendingDangerousCommand != null
     ) {
         when {
             deleteTarget != null -> deleteTarget = null
             renameTarget != null -> renameTarget = null
+            pendingDangerousCommand != null -> pendingDangerousCommand = null
         }
     }
 
@@ -261,7 +272,9 @@ fun ChatIntegrationRoute(
     }
     ChatShell(
         activeAgentName = shellState.activeAgentName,
-        activeAgentSubtitle = shellState.activeAgentSubtitle,
+        activeAgentSubtitle = activeSession?.let { session ->
+            "${session.title} · ${sessionSourceLabel(session.source)}"
+        } ?: shellState.activeAgentSubtitle,
         messages = shellState.messages,
         listState = listState,
         timelineItems = shellState.timelineItems,
@@ -276,6 +289,8 @@ fun ChatIntegrationRoute(
         runActivity = uiState.runActivity,
         attachments = localAttachments,
         commands = uiState.activeAgentCommands,
+        commandCompletions = uiState.commandCompletions,
+        commandCompletionReplaceFrom = uiState.commandCompletionReplaceFrom,
         isStreaming = uiState.streamingState.isActive(),
         streamingState = uiState.streamingState,
         chatError = uiState.error,
@@ -315,7 +330,11 @@ fun ChatIntegrationRoute(
         },
         onSend = { prompt: String, sentAttachments: List<InputAttachment>, command: InputCommandChip? ->
             if (prompt.trim().startsWith("/") && command?.slashName != null) {
-                onIntent(ChatIntent.ExecuteSlashCommand(prompt.trim(), command))
+                if (command.risk.equals("dangerous", ignoreCase = true)) {
+                    pendingDangerousCommand = PendingDangerousCommand(prompt.trim(), command)
+                } else {
+                    onIntent(ChatIntent.ExecuteSlashCommand(prompt.trim(), command))
+                }
             } else {
                 onIntent(ChatIntent.SendMessage(prompt, sentAttachments))
             }
@@ -368,6 +387,29 @@ fun ChatIntegrationRoute(
                         }
                     )
                 }
+                pendingDangerousCommand != null -> {
+                    val pending = requireNotNull(pendingDangerousCommand)
+                    AlertDialog(
+                        onDismissRequest = { pendingDangerousCommand = null },
+                        title = { Text("Run ${pending.command.label}?") },
+                        text = {
+                            Text(
+                                pending.command.description.ifBlank {
+                                    "Hermes marked this command as dangerous. Review it before continuing."
+                                }
+                            )
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                onIntent(ChatIntent.ExecuteSlashCommand(pending.rawText, pending.command))
+                                pendingDangerousCommand = null
+                            }) { Text("Run command") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pendingDangerousCommand = null }) { Text("Cancel") }
+                        }
+                    )
+                }
             }
         }
     )
@@ -377,10 +419,15 @@ fun ChatIntegrationRoute(
             activeSession = activeSession,
             hasMessages = uiState.messages.isNotEmpty(),
             retryableCount = retryableCount,
+            canSwitchConversation = uiState.activeAgentId == "hermes",
             onDismiss = { optionsOpen = false },
             onNewChat = {
                 optionsOpen = false
                 onIntent(ChatIntent.StartNewSession(uiState.activeAgentId))
+            },
+            onSwitchConversation = {
+                optionsOpen = false
+                onIntent(ChatIntent.OpenSessionPicker)
             },
             onShare = {
                 optionsOpen = false
@@ -433,6 +480,17 @@ fun ChatIntegrationRoute(
             }
         )
     }
+    if (uiState.showSessionPicker) {
+        SessionPickerSheet(
+            sessions = uiState.availableSessions.filter { it.agentId == uiState.activeAgentId },
+            selectedSessionId = uiState.activeSessionId,
+            onDismiss = { onIntent(ChatIntent.DismissSessionPicker) },
+            onSessionSelected = { session ->
+                onIntent(ChatIntent.DismissSessionPicker)
+                onIntent(ChatIntent.OpenChat(session.agentId, session.sessionId))
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -441,8 +499,10 @@ private fun ChatOptionsSheet(
     activeSession: AgentSessionEntity?,
     hasMessages: Boolean,
     retryableCount: Int,
+    canSwitchConversation: Boolean,
     onDismiss: () -> Unit,
     onNewChat: () -> Unit,
+    onSwitchConversation: () -> Unit,
     onShare: () -> Unit,
     onRetryNext: () -> Unit,
     onRename: (AgentSessionEntity) -> Unit,
@@ -475,6 +535,15 @@ private fun ChatOptionsSheet(
                     onClick = onNewChat
                 )
                 AwwalGroupDivider()
+                if (canSwitchConversation) {
+                    AwwalActionRow(
+                        icon = Icons.Filled.History,
+                        headline = "Switch conversation",
+                        supporting = "Resume any Hermes session, including external conversations.",
+                        onClick = onSwitchConversation
+                    )
+                    AwwalGroupDivider()
+                }
                 AwwalActionRow(
                     icon = Icons.Filled.Share,
                     headline = "Share conversation",
@@ -520,13 +589,65 @@ private fun ChatOptionsSheet(
                         supporting = "Move this conversation without deleting it.",
                         onClick = { onToggleArchive(session) }
                     )
-                    AwwalGroupDivider()
-                    AwwalActionRow(
-                        icon = Icons.Filled.Delete,
-                        headline = "Delete conversation",
-                        supporting = "Remove its local messages and activity.",
-                        onClick = { onDelete(session) }
-                    )
+                    if (session.canDelete) {
+                        AwwalGroupDivider()
+                        AwwalActionRow(
+                            icon = Icons.Filled.Delete,
+                            headline = "Delete conversation",
+                            supporting = "Remove its local messages and activity.",
+                            onClick = { onDelete(session) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SessionPickerSheet(
+    sessions: List<AgentSessionEntity>,
+    selectedSessionId: String,
+    onDismiss: () -> Unit,
+    onSessionSelected: (AgentSessionEntity) -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.72f)
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = LocalHermesTokens.current.spacing.lg,
+                    end = LocalHermesTokens.current.spacing.lg,
+                    bottom = LocalHermesTokens.current.spacing.xl
+                ),
+            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
+        ) {
+            Text("Hermes conversations", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                "Stored Hermes sessions can resume across Awwal, Telegram, desktop, and API surfaces.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (sessions.isEmpty()) {
+                Text("No Hermes sessions are available yet.")
+            } else {
+                AwwalTonalGroup {
+                    sessions.forEachIndexed { index, session ->
+                        AwwalSelectableRow(
+                            icon = Icons.Filled.History,
+                            headline = session.title.ifBlank { "Hermes conversation" },
+                            supporting = listOfNotNull(
+                                sessionSourceLabel(session.source),
+                                session.summary.takeIf { it.isNotBlank() }
+                            ).joinToString(" · "),
+                            selected = session.sessionId == selectedSessionId,
+                            onClick = { onSessionSelected(session) }
+                        )
+                        if (index < sessions.lastIndex) AwwalGroupDivider()
+                    }
                 }
             }
         }

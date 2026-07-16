@@ -8,7 +8,11 @@ import androidx.room.PrimaryKey
     tableName = "chat_messages",
     indices = [
         Index(value = ["gatewayConfigId", "agentId", "sessionId", "timestamp"]),
-        Index(value = ["gatewayConfigId", "senderType", "deliveryStatus", "timestamp"])
+        Index(value = ["gatewayConfigId", "senderType", "deliveryStatus", "timestamp"]),
+        Index(
+            value = ["gatewayConfigId", "agentId", "sessionId", "remoteMessageId"],
+            unique = true
+        )
     ]
 )
 data class ChatMessageEntity(
@@ -24,5 +28,6 @@ data class ChatMessageEntity(
     val deliveryStatus: String = "sent", // sending, sent, failed, queued
     val retryCount: Int = 0,
     val clientRequestId: String = "",
-    val deliveryUpdatedAt: Long = timestamp
+    val deliveryUpdatedAt: Long = timestamp,
+    val remoteMessageId: String? = null
 )

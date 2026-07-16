@@ -18,6 +18,33 @@ compose() {
   docker compose --project-directory "$STACK" --env-file "$ENV_FILE" -f "$STACK/compose.yaml" "$@"
 }
 
+rpc_probe() {
+  compose exec -T gateway node -e '
+    const raw = String(process.env.HERMES_RPC_URL || "");
+    const token = String(process.env.HERMES_RPC_TOKEN || "");
+    if (!raw || !token) process.exit(2);
+    const url = new URL(raw);
+    url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+    url.pathname = "/api/sessions";
+    url.search = "";
+    fetch(url, { headers: { "X-Hermes-Session-Token": token } })
+      .then((response) => process.exit(response.ok ? 0 : 1))
+      .catch(() => process.exit(1));
+  ' >/dev/null 2>&1
+}
+
+wait_ready() {
+  timeout_seconds=${1:-120}
+  deadline=$((SECONDS + timeout_seconds))
+  while (( SECONDS < deadline )); do
+    if curl -fsS http://127.0.0.1:3000/readyz >/dev/null && rpc_probe; then
+      return 0
+    fi
+    sleep 3
+  done
+  return 1
+}
+
 operator_key() {
   sed -n 's/^GATEWAY_API_KEY=//p' "$GATEWAY_ENV" | head -n 1
 }
@@ -41,7 +68,7 @@ Usage:
   awwal pair --local [label]
   awwal devices
   awwal revoke <device-id>
-  awwal logs [gateway|hermes|caddy]
+  awwal logs [gateway|hermes|hermes-rpc|caddy]
   awwal install resume
   awwal update <image@sha256:digest>
   awwal rollback
@@ -58,14 +85,32 @@ case "$command" in
     echo
     curl -fsS http://127.0.0.1:3000/healthz | jq .
     curl -fsS http://127.0.0.1:3000/readyz | jq .
+    rpc_probe
+    echo "Hermes RPC authenticated probe: healthy"
     ;;
   doctor)
     require_install
     failed=0
     docker compose --project-directory "$STACK" --env-file "$ENV_FILE" -f "$STACK/compose.yaml" config --quiet || failed=1
     [[ $(stat -c '%a' "$GATEWAY_ENV") == 600 ]] || { echo "gateway.env must be mode 600" >&2; failed=1; }
+    mode=$(sed -n 's/^MODE=//p' "$ENV_FILE" | head -n 1)
+    if [[ "$mode" == bundled ]]; then
+      rpc_env=/etc/awwal/hermes-rpc.env
+      [[ -f "$rpc_env" && $(stat -c '%a' "$rpc_env") == 600 ]] || {
+        echo "hermes-rpc.env must exist with mode 600 for bundled Hermes" >&2
+        failed=1
+      }
+      gateway_rpc_token=$(sed -n 's/^HERMES_RPC_TOKEN=//p' "$GATEWAY_ENV" | head -n 1)
+      dashboard_rpc_token=$(sed -n 's/^HERMES_DASHBOARD_SESSION_TOKEN=//p' "$rpc_env" 2>/dev/null | head -n 1)
+      [[ -n "$gateway_rpc_token" && "$gateway_rpc_token" == "$dashboard_rpc_token" ]] || {
+        echo "Gateway and Hermes RPC session tokens do not match" >&2
+        failed=1
+      }
+      unset gateway_rpc_token dashboard_rpc_token
+    fi
     curl -fsS http://127.0.0.1:3000/healthz >/dev/null || failed=1
     curl -fsS http://127.0.0.1:3000/readyz >/dev/null || failed=1
+    rpc_probe || { echo "Hermes RPC authenticated probe failed" >&2; failed=1; }
     compose ps --format json | jq -e 'all(.Health == "" or .Health == "healthy")' >/dev/null || failed=1
     if (( failed == 0 )); then echo "Awwal is healthy."; else echo "Awwal doctor found a problem." >&2; fi
     exit "$failed"
@@ -92,7 +137,7 @@ case "$command" in
   logs)
     require_install
     service=${2:-}
-    [[ -z "$service" || "$service" =~ ^(gateway|hermes|caddy)$ ]] || { echo "Unknown service: $service" >&2; exit 2; }
+    [[ -z "$service" || "$service" =~ ^(gateway|hermes|hermes-rpc|caddy)$ ]] || { echo "Unknown service: $service" >&2; exit 2; }
     if [[ -n "$service" ]]; then compose logs --tail=200 -f "$service"; else compose logs --tail=200 -f; fi
     ;;
   install)
@@ -114,9 +159,10 @@ case "$command" in
     }
     cp "$ENV_FILE" "$ENV_FILE.previous"
     sed -i -E "s#^AWWAL_GATEWAY_IMAGE=.*#AWWAL_GATEWAY_IMAGE=$image#" "$ENV_FILE"
-    if ! compose pull gateway || ! compose up -d --remove-orphans || ! timeout 120 bash -c 'until curl -fsS http://127.0.0.1:3000/readyz >/dev/null; do sleep 3; done'; then
+    if ! compose pull gateway || ! compose up -d --remove-orphans || ! wait_ready 120; then
       cp "$ENV_FILE.previous" "$ENV_FILE"
       compose up -d --remove-orphans
+      wait_ready 120 || true
       echo "Update failed; previous image restored." >&2
       exit 1
     fi
@@ -131,7 +177,7 @@ case "$command" in
     cp "$current" "$ENV_FILE.previous"
     rm -f "$current"
     compose up -d --remove-orphans
-    timeout 120 bash -c 'until curl -fsS http://127.0.0.1:3000/readyz >/dev/null; do sleep 3; done'
+    wait_ready 120
     echo "Rollback complete."
     ;;
   backup)
@@ -142,7 +188,7 @@ case "$command" in
     mkdir -p "$destination"
     stopped_services=()
     running_services=$(compose ps --services --status running)
-    for service in gateway hermes; do
+    for service in hermes-rpc gateway hermes; do
       if grep -qx "$service" <<<"$running_services"; then stopped_services+=("$service"); fi
     done
     ((${#stopped_services[@]} == 0)) || compose stop -t 30 "${stopped_services[@]}"
@@ -154,6 +200,7 @@ case "$command" in
     tar -C / -czf "$destination/awwal-state.tar.gz" srv/awwal/data etc/awwal
     sha256sum "$destination/awwal-state.tar.gz" > "$destination/SHA256SUMS"
     ((${#stopped_services[@]} == 0)) || compose start "${stopped_services[@]}"
+    ((${#stopped_services[@]} == 0)) || wait_ready 180
     stopped_services=()
     mv "$destination" "$final_destination"
     destination="$final_destination"

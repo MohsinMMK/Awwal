@@ -20,7 +20,7 @@ Keep this file short and current. Detailed procedures belong in linked component
 | Package / `applicationId` | `com.universal.messenger` (stable; do not rename without explicit migration) |
 | Gradle / APK base name | `AwwalAndroidClient` |
 | Android version source of truth | `android-client-shell/build.gradle.kts` (`versionCode`, `versionName`) |
-| Current verified version | **versionName = 1.1.3** · **versionCode = 29** (must match Gradle in the same commit) |
+| Current verified version | **versionName = 1.1.4** · **versionCode = 30** (must match Gradle in the same commit) |
 | Product flavors | **None**. Debug vs release is build type only. Gateway is selected at runtime. |
 
 **Not the app name:**
@@ -74,13 +74,15 @@ flowchart LR
   Phone["Android\ncom.universal.messenger"]
   Cloud["Awwal Cloud\nidentity + enrollment only"]
   Gateway["Awwal Gateway\nHTTPS + SSE"]
-  Hermes["Hermes\n127.0.0.1:8642"]
+  HermesRPC["Hermes native RPC\nshared loopback :9119"]
+  Hermes["Hermes messaging gateway\nprivate :8642"]
   OpenClaw["OpenClaw\n127.0.0.1:18789"]
 
   Phone -.->|"sign in + 60s pairing grant"| Cloud
   Cloud -.->|"signed grant + minimal status"| Gateway
   Phone -->|"scoped device token"| Gateway
-  Gateway -->|"server-side bridge keys"| Hermes
+  Gateway -->|"JSON-RPC sessions + commands"| HermesRPC
+  HermesRPC <-->|"shared state"| Hermes
   Gateway -.->|"optional bridge"| OpenClaw
 ```
 
@@ -124,6 +126,7 @@ Authoritative component docs:
 - Khanect deploy/pairing: [`deploy/khanect/ANDROID_CONNECT.md`](deploy/khanect/ANDROID_CONNECT.md)
 - APK release flow: [`docs/android-apk-release-flow.md`](docs/android-apk-release-flow.md)
 - Sideload update flow: [`docs/android-self-update.md`](docs/android-self-update.md)
+- Native Hermes sessions and commands: [`docs/native-hermes-integration.md`](docs/native-hermes-integration.md)
 - Attachment contract: [`docs/hermes-attachment-upload-contract.md`](docs/hermes-attachment-upload-contract.md)
 - Readiness: [`docs/production-readiness-plan.md`](docs/production-readiness-plan.md)
 - Graphify: [`docs/graphify.md`](docs/graphify.md)
@@ -170,6 +173,8 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 - `ReportDrawnWhen` waits for initial Room inbox readiness through `initialContentLoaded`.
 - Gateway URL/API-key flows combine before initial health/discovery refresh.
 - Gateway owns runtime capability truth. Do not infer unsupported client capabilities.
+- Hermes stored session IDs are canonical on the phone; transient TUI live-session IDs remain Gateway-internal.
+- Connected Hermes chat and commands use the native TUI Gateway RPC contract. Do not restore prompt-only `/v1/runs` chat or hard-coded Hermes command catalogs.
 - Connected attachment uploads are capability-gated; never restore fake OCR behavior.
 - Bridge/upstream keys must never enter Android storage, responses, logs, or setup QR payloads.
 
@@ -179,6 +184,7 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 - Compact windows use the Material 3 Expressive floating dock; larger windows use `NavigationSuiteScaffold`.
 - Home has search, All/Pinned/Archived filters, Room conversation rows, empty state.
 - Chat uses `ListDetailPaneScaffold`: one pane on compact windows, inbox + detail when space permits. App `NavHost`—not pane navigator—owns system/gesture Back so Chat returns to its route origin. Dock remains hidden in Chat.
+- Hermes conversations use stored Hermes session IDs, synchronize native history into Room, show source badges, and discover commands/completions from the live Hermes catalog.
 - Agents, Settings, and Vault share the adaptive readable-width wrapper.
 - Vault opens from Settings -> Advanced.
 - Setup flow: Sign in -> Add VPS/Connect -> Install -> Verify -> Chat. QR/manual key setup is Advanced recovery only.
@@ -199,6 +205,7 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 - Trusted-origin checks protect mutating agent/command routes where documented.
 - `/`, `/setup`, `/admin`, mobile bundle, claims, and mock-agent surfaces are operator/development concerns, not phone contract by default.
 - Hermes bridge mounts under `/agents/hermes` when enabled.
+- Hermes chat requires the native TUI Gateway RPC WebSocket; its dashboard token and transient live session IDs never cross the phone boundary.
 - OpenClaw bridge mounts under `/agents/openclaw` when enabled.
 - Production/staging disable mock and development seeds by default.
 - JSON file is default store; `DATABASE_URL` enables Postgres.
@@ -263,7 +270,7 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 
 - Public gateway: `https://awwal.khanect.com`
 - Public account/pairing control plane: `https://cloud.awwal.khanect.com` (invite-only Google sign-in for the current beta)
-- Current Android release: **Awwal 1.1.3** (`versionCode 29`); this is the one-time sideload bootstrap for Awwal-managed updates, published from tag `v1.1.3` after acceptance checks pass.
+- Current Android release target: **Awwal 1.1.4** (`versionCode 30`); it adds native Hermes session continuity and command discovery and is published from tag `v1.1.4` after acceptance checks pass.
 - VPS access: SSH alias `khanect-vps` as the `codex` operator
 - SSH key: `~/.ssh/codex-hostinger-admin`
 - Reverse proxy: Caddy on ports 80/443; Nginx is masked on the production VPS

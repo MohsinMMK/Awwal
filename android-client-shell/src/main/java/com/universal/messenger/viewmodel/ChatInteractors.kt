@@ -15,7 +15,8 @@ internal class ChatStreamInteractor(
     private val onApplySharedContent: (ChatIntent.ApplySharedContent) -> Unit,
     private val onClearPendingShare: () -> Unit,
     private val onUpdateComposerDraft: (ChatIntent.UpdateComposerDraft) -> Unit,
-    private val onCancelStreaming: () -> Unit
+    private val onCancelStreaming: () -> Unit,
+    private val onShowInlineMessage: (ChatIntent.ShowInlineMessage) -> Unit
 ) {
     fun handle(intent: ChatIntent.Stream) {
         when (intent) {
@@ -34,6 +35,7 @@ internal class ChatStreamInteractor(
             ChatIntent.ClearPendingShare -> onClearPendingShare()
             is ChatIntent.UpdateComposerDraft -> onUpdateComposerDraft(intent)
             ChatIntent.CancelStreaming -> onCancelStreaming()
+            is ChatIntent.ShowInlineMessage -> onShowInlineMessage(intent)
         }
     }
 }
@@ -46,7 +48,9 @@ internal class ChatSessionInteractor(
     private val onSetInboxSearchQuery: (ChatIntent.SetInboxSearchQuery) -> Unit,
     private val onSetInboxFilter: (ChatIntent.SetInboxFilter) -> Unit,
     private val onSetSessionPinned: (ChatIntent.SetSessionPinned) -> Unit,
-    private val onSetSessionArchived: (ChatIntent.SetSessionArchived) -> Unit
+    private val onSetSessionArchived: (ChatIntent.SetSessionArchived) -> Unit,
+    private val onOpenSessionPicker: () -> Unit,
+    private val onDismissSessionPicker: () -> Unit
 ) {
     fun handle(intent: ChatIntent.Session) {
         when (intent) {
@@ -58,6 +62,8 @@ internal class ChatSessionInteractor(
             is ChatIntent.SetInboxFilter -> onSetInboxFilter(intent)
             is ChatIntent.SetSessionPinned -> onSetSessionPinned(intent)
             is ChatIntent.SetSessionArchived -> onSetSessionArchived(intent)
+            ChatIntent.OpenSessionPicker -> onOpenSessionPicker()
+            ChatIntent.DismissSessionPicker -> onDismissSessionPicker()
         }
     }
 }

@@ -18,5 +18,11 @@ data class AgentSessionEntity(
     val createdAt: Long = 0L,
     val lastActivityAt: Long = 0L,
     val pinned: Boolean = false,
-    val archived: Boolean = false
+    val archived: Boolean = false,
+    val source: String = "awwal_local",
+    val parentSessionId: String? = null,
+    val messageCount: Int = 0,
+    val isRemote: Boolean = false,
+    val canDelete: Boolean = true,
+    val remoteSyncedAt: Long? = null
 )

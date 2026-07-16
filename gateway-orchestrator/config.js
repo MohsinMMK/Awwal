@@ -49,6 +49,25 @@ export const validateRuntimeConfig = (runtimeConfig = config) => {
   if (runtimeConfig.enableLegacyPhoneAuth === false && !runtimeConfig.gatewayId) {
     throw new Error('Legacy phone authentication cannot be disabled before Gateway enrollment.');
   }
+  const rpcUrl = String(runtimeConfig.hermesBridge?.rpcUrl || '').trim();
+  const rpcToken = String(runtimeConfig.hermesBridge?.rpcToken || '').trim();
+  if (runtimeConfig.hermesBridge?.enabled && (!rpcUrl || !rpcToken)) {
+    throw new Error('Enabled Hermes bridge requires HERMES_RPC_URL and HERMES_RPC_TOKEN.');
+  }
+  if (Boolean(rpcUrl) !== Boolean(rpcToken)) {
+    throw new Error('HERMES_RPC_URL and HERMES_RPC_TOKEN must be configured together.');
+  }
+  if (rpcUrl) {
+    let parsed;
+    try {
+      parsed = new URL(rpcUrl);
+    } catch (_) {
+      throw new Error('HERMES_RPC_URL is invalid.');
+    }
+    if (!['ws:', 'wss:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+      throw new Error('HERMES_RPC_URL must use ws or wss without embedded credentials.');
+    }
+  }
 };
 
 export const config = {
@@ -83,8 +102,8 @@ export const config = {
   hermesBridge: {
     enabled: process.env.HERMES_BRIDGE_ENABLED === 'true',
     bridgeKey: String(process.env.HERMES_BRIDGE_KEY || '').trim(),
-    upstreamUrl: String(process.env.HERMES_UPSTREAM_URL || 'http://127.0.0.1:8642').trim(),
-    upstreamKey: String(process.env.HERMES_UPSTREAM_KEY || '').trim(),
+    rpcUrl: String(process.env.HERMES_RPC_URL || '').trim(),
+    rpcToken: String(process.env.HERMES_RPC_TOKEN || '').trim(),
     publicBasePath: String(process.env.HERMES_BRIDGE_BASE_PATH || '/agents/hermes').trim()
   },
   openclawBridge: {

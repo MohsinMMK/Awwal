@@ -38,6 +38,8 @@ const startServer = async () => {
       HERMES_BRIDGE_KEY: BRIDGE_KEY,
       HERMES_UPSTREAM_URL: 'http://127.0.0.1:1',
       HERMES_UPSTREAM_KEY: 'unused',
+      HERMES_RPC_URL: 'ws://127.0.0.1:1/api/ws',
+      HERMES_RPC_TOKEN: 'unused-rpc-token',
       ENABLE_BRIDGE_SEED: 'true',
       PUBLIC_GATEWAY_BASE_URL: BASE_URL
     },

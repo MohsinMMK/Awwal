@@ -8,8 +8,8 @@ Responsibilities:
 - account grants, local recovery codes, compatibility setup codes and operator surfaces
 - SSE chat streaming and action routing
 - capability-gated attachment upload references
-- connected-agent registry, sessions, commands, and audit events
-- Hermes bridge and optional OpenClaw bridge
+- connected-agent registry, native Hermes sessions, dynamic commands, and audit events
+- reconnecting Hermes TUI JSON-RPC bridge and optional OpenClaw bridge
 - JSON-file persistence with optional Postgres
 
 Android 1.1+ stores a per-phone device token in Android Keystore. The token is scoped to
@@ -47,7 +47,12 @@ Operator probes:
 | `DELETE` | `/api/chat/attachments/:attachmentId` | `attachments:write` | Delete upload reference |
 | `POST` | `/api/chat/action` | `chat:write` | Route SDUI/runtime action |
 | `GET` | `/api/agents` | `agents:read` | List connected agents |
-| `GET` | `/api/agents/:agentId/commands` | `agents:read` | List commands |
+| `GET` | `/api/agents/:agentId/sessions` | `agents:read` | List native stored sessions |
+| `POST` | `/api/agents/:agentId/sessions` | `agents:execute` | Create a native session |
+| `POST` | `/api/agents/:agentId/sessions/:sessionId/activate` | `agents:execute` | Activate a stored session |
+| `GET` | `/api/agents/:agentId/sessions/:sessionId/messages` | `agents:read` | Page native session history |
+| `GET` | `/api/agents/:agentId/commands` | `agents:read` | List the live mobile-safe command catalog |
+| `GET` | `/api/agents/:agentId/commands/complete` | `agents:read` | Complete live slash commands |
 | `POST` | `/api/agents/:agentId/commands/execute` | `agents:execute` | Execute command |
 | `GET` | `/api/devices` | `owner:manage` | List active phones |
 | `DELETE` | `/api/devices/:deviceId` | `owner:manage` | Revoke a phone |
@@ -65,7 +70,6 @@ Operator probes:
 | `POST` | `/api/setup/codes` | Create a legacy setup code during the compatibility window |
 | `GET` | `/api/setup/mobile-bundle` | Retired; returns `410` and never exposes the operator key |
 | `POST` | `/api/agents/claim` | Claim pre-registered agent |
-| `GET` | `/api/agents/:agentId/sessions` | Agent sessions |
 | `GET` | `/api/agents/:agentId/capabilities` | Agent capabilities |
 | `GET`/`POST` | `/api/mock-agents/:agentId/...` | Development mock surface |
 
@@ -74,8 +78,13 @@ Do not add operator routes to Android phone contract without explicit product de
 ## Bridges
 
 - Hermes: mounted under `HERMES_BRIDGE_BASE_PATH` (default `/agents/hermes`) when `HERMES_BRIDGE_ENABLED=true`.
+- Hermes live mode requires `HERMES_RPC_URL` plus `HERMES_RPC_TOKEN` and uses the official TUI gateway JSON-RPC WebSocket. The token is sent only as the `/api/ws?token=...` query parameter and is never logged or returned to Android.
+- The Gateway does not fall back to the Hermes Runs/OpenAI HTTP API or a hard-coded command list. An enabled Hermes bridge without working native RPC fails readiness.
+- Phone-visible session IDs are Hermes `stored_session_id` values. The transient live RPC `session_id` stays server-side; legacy phone aliases are bound once and persisted in JSON/Postgres with their source and connection state.
+- Chat submits exactly once through `prompt.submit`. After an acknowledged or uncertain post-send disconnect, the Gateway resumes/polls the same stored session and never resubmits the prompt.
+- Commands come from `commands.catalog` and `complete.slash`; execution follows `slash.exec` then `command.dispatch` for skills, extensions, and structured sends. Terminal-only commands are hidden and risky commands are marked.
 - OpenClaw: mounted under `OPENCLAW_BRIDGE_BASE_PATH` (default `/agents/openclaw`) when `OPENCLAW_BRIDGE_ENABLED=true`.
-- Default upstreams are loopback Hermes `127.0.0.1:8642` and OpenClaw `127.0.0.1:18789`.
+- OpenClaw keeps its loopback OpenAI-compatible upstream at `127.0.0.1:18789`.
 - Never expose bridge/upstream credentials to Android responses, logs, QR payloads, or committed files.
 
 ## Environment
@@ -102,8 +111,8 @@ Do not add operator routes to Android phone contract without explicit product de
 | `HERMES_BRIDGE_ENABLED` | Enable Hermes bridge |
 | `HERMES_BRIDGE_KEY` | Gateway-to-Hermes bridge authentication |
 | `HERMES_BRIDGE_BASE_PATH` | Public Hermes bridge path |
-| `HERMES_UPSTREAM_URL` | Hermes upstream URL |
-| `HERMES_UPSTREAM_KEY` | Hermes upstream key |
+| `HERMES_RPC_URL` | Native Hermes TUI gateway WebSocket, normally `ws://127.0.0.1:9119/api/ws` in Gateway's shared network namespace |
+| `HERMES_RPC_TOKEN` | Hermes dashboard session token used only as the WebSocket `token` query parameter |
 | `HERMES_REQUEST_TIMEOUT_MS` | Upstream timeout, default `15000` |
 | `AWWAL_ATTACHMENT_MAX_BYTES` | Upload cap, default `10485760` |
 | `AWWAL_ATTACHMENT_TTL_MS` | Upload reference TTL, default `900000` |

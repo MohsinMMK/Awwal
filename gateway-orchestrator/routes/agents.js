@@ -26,6 +26,20 @@ import {
 export function registerAgentRoutes(app) {
   const requireAgentsRead = requirePhoneScope('agents:read');
   const requireAgentsExecute = requirePhoneScope('agents:execute');
+  const proxyAgentJson = async (agent, path, options = {}) => {
+    const response = await fetchWithTimeout(`${String(agent.endpoint).replace(/\/+$/, '')}${path}`, {
+      method: options.method || 'GET',
+      headers: {
+        Authorization: `Bearer ${agent.apiKey}`,
+        Accept: 'application/json',
+        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {})
+      },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
+    });
+    let payload = {};
+    try { payload = await response.json(); } catch (_) { payload = {}; }
+    return { response, payload: redactSecrets(payload) };
+  };
 
   app.get('/api/agents', requireAgentsRead, (_req, res) => {
     seedDevAgents();
@@ -96,9 +110,17 @@ export function registerAgentRoutes(app) {
               title: String(session.title || session.name || agent.name),
               summary: String(session.summary || session.description || ''),
               status: String(session.status || 'active'),
-              createdAt: session.createdAt || session.created_at || null,
-              lastActivityAt: session.lastActivityAt || session.updated_at || session.last_activity_at || null,
-              metadata: redactSecrets(session.metadata || {})
+              source: String(session.source || 'gateway'),
+              ...(session.parentSessionId || session.parent_session_id
+                ? { parentSessionId: String(session.parentSessionId || session.parent_session_id) }
+                : {}),
+              messageCount: Number(session.messageCount || session.message_count) || 0,
+              ...(session.createdAt || session.created_at ? { createdAt: session.createdAt || session.created_at } : {}),
+              ...(session.lastActivityAt || session.updated_at || session.last_activity_at
+                ? { lastActivityAt: session.lastActivityAt || session.updated_at || session.last_activity_at }
+                : {}),
+              isRemote: session.isRemote !== false,
+              canDelete: Boolean(session.canDelete)
             }))
           });
         }
@@ -107,6 +129,51 @@ export function registerAgentRoutes(app) {
       }
     }
     res.json({ sessions: localSessions });
+  });
+
+  app.post('/api/agents/:agentId/sessions', requireTrustedOrigin, requireAgentsExecute, async (req, res) => {
+    seedDevAgents();
+    const agent = db.agents.get(req.params.agentId);
+    if (!agent?.endpoint || !agent?.apiKey) return res.status(404).json({ success: false, error: 'Agent not found.' });
+    try {
+      const { response, payload } = await proxyAgentJson(agent, '/sessions', {
+        method: 'POST',
+        body: { title: String(req.body?.title || '') }
+      });
+      return res.status(response.status).json(payload);
+    } catch (error) {
+      return res.status(502).json({ success: false, error: `${agent.name} session creation is unavailable.` });
+    }
+  });
+
+  app.post('/api/agents/:agentId/sessions/:sessionId/activate', requireTrustedOrigin, requireAgentsExecute, async (req, res) => {
+    seedDevAgents();
+    const agent = db.agents.get(req.params.agentId);
+    if (!agent?.endpoint || !agent?.apiKey) return res.status(404).json({ success: false, error: 'Agent not found.' });
+    try {
+      const path = `/sessions/${encodeURIComponent(String(req.params.sessionId || ''))}/activate`;
+      const { response, payload } = await proxyAgentJson(agent, path, { method: 'POST', body: {} });
+      return res.status(response.status).json(payload);
+    } catch (_) {
+      return res.status(502).json({ success: false, error: `${agent.name} session activation is unavailable.` });
+    }
+  });
+
+  app.get('/api/agents/:agentId/sessions/:sessionId/messages', requireAgentsRead, async (req, res) => {
+    seedDevAgents();
+    const agent = db.agents.get(req.params.agentId);
+    if (!agent?.endpoint || !agent?.apiKey) return res.status(404).json({ success: false, error: 'Agent not found.' });
+    const query = new URLSearchParams({
+      offset: String(Math.max(0, Number(req.query.offset) || 0)),
+      limit: String(Math.min(200, Math.max(1, Number(req.query.limit) || 50)))
+    });
+    try {
+      const path = `/sessions/${encodeURIComponent(String(req.params.sessionId || ''))}/messages?${query}`;
+      const { response, payload } = await proxyAgentJson(agent, path);
+      return res.status(response.status).json(payload);
+    } catch (_) {
+      return res.status(502).json({ success: false, error: `${agent.name} session history is unavailable.` });
+    }
   });
 
   app.get('/api/agents/:agentId/capabilities', requireAgentsRead, (req, res) => {
@@ -124,16 +191,39 @@ export function registerAgentRoutes(app) {
     });
   });
 
-  app.get('/api/agents/:agentId/commands', requireAgentsRead, (req, res) => {
+  app.get('/api/agents/:agentId/commands', requireAgentsRead, async (req, res) => {
     seedDevAgents();
     const agent = db.agents.get(req.params.agentId);
     if (!agent) {
       return res.status(404).json({ error: 'Agent not found.' });
     }
-    res.json({
-      agentId: agent.agentId,
-      commands: commandsForAgent(agent)
+    if (agent.endpoint && agent.apiKey) {
+      try {
+        const { response, payload } = await proxyAgentJson(agent, '/commands');
+        if (response.ok && Array.isArray(payload?.commands)) {
+          return res.json({ agentId: agent.agentId, commands: payload.commands, ...(payload.warning ? { warning: payload.warning } : {}) });
+        }
+      } catch (_) {
+        // Keep connected-agent compatibility when an older bridge lacks /commands.
+      }
+    }
+    return res.json({ agentId: agent.agentId, commands: commandsForAgent(agent) });
+  });
+
+  app.get('/api/agents/:agentId/commands/complete', requireAgentsRead, async (req, res) => {
+    seedDevAgents();
+    const agent = db.agents.get(req.params.agentId);
+    if (!agent?.endpoint || !agent?.apiKey) return res.status(404).json({ error: 'Agent not found.' });
+    const query = new URLSearchParams({
+      text: String(req.query.text || ''),
+      sessionId: String(req.query.sessionId || '')
     });
+    try {
+      const { response, payload } = await proxyAgentJson(agent, `/commands/complete?${query}`);
+      return res.status(response.status).json(payload);
+    } catch (_) {
+      return res.status(502).json({ success: false, error: `${agent.name} command completion is unavailable.` });
+    }
   });
 
   app.post('/api/agents/:agentId/commands/execute', requireTrustedOrigin, requireAgentsExecute, async (req, res) => {
