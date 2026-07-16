@@ -1,0 +1,82 @@
+#!/usr/bin/env node
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
+
+const args = new Map();
+for (let index = 2; index < process.argv.length; index += 2) {
+  const key = process.argv[index];
+  const value = process.argv[index + 1];
+  if (!key?.startsWith('--') || value === undefined) throw new Error(`Invalid argument near ${key || '<end>'}`);
+  args.set(key.slice(2), value);
+}
+const required = (name) => {
+  const value = args.get(name);
+  if (!value) throw new Error(`Missing --${name}`);
+  return value;
+};
+const integer = (name, minimum, maximum = Number.MAX_SAFE_INTEGER) => {
+  const value = Number(required(name));
+  if (!Number.isInteger(value) || value < minimum || value > maximum) {
+    throw new Error(`--${name} must be an integer from ${minimum} to ${maximum}`);
+  }
+  return value;
+};
+
+const apkPath = required('apk');
+const outputPath = required('output');
+const privateKeyPath = required('private-key');
+const publicKeyPath = required('public-key');
+const keyId = required('key-id');
+const versionName = required('version-name');
+const versionCode = integer('version-code', 1);
+const minimumSupportedVersion = integer('minimum-supported-version', 1, versionCode);
+const rolloutPercent = integer('rollout-percent', 0, 100);
+const rolloutSalt = required('rollout-salt');
+const publishedAt = required('published-at');
+const requiredAfterArg = args.get('required-after');
+const requiredAfter = !requiredAfterArg || requiredAfterArg === 'null' ? null : requiredAfterArg;
+const notes = args.get('notes-file')
+  ? readFileSync(args.get('notes-file'), 'utf8').split('\n').map((line) => line.trim()).filter(Boolean)
+  : [];
+const apkBytes = readFileSync(apkPath);
+const apkName = `AwwalAndroidClient-${versionName}.apk`;
+const apkUrl = `https://github.com/MohsinMMK/awwal-releases/releases/download/v${versionName}/${apkName}`;
+
+for (const timestamp of [publishedAt, requiredAfter].filter(Boolean)) {
+  if (Number.isNaN(Date.parse(timestamp))) throw new Error(`Invalid RFC3339 timestamp: ${timestamp}`);
+}
+if (!/^\d+\.\d+\.\d+$/.test(versionName)) throw new Error('Version name must be semantic X.Y.Z.');
+if (!/^[A-Za-z0-9._-]{16,128}$/.test(rolloutSalt)) throw new Error('Rollout salt must be 16-128 safe characters.');
+
+const payload = {
+  channel: 'stable',
+  versionCode,
+  versionName,
+  minimumSupportedVersion,
+  publishedAt,
+  requiredAfter,
+  notes,
+  rolloutPercent,
+  rolloutSalt,
+  apk: {
+    url: apkUrl,
+    size: statSync(apkPath).size,
+    sha256: createHash('sha256').update(apkBytes).digest('hex'),
+    packageName: 'com.universal.messenger',
+    certificateSha256: 'acf3cd0d4e72ba432845face619cedebd2cb9f87ab65d02330cf60acca1abb4c'
+  }
+};
+const payloadBytes = Buffer.from(JSON.stringify(payload));
+const privateKey = createPrivateKey(readFileSync(privateKeyPath));
+const publicKey = createPublicKey(readFileSync(publicKeyPath));
+const signature = sign('sha256', payloadBytes, privateKey);
+if (!verify('sha256', payloadBytes, publicKey, signature)) throw new Error('Generated update signature did not verify.');
+
+const envelope = {
+  schema: 1,
+  keyId,
+  payload: payloadBytes.toString('base64url'),
+  signature: signature.toString('base64url')
+};
+writeFileSync(outputPath, `${JSON.stringify(envelope, null, 2)}\n`, { mode: 0o644 });
+process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);

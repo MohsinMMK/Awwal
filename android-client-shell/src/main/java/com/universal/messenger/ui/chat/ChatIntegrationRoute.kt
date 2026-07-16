@@ -162,6 +162,7 @@ fun ChatIntegrationRoute(
     onVoiceMockClick: (() -> Unit)? = null,
     onShareConversation: (String) -> Unit = {},
     consumePendingShare: Boolean = true,
+    newRunsBlocked: Boolean = false,
     offlineModeState: OfflineModeState = OfflineModeState(
         enabled = false,
         label = "Agent gateway",
@@ -299,7 +300,7 @@ fun ChatIntegrationRoute(
         },
         canPickPhoto = canPickPhoto,
         canPickDocument = canPickDocument,
-        composerEnabled = shellState.noAgentSelectedState == null,
+        composerEnabled = shellState.noAgentSelectedState == null && !newRunsBlocked,
         draftKey = activeDraftKey,
         composerText = uiState.composerDrafts[activeDraftKey].orEmpty(),
         onComposerTextChange = updateActiveDraft,

@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -51,6 +52,7 @@ import com.universal.messenger.diagnostics.buildDiagnosticsReport
 import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.prefs.CloudSessionStore
+import com.universal.messenger.prefs.ComposerDraftStore
 import com.universal.messenger.network.AwwalCloudClient
 import com.universal.messenger.network.ConnectionBundleParser
 import com.universal.messenger.network.GatewayAuthProvider
@@ -61,6 +63,11 @@ import com.universal.messenger.network.StreamSourceMode
 import com.universal.messenger.scanner.QrScannerActivity
 import com.universal.messenger.ui.navigation.AwwalNavHost
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
+import com.universal.messenger.ui.update.UpdateUiBindings
+import com.universal.messenger.updater.UpdateAction
+import com.universal.messenger.updater.UpdateEffect
+import com.universal.messenger.updater.UpdateViewModel
+import com.universal.messenger.updater.UpdateRunGate
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatViewModel
 import com.universal.messenger.viewmodel.AccountSetupStage
@@ -71,7 +78,9 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.SecureRandom
 import android.util.Base64
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import com.universal.messenger.work.AgentRetryWorker
+import com.universal.messenger.model.isActive
 import kotlinx.serialization.json.Json
 
 class MainActivity : FragmentActivity() {
@@ -82,6 +91,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val viewModel = ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java]
+        val updateViewModel = ViewModelProvider(this)[UpdateViewModel::class.java]
         setupViewModel = ViewModelProvider(
             this,
             AwwalSetupViewModelFactory(this, viewModel)
@@ -93,6 +103,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val setupState by setupViewModel.state.collectAsStateWithLifecycle()
+            val updateState by updateViewModel.state.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(setupState.stage) {
                 if (setupState.stage == AccountSetupStage.PAIRED) {
                     viewModel.handleIntent(ChatIntent.CompleteOnboarding)
@@ -135,6 +146,50 @@ class MainActivity : FragmentActivity() {
             ) {
                 deliveryNotificationsEnabled = areDeliveryNotificationsEnabled()
             }
+            val updatePermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()
+            ) {
+                updateViewModel.onInstallPermissionResult()
+            }
+            androidx.compose.runtime.LaunchedEffect(updateViewModel) {
+                updateViewModel.effects.collectLatest { effect ->
+                    when (effect) {
+                        UpdateEffect.RequestInstallPermission -> updatePermissionLauncher.launch(
+                            UpdateViewModel.permissionSettingsIntent(packageName)
+                        )
+                    }
+                }
+            }
+            val hasActiveRun = uiState.streamingState.isActive() || uiState.activeRunId != null
+            androidx.compose.runtime.LaunchedEffect(hasActiveRun) {
+                updateViewModel.setActiveRun(hasActiveRun)
+            }
+            val latestHasActiveRun by rememberUpdatedState(hasActiveRun)
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_RESUME -> updateViewModel.onHostResumed(latestHasActiveRun)
+                        Lifecycle.Event.ON_PAUSE -> updateViewModel.onHostPaused()
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    updateViewModel.onHostResumed(latestHasActiveRun)
+                }
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+            val guardedChatIntent: (ChatIntent) -> Unit = { chatIntent ->
+                val startsNewRun = chatIntent is ChatIntent.SendMessage ||
+                    chatIntent is ChatIntent.ExecuteSlashCommand ||
+                    chatIntent is ChatIntent.RetryMessage ||
+                    chatIntent is ChatIntent.RetryRun
+                if (startsNewRun && updateState.blocksNewRuns) {
+                    updateViewModel.handle(UpdateAction.ShowDetails)
+                } else {
+                    viewModel.handleIntent(chatIntent)
+                }
+            }
 
             UniversalMessengerTheme(darkTheme = darkTheme) {
                 AwwalNavHost(
@@ -144,7 +199,7 @@ class MainActivity : FragmentActivity() {
                     onAccountSetupIntent = setupViewModel::handleIntent,
                     onGoogleSignIn = { launchGoogleSignIn(setupViewModel) },
                     onCopyInstallationCommand = ::copyInstallationCommand,
-                    onIntent = viewModel::handleIntent,
+                    onIntent = guardedChatIntent,
                     onUnlockVault = {
                         promptVaultUnlock { unlocked ->
                             if (unlocked) {
@@ -192,7 +247,11 @@ class MainActivity : FragmentActivity() {
                                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                         }
-                    }
+                    },
+                    updateBindings = UpdateUiBindings(
+                        state = updateState,
+                        onAction = updateViewModel::handle
+                    )
                 )
             }
         }
@@ -490,7 +549,9 @@ private class ChatViewModelFactory(
                     } else {
                         center.notifyMessageFailed(agentName, preview)
                     }
-                }
+                },
+                composerDraftStore = ComposerDraftStore(activity.applicationContext),
+                newRunBlockReason = { UpdateRunGate.blockReason }
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class ${modelClass.name}")

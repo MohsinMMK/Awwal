@@ -26,6 +26,8 @@ val cloudUrl = providers.gradleProperty("awwal.cloud.url")
     .getOrElse("https://cloud.awwal.khanect.com")
 val cloudGoogleWebClientId = providers.gradleProperty("awwal.cloud.googleWebClientId")
     .getOrElse("")
+val updateFeedUrl = providers.gradleProperty("awwal.update.feedUrl")
+    .getOrElse("https://updates.awwal.khanect.com/v1/android/stable.json")
 val mockStreamFallbackOverride = providers.gradleProperty("awwal.allowMockStreamFallback").orNull
 fun mockStreamFallbackValue(defaultValue: Boolean): String =
     (mockStreamFallbackOverride?.toBooleanStrictOrNull() ?: defaultValue).toString()
@@ -66,12 +68,13 @@ android {
         applicationId = "com.universal.messenger"
         minSdk = 26
         targetSdk = 37
-        versionCode = 28
-        versionName = "1.1.2"
+        versionCode = 29
+        versionName = "1.1.3"
         buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$defaultGatewayUrl\"")
         buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
         buildConfigField("String", "AWWAL_CLOUD_URL", "\"$cloudUrl\"")
         buildConfigField("String", "AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID", "\"$cloudGoogleWebClientId\"")
+        buildConfigField("String", "AWWAL_UPDATE_FEED_URL", "\"$updateFeedUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

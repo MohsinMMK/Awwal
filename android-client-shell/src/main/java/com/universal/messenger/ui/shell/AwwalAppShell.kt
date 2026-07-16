@@ -99,6 +99,7 @@ import com.universal.messenger.ui.onboarding.AwwalAccountSetupDialog
 import com.universal.messenger.viewmodel.AwwalSetupIntent
 import com.universal.messenger.viewmodel.AwwalSetupState
 import com.universal.messenger.ui.settings.SettingsScreen
+import com.universal.messenger.ui.update.UpdateUiBindings
 import com.universal.messenger.ui.theme.AwwalExpressiveFloatingDock
 import com.universal.messenger.ui.theme.AwwalExpressiveFloatingDockDefaults
 import com.universal.messenger.ui.theme.AwwalFloatingDockAction
@@ -150,6 +151,7 @@ fun AwwalAppShell(
     onShareConversation: (String) -> Unit = {},
     deliveryNotificationsEnabled: Boolean = true,
     onRequestDeliveryNotifications: () -> Unit = {},
+    updateBindings: UpdateUiBindings = UpdateUiBindings(),
     consumePendingShare: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -199,6 +201,7 @@ fun AwwalAppShell(
                 onNavigateBack = onNavigateBack,
                 onShareConversation = onShareConversation,
                 consumePendingShare = consumePendingShare,
+                updateBindings = updateBindings,
                 bottomPadding = bottomPadding
             )
             AwwalAppSection.Agents -> AgentsScreen(
@@ -246,6 +249,7 @@ fun AwwalAppShell(
                 onExportDiagnostics = onExportDiagnostics,
                 deliveryNotificationsEnabled = deliveryNotificationsEnabled,
                 onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                updateBindings = updateBindings,
                 bottomPadding = bottomPadding,
                 includeStatusBarsPadding = true,
                 modifier = Modifier.fillMaxSize()
@@ -364,6 +368,7 @@ private fun HomeAdaptiveScaffold(
     onNavigateBack: () -> Unit,
     onShareConversation: (String) -> Unit,
     consumePendingShare: Boolean,
+    updateBindings: UpdateUiBindings,
     bottomPadding: Dp = LocalHermesTokens.current.spacing.lg
 ) {
     val filteredSummaries = filterInboxSummaries(
@@ -384,6 +389,7 @@ private fun HomeAdaptiveScaffold(
             hasConnectedAgents = uiState.availableAgents.isNotEmpty(),
             bottomPadding = bottomPadding,
             includeStatusBarsPadding = true,
+            updateBindings = updateBindings,
             modifier = Modifier.fillMaxSize()
         )
         return
@@ -413,6 +419,7 @@ private fun HomeAdaptiveScaffold(
                     hasConnectedAgents = uiState.availableAgents.isNotEmpty(),
                     bottomPadding = bottomPadding,
                     includeStatusBarsPadding = true,
+                    updateBindings = updateBindings,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -426,6 +433,7 @@ private fun HomeAdaptiveScaffold(
                         onBackClick = onNavigateBack,
                         onShareConversation = onShareConversation,
                         consumePendingShare = consumePendingShare,
+                        newRunsBlocked = updateBindings.state.blocksNewRuns,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
