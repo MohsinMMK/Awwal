@@ -18,6 +18,11 @@ downloads only the allowlisted release URL, and verifies size, SHA-256, package,
 version and production certificate before creating a `PackageInstaller` session. Neither a
 customer Gateway nor Hermes can select an update source.
 
+The feed reader rejects redirects and stops after 128 KiB, even for chunked responses. APK
+hashing, package inspection and installer-session file copying run off the UI thread, and one
+verification/download/install coordinator prevents duplicate sessions after taps or process
+restoration.
+
 The update-signing private key is separate from the APK signing key. It exists in the private
 repository secret `AWWAL_UPDATE_SIGNING_PRIVATE_KEY_PEM` and must also have an operator-held
 offline backup. Never commit either private key.
