@@ -47,6 +47,9 @@ for (const timestamp of [publishedAt, requiredAfter].filter(Boolean)) {
 }
 if (!/^\d+\.\d+\.\d+$/.test(versionName)) throw new Error('Version name must be semantic X.Y.Z.');
 if (!/^[A-Za-z0-9._-]{16,128}$/.test(rolloutSalt)) throw new Error('Rollout salt must be 16-128 safe characters.');
+if (notes.length > 20 || notes.some((note) => note.length < 1 || note.length > 500)) {
+  throw new Error('Release notes must contain at most 20 items of 1-500 characters.');
+}
 
 const payload = {
   channel: 'stable',

@@ -4,8 +4,11 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.get
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentLength
+import io.ktor.utils.io.readAvailable
+import java.io.ByteArrayOutputStream
 
 class UpdateFeedClient(
     private val feedUrl: String,
@@ -23,9 +26,20 @@ class UpdateFeedClient(
     suspend fun fetch(): String {
         val response = client.get(feedUrl)
         require(response.status == HttpStatusCode.OK) { "Update service returned ${response.status.value}." }
-        return response.bodyAsText().also {
-            require(it.toByteArray().size <= MAX_FEED_BYTES) { "Update feed is too large." }
+        response.contentLength()?.let { declaredLength ->
+            require(declaredLength <= MAX_FEED_BYTES) { "Update feed is too large." }
         }
+        val channel = response.bodyAsChannel()
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val read = channel.readAvailable(buffer)
+            if (read < 0) break
+            if (read == 0) continue
+            require(output.size() + read <= MAX_FEED_BYTES) { "Update feed is too large." }
+            output.write(buffer, 0, read)
+        }
+        return output.toString(Charsets.UTF_8.name())
     }
 
     companion object {

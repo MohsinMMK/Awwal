@@ -64,6 +64,19 @@ class UpdateFeedVerifierTest {
     }
 
     @Test
+    fun rejectsMalformedVersionRolloutAndReleaseNotes() {
+        assertThrows(IllegalArgumentException::class.java) {
+            verifier.verify(envelope(payload().copy(versionName = "1.1")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            verifier.verify(envelope(payload().copy(rolloutSalt = "short")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            verifier.verify(envelope(payload().copy(notes = listOf("x".repeat(501)))))
+        }
+    }
+
+    @Test
     fun requiredUpdateBypassesRolloutOnlyAfterRequiredTime() {
         val payload = payload(
             versionCode = 30,
@@ -148,7 +161,7 @@ class UpdateFeedVerifierTest {
         requiredAfter = requiredAfter,
         notes = listOf("Secure in-app updates"),
         rolloutPercent = rolloutPercent,
-        rolloutSalt = "release-salt",
+        rolloutSalt = "release-salt-2026",
         apk = UpdateApkMetadata(
             url = "https://github.com/MohsinMMK/awwal-releases/releases/download/v${if (versionCode == 30) "1.1.4" else "1.1.5"}/AwwalAndroidClient-${if (versionCode == 30) "1.1.4" else "1.1.5"}.apk",
             size = 1024,

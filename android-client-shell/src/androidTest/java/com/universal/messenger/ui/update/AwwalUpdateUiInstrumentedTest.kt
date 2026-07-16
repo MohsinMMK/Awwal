@@ -63,6 +63,27 @@ class AwwalUpdateUiInstrumentedTest {
         composeRule.onAllNodesWithText("Later").assertCountEquals(0)
     }
 
+    @Test
+    fun verifiedUpdateWaitsForActiveHermesRun() {
+        composeRule.setContent {
+            UniversalMessengerTheme {
+                AwwalUpdateDetailsSheet(
+                    UpdateUiBindings(
+                        state = UpdateUiState(
+                            phase = UpdatePhase.READY,
+                            available = AvailableUpdate(payload(), required = false),
+                            detailsVisible = true,
+                            installDeferred = true
+                        )
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Ready after the current Hermes run").assertIsDisplayed()
+        composeRule.onNodeWithText("Finish current run to install").assertIsDisplayed()
+    }
+
     private fun payload(minimum: Int = 1) = UpdateFeedPayload(
         channel = "stable",
         versionCode = 30,

@@ -300,7 +300,7 @@ fun ChatIntegrationRoute(
         },
         canPickPhoto = canPickPhoto,
         canPickDocument = canPickDocument,
-        composerEnabled = shellState.noAgentSelectedState == null && !newRunsBlocked,
+        composerEnabled = shellState.noAgentSelectedState == null,
         draftKey = activeDraftKey,
         composerText = uiState.composerDrafts[activeDraftKey].orEmpty(),
         onComposerTextChange = updateActiveDraft,

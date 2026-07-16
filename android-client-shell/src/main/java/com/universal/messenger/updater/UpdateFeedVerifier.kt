@@ -33,9 +33,14 @@ class UpdateFeedVerifier(
 
     private fun validatePayload(payload: UpdateFeedPayload) {
         require(payload.channel == "stable") { "Unsupported update channel." }
-        require(payload.versionCode > 0 && payload.versionName.isNotBlank()) { "Invalid update version." }
+        require(payload.versionCode > 0 && payload.versionName.matches(VERSION_NAME_PATTERN)) { "Invalid update version." }
         require(payload.minimumSupportedVersion in 1..payload.versionCode) { "Invalid minimum supported version." }
-        require(payload.rolloutPercent in 0..100 && payload.rolloutSalt.isNotBlank()) { "Invalid rollout policy." }
+        require(payload.rolloutPercent in 0..100 && payload.rolloutSalt.matches(ROLLOUT_SALT_PATTERN)) {
+            "Invalid rollout policy."
+        }
+        require(payload.notes.size <= MAX_RELEASE_NOTES && payload.notes.all { it.length in 1..MAX_RELEASE_NOTE_LENGTH }) {
+            "Invalid release notes."
+        }
         require(payload.apk.packageName == AWWAL_PACKAGE) { "Update package does not match Awwal." }
         require(payload.apk.size > 0L) { "Update size is invalid." }
         require(payload.apk.sha256.isSha256() && payload.apk.certificateSha256.isSha256()) {
@@ -54,6 +59,10 @@ class UpdateFeedVerifier(
         const val AWWAL_PACKAGE = "com.universal.messenger"
         const val AWWAL_CERTIFICATE_SHA256 =
             "acf3cd0d4e72ba432845face619cedebd2cb9f87ab65d02330cf60acca1abb4c"
+        private val VERSION_NAME_PATTERN = Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
+        private val ROLLOUT_SALT_PATTERN = Regex("[A-Za-z0-9._-]{16,128}")
+        private const val MAX_RELEASE_NOTES = 20
+        private const val MAX_RELEASE_NOTE_LENGTH = 500
 
         fun isAllowedFeedUrl(url: String): Boolean = runCatching {
             val uri = URI(url)

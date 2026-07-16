@@ -58,7 +58,8 @@ data class UpdateUiState(
     val progressPercent: Int? = null,
     val error: String? = null,
     val detailsVisible: Boolean = false,
-    val lastCheckedAt: Long = 0L
+    val lastCheckedAt: Long = 0L,
+    val installDeferred: Boolean = false
 ) {
     val blocksNewRuns: Boolean
         get() = available?.required == true && phase != UpdatePhase.COMPLETED

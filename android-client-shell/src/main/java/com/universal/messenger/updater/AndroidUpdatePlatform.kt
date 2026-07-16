@@ -72,6 +72,13 @@ class AndroidUpdateDownloader(private val context: Context) {
     fun remove(downloadId: Long) {
         manager.remove(downloadId)
     }
+
+    fun cleanupStaleFiles(activePath: String?) {
+        val root = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return
+        File(root, "updates").listFiles()
+            ?.filter { it.isFile && it.extension.equals("apk", ignoreCase = true) && it.absolutePath != activePath }
+            ?.forEach { it.delete() }
+    }
 }
 
 object AwwalApkVerifier {

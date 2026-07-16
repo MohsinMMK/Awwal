@@ -12,6 +12,7 @@ import com.universal.messenger.R
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @SuppressLint("StaticFieldLeak") // Every retained context below is application-scoped by AndroidViewModel.
 class UpdateViewModel(application: Application) : AndroidViewModel(application) {
@@ -42,6 +44,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     private var foreground = false
     private var activeRun = false
     private var pollJob: Job? = null
+    private var installJob: Job? = null
+    private var verificationInProgress = false
 
     init {
         viewModelScope.launch {
@@ -58,7 +62,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
 
     fun handle(action: UpdateAction) {
         when (action) {
-            UpdateAction.CheckNow -> check(force = true, userInitiated = true)
+            UpdateAction.CheckNow -> check(userInitiated = true)
             UpdateAction.ShowDetails -> _state.value = _state.value.copy(detailsVisible = true)
             UpdateAction.HideDetails -> _state.value = _state.value.copy(detailsVisible = false)
             UpdateAction.Later -> if (_state.value.available?.required != true) {
@@ -72,12 +76,13 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     fun onHostResumed(hasActiveRun: Boolean) {
         foreground = true
         activeRun = hasActiveRun
+        _state.value = _state.value.copy(installDeferred = hasActiveRun)
         reconcileInstallStatus()
         viewModelScope.launch {
             val stored = preferences.state.first()
             if (stored.downloadId != null) reconcileDownload(stored)
             if (System.currentTimeMillis() - stored.lastCheckedAt >= CHECK_INTERVAL_MS) {
-                check(force = false, userInitiated = false)
+                check(userInitiated = false)
             }
         }
         installIfReady()
@@ -89,6 +94,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setActiveRun(active: Boolean) {
         activeRun = active
+        _state.value = _state.value.copy(installDeferred = active)
         if (!active) installIfReady()
     }
 
@@ -98,8 +104,15 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun check(force: Boolean, userInitiated: Boolean) {
-        if (_state.value.phase == UpdatePhase.CHECKING || (!force && _state.value.phase == UpdatePhase.DOWNLOADING)) return
+    private fun check(userInitiated: Boolean) {
+        if (_state.value.phase in setOf(
+                UpdatePhase.CHECKING,
+                UpdatePhase.DOWNLOADING,
+                UpdatePhase.VERIFYING,
+                UpdatePhase.READY,
+                UpdatePhase.INSTALLING
+            )
+        ) return
         viewModelScope.launch {
             val previous = _state.value
             _state.value = previous.copy(phase = UpdatePhase.CHECKING, error = null)
@@ -115,7 +128,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                     _state.value = UpdateUiState(
                         phase = UpdatePhase.UP_TO_DATE,
                         detailsVisible = userInitiated,
-                        lastCheckedAt = now
+                        lastCheckedAt = now,
+                        installDeferred = activeRun
                     )
                 } else {
                     preferences.saveAvailable(available.payload, available.required, now)
@@ -123,7 +137,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                         phase = UpdatePhase.AVAILABLE,
                         available = available,
                         detailsVisible = userInitiated || available.required,
-                        lastCheckedAt = now
+                        lastCheckedAt = now,
+                        installDeferred = activeRun
                     )
                 }
             }.onFailure { error ->
@@ -135,7 +150,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun startUpdate() {
         if (_state.value.available == null) {
-            check(force = true, userInitiated = true)
+            check(userInitiated = true)
             return
         }
         if (_state.value.phase == UpdatePhase.READY) {
@@ -153,6 +168,19 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun enqueueDownload() {
         val payload = _state.value.available?.payload ?: return
+        if (_state.value.phase in setOf(
+                UpdatePhase.DOWNLOADING,
+                UpdatePhase.VERIFYING,
+                UpdatePhase.READY,
+                UpdatePhase.INSTALLING
+            )
+        ) return
+        _state.value = _state.value.copy(
+            phase = UpdatePhase.DOWNLOADING,
+            progressPercent = 0,
+            error = null,
+            detailsVisible = true
+        )
         viewModelScope.launch {
             runCatching { downloader.enqueue(payload) }
                 .onSuccess { (id, file) ->
@@ -212,32 +240,53 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun verifyDownloaded(stored: StoredUpdateState) {
-        val available = _state.value.available ?: stored.toAvailableOrNull() ?: return fail("Update metadata is missing.")
-        val path = stored.downloadPath ?: return fail("Downloaded update path is missing.")
-        preferences.savePhase(UpdatePhase.VERIFYING)
-        _state.value = _state.value.copy(phase = UpdatePhase.VERIFYING, progressPercent = 100)
-        runCatching {
-            AwwalApkVerifier.verify(context, File(path), available.payload, BuildConfig.VERSION_CODE)
-        }.onSuccess {
-            preferences.savePhase(UpdatePhase.READY)
-            _state.value = _state.value.copy(phase = UpdatePhase.READY, error = null)
-            installIfReady()
-        }.onFailure { error ->
-            stored.downloadId?.let(downloader::remove)
-            preferences.clearDownload()
-            fail(error.safeMessage("Downloaded update could not be verified."))
+        if (verificationInProgress) return
+        verificationInProgress = true
+        try {
+            val available = _state.value.available ?: stored.toAvailableOrNull()
+                ?: return fail("Update metadata is missing.")
+            val path = stored.downloadPath ?: return fail("Downloaded update path is missing.")
+            preferences.savePhase(UpdatePhase.VERIFYING)
+            _state.value = _state.value.copy(phase = UpdatePhase.VERIFYING, progressPercent = 100)
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    AwwalApkVerifier.verify(context, File(path), available.payload, BuildConfig.VERSION_CODE)
+                }
+            }.onSuccess {
+                preferences.savePhase(UpdatePhase.READY)
+                _state.value = _state.value.copy(
+                    phase = UpdatePhase.READY,
+                    error = null,
+                    installDeferred = activeRun
+                )
+                installIfReady()
+            }.onFailure { error ->
+                stored.downloadId?.let(downloader::remove)
+                preferences.clearDownload()
+                fail(error.safeMessage("Downloaded update could not be verified."))
+            }
+        } finally {
+            verificationInProgress = false
         }
     }
 
     private fun installIfReady() {
-        if (!foreground || activeRun || _state.value.phase != UpdatePhase.READY) return
+        if (!foreground || _state.value.phase != UpdatePhase.READY) return
+        if (activeRun) {
+            _state.value = _state.value.copy(installDeferred = true)
+            return
+        }
+        if (installJob?.isActive == true) return
         val available = _state.value.available ?: return
-        viewModelScope.launch {
+        _state.value = _state.value.copy(installDeferred = false)
+        installJob = viewModelScope.launch {
             val stored = preferences.state.first()
             val path = stored.downloadPath ?: return@launch fail("Verified update file is missing.")
             runCatching {
-                val verified = AwwalApkVerifier.verify(context, File(path), available.payload, BuildConfig.VERSION_CODE)
-                installer.install(verified)
+                withContext(Dispatchers.IO) {
+                    val verified = AwwalApkVerifier.verify(context, File(path), available.payload, BuildConfig.VERSION_CODE)
+                    installer.install(verified)
+                }
             }.onSuccess {
                 preferences.savePhase(UpdatePhase.INSTALLING)
                 _state.value = _state.value.copy(phase = UpdatePhase.INSTALLING, error = null)
@@ -257,6 +306,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun restore(stored: StoredUpdateState) {
+        withContext(Dispatchers.IO) { downloader.cleanupStaleFiles(stored.downloadPath) }
         val available = stored.toAvailableOrNull()
         if (available != null && BuildConfig.VERSION_CODE >= available.payload.versionCode) {
             stored.downloadId?.let(downloader::remove)
@@ -271,7 +321,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
             progressPercent = stored.progressPercent,
             error = stored.error,
             detailsVisible = available?.required == true,
-            lastCheckedAt = stored.lastCheckedAt
+            lastCheckedAt = stored.lastCheckedAt,
+            installDeferred = activeRun
         )
         if (stored.downloadId != null && foreground) reconcileDownload(stored)
         reconcileInstallStatus()

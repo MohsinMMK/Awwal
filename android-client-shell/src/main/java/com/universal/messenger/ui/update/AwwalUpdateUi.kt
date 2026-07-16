@@ -1,6 +1,8 @@
 package com.universal.messenger.ui.update
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -121,6 +123,7 @@ fun AwwalUpdateDetailsSheet(bindings: UpdateUiBindings) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 8.dp)
                 .padding(bottom = LocalHermesTokens.current.spacing.xl),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -227,8 +230,9 @@ fun AwwalUpdateDetailsSheet(bindings: UpdateUiBindings) {
                 ) { Text("Done") }
                 UpdatePhase.READY -> OutlinedButton(
                     onClick = { bindings.onAction(UpdateAction.StartUpdate) },
+                    enabled = !state.installDeferred,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Install now") }
+                ) { Text(if (state.installDeferred) "Finish current run to install" else "Install now") }
                 else -> Unit
             }
 
@@ -257,7 +261,7 @@ internal fun updateStatusText(state: UpdateUiState): String = when (state.phase)
     UpdatePhase.DOWNLOADING -> "Downloading ${state.progressPercent?.let { "$it%" } ?: "…"}"
     UpdatePhase.VERIFYING -> "Verifying package and signature…"
     UpdatePhase.PERMISSION_REQUIRED -> "One-time Android permission required"
-    UpdatePhase.READY -> "Verified and ready to install"
+    UpdatePhase.READY -> if (state.installDeferred) "Ready after the current Hermes run" else "Verified and ready to install"
     UpdatePhase.INSTALLING -> "Android is installing the update…"
     UpdatePhase.COMPLETED -> "Update installed"
     UpdatePhase.FAILED -> "Update paused — tap to retry"
