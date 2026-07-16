@@ -16,6 +16,22 @@ interface ChatDao {
     @Query("SELECT * FROM thoughts WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId ORDER BY timestamp ASC")
     fun getThoughts(gatewayConfigId: String, agentId: String, sessionId: String): Flow<List<ThoughtEntity>>
 
+    @Query(
+        """
+        SELECT * FROM agent_runs
+        WHERE gatewayConfigId = :gatewayConfigId
+          AND agentId = :agentId
+          AND sessionId = :sessionId
+        ORDER BY startedAt DESC, updatedAt DESC
+        LIMIT 1
+        """
+    )
+    fun observeLatestAgentRun(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String
+    ): Flow<AgentRunEntity?>
+
     @Query("SELECT * FROM agents WHERE gatewayConfigId = :gatewayConfigId")
     fun getAgents(gatewayConfigId: String): Flow<List<AgentEntity>>
 
@@ -86,7 +102,7 @@ interface ChatDao {
 
     @Query(
         """
-        UPDATE agent_runs SET runId = NULL, phase = 'SUBMITTING', updatedAt = :timestamp,
+        UPDATE agent_runs SET runId = NULL, phase = 'SUBMITTING', startedAt = :timestamp, updatedAt = :timestamp,
             completedAt = NULL, currentActivity = 'Submitting to agent', activityStepsJson = '[]',
             partialResponse = '', terminalError = NULL
         WHERE localRunId = :localRunId AND phase IN ('FAILED', 'SUBMITTING')
@@ -116,6 +132,24 @@ interface ChatDao {
         activityStepsJson: String,
         partialResponse: String,
         terminalError: String?,
+        updatedAt: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE agent_runs SET
+            phase = :phase,
+            currentActivity = :currentActivity,
+            terminalError = NULL,
+            updatedAt = :updatedAt
+        WHERE localRunId = :localRunId
+          AND phase NOT IN ('COMPLETED', 'FAILED', 'STOPPED')
+        """
+    )
+    suspend fun updateAgentRunPhase(
+        localRunId: String,
+        phase: String,
+        currentActivity: String,
         updatedAt: Long
     ): Int
 

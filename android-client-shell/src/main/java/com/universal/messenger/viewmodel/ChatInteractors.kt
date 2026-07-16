@@ -8,13 +8,14 @@ internal class ChatStreamInteractor(
     private val onApprovePendingAction: () -> Unit,
     private val onRejectPendingAction: () -> Unit,
     private val onRetryMessage: (ChatIntent.RetryMessage) -> Unit,
+    private val onRetryRun: (ChatIntent.RetryRun) -> Unit,
+    private val onCheckRun: (ChatIntent.CheckRun) -> Unit,
     private val onRetryFailedMessages: () -> Unit,
     private val onDeleteMessage: (ChatIntent.DeleteMessage) -> Unit,
     private val onApplySharedContent: (ChatIntent.ApplySharedContent) -> Unit,
     private val onClearPendingShare: () -> Unit,
     private val onUpdateComposerDraft: (ChatIntent.UpdateComposerDraft) -> Unit,
-    private val onCancelStreaming: () -> Unit,
-    private val onSetThoughtDisplayMode: (ChatIntent.SetThoughtDisplayMode) -> Unit
+    private val onCancelStreaming: () -> Unit
 ) {
     fun handle(intent: ChatIntent.Stream) {
         when (intent) {
@@ -25,13 +26,14 @@ internal class ChatStreamInteractor(
             ChatIntent.ApprovePendingAction -> onApprovePendingAction()
             ChatIntent.RejectPendingAction -> onRejectPendingAction()
             is ChatIntent.RetryMessage -> onRetryMessage(intent)
+            is ChatIntent.RetryRun -> onRetryRun(intent)
+            is ChatIntent.CheckRun -> onCheckRun(intent)
             ChatIntent.RetryFailedMessages -> onRetryFailedMessages()
             is ChatIntent.DeleteMessage -> onDeleteMessage(intent)
             is ChatIntent.ApplySharedContent -> onApplySharedContent(intent)
             ChatIntent.ClearPendingShare -> onClearPendingShare()
             is ChatIntent.UpdateComposerDraft -> onUpdateComposerDraft(intent)
             ChatIntent.CancelStreaming -> onCancelStreaming()
-            is ChatIntent.SetThoughtDisplayMode -> onSetThoughtDisplayMode(intent)
         }
     }
 }

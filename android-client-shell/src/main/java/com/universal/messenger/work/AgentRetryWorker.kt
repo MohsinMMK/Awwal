@@ -17,9 +17,11 @@ import com.universal.messenger.db.ChatMessageEntity
 import com.universal.messenger.db.AgentRunEntity
 import com.universal.messenger.db.ThoughtEntity
 import com.universal.messenger.model.FrameType
+import com.universal.messenger.model.ActionFramePayload
 import com.universal.messenger.model.TextFramePayload
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.UiFramePayload
+import com.universal.messenger.model.upsertRunStep
 import com.universal.messenger.network.GatewayAuthProvider
 import com.universal.messenger.network.GatewayConnectionIdentity
 import com.universal.messenger.network.GatewayHttpClientFactory
@@ -33,6 +35,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.encodeToString
+import com.universal.messenger.viewmodel.actionFrameToPendingApproval
+import com.universal.messenger.viewmodel.toApprovalRunStep
 
 class AgentRetryWorker(
     appContext: Context,
@@ -245,6 +250,7 @@ class AgentRetryWorker(
             ) Result.retry() else Result.success()
         }
         val streamBuffer = StringBuilder()
+        val runSteps = mutableListOf<ThoughtFramePayload>()
         var claimUpdatedAt = claimTimestamp
         var upstreamRunId: String? = null
         var terminalRunPhase: String? = null
@@ -280,7 +286,7 @@ class AgentRetryWorker(
                 deliveryClaimUpdatedAt = claimUpdatedAt,
                 acceptedAt = acceptedAt,
                 currentActivity = activity,
-                activityStepsJson = "[]",
+                activityStepsJson = json.encodeToString(runSteps),
                 partialResponse = streamBuffer.toString()
             )
             if (!accepted) throw DeliverySupersededException()
@@ -289,7 +295,6 @@ class AgentRetryWorker(
         }
         return try {
             if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimUpdatedAt)
-            dao.clearThoughtsForSession(expectedConfigId, message.agentId, message.sessionId)
             streamProcessor.streamAgentEvents(prompt, message.agentId, message.sessionId).collect { frame ->
                 when (frame.type) {
                     FrameType.TEXT_FRAME -> {
@@ -301,7 +306,7 @@ class AgentRetryWorker(
                             runId = upstreamRunId,
                             phase = "RUNNING",
                             currentActivity = "Hermes is responding",
-                            activityStepsJson = "[]",
+                            activityStepsJson = json.encodeToString(runSteps),
                             partialResponse = streamBuffer.toString(),
                             terminalError = null,
                             updatedAt = System.currentTimeMillis()
@@ -313,6 +318,10 @@ class AgentRetryWorker(
                             throw DeliverySupersededException()
                         }
                         val payload = json.decodeFromJsonElement<ThoughtFramePayload>(frame.payload)
+                        val persistedStep = payload.copy(
+                            timestampMillis = payload.timestampMillis ?: System.currentTimeMillis()
+                        )
+                        runSteps.upsertRunStep(persistedStep)
                         acceptUpstreamRun(payload.runId, payload.activity)
                         terminalRunPhase = when (payload.state) {
                             "SUCCESS" -> "COMPLETED"
@@ -326,7 +335,7 @@ class AgentRetryWorker(
                             runId = upstreamRunId,
                             phase = if (payload.state == "WAITING_APPROVAL") "WAITING_APPROVAL" else "RUNNING",
                             currentActivity = payload.activity,
-                            activityStepsJson = "[]",
+                            activityStepsJson = json.encodeToString(runSteps),
                             partialResponse = streamBuffer.toString(),
                             terminalError = null,
                             updatedAt = System.currentTimeMillis()
@@ -369,7 +378,56 @@ class AgentRetryWorker(
                             )
                         )
                     }
-                    FrameType.ACTION_FRAME -> Unit
+                    FrameType.ACTION_FRAME -> {
+                        if (!isExpectedGatewayCurrent()) throw GatewayChangedException()
+                        if (!dao.isMessageClaimActive(messageId, expectedConfigId, claimUpdatedAt)) {
+                            throw DeliverySupersededException()
+                        }
+                        val payload = json.decodeFromJsonElement<ActionFramePayload>(frame.payload)
+                        if (payload.kind == "approval_request" || payload.status == "PENDING") {
+                            val timestamp = System.currentTimeMillis()
+                            val pendingApproval = actionFrameToPendingApproval(
+                                actionPayload = payload,
+                                agentId = message.agentId,
+                                sessionId = message.sessionId,
+                                requestedAt = timestamp
+                            )
+                            acceptUpstreamRun(payload.runId, pendingApproval.title)
+                            val approvalStep = pendingApproval.toApprovalRunStep(
+                                runId = payload.runId ?: upstreamRunId,
+                                timestamp = timestamp
+                            )
+                            runSteps.upsertRunStep(approvalStep)
+                            dao.updateAgentRunProgress(
+                                localRunId = localRunId,
+                                runId = upstreamRunId,
+                                phase = "WAITING_APPROVAL",
+                                currentActivity = pendingApproval.title,
+                                activityStepsJson = json.encodeToString(runSteps),
+                                partialResponse = streamBuffer.toString(),
+                                terminalError = null,
+                                updatedAt = timestamp
+                            )
+                            dao.insertThought(
+                                ThoughtEntity(
+                                    gatewayConfigId = expectedConfigId,
+                                    agentId = message.agentId,
+                                    sessionId = message.sessionId,
+                                    state = approvalStep.state,
+                                    activity = approvalStep.activity,
+                                    thought = approvalStep.thought,
+                                    connector = approvalStep.connector,
+                                    category = approvalStep.category,
+                                    runId = approvalStep.runId,
+                                    eventId = approvalStep.eventId,
+                                    toolName = approvalStep.toolName,
+                                    status = approvalStep.status,
+                                    durationMs = approvalStep.durationMs,
+                                    timestamp = timestamp
+                                )
+                            )
+                        }
+                    }
                 }
             }
             if (upstreamRunId != null && terminalRunPhase == null) {
@@ -432,7 +490,7 @@ class AgentRetryWorker(
                         upstreamRunId,
                         "RECONNECTING",
                         "Reconnecting to Hermes run",
-                        "[]",
+                        json.encodeToString(runSteps),
                         streamBuffer.toString(),
                         null,
                         System.currentTimeMillis()

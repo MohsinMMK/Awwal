@@ -252,13 +252,9 @@ fun ChatIntegrationRoute(
         }
     }
 
-    val queuedCount = uiState.messages.count {
-        it is ChatMessage.User && it.deliveryStatus == "queued"
+    val retryableCount = uiState.messages.count { message ->
+        message is ChatMessage.User && message.deliveryStatus in setOf("queued", "failed")
     }
-    val failedCount = uiState.messages.count {
-        it is ChatMessage.User && it.deliveryStatus == "failed"
-    }
-    val retryableCount = queuedCount + failedCount
     val activeSession = uiState.availableSessions.firstOrNull {
         it.agentId == uiState.activeAgentId && it.sessionId == uiState.activeSessionId
     }
@@ -276,7 +272,7 @@ fun ChatIntegrationRoute(
         },
         cardPayloads = shellState.cardPayloads,
         fileOcrPayload = shellState.fileOcrPayload,
-        thoughts = uiState.activeThoughts,
+        runActivity = uiState.runActivity,
         attachments = localAttachments,
         commands = uiState.activeAgentCommands,
         isStreaming = uiState.streamingState.isActive(),
@@ -284,8 +280,6 @@ fun ChatIntegrationRoute(
         chatError = uiState.error,
         offlineModeState = shellState.offlineModeState,
         noAgentSelectedState = shellState.noAgentSelectedState,
-        thoughtDisplayMode = uiState.thoughtDisplayMode,
-        onThoughtDisplayModeChange = { onIntent(ChatIntent.SetThoughtDisplayMode(it)) },
         onBackClick = onBackClick,
         onAgentClick = { agentPickerOpen = true },
         onOverflowClick = { optionsOpen = true },
@@ -310,9 +304,8 @@ fun ChatIntegrationRoute(
         composerText = uiState.composerDrafts[activeDraftKey].orEmpty(),
         onComposerTextChange = updateActiveDraft,
         onRetryMessage = { onIntent(ChatIntent.RetryMessage(it)) },
-        onRetryFailedMessages = { onIntent(ChatIntent.RetryFailedMessages) },
-        queuedRetryCount = queuedCount,
-        failedRetryCount = failedCount,
+        onRetryRun = { onIntent(ChatIntent.RetryRun(it)) },
+        onCheckRun = { onIntent(ChatIntent.CheckRun(it)) },
         onDeleteMessage = { onIntent(ChatIntent.DeleteMessage(it)) },
         onStopStreaming = { onIntent(ChatIntent.CancelStreaming) },
         onRemoveAttachment = { attachment ->

@@ -13,6 +13,7 @@ data class ChatMessageUi(
     val text: String,
     val timestamp: String,
     val isStreaming: Boolean = false,
+    val showStreamingCursor: Boolean = isStreaming,
     val authorLabel: String? = null,
     val showAuthorLabel: Boolean = true,
     val deliveryStatus: String = "sent",
@@ -36,6 +37,12 @@ sealed interface ChatTimelineItem {
         override val id: String,
         val text: String
     ) : ChatTimelineItem
+
+    data class RunActivity(
+        val activity: com.universal.messenger.model.RunActivityUiState
+    ) : ChatTimelineItem {
+        override val id: String = "run-${activity.stableId}"
+    }
 }
 
 fun List<ChatMessageUi>.toBubbleTimelineItems(): List<ChatTimelineItem> =

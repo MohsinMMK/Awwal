@@ -540,7 +540,7 @@ private fun VerifyGatewayStep(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AwwalExpressiveLoadingIndicator(label = "Checking connection")
+            AwwalExpressiveLoadingIndicator(label = "Checking connection", announce = true)
             Column {
                 Text(
                     text = "Checking your gateway",

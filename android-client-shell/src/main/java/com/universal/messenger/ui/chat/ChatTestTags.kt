@@ -4,6 +4,8 @@ object ChatTestTags {
     const val Timeline = "chat_timeline"
     const val Composer = "chat_composer"
     const val ActivityRow = "chat_activity_row"
+    const val ActivityLoader = "chat_activity_loader"
+    const val StreamingCursor = "chat_streaming_cursor"
     const val RecoverySurface = "chat_recovery_surface"
     const val ReturnToLatest = "chat_return_to_latest"
 }

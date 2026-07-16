@@ -2,7 +2,6 @@ package com.universal.messenger.viewmodel
 
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
-import com.universal.messenger.model.ThoughtDisplayMode
 
 sealed interface ChatIntent {
     sealed interface Stream : ChatIntent
@@ -22,6 +21,8 @@ sealed interface ChatIntent {
     data object ApprovePendingAction : Stream
     data object RejectPendingAction : Stream
     data class RetryMessage(val messageId: Int) : Stream
+    data class RetryRun(val messageId: Int) : Stream
+    data class CheckRun(val messageId: Int) : Stream
     data object RetryFailedMessages : Stream
     data class DeleteMessage(val messageId: Int) : Stream
     data class ApplySharedContent(
@@ -35,7 +36,6 @@ sealed interface ChatIntent {
         val text: String
     ) : Stream
     data object CancelStreaming : Stream
-    data class SetThoughtDisplayMode(val mode: ThoughtDisplayMode) : Stream
 
     data class OpenChat(val agentId: String, val sessionId: String? = null) : Session
     data class StartNewSession(val agentId: String) : Session

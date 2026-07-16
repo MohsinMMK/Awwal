@@ -23,7 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
@@ -32,8 +34,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 
 class ChatViewModel(
     private val streamProcessor: StreamProcessor,
@@ -58,7 +63,7 @@ class ChatViewModel(
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     private var messageCollectionJob: kotlinx.coroutines.Job? = null
-    private var thoughtCollectionJob: kotlinx.coroutines.Job? = null
+    private var runActivityCollectionJob: kotlinx.coroutines.Job? = null
     private var sessionCollectionJob: kotlinx.coroutines.Job? = null
     private var inboxCollectionJob: kotlinx.coroutines.Job? = null
     private var streamingJob: kotlinx.coroutines.Job? = null
@@ -98,13 +103,14 @@ class ChatViewModel(
             onApprovePendingAction = { approvePendingAction() },
             onRejectPendingAction = { rejectPendingAction() },
             onRetryMessage = { retryMessage(it.messageId) },
+            onRetryRun = { retryRun(it.messageId) },
+            onCheckRun = { checkRun(it.messageId) },
             onRetryFailedMessages = { retryFailedMessages() },
             onDeleteMessage = { deleteMessage(it.messageId) },
             onApplySharedContent = { applySharedContent(it.text, it.attachment) },
             onClearPendingShare = { clearPendingShare() },
             onUpdateComposerDraft = { updateComposerDraft(it.agentId, it.sessionId, it.text) },
-            onCancelStreaming = { cancelStreaming() },
-            onSetThoughtDisplayMode = { intent -> _uiState.update { it.copy(thoughtDisplayMode = intent.mode) } }
+            onCancelStreaming = { cancelStreaming() }
         )
     }
 
@@ -383,30 +389,55 @@ class ChatViewModel(
                         else -> ChatMessage.AgentText(entity.textContent ?: "", entity.timestamp)
                     }
                 }
-                _uiState.update { it.copy(messages = mappedMessages) }
+                _uiState.update { state ->
+                    if (state.activeAgentId != agentId || state.activeSessionId != sessionId) state
+                    else state.copy(messages = mappedMessages)
+                }
             }
         }
 
-        thoughtCollectionJob?.cancel()
-        thoughtCollectionJob = viewModelScope.launch {
-            dao.getThoughts(gatewayConfigId, agentId, sessionId).collect { entities ->
-                if (gatewayConfigId != installedGatewayConfigId) return@collect
-                val mappedThoughts = entities.map { entity ->
-                    ThoughtFramePayload(
-                        state = entity.state,
-                        activity = entity.activity,
-                        thought = entity.thought,
-                        connector = entity.connector,
-                        category = entity.category,
-                        runId = entity.runId,
-                        eventId = entity.eventId,
-                        toolName = entity.toolName,
-                        status = entity.status,
-                        durationMs = entity.durationMs,
-                        timestampMillis = entity.timestamp
+        runActivityCollectionJob?.cancel()
+        runActivityCollectionJob = viewModelScope.launch {
+            dao.observeLatestAgentRun(gatewayConfigId, agentId, sessionId)
+                .map { entity ->
+                    PersistedRunPresentation(
+                        activity = entity?.toRunActivityUiState(),
+                        pendingApproval = entity?.toPendingApproval()
                     )
                 }
-                _uiState.update { it.copy(activeThoughts = mappedThoughts) }
+                .distinctUntilChanged { previous, next ->
+                    previous.activity.forActivityPresentationComparison() ==
+                        next.activity.forActivityPresentationComparison() &&
+                        previous.pendingApproval == next.pendingApproval
+                }
+                .collect { presentation ->
+                if (gatewayConfigId != installedGatewayConfigId) return@collect
+                _uiState.update { state ->
+                    if (state.activeAgentId != agentId || state.activeSessionId != sessionId) state
+                    else {
+                        val nextState = state.copy(
+                        runActivity = presentation.activity,
+                        pendingActionApproval = presentation.pendingApproval
+                            ?: state.pendingActionApproval?.takeUnless { it.action == "approval.respond" }
+                        )
+                        if (presentation.activity?.phase in setOf(
+                                RunPhaseUi.COMPLETED,
+                                RunPhaseUi.FAILED,
+                                RunPhaseUi.STOPPED
+                            )
+                        ) {
+                            nextState.copy(
+                                streamingText = "",
+                                streamingState = StreamingState.Idle,
+                                activeRunId = null,
+                                pendingActionApproval = null,
+                                isLoading = false
+                            )
+                        } else {
+                            nextState
+                        }
+                    }
+                }
             }
         }
     }
@@ -420,7 +451,7 @@ class ChatViewModel(
                 activeAgentId = agentId,
                 activeSessionId = nextSessionId,
                 messages = emptyList(),
-                activeThoughts = emptyList(),
+                runActivity = null,
                 activeGenerativeUi = null,
                 streamingText = "",
                 streamingState = StreamingState.Idle,
@@ -688,10 +719,10 @@ class ChatViewModel(
             cancelConnectionScopedJobs()
             sessionCollectionJob?.cancel()
             messageCollectionJob?.cancel()
-            thoughtCollectionJob?.cancel()
+            runActivityCollectionJob?.cancel()
             sessionCollectionJob?.join()
             messageCollectionJob?.join()
-            thoughtCollectionJob?.join()
+            runActivityCollectionJob?.join()
             if (configurationChanged || hasLegacyData) {
                 val finishingJob = streamingJob?.takeIf { completingRunId != null && it.isActive }
                 val cancellation = if (configurationChanged) {
@@ -751,7 +782,7 @@ class ChatViewModel(
                         availableSessions = emptyList(),
                         inboxSummaries = emptyList(),
                         messages = emptyList(),
-                        activeThoughts = emptyList(),
+                        runActivity = null,
                         activeAgentCommands = emptyList(),
                         activeAgentRuntimeCapabilities = AgentRuntimeCapabilities(),
                         streamingText = "",
@@ -1581,11 +1612,50 @@ class ChatViewModel(
         }
     }
 
+    private fun retryRun(messageId: Int) {
+        if (!requireStableGateway() || messageId <= 0) return
+        val revision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
+        viewModelScope.launch {
+            streamingJob?.takeIf { it.isActive }?.join()
+            val message = chatDao.getMessageById(messageId, gatewayConfigId)
+            val prompt = message?.textContent?.trim().orEmpty()
+            if (
+                revision != gatewayConfigRevision ||
+                gatewayTransitionInProgress ||
+                message == null ||
+                message.senderType != "USER" ||
+                prompt.isBlank()
+            ) {
+                _uiState.update { it.copy(error = "Unable to retry this run.") }
+                return@launch
+            }
+            if (_uiState.value.activeAgentId != message.agentId || _uiState.value.activeSessionId != message.sessionId) {
+                switchAgent(message.agentId, message.sessionId)
+            }
+            startAgentTask(prompt, preserveComposerDraft = true)
+        }
+    }
+
+    private fun checkRun(messageId: Int) {
+        if (!requireStableGateway() || messageId <= 0) return
+        val gatewayConfigId = installedGatewayConfigId
+        viewModelScope.launch {
+            val run = chatDao.getAgentRunForMessage(messageId, gatewayConfigId)
+            if (run?.runId.isNullOrBlank() || run?.phase != "RECONNECTING") {
+                _uiState.update { it.copy(error = "This run is no longer waiting to reconnect.") }
+                return@launch
+            }
+            resumePersistedAgentRun(gatewayConfigId, targetLocalRunId = run.localRunId)
+        }
+    }
+
     private fun startAgentTask(
         prompt: String,
         attachments: List<InputAttachment> = emptyList(),
         retryMessageId: Int? = null,
-        retryClaimUpdatedAt: Long? = null
+        retryClaimUpdatedAt: Long? = null,
+        preserveComposerDraft: Boolean = false
     ): Boolean {
         if (!requireConnectedActiveAgent()) return false
         if (streamingJob?.isActive == true || cancellationJob?.isActive == true) {
@@ -1600,7 +1670,7 @@ class ChatViewModel(
         val gatewayConfigId = installedGatewayConfigId
         val gatewayBaseUrl = installedGatewayBaseUrl
         val conversationRevision = activeConversationRevision
-        if (retryMessageId == null) {
+        if (retryMessageId == null && !preserveComposerDraft) {
             updateComposerDraft(currentAgentId, currentSessionId, "")
         }
         val runId = ++streamingRunId
@@ -1612,7 +1682,7 @@ class ChatViewModel(
         activeDeliveryClaim = deliveryClaim
         _uiState.update { state ->
             state.copy(
-                activeThoughts = emptyList(),
+                runActivity = null,
                 activeGenerativeUi = null,
                 activeRunId = null,
                 streamingText = "",
@@ -1674,8 +1744,6 @@ class ChatViewModel(
                     null
                 }
                 try {
-                    // Clear any thoughts before starting a new agent run for this conversation.
-                    chatDao.clearThoughtsForSession(gatewayConfigId, currentAgentId, currentSessionId)
                     deliveryMessageId = retryMessageId ?: chatDao.insertMessage(
                         ChatMessageEntity(
                             gatewayConfigId = gatewayConfigId,
@@ -1746,7 +1814,15 @@ class ChatViewModel(
                 // Optimistically update conversation history with user message
                 _uiState.update { state ->
                     state.copy(
-                        messages = state.messages + ChatMessage.User(prompt)
+                        messages = state.messages + ChatMessage.User(prompt),
+                        runActivity = RunActivityUiState(
+                            stableId = "ephemeral-$runId",
+                            messageId = retryMessageId ?: 0,
+                            phase = RunPhaseUi.SUBMITTING,
+                            headline = "Submitting to Hermes",
+                            startedAt = System.currentTimeMillis(),
+                            updatedAt = System.currentTimeMillis()
+                        )
                     )
                 }
             }
@@ -1920,8 +1996,10 @@ class ChatViewModel(
                             val thoughtPayload = Json.decodeFromJsonElement<ThoughtFramePayload>(frame.payload)
                             val isTerminalThought = thoughtPayload.state in setOf("SUCCESS", "FAILED", "CANCELLED")
                             val thoughtTimestamp = System.currentTimeMillis()
-                            val persistedThought = thoughtPayload.copy(timestampMillis = thoughtTimestamp)
-                            runSteps += persistedThought
+                            val persistedThought = thoughtPayload.copy(
+                                timestampMillis = thoughtPayload.timestampMillis ?: thoughtTimestamp
+                            )
+                            runSteps.upsertRunStep(persistedThought)
                             terminalRunPhase = when (thoughtPayload.state) {
                                 "SUCCESS" -> "COMPLETED"
                                 "FAILED" -> "FAILED"
@@ -1975,10 +2053,32 @@ class ChatViewModel(
                                 }
                             } else {
                                 _uiState.update { state ->
-                                    // Maintain list of agent activities in chronological order
-                                    val updatedThoughts = state.activeThoughts.filter { it.activity != thoughtPayload.activity } + thoughtPayload
+                                    val phase = when (thoughtPayload.state) {
+                                        "SUCCESS" -> RunPhaseUi.COMPLETED
+                                        "FAILED" -> RunPhaseUi.FAILED
+                                        "CANCELLED" -> RunPhaseUi.STOPPED
+                                        "WAITING_APPROVAL" -> RunPhaseUi.WAITING_APPROVAL
+                                        else -> RunPhaseUi.RUNNING
+                                    }
+                                    val currentRun = state.runActivity
                                     state.copy(
-                                        activeThoughts = updatedThoughts,
+                                        runActivity = (currentRun ?: RunActivityUiState(
+                                            stableId = "ephemeral-$runId",
+                                            messageId = retryMessageId ?: 0,
+                                            phase = phase,
+                                            headline = thoughtPayload.activity,
+                                            startedAt = thoughtTimestamp,
+                                            updatedAt = thoughtTimestamp
+                                        )).copy(
+                                            phase = phase,
+                                            headline = thoughtPayload.activity,
+                                            updatedAt = thoughtTimestamp,
+                                            completedAt = thoughtTimestamp.takeIf {
+                                                phase in setOf(RunPhaseUi.COMPLETED, RunPhaseUi.FAILED, RunPhaseUi.STOPPED)
+                                            },
+                                            steps = runSteps.map { it.toRunStepUi() },
+                                            error = thoughtPayload.thought.takeIf { phase == RunPhaseUi.FAILED }
+                                        ),
                                         activeRunId = if (isTerminalThought) null else thoughtPayload.runId ?: state.activeRunId,
                                         isLoading = thoughtPayload.state == "RUNNING"
                                     )
@@ -2018,12 +2118,55 @@ class ChatViewModel(
                         FrameType.ACTION_FRAME -> {
                             val actionPayload = Json.decodeFromJsonElement<ActionFramePayload>(frame.payload)
                             if (actionPayload.kind == "approval_request" || actionPayload.status == "PENDING") {
+                                val approvalTimestamp = System.currentTimeMillis()
                                 val pendingApproval = actionFrameToPendingApproval(
                                     actionPayload = actionPayload,
                                     agentId = currentAgentId,
                                     sessionId = currentSessionId,
-                                    requestedAt = System.currentTimeMillis()
+                                    requestedAt = approvalTimestamp
                                 )
+                                acceptUpstreamRun(
+                                    candidateRunId = actionPayload.runId,
+                                    activity = pendingApproval.title,
+                                    acceptedAt = approvalTimestamp
+                                )
+                                val approvalStep = pendingApproval.toApprovalRunStep(
+                                    runId = actionPayload.runId ?: upstreamRunId,
+                                    timestamp = approvalTimestamp
+                                )
+                                runSteps.upsertRunStep(approvalStep)
+                                localRunId?.let { ledgerId ->
+                                    chatDao.updateAgentRunProgress(
+                                        localRunId = ledgerId,
+                                        runId = upstreamRunId,
+                                        phase = "WAITING_APPROVAL",
+                                        currentActivity = pendingApproval.title,
+                                        activityStepsJson = Json.encodeToString(runSteps),
+                                        partialResponse = streamBuffer.toString(),
+                                        terminalError = null,
+                                        updatedAt = approvalTimestamp
+                                    )
+                                }
+                                if (chatDao !== NoOpChatDao) {
+                                    chatDao.insertThought(
+                                        ThoughtEntity(
+                                            gatewayConfigId = gatewayConfigId,
+                                            agentId = currentAgentId,
+                                            sessionId = currentSessionId,
+                                            state = approvalStep.state,
+                                            activity = approvalStep.activity,
+                                            thought = approvalStep.thought,
+                                            connector = approvalStep.connector,
+                                            category = approvalStep.category,
+                                            runId = approvalStep.runId,
+                                            eventId = approvalStep.eventId,
+                                            toolName = approvalStep.toolName,
+                                            status = approvalStep.status,
+                                            durationMs = approvalStep.durationMs,
+                                            timestamp = approvalTimestamp
+                                        )
+                                    )
+                                }
                                 _uiState.update { state ->
                                     state.copy(
                                         activeRunId = actionPayload.runId ?: state.activeRunId,
@@ -2082,20 +2225,6 @@ class ChatViewModel(
                             partialResponse = partialText,
                             terminalError = null,
                             updatedAt = reconnectTimestamp
-                        )
-                    }
-                    if (chatDao !== NoOpChatDao) {
-                        chatDao.insertThought(
-                            ThoughtEntity(
-                                gatewayConfigId = gatewayConfigId,
-                                agentId = currentAgentId,
-                                sessionId = currentSessionId,
-                                state = "RUNNING",
-                                activity = "Reconnecting to Hermes run",
-                                thought = "The prompt was already accepted. Awwal is checking the same run without resubmitting it.",
-                                connector = "hermes_gateway",
-                                timestamp = reconnectTimestamp
-                            )
                         )
                     }
                     _uiState.update { state ->
@@ -2389,10 +2518,18 @@ class ChatViewModel(
         return null
     }
 
-    private fun resumePersistedAgentRun(gatewayConfigId: String) {
+    private fun resumePersistedAgentRun(
+        gatewayConfigId: String,
+        targetLocalRunId: String? = null
+    ) {
         if (streamingJob?.isActive == true || cancellationJob?.isActive == true) return
         streamingJob = viewModelScope.launch {
-            val persistedRun = chatDao.getRecoverableAgentRuns(gatewayConfigId).lastOrNull() ?: return@launch
+            val recoverableRuns = chatDao.getRecoverableAgentRuns(gatewayConfigId)
+            val persistedRun = if (targetLocalRunId == null) {
+                recoverableRuns.lastOrNull()
+            } else {
+                recoverableRuns.firstOrNull { it.localRunId == targetLocalRunId }
+            } ?: return@launch
             val upstreamRunId = persistedRun.runId ?: return@launch
             val requestMessage = chatDao.getMessageById(persistedRun.messageId, gatewayConfigId) ?: return@launch
             val runEpoch = ++streamingRunId
@@ -2402,7 +2539,7 @@ class ChatViewModel(
                     activeAgentId = persistedRun.agentId,
                     activeSessionId = persistedRun.sessionId,
                     messages = emptyList(),
-                    activeThoughts = emptyList(),
+                    runActivity = null,
                     activeGenerativeUi = null,
                     pendingActionApproval = null,
                     activeAgentRuntimeCapabilities = it.availableAgents.runtimeCapabilitiesFor(persistedRun.agentId)
@@ -2413,6 +2550,55 @@ class ChatViewModel(
             refreshAgentCommands(persistedRun.agentId)
             activeDeliveryMessageId = persistedRun.messageId
             activeDeliveryClaim = java.util.concurrent.atomic.AtomicLong(requestMessage.deliveryUpdatedAt)
+            if (persistedRun.phase == "WAITING_APPROVAL") {
+                val persistedSteps = runCatching {
+                    Json.decodeFromString<List<ThoughtFramePayload>>(persistedRun.activityStepsJson)
+                }.getOrDefault(emptyList())
+                val restoredApproval = persistedSteps.restoredPendingApproval()
+                if (restoredApproval != null) {
+                    _uiState.update { state ->
+                        state.copy(
+                            streamingText = persistedRun.partialResponse,
+                            streamingState = StreamingState.Streaming(
+                                text = persistedRun.partialResponse,
+                                cursorVisible = false
+                            ),
+                            activeRunId = upstreamRunId,
+                            pendingActionApproval = restoredApproval,
+                            isLoading = false,
+                            error = null
+                        )
+                    }
+                    activeDeliveryMessageId = null
+                    activeDeliveryClaim = null
+                    return@launch
+                }
+
+                val recoveryError = "Approval details expired after restart. Try the run again."
+                val timestamp = System.currentTimeMillis()
+                chatDao.finishAgentRunWithoutResponse(
+                    localRunId = persistedRun.localRunId,
+                    gatewayConfigId = gatewayConfigId,
+                    messageId = persistedRun.messageId,
+                    deliveryClaimUpdatedAt = requestMessage.deliveryUpdatedAt,
+                    terminalPhase = "FAILED",
+                    partialResponse = persistedRun.partialResponse,
+                    terminalError = recoveryError,
+                    timestamp = timestamp
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        streamingText = persistedRun.partialResponse,
+                        streamingState = StreamingState.Error(recoveryError, persistedRun.partialResponse),
+                        activeRunId = null,
+                        isLoading = false,
+                        error = null
+                    )
+                }
+                activeDeliveryMessageId = null
+                activeDeliveryClaim = null
+                return@launch
+            }
             _uiState.update { state ->
                 state.copy(
                     streamingText = persistedRun.partialResponse,
@@ -2592,7 +2778,8 @@ class ChatViewModel(
                 val deliveryClaimUpdatedAt = deliveryClaim?.get()
                     ?.takeUnless { it == NO_DELIVERY_CLAIM }
                 if (deliveryMessageId != null && deliveryClaimUpdatedAt != null) {
-                    val ledgerRunId = chatDao.getAgentRunForMessage(deliveryMessageId, gatewayConfigId)?.localRunId
+                    val ledgerRun = chatDao.getAgentRunForMessage(deliveryMessageId, gatewayConfigId)
+                    val ledgerRunId = ledgerRun?.localRunId
                     if (terminalPhase in setOf("COMPLETED", "STOPPED")) {
                         val completed = chatDao.completeMessageWithResponse(
                             gatewayConfigId = gatewayConfigId,
@@ -2629,7 +2816,7 @@ class ChatViewModel(
                             } else {
                                 "Run continues on the VPS"
                             },
-                            activityStepsJson = "[]",
+                            activityStepsJson = ledgerRun?.activityStepsJson.orEmpty().ifBlank { "[]" },
                             partialResponse = partialText,
                             terminalError = null,
                             updatedAt = cancellationTimestamp
@@ -2718,25 +2905,51 @@ class ChatViewModel(
 
     private fun approvePendingAction() {
         val pending = _uiState.value.pendingActionApproval ?: return
+        val needsRunRecovery = pending.action == "approval.respond" && streamingJob?.isActive != true
+        val approvalGatewayRevision = gatewayConfigRevision
+        val approvalConversationRevision = activeConversationRevision
         _uiState.update { it.copy(pendingActionApproval = null) }
         dispatchAction(
             action = pending.action,
             payload = pending.payload,
             targetAgentId = pending.agentId,
-            targetSessionId = pending.sessionId
+            targetSessionId = pending.sessionId,
+            onSuccess = {
+                if (pending.action == "approval.respond") {
+                    completeApprovalSubmission(pending, needsRunRecovery)
+                }
+            },
+            onFailure = {
+                restorePendingApprovalIfCurrent(
+                    pending,
+                    approvalGatewayRevision,
+                    approvalConversationRevision
+                )
+            }
         )
     }
 
     private fun rejectPendingAction() {
         val pending = _uiState.value.pendingActionApproval ?: return
         val gatewayConfigId = installedGatewayConfigId
+        val approvalGatewayRevision = gatewayConfigRevision
+        val approvalConversationRevision = activeConversationRevision
         _uiState.update { it.copy(pendingActionApproval = null, error = null) }
         if (pending.action == "approval.respond") {
+            val needsRunRecovery = streamingJob?.isActive != true
             dispatchAction(
                 action = pending.action,
                 payload = pending.rejectPayload,
                 targetAgentId = pending.agentId,
-                targetSessionId = pending.sessionId
+                targetSessionId = pending.sessionId,
+                onSuccess = { completeApprovalSubmission(pending, needsRunRecovery) },
+                onFailure = {
+                    restorePendingApprovalIfCurrent(
+                        pending,
+                        approvalGatewayRevision,
+                        approvalConversationRevision
+                    )
+                }
             )
             return
         }
@@ -2763,15 +2976,79 @@ class ChatViewModel(
         }
     }
 
+    private fun restorePendingApprovalIfCurrent(
+        pending: PendingActionApproval,
+        expectedGatewayRevision: Long,
+        expectedConversationRevision: Long
+    ) {
+        _uiState.update { state ->
+            if (
+                gatewayConfigRevision == expectedGatewayRevision &&
+                activeConversationRevision == expectedConversationRevision &&
+                state.activeAgentId == pending.agentId &&
+                state.activeSessionId == pending.sessionId
+            ) {
+                state.copy(pendingActionApproval = pending)
+            } else {
+                state
+            }
+        }
+    }
+
+    private fun completeApprovalSubmission(
+        pending: PendingActionApproval,
+        needsRunRecovery: Boolean
+    ) {
+        val gatewayConfigId = installedGatewayConfigId
+        val upstreamRunId = pending.payload["runId"] ?: return
+        viewModelScope.launch {
+            val run = chatDao.getRecoverableAgentRuns(gatewayConfigId).firstOrNull {
+                it.runId == upstreamRunId &&
+                    it.agentId == pending.agentId &&
+                    it.sessionId == pending.sessionId
+            } ?: return@launch
+            val timestamp = System.currentTimeMillis()
+            chatDao.updateAgentRunPhase(
+                localRunId = run.localRunId,
+                phase = if (needsRunRecovery) "RECONNECTING" else "RUNNING",
+                currentActivity = if (needsRunRecovery) {
+                    "Approval sent — checking the same run"
+                } else {
+                    "Approval sent — Hermes is continuing"
+                },
+                updatedAt = timestamp
+            )
+            if (needsRunRecovery) {
+                retryScheduler?.invoke(run.messageId, installedGatewayBaseUrl, gatewayConfigId)
+            }
+            _uiState.update { state ->
+                if (state.activeAgentId != run.agentId || state.activeSessionId != run.sessionId) state
+                else if (needsRunRecovery) state.copy(
+                    streamingText = run.partialResponse,
+                    streamingState = StreamingState.Error(
+                        "Approval sent. Awwal will continue checking the same VPS run.",
+                        run.partialResponse
+                    ),
+                    activeRunId = upstreamRunId,
+                    isLoading = false,
+                    error = null
+                ) else state.copy(pendingActionApproval = null, error = null)
+            }
+        }
+    }
+
     private fun dispatchAction(
         action: String,
         payload: Map<String, String>,
         targetAgentId: String? = null,
-        targetSessionId: String? = null
+        targetSessionId: String? = null,
+        onSuccess: (() -> Unit)? = null,
+        onFailure: ((String) -> Unit)? = null
     ) {
         val launchState = _uiState.value
         val currentAgentId = targetAgentId ?: launchState.activeAgentId
         val currentSessionId = targetSessionId ?: launchState.activeSessionId
+        val isApprovalResponse = action == "approval.respond"
         val conversationRevision = activeConversationRevision
         val gatewayRevision = gatewayConfigRevision
         val gatewayConfigId = installedGatewayConfigId
@@ -2804,7 +3081,7 @@ class ChatViewModel(
 
                 if (chatDao !== NoOpChatDao) {
                     val actionTimestamp = System.currentTimeMillis()
-                    if (result.text.isNotBlank()) {
+                    if (result.text.isNotBlank() && !isApprovalResponse) {
                         chatDao.insertMessage(
                             ChatMessageEntity(
                                 gatewayConfigId = gatewayConfigId,
@@ -2832,7 +3109,9 @@ class ChatViewModel(
                             )
                         )
                     }
-                    touchSession(gatewayConfigId, currentAgentId, currentSessionId, resultText, actionTimestamp)
+                    if (!isApprovalResponse) {
+                        touchSession(gatewayConfigId, currentAgentId, currentSessionId, resultText, actionTimestamp)
+                    }
                     _uiState.update { state ->
                         if (
                             activeConversationRevision != conversationRevision ||
@@ -2854,7 +3133,9 @@ class ChatViewModel(
                             state.activeSessionId != currentSessionId
                         ) return@update state
                         val actionMessages = buildList {
-                            if (result.text.isNotBlank()) add(ChatMessage.AgentText(result.text))
+                            if (result.text.isNotBlank() && !isApprovalResponse) {
+                                add(ChatMessage.AgentText(result.text))
+                            }
                             if (updatedUiSchema != null) add(ChatMessage.GenerativeUiCard(updatedUiCardId, updatedUiSchema))
                         }
                         state.copy(
@@ -2864,16 +3145,31 @@ class ChatViewModel(
                         )
                     }
                 }
+                onSuccess?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (gatewayRevision != gatewayConfigRevision) return@launchConnectionScoped
+                onFailure?.invoke(e.message ?: "Action request failed")
                 val fallbackText = if (usesMockStreamFallback) {
                     "Action '$action' queued in local mock mode. Gateway unavailable: ${e.message}"
                 } else {
                     "Connected agent action '$action' failed: ${e.message}"
                 }
-                if (chatDao !== NoOpChatDao) {
+                if (isApprovalResponse) {
+                    _uiState.update { state ->
+                        if (
+                            activeConversationRevision != conversationRevision ||
+                            gatewayConfigRevision != gatewayRevision ||
+                            state.activeAgentId != currentAgentId ||
+                            state.activeSessionId != currentSessionId
+                        ) return@update state
+                        state.copy(
+                            isLoading = false,
+                            error = "Approval response failed: ${e.message}"
+                        )
+                    }
+                } else if (chatDao !== NoOpChatDao) {
                     val fallbackTimestamp = System.currentTimeMillis()
                     chatDao.insertMessage(
                         ChatMessageEntity(
@@ -3293,6 +3589,36 @@ internal fun actionFrameToPendingApproval(
     )
 }
 
+internal fun PendingActionApproval.toApprovalRunStep(
+    runId: String?,
+    timestamp: Long
+): ThoughtFramePayload = ThoughtFramePayload(
+    state = "WAITING_APPROVAL",
+    activity = title,
+    thought = description,
+    category = "approval",
+    runId = runId,
+    eventId = payload["approvalId"] ?: payload["actionId"] ?: "approval-$timestamp",
+    timestampMillis = timestamp,
+    metadata = buildJsonObject {
+        put(PENDING_APPROVAL_METADATA_KEY, Json.encodeToJsonElement(this@toApprovalRunStep))
+    }
+)
+
+internal fun List<ThoughtFramePayload>.restoredPendingApproval(): PendingActionApproval? =
+    asReversed().firstNotNullOfOrNull { step ->
+        step.metadata?.get(PENDING_APPROVAL_METADATA_KEY)?.let { encoded ->
+            runCatching { Json.decodeFromJsonElement<PendingActionApproval>(encoded) }.getOrNull()
+        }
+    }
+
 private fun defaultSessionId(agentId: String): String = "default"
 
 internal fun conversationDraftKey(agentId: String, sessionId: String): String = "$agentId:$sessionId"
+
+private const val PENDING_APPROVAL_METADATA_KEY = "awwalPendingApproval"
+
+private data class PersistedRunPresentation(
+    val activity: RunActivityUiState?,
+    val pendingApproval: PendingActionApproval?
+)

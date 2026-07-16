@@ -3,7 +3,6 @@ package com.universal.messenger.ui.chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universal.messenger.ui.streaming.StreamingCursor
-import com.universal.messenger.ui.streaming.StreamingProgressDots
 import com.universal.messenger.ui.theme.LocalHermesTokens
 
 internal data class ChatBubbleTextLayoutPolicy(
@@ -150,9 +148,6 @@ fun ChatBubble(
                 color = if (isUser) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                 shape = bubbleShape(isUser, tokens),
                 modifier = Modifier
-                    .animateContentSize(
-                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                    )
                     .semantics {
                         stateDescription = if (message.isStreaming) {
                             "Streaming response"
@@ -161,20 +156,11 @@ fun ChatBubble(
                         }
                     }
             ) {
-                if (message.isStreaming && message.text.isBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(tokens.spacing.md)
-                            .heightIn(min = 28.dp)
-                    ) {
-                        StreamingProgressDots()
-                    }
-                } else {
-                    SelectionContainer {
+                SelectionContainer {
                     MessageTextBody(
                         text = message.text,
                         isStreaming = message.isStreaming,
+                        showStreamingCursor = message.showStreamingCursor,
                         contentColor = if (isUser) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
@@ -190,7 +176,6 @@ fun ChatBubble(
                             vertical = tokens.spacing.sm
                         )
                     )
-                    }
                 }
             }
 
@@ -220,6 +205,7 @@ fun ChatBubble(
 private fun MessageTextBody(
     text: String,
     isStreaming: Boolean,
+    showStreamingCursor: Boolean,
     contentColor: Color,
     textLayoutPolicy: ChatBubbleTextLayoutPolicy,
     onCopyCode: (String) -> Unit,
@@ -236,7 +222,7 @@ private fun MessageTextBody(
                 modifier = Modifier.weight(1f, fill = textLayoutPolicy.fillWeightedText)
             )
             Spacer(modifier = Modifier.width(tokens.spacing.xs))
-            StreamingCursor()
+            if (showStreamingCursor) StreamingCursor()
         }
         return
     }
@@ -253,7 +239,7 @@ private fun MessageTextBody(
                 softWrap = true,
                 modifier = Modifier.weight(1f, fill = textLayoutPolicy.fillWeightedText)
             )
-            if (isStreaming) {
+            if (showStreamingCursor) {
                 Spacer(modifier = Modifier.width(tokens.spacing.xs))
                 StreamingCursor()
             }
@@ -280,7 +266,7 @@ private fun MessageTextBody(
                 )
             }
         }
-        if (isStreaming) {
+        if (showStreamingCursor) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StreamingCursor()
                 Text(

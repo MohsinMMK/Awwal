@@ -59,7 +59,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.R
-import com.universal.messenger.model.ThoughtDisplayMode
 import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.network.DeviceSummaryDto
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
@@ -95,7 +94,6 @@ fun SettingsScreen(
     includeStatusBarsPadding: Boolean,
     modifier: Modifier = Modifier
 ) {
-    var showActivityVisibility by rememberSaveable { mutableStateOf(false) }
     var showGatewayActivity by rememberSaveable { mutableStateOf(false) }
     var showDevices by rememberSaveable { mutableStateOf(false) }
     var pendingDeviceRevocation by rememberSaveable { mutableStateOf<String?>(null) }
@@ -191,13 +189,6 @@ fun SettingsScreen(
                 item {
                     SettingsSection(title = stringResource(R.string.settings_chat_section)) {
                         SettingsRow(
-                            icon = Icons.Filled.Psychology,
-                            title = stringResource(R.string.settings_activity_visibility_title),
-                            supporting = uiState.thoughtDisplayMode.description,
-                            onClick = { showActivityVisibility = true }
-                        )
-                        SettingsDivider()
-                        SettingsRow(
                             icon = Icons.Filled.Notifications,
                             title = stringResource(R.string.settings_delivery_notifications_title),
                             supporting = if (deliveryNotificationsEnabled) {
@@ -264,16 +255,6 @@ fun SettingsScreen(
         }
     }
 
-    if (showActivityVisibility) {
-        ActivityVisibilitySheet(
-            selectedMode = uiState.thoughtDisplayMode,
-            onModeSelected = {
-                onIntent(ChatIntent.SetThoughtDisplayMode(it))
-                showActivityVisibility = false
-            },
-            onDismiss = { showActivityVisibility = false }
-        )
-    }
 
     if (showGatewayActivity) {
         GatewayActivitySheet(
@@ -439,60 +420,6 @@ private fun SettingsRow(
 @Composable
 private fun SettingsDivider() {
     AwwalGroupDivider()
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ActivityVisibilitySheet(
-    selectedMode: ThoughtDisplayMode,
-    onModeSelected: (ThoughtDisplayMode) -> Unit,
-    onDismiss: () -> Unit
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier.padding(bottom = LocalHermesTokens.current.spacing.xl)
-        ) {
-            Text(
-                text = stringResource(R.string.settings_activity_visibility_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = LocalHermesTokens.current.spacing.lg)
-            )
-            Text(
-                text = stringResource(R.string.settings_activity_visibility_sheet_supporting),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(
-                    start = LocalHermesTokens.current.spacing.lg,
-                    top = LocalHermesTokens.current.spacing.xs,
-                    end = LocalHermesTokens.current.spacing.lg,
-                    bottom = LocalHermesTokens.current.spacing.sm
-                )
-            )
-            ThoughtDisplayMode.entries.forEach { mode ->
-                ListItem(
-                    selected = mode == selectedMode,
-                    onClick = { onModeSelected(mode) },
-                    modifier = Modifier.fillMaxWidth(),
-                    supportingContent = {
-                        Text(
-                            text = mode.description,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    trailingContent = {
-                        RadioButton(
-                            selected = mode == selectedMode,
-                            onClick = null
-                        )
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                ) {
-                    Text(mode.label)
-                }
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

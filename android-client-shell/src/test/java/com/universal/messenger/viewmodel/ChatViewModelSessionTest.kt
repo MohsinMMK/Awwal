@@ -782,6 +782,20 @@ internal open class FakeChatDao(
                 .sortedBy { it.timestamp }
         }
 
+    override fun observeLatestAgentRun(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String
+    ): Flow<AgentRunEntity?> = runs.map { allRuns ->
+        allRuns
+            .filter {
+                it.gatewayConfigId == gatewayConfigId &&
+                    it.agentId == agentId &&
+                    it.sessionId == sessionId
+            }
+            .maxWithOrNull(compareBy<AgentRunEntity> { it.startedAt }.thenBy { it.updatedAt })
+    }
+
     override fun getAgents(gatewayConfigId: String): Flow<List<AgentEntity>> =
         agents.map { current -> current.filter { it.gatewayConfigId == gatewayConfigId } }
 
@@ -832,6 +846,7 @@ internal open class FakeChatDao(
                     row.copy(
                         runId = null,
                         phase = "SUBMITTING",
+                        startedAt = timestamp,
                         updatedAt = timestamp,
                         completedAt = null,
                         currentActivity = "Submitting to agent",
@@ -867,6 +882,29 @@ internal open class FakeChatDao(
                         activityStepsJson = activityStepsJson,
                         partialResponse = partialResponse,
                         terminalError = terminalError,
+                        updatedAt = updatedAt
+                    )
+                } else row
+            }
+        }
+        return updated
+    }
+
+    override suspend fun updateAgentRunPhase(
+        localRunId: String,
+        phase: String,
+        currentActivity: String,
+        updatedAt: Long
+    ): Int {
+        var updated = 0
+        runs.update { rows ->
+            rows.map { row ->
+                if (row.localRunId == localRunId && row.phase !in setOf("COMPLETED", "FAILED", "STOPPED")) {
+                    updated++
+                    row.copy(
+                        phase = phase,
+                        currentActivity = currentActivity,
+                        terminalError = null,
                         updatedAt = updatedAt
                     )
                 } else row

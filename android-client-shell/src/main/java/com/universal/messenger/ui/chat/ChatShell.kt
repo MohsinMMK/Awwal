@@ -46,11 +46,9 @@ import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.OfflineModeState
+import com.universal.messenger.model.RunActivityUiState
 import com.universal.messenger.model.StreamingState
-import com.universal.messenger.model.ThoughtDisplayMode
-import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.isActive
-import com.universal.messenger.ui.states.ChatRecoverySurface
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesScreenBackdrop
 import kotlinx.coroutines.launch
@@ -79,7 +77,7 @@ fun ChatShell(
     flightPayload: JsonObject? = null,
     cardPayloads: List<JsonObject> = emptyList(),
     fileOcrPayload: JsonObject? = null,
-    thoughts: List<ThoughtFramePayload> = emptyList(),
+    runActivity: RunActivityUiState? = null,
     attachments: List<InputAttachment> = emptyList(),
     commands: List<InputCommandChip> = emptyList(),
     isStreaming: Boolean = false,
@@ -87,8 +85,6 @@ fun ChatShell(
     chatError: String? = null,
     offlineModeState: OfflineModeState = OfflineModeState(),
     noAgentSelectedState: NoAgentSelectedState? = null,
-    thoughtDisplayMode: ThoughtDisplayMode = ThoughtDisplayMode.LivePipeline,
-    onThoughtDisplayModeChange: (ThoughtDisplayMode) -> Unit = {},
     onBackClick: () -> Unit = {},
     onAgentClick: () -> Unit = {},
     onOverflowClick: () -> Unit = {},
@@ -107,9 +103,8 @@ fun ChatShell(
     onVoiceMockClick: (() -> Unit)? = null,
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
     onRetryMessage: ((Int) -> Unit)? = null,
-    onRetryFailedMessages: (() -> Unit)? = null,
-    queuedRetryCount: Int = 0,
-    failedRetryCount: Int = 0,
+    onRetryRun: ((Int) -> Unit)? = null,
+    onCheckRun: ((Int) -> Unit)? = null,
     onDeleteMessage: ((Int) -> Unit)? = null,
     overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
@@ -128,7 +123,7 @@ fun ChatShell(
         flightPayload != null ||
         cardPayloads.isNotEmpty() ||
         fileOcrPayload != null ||
-        thoughts.isNotEmpty() ||
+        runActivity != null ||
         inputStreaming ||
         streamingState is StreamingState.Error ||
         streamingState is StreamingState.Stopped
@@ -254,25 +249,6 @@ fun ChatShell(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if ((queuedRetryCount + failedRetryCount) > 0 || streamingState is StreamingState.Error) {
-                        ChatRecoverySurface(
-                            error = streamingState as? StreamingState.Error,
-                            queuedCount = queuedRetryCount,
-                            failedCount = failedRetryCount,
-                            onRetry = onRetryFailedMessages?.takeIf {
-                                (queuedRetryCount + failedRetryCount) > 0
-                            }?.let { retry ->
-                                {
-                                    retry()
-                                    showChatFeedback("Retrying message")
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 720.dp)
-                                .padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.xs)
-                        )
-                    }
                     ChatInputAnchor(
                         placeholder = inputPlaceholder,
                         attachments = attachments,
@@ -314,7 +290,9 @@ fun ChatShell(
                         flightPayload = flightPayload,
                         cardPayloads = cardPayloads,
                         fileOcrPayload = fileOcrPayload,
-                        thoughts = thoughts,
+                        runActivity = runActivity,
+                        isRunPolling = runActivity?.phase == com.universal.messenger.model.RunPhaseUi.RECONNECTING &&
+                            streamingState.isActive(),
                         streamingState = streamingState,
                         offlineModeState = offlineModeState,
                         noAgentSelectedState = noAgentSelectedState,
@@ -322,8 +300,6 @@ fun ChatShell(
                         onSuggestionClick = { suggestion ->
                             onSend(suggestion, emptyList(), null)
                         },
-                        thoughtDisplayMode = thoughtDisplayMode,
-                        onThoughtDisplayModeChange = onThoughtDisplayModeChange,
                         onUiAction = onUiAction,
                         onRetryMessage = onRetryMessage?.let { retry ->
                             { messageId: Int ->
@@ -331,6 +307,8 @@ fun ChatShell(
                                 showChatFeedback("Retrying message")
                             }
                         },
+                        onRetryRun = onRetryRun,
+                        onCheckRun = onCheckRun,
                         onDeleteMessage = onDeleteMessage,
                         onCopied = { showChatFeedback("Copied to clipboard") },
                         assistantDisplayName = activeAgentName,

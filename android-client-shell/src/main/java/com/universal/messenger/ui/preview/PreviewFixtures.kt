@@ -8,6 +8,9 @@ import com.universal.messenger.model.HermesMockOcrSummaryPayload
 import com.universal.messenger.model.HermesMockOcrThoughts
 import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.OfflineModeState
+import com.universal.messenger.model.RunActivityUiState
+import com.universal.messenger.model.RunPhaseUi
+import com.universal.messenger.model.RunStepUi
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.ui.chat.ChatMessageAuthor
@@ -166,6 +169,37 @@ fun HermesPreviewChatShell(
     queuedRetryCount: Int = 0,
     failedRetryCount: Int = 0
 ) {
+    val runActivity = thoughts.takeIf { it.isNotEmpty() }?.let { activity ->
+        val latest = activity.last()
+        RunActivityUiState(
+            stableId = latest.runId ?: "preview-run",
+            messageId = messages.lastOrNull { it.author == ChatMessageAuthor.User }?.messageId ?: 0,
+            phase = when (latest.state) {
+                "SUCCESS" -> RunPhaseUi.COMPLETED
+                "FAILED" -> RunPhaseUi.FAILED
+                "CANCELLED" -> RunPhaseUi.STOPPED
+                "WAITING_APPROVAL" -> RunPhaseUi.WAITING_APPROVAL
+                else -> RunPhaseUi.RUNNING
+            },
+            headline = latest.activity,
+            startedAt = activity.firstNotNullOfOrNull { it.timestampMillis } ?: 0L,
+            updatedAt = latest.timestampMillis ?: 0L,
+            completedAt = latest.timestampMillis.takeIf { latest.state in setOf("SUCCESS", "FAILED", "CANCELLED") },
+            steps = activity.mapIndexed { index, step ->
+                RunStepUi(
+                    stableId = step.eventId ?: "preview-step-$index",
+                    label = step.activity,
+                    detail = step.thought,
+                    connector = step.connector,
+                    category = step.category,
+                    toolName = step.toolName,
+                    state = step.state,
+                    timestampMillis = step.timestampMillis,
+                    durationMs = step.durationMs
+                )
+            }
+        )
+    }
     ChatShell(
         activeAgentName = if (noAgentSelectedState == null) "Hermes" else "No agent",
         messages = messages,
@@ -176,11 +210,8 @@ fun HermesPreviewChatShell(
         attachments = if (fileOcrPayload != null) HermesMockAttachments else emptyList(),
         cardPayloads = cardPayloads,
         fileOcrPayload = fileOcrPayload,
-        thoughts = thoughts,
+        runActivity = runActivity,
         offlineModeState = offlineModeState,
         noAgentSelectedState = noAgentSelectedState,
-        queuedRetryCount = queuedRetryCount,
-        failedRetryCount = failedRetryCount,
-        onRetryFailedMessages = {}
     )
 }
