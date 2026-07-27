@@ -10,8 +10,7 @@ import {
   upsertDefaultSession,
   touchSession,
   createPairingToken,
-  publicPairingToken,
-  executeLocalCommand
+  publicPairingToken
 } from '../lib/agentRegistry.js';
 import {
   sanitizeAgent,
@@ -19,7 +18,6 @@ import {
   sanitizeCommandName,
   sanitizeRuntimeCapabilities,
   runtimeCapabilitiesForAgent,
-  commandsForAgent,
   fetchWithTimeout
 } from '../lib/helpers.js';
 
@@ -70,10 +68,12 @@ export function registerAgentRoutes(app) {
       }, req);
       res.status(201).json({ success: true, agent: sanitized });
     } catch (error) {
-      console.error('[Agents] Connection failed:', error);
+      console.error(`[Agents] Connection failed error=${error?.name || 'Error'}`);
       res.status(400).json({
         success: false,
-        error: error.message || 'Unable to connect agent.'
+        error: 'Unable to validate or connect the agent.',
+        code: 'AGENT_CONNECTION_FAILED',
+        requestId: req.awwalRequestId
       });
     }
   });
@@ -203,11 +203,30 @@ export function registerAgentRoutes(app) {
         if (response.ok && Array.isArray(payload?.commands)) {
           return res.json({ agentId: agent.agentId, commands: payload.commands, ...(payload.warning ? { warning: payload.warning } : {}) });
         }
-      } catch (_) {
-        // Keep connected-agent compatibility when an older bridge lacks /commands.
+        return res.status(response.status >= 400 ? response.status : 502).json({
+          success: false,
+          error: `${agent.name} command catalog is unavailable.`,
+          code: 'COMMAND_CATALOG_UNAVAILABLE',
+          requestId: req.awwalRequestId
+        });
+      } catch (error) {
+        console.warn(
+          `[Gateway] requestId=${req.awwalRequestId} command catalog failed agent=${agent.agentId} error=${error?.name || 'Error'}`
+        );
+        return res.status(502).json({
+          success: false,
+          error: `${agent.name} command catalog is unavailable.`,
+          code: 'COMMAND_CATALOG_UNAVAILABLE',
+          requestId: req.awwalRequestId
+        });
       }
     }
-    return res.json({ agentId: agent.agentId, commands: commandsForAgent(agent) });
+    return res.status(501).json({
+      success: false,
+      error: `${agent.name} does not expose a command catalog.`,
+      code: 'COMMANDS_UNSUPPORTED',
+      requestId: req.awwalRequestId
+    });
   });
 
   app.get('/api/agents/:agentId/commands/complete', requireAgentsRead, async (req, res) => {
@@ -273,7 +292,7 @@ export function registerAgentRoutes(app) {
         res.status(response.status).type(response.headers.get('content-type') || 'application/json').send(text);
         return;
       } catch (error) {
-        console.warn(`[Gateway] Agent command proxy failed: ${error.message}`);
+        console.warn(`[Gateway] Agent command proxy failed error=${error?.name || 'Error'}`);
         return res.status(502).json({
           success: false,
           error: `Unable to reach ${agent.name} command endpoint for /${command}.`
@@ -281,14 +300,12 @@ export function registerAgentRoutes(app) {
       }
     }
 
-    const local = executeLocalCommand({ agent, command, rawText });
-    recordAuditEvent('agent.command', {
-      agentId: agent.agentId,
-      sessionId,
-      command,
-      status: local.status
-    }, req);
-    res.status(local.status).json(local.body);
+    return res.status(501).json({
+      success: false,
+      error: `${agent.name} does not expose command execution.`,
+      code: 'COMMAND_UNSUPPORTED',
+      requestId: req.awwalRequestId
+    });
   });
 
   app.post('/api/agents/claim', requireOperatorAuth, async (req, res) => {
@@ -315,9 +332,12 @@ export function registerAgentRoutes(app) {
         displayName: name || token.label
       });
     } catch (error) {
+      console.warn(`[Agents] Claim manifest validation failed error=${error?.name || 'Error'}`);
       return res.status(400).json({
         success: false,
-        error: error.message || 'Unable to validate the claiming agent manifest.'
+        error: 'Unable to validate the claiming agent manifest.',
+        code: 'AGENT_MANIFEST_INVALID',
+        requestId: req.awwalRequestId
       });
     }
     const scopedCapabilities = token.capabilities.length > 0

@@ -31,7 +31,7 @@ Keep this file short and current. Detailed procedures belong in linked component
 
 **Do not implement from (historical / local only):**
 
-- `taskplane-tasks/` — Hermes Android MVP archive. Do not fix, complete, or treat APK names there as live.
+- Old Git history containing the removed `taskplane-tasks/` Hermes Android MVP archive.
 - `android-client-shell/build/` — local build outputs; never source of architecture.
 - Old GitHub tags `v*-staging` and pre-production `*-debug.apk` release assets.
 - Residual design-system symbols still named `Hermes*` / `LocalHermesTokens` (legacy code names; product is Awwal). Prefer `Awwal*` wrappers for new UI. Do not reintroduce Hermes as app brand.
@@ -106,7 +106,6 @@ docs/                           Release, readiness, contracts, delegation
 scripts/                        Deployment, release, and smoke helpers
 .github/workflows/              CI and Android release workflow
 test.sh                         Local gateway + Android scaffold verification
-taskplane-tasks/                ARCHIVE only — do not implement from here
 graphify-out/                   Local agent knowledge graph (gitignored)
 ```
 
@@ -115,7 +114,7 @@ graphify-out/                   Local agent knowledge graph (gitignored)
 - Outputs live under `graphify-out/` (gitignored; **not** source of truth over code or this manual).
 - After large refactors: `graphify update .` from repo root (no API cost for code update).
 - Query: `graphify query "..."`, `graphify explain "..."`, `graphify path A B`.
-- Prefer product hubs (`ChatViewModel`, `AwwalAppShell`, gateway) over taskplane communities.
+- Prefer product hubs (`ChatViewModel`, `AwwalAppShell`, gateway) over historical task communities.
 
 Authoritative component docs:
 
@@ -130,6 +129,41 @@ Authoritative component docs:
 - Attachment contract: [`docs/hermes-attachment-upload-contract.md`](docs/hermes-attachment-upload-contract.md)
 - Readiness: [`docs/production-readiness-plan.md`](docs/production-readiness-plan.md)
 - Graphify: [`docs/graphify.md`](docs/graphify.md)
+
+### Official framework references
+
+Use these primary sources before changing framework behavior or upgrading dependencies. Confirm the
+repository's actual dependency version first; do not add guidance for a framework that is not in the
+current dependency graph. In particular, the current Gateway and Cloud web surfaces do **not** use React.
+
+| Area | Official references |
+| --- | --- |
+| Android architecture | [Architecture recommendations](https://developer.android.com/topic/architecture/recommendations) · [Guide to app architecture](https://developer.android.com/topic/architecture) |
+| Kotlin | [Coding conventions](https://kotlinlang.org/docs/coding-conventions.html) · [Coroutines](https://kotlinlang.org/docs/coroutines-guide.html) · [Serialization](https://github.com/Kotlin/kotlinx.serialization/blob/master/docs/serialization-guide.md) |
+| Gradle / Android builds | [Dependency best practices](https://docs.gradle.org/current/userguide/best_practices_dependencies.html) · [Version catalogs](https://docs.gradle.org/current/userguide/version_catalogs.html) · [AGP Upgrade Assistant](https://developer.android.com/build/agp-upgrade-assistant) |
+| Jetpack Compose | [Compose architecture](https://developer.android.com/develop/ui/compose/architecture) · [Performance](https://developer.android.com/develop/ui/compose/performance/bestpractices) · [Accessibility](https://developer.android.com/develop/ui/compose/accessibility) |
+| Material 3 / adaptive UI | [Material 3 in Compose](https://developer.android.com/develop/ui/compose/designsystems/material3) · [Material 3 releases](https://developer.android.com/jetpack/androidx/releases/compose-material3) · [Adaptive layouts](https://developer.android.com/develop/ui/compose/layouts/adaptive) |
+| Android navigation and state | [Navigation with Compose](https://developer.android.com/develop/ui/compose/navigation) · [Lifecycle-aware state collection](https://developer.android.com/develop/ui/compose/state) · [ViewModel](https://developer.android.com/topic/libraries/architecture/viewmodel) |
+| Android data and background work | [Room](https://developer.android.com/training/data-storage/room) · [DataStore](https://developer.android.com/topic/libraries/architecture/datastore) · [WorkManager](https://developer.android.com/topic/libraries/architecture/workmanager) · [Android Keystore](https://developer.android.com/privacy-and-security/keystore) |
+| Android identity and device APIs | [Credential Manager and Google sign-in](https://developer.android.com/identity/sign-in/credential-manager-siwg) · [Biometric authentication](https://developer.android.com/identity/sign-in/biometric-auth) · [CameraX](https://developer.android.com/media/camera/camerax) · [ML Kit barcode scanning](https://developers.google.com/ml-kit/vision/barcode-scanning/android) |
+| Android networking and performance | [Ktor client](https://ktor.io/docs/client-create-and-configure.html) · [Ktor SSE](https://ktor.io/docs/client-server-sent-events.html) · [Baseline Profiles](https://developer.android.com/topic/performance/baselineprofiles/overview) · [Macrobenchmark](https://developer.android.com/topic/performance/benchmarking/macrobenchmark-overview) · [R8 keep rules](https://developer.android.com/topic/performance/app-optimization/keep-rules-overview) |
+| Node / Express | [Node.js 22 API](https://nodejs.org/docs/latest-v22.x/api/) · [Node test runner](https://nodejs.org/docs/latest-v22.x/api/test.html) · [Express 5 migration](https://expressjs.com/en/guide/migrating-5/) · [Express security](https://expressjs.com/en/advanced/best-practice-security/) · [Express reliability](https://expressjs.com/en/advanced/best-practice-performance/) · [Graceful shutdown](https://expressjs.com/en/advanced/healthcheck-graceful-shutdown/) |
+| Gateway protocols and storage | [Server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) · [`ws`](https://github.com/websockets/ws) · [node-postgres pooling](https://node-postgres.com/features/pooling) · [PostgreSQL](https://www.postgresql.org/docs/current/) |
+| Cloud auth and mail | [Google ID-token verification](https://developers.google.com/identity/sign-in/android/backend-auth) · [`jose`](https://github.com/panva/jose/blob/main/docs/README.md) · [Nodemailer SMTP](https://nodemailer.com/smtp) · [Helmet](https://helmetjs.github.io/) · [express-rate-limit](https://express-rate-limit.mintlify.app/overview) |
+| Deployment and CI | [Docker Compose services](https://docs.docker.com/reference/compose-file/services/) · [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) · [GitHub Actions for Node](https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs) |
+
+### Project agent skills
+
+Project-scoped skills live in `.agents/skills/`. Use the matching skill before work in that area:
+
+- `edge-to-edge` — Android system-bar and inset behavior.
+- `camerax`, `android-intent-security` — camera/QR and Android intent security.
+- `r8-analyzer` — release shrinker and keep-rule analysis.
+- `security-best-practices` — security-focused implementation reviews.
+
+The Android skills come from the official
+[`android/skills`](https://github.com/android/skills) catalog. Skills guide execution but never override
+this manual, current source code, or the official references above.
 
 ## Android Invariants
 

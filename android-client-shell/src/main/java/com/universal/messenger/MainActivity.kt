@@ -36,6 +36,12 @@ import androidx.lifecycle.lifecycleScope
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
@@ -59,7 +65,6 @@ import com.universal.messenger.network.GatewayAuthProvider
 import com.universal.messenger.network.GatewayHttpClientFactory
 import com.universal.messenger.network.GatewayPairingClient
 import com.universal.messenger.network.StreamProcessor
-import com.universal.messenger.network.StreamSourceMode
 import com.universal.messenger.scanner.QrScannerActivity
 import com.universal.messenger.ui.navigation.AwwalNavHost
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
@@ -75,6 +80,7 @@ import com.universal.messenger.viewmodel.AwwalSetupIntent
 import com.universal.messenger.viewmodel.AwwalSetupViewModel
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import java.security.SecureRandom
 import android.util.Base64
 import kotlinx.coroutines.launch
@@ -354,19 +360,58 @@ class MainActivity : FragmentActivity() {
                         .build()
                 )
                 val credential = result.credential
-                check(
-                    credential is CustomCredential &&
-                        credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                ) { "Google did not return an ID token." }
+                if (
+                    credential !is CustomCredential ||
+                    credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    setupViewModel.handleIntent(
+                        AwwalSetupIntent.ExternalError(
+                            "Google did not return a supported sign-in credential."
+                        )
+                    )
+                    return@launch
+                }
                 val google = GoogleIdTokenCredential.createFrom(credential.data)
                 setupViewModel.handleIntent(
                     AwwalSetupIntent.CompleteGoogle(google.idToken, nonce)
                 )
-            } catch (error: Exception) {
+            } catch (_: GetCredentialCancellationException) {
+                // Cancellation is an intentional user choice; keep the setup sheet usable.
+                return@launch
+            } catch (_: NoCredentialException) {
                 setupViewModel.handleIntent(
                     AwwalSetupIntent.ExternalError(
-                        error.message?.takeIf { it.isNotBlank() }
-                            ?: "Google sign-in was cancelled or unavailable."
+                        "No eligible Google account is available. Add an account or use Advanced recovery."
+                    )
+                )
+            } catch (_: GetCredentialProviderConfigurationException) {
+                setupViewModel.handleIntent(
+                    AwwalSetupIntent.ExternalError(
+                        "Google sign-in is not configured correctly for this build."
+                    )
+                )
+            } catch (_: GetCredentialUnsupportedException) {
+                setupViewModel.handleIntent(
+                    AwwalSetupIntent.ExternalError(
+                        "Google sign-in is unavailable on this device. Use Advanced recovery."
+                    )
+                )
+            } catch (_: GetCredentialInterruptedException) {
+                setupViewModel.handleIntent(
+                    AwwalSetupIntent.ExternalError(
+                        "Google sign-in was interrupted. Try again."
+                    )
+                )
+            } catch (_: GoogleIdTokenParsingException) {
+                setupViewModel.handleIntent(
+                    AwwalSetupIntent.ExternalError(
+                        "Google returned an invalid credential. Try again."
+                    )
+                )
+            } catch (_: GetCredentialException) {
+                setupViewModel.handleIntent(
+                    AwwalSetupIntent.ExternalError(
+                        "Google sign-in could not be completed. Try again."
                     )
                 )
             }
@@ -511,11 +556,6 @@ private class ChatViewModelFactory(
                     client = client,
                     streamClient = streamClient,
                     json = json,
-                    streamMode = if (BuildConfig.AWWAL_ALLOW_MOCK_STREAM_FALLBACK) {
-                        StreamSourceMode.GATEWAY_WITH_FALLBACK
-                    } else {
-                        StreamSourceMode.GATEWAY_STRICT
-                    },
                     gatewayUrl = gatewayEndpoints.streamUrl,
                     agentsUrl = gatewayEndpoints.agentsUrl,
                     actionUrl = gatewayEndpoints.actionUrl,
@@ -527,7 +567,6 @@ private class ChatViewModelFactory(
                 gatewayPreferences = gatewayPreferences,
                 defaultGatewayBaseUrl = defaultGatewayBaseUrl,
                 defaultGatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
-                usesMockStreamFallback = BuildConfig.AWWAL_ALLOW_MOCK_STREAM_FALLBACK,
                 retryScheduler = { messageId, gatewayBaseUrl, gatewayConfigId ->
                     AgentRetryWorker.enqueue(
                         context = activity.applicationContext,

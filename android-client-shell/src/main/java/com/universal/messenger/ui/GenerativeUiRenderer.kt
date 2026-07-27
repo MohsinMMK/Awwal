@@ -15,17 +15,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.SduiWidgetType
-import com.universal.messenger.BuildConfig
-import com.universal.messenger.model.ExtractedOcrSummary
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import com.universal.messenger.ui.theme.HermesSectionHeader
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesDocumentCard
 import com.universal.messenger.ui.theme.HermesSurfaceCard
-import com.universal.messenger.ui.files.FileOcrSummaryCard
-import com.universal.messenger.ui.google.CalendarEventCard
-import com.universal.messenger.ui.google.GmailListCard
-import com.universal.messenger.ui.google.GoogleApprovalCard
 import kotlinx.serialization.json.*
 
 private const val MAX_SDUI_DEPTH = 4
@@ -92,26 +86,6 @@ private fun RenderSduiNode(
         SduiWidgetType.StatusBanner -> RenderStatusBanner(dispatch.payload, modifier)
         SduiWidgetType.IntegrationBadge -> RenderIntegrationBadge(dispatch.payload, modifier)
         SduiWidgetType.MapItinerary -> RenderMapItinerary(dispatch.payload, modifier)
-        SduiWidgetType.GmailList -> if (BuildConfig.DEBUG) {
-            GmailListCard(dispatch.payload, onActionClick, modifier)
-        } else {
-            RenderUnknownWidget("Integration preview unavailable", schema, modifier)
-        }
-        SduiWidgetType.CalendarEvent -> if (BuildConfig.DEBUG) {
-            CalendarEventCard(dispatch.payload, onActionClick, modifier)
-        } else {
-            RenderUnknownWidget("Integration preview unavailable", schema, modifier)
-        }
-        SduiWidgetType.GoogleActionApproval -> if (BuildConfig.DEBUG) {
-            GoogleApprovalCard(dispatch.payload, onActionClick, modifier)
-        } else {
-            RenderUnknownWidget("Integration approval unavailable", schema, modifier)
-        }
-        SduiWidgetType.FileOcrCard -> if (BuildConfig.DEBUG) {
-            RenderFileOcrCard(dispatch.payload, modifier)
-        } else {
-            RenderUnknownWidget("Attachment analysis unavailable", schema, modifier)
-        }
         SduiWidgetType.ExpenseChart -> RenderExpenseChart(dispatch.payload, onActionClick, modifier)
         null -> RenderUnknownWidget(dispatch.rawType, schema, modifier)
     }
@@ -584,23 +558,4 @@ private fun RenderExpenseChart(
             )
         }
     }
-}
-
-@Composable
-private fun RenderFileOcrCard(schema: JsonObject, modifier: Modifier = Modifier) {
-    val extractedFields = (schema["extractedFields"] as? JsonObject)
-        ?.mapValues { (_, value) -> (value as? JsonPrimitive)?.contentOrNull ?: "—" }
-        .orEmpty()
-
-    FileOcrSummaryCard(
-        summary = ExtractedOcrSummary(
-            fileName = schema.safeString("fileName", 160).ifBlank { "attachment" },
-            fileType = schema.safeString("fileType", 80).ifBlank { "file" },
-            summary = schema.safeString("summary", 2_000).ifBlank { "No summary provided." },
-            confidenceLabel = schema.safeString("confidenceLabel", 80).ifBlank { "Confidence not provided" },
-            extractedFields = extractedFields,
-            nextActionLabel = schema.safeString("nextActionLabel", 120).ifBlank { "Review extraction" }
-        ),
-        modifier = modifier.padding(vertical = 8.dp)
-    )
 }

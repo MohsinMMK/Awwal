@@ -87,14 +87,17 @@ Direct APK install fallback:
   adb shell monkey -p com.universal.messenger 1
 
 Checklist:
-  - Launcher/chat shell opens with stable header, timeline, and input anchor.
-  - Agent picker switches Hermes/OpenClaw/Aether and clears transient state.
-  - Mock streaming renders incremental assistant text with cursor/progress feel.
-  - Thought pipeline appears/collapses without layout jumps.
-  - Input supports typing, send, empty disabled state, command chips, keyboard spacing.
-  - Mock files show badges, OCR thoughts, file_ocr_card, then clear attachments.
-  - Prompts itinerary/email/budget/flight render map, Gmail, expense, booking cards.
-  - Offline/error/no-agent surfaces remain readable when triggered.
+  - Clean install shows the Home empty state and the floating dock.
+  - Dock is visible on Home/Agents/Settings and hidden in Chat.
+  - Home -> Chat -> toolbar Up restores Home and its dock.
+  - Agents -> Chat -> system/gesture Back restores Agents without finishing the Activity.
+  - Root Back exits to the launcher; session switching does not add nested Chat history.
+  - Expanded windows show inbox + detail and preserve the selected agent/session on resize.
+  - Setup follows Sign in -> Add VPS/Connect -> Install -> Verify -> Chat.
+  - Sending "hi" streams a real connected-agent response or shows a clear failure.
+  - Runtime activity, approvals, stop, retry, command discovery, and sharing remain usable.
+  - Unsupported attachments fail visibly without OCR or other fabricated processing.
+  - Light/dark themes, TalkBack state, 200% font scale, and keyboard insets remain usable.
 
 Do not claim pass unless run on emulator/device. Missing SDK/adb/emulator/Gradle/JDK = blocker, not pass.
 SMOKE

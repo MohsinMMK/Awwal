@@ -122,18 +122,15 @@ cd android-client-shell
   -Pawwal.requireReleaseSigning=true
 ```
 
-Uploaded Release assets:
+The GitHub Release exposes exactly one downloadable asset:
 
 ```text
-AwwalAndroidClient-<version>.apk
 Awwal.apk
-*.sha256
-INSTALL.md
 ```
 
 ## Operator install
 
-1. Open the repository **Releases** page and download `Awwal.apk` (or the versioned APK).
+1. Open the repository **Releases** page and download `Awwal.apk`.
 2. Install on Android.
 3. Sign in, connect the claimed VPS and verify that a scoped device token replaces any stored legacy operator key. Use QR/manual setup only under Advanced local recovery.
 4. Add Hermes and send `hi`.

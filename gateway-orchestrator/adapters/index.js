@@ -6,32 +6,28 @@ export function mountAgentBridges(app, bridgeConfig) {
 
   if (bridgeConfig.hermes.enabled) {
     const basePath = bridgeConfig.hermes.publicBasePath || '/agents/hermes';
-    app.use(
-      basePath,
-      createHermesBridge({
-        bridgeKey: bridgeConfig.hermes.bridgeKey,
-        rpcUrl: bridgeConfig.hermes.rpcUrl,
-        rpcToken: bridgeConfig.hermes.rpcToken,
-        requestTimeoutMs: bridgeConfig.requestTimeoutMs,
-        publicBasePath: basePath
-      })
-    );
-    mounted.push({ type: 'hermes', basePath });
+    const router = createHermesBridge({
+      bridgeKey: bridgeConfig.hermes.bridgeKey,
+      rpcUrl: bridgeConfig.hermes.rpcUrl,
+      rpcToken: bridgeConfig.hermes.rpcToken,
+      requestTimeoutMs: bridgeConfig.requestTimeoutMs,
+      publicBasePath: basePath
+    });
+    app.use(basePath, router);
+    mounted.push({ type: 'hermes', basePath, close: () => router.closeNativeRpc?.() });
   }
 
   if (bridgeConfig.openclaw.enabled) {
     const basePath = bridgeConfig.openclaw.publicBasePath || '/agents/openclaw';
-    app.use(
-      basePath,
-      createOpenclawBridge({
-        bridgeKey: bridgeConfig.openclaw.bridgeKey,
-        upstreamUrl: bridgeConfig.openclaw.upstreamUrl,
-        upstreamKey: bridgeConfig.openclaw.upstreamKey,
-        requestTimeoutMs: bridgeConfig.requestTimeoutMs,
-        publicBasePath: basePath
-      })
-    );
-    mounted.push({ type: 'openclaw', basePath });
+    const router = createOpenclawBridge({
+      bridgeKey: bridgeConfig.openclaw.bridgeKey,
+      upstreamUrl: bridgeConfig.openclaw.upstreamUrl,
+      upstreamKey: bridgeConfig.openclaw.upstreamKey,
+      requestTimeoutMs: bridgeConfig.requestTimeoutMs,
+      publicBasePath: basePath
+    });
+    app.use(basePath, router);
+    mounted.push({ type: 'openclaw', basePath, close: () => router.close?.() });
   }
 
   return mounted;

@@ -55,7 +55,6 @@ data class AgentState(
     val availableAgents: List<AgentEntity> = emptyList(),
     val activeAgentCommands: List<InputCommandChip> = emptyList(),
     val activeAgentRuntimeCapabilities: AgentRuntimeCapabilities = AgentRuntimeCapabilities(),
-    val usesMockStreamFallback: Boolean = false,
     val setupHermesReady: Boolean = false,
     val setupDiscover: SetupDiscoverResponse? = null,
     val setupDiscoverError: String? = null
@@ -115,7 +114,6 @@ data class ChatUiState(
     val gatewayUsesDeviceCredential: Boolean = false,
     val currentGatewayDeviceId: String? = null,
     val gatewayConnectionStatus: GatewayConnectionStatus = GatewayConnectionStatus.Unknown,
-    val usesMockStreamFallback: Boolean = false,
     val showOnboarding: Boolean = false,
     val onboardingCompleted: Boolean = false,
     val pendingConnectionLink: String? = null,
@@ -169,7 +167,6 @@ data class ChatUiState(
             availableAgents = availableAgents,
             activeAgentCommands = activeAgentCommands,
             activeAgentRuntimeCapabilities = activeAgentRuntimeCapabilities,
-            usesMockStreamFallback = usesMockStreamFallback,
             setupHermesReady = setupHermesReady,
             setupDiscover = setupDiscover,
             setupDiscoverError = setupDiscoverError

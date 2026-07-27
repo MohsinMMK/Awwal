@@ -51,11 +51,16 @@ export const startGatewayHeartbeat = ({
     fetchImpl,
     paired: Boolean(isPaired())
   }).catch((error) => {
-    console.warn(`[heartbeat] Awwal Cloud update failed: ${error.message}`);
+    console.warn(`[heartbeat] Awwal Cloud update failed error=${error?.name || 'Error'}`);
   });
   const initial = setTimeout(send, 5000);
   initial.unref?.();
   const timer = setInterval(send, Math.max(config.heartbeatIntervalMs, 60_000));
   timer.unref?.();
-  return timer;
+  return {
+    stop() {
+      clearTimeout(initial);
+      clearInterval(timer);
+    }
+  };
 };

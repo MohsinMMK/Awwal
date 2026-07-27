@@ -4,6 +4,7 @@ import { db } from '../lib/sharedState.js';
 import { config } from '../config.js';
 import { fetchAgentRunStatus, seedDevAgents, touchSession, proxyAgentStream } from '../lib/agentRegistry.js';
 import { attachmentStore } from '../lib/attachmentStore.js';
+import { attachmentPrincipalId } from './attachments.js';
 import { sendSSE, sseHeaders, startSseHeartbeat } from '../adapters/awwalAgentContract.js';
 import { endTextStream, fetchWithTimeout } from '../lib/helpers.js';
 
@@ -26,7 +27,9 @@ export function registerChatRoutes(app) {
       title: agent?.name || agentId,
       summary: prompt
     });
-    console.log(`Starting stream for agent "${agentId}" with prompt: "${prompt}"`);
+    console.log(
+      `[Gateway] requestId=${req.awwalRequestId} stream started agent=${agentId} session=${sessionId} promptBytes=${Buffer.byteLength(String(prompt))}`
+    );
 
     if (!agent) {
       sendSSE(res, 'THOUGHT_FRAME', {
@@ -42,14 +45,18 @@ export function registerChatRoutes(app) {
     try {
       await proxyAgentStream({ agent, prompt, sessionId, res });
     } catch (error) {
-      console.error('[Gateway] Agent stream proxy failed:', error);
+      console.error(
+        `[Gateway] requestId=${req.awwalRequestId} stream proxy failed agent=${agentId} error=${error?.name || 'Error'}`
+      );
       sendSSE(res, 'THOUGHT_FRAME', {
         state: 'FAILED',
         activity: 'Agent stream failed',
-        thought: error.message || 'The selected connected agent could not stream a response.',
-        connector: 'hermes_gateway'
+        thought: 'The selected connected agent could not stream a response.',
+        connector: 'hermes_gateway',
+        code: 'AGENT_STREAM_FAILED',
+        requestId: req.awwalRequestId
       });
-      endTextStream(res, `The selected agent could not respond: ${error.message}`);
+      endTextStream(res, 'The selected agent could not respond. Try again.');
     }
   });
 
@@ -70,7 +77,13 @@ export function registerChatRoutes(app) {
       return;
     }
     const attachmentIds = Array.isArray(attachments) ? attachments.map(String) : [];
-    const resolved = attachmentStore.resolveFor({ ids: attachmentIds, agentId, sessionId, ttlMs: config.attachmentUpload.ttlMs });
+    const resolved = attachmentStore.resolveFor({
+      ids: attachmentIds,
+      principalId: attachmentPrincipalId(req),
+      agentId,
+      sessionId,
+      ttlMs: config.attachmentUpload.ttlMs
+    });
     if (attachmentIds.length !== resolved.length) {
       sendSSE(res, 'THOUGHT_FRAME', {
         state: 'FAILED',
@@ -96,13 +109,18 @@ export function registerChatRoutes(app) {
     try {
       await proxyAgentStream({ agent, prompt, sessionId, res });
     } catch (error) {
+      console.error(
+        `[Gateway] requestId=${req.awwalRequestId} stream proxy failed agent=${agentId} error=${error?.name || 'Error'}`
+      );
       sendSSE(res, 'THOUGHT_FRAME', {
         state: 'FAILED',
         activity: 'Agent stream failed',
-        thought: error.message || 'The selected connected agent could not stream a response.',
-        connector: 'hermes_gateway'
+        thought: 'The selected connected agent could not stream a response.',
+        connector: 'hermes_gateway',
+        code: 'AGENT_STREAM_FAILED',
+        requestId: req.awwalRequestId
       });
-      endTextStream(res, `The selected agent could not respond: ${error.message}`);
+      endTextStream(res, 'The selected agent could not respond. Try again.');
     }
   });
 
@@ -126,8 +144,32 @@ export function registerChatRoutes(app) {
 
   // Interactive endpoint that receives callbacks when a user clicks a button in the Generative UI
   app.post('/api/chat/action', requireChatWrite, async (req, res) => {
-    const { agentId = 'hermes', sessionId = 'default', action, payload } = req.body;
-    console.log(`Received user action: "${action}" for agent "${agentId}" / session "${sessionId}" with payload:`, payload);
+    const {
+      agentId = 'hermes',
+      sessionId = 'default',
+      action,
+      payload = {}
+    } = req.body || {};
+    const normalizedAction = String(action || '').trim();
+    if (!normalizedAction || normalizedAction.length > 128) {
+      return res.status(400).json({
+        success: false,
+        error: 'A valid action is required.',
+        code: 'ACTION_INVALID',
+        requestId: req.awwalRequestId
+      });
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Action payload must be an object.',
+        code: 'ACTION_PAYLOAD_INVALID',
+        requestId: req.awwalRequestId
+      });
+    }
+    console.log(
+      `[Gateway] requestId=${req.awwalRequestId} action received action=${normalizedAction} agent=${agentId} session=${sessionId}`
+    );
 
     seedDevAgents();
     const agent = db.agents.get(agentId);
@@ -135,7 +177,7 @@ export function registerChatRoutes(app) {
       agentId,
       sessionId,
       title: agent?.name || agentId,
-      summary: action
+      summary: normalizedAction
     });
     if (agent?.actionUrl) {
       try {
@@ -146,16 +188,31 @@ export function registerChatRoutes(app) {
             'Content-Type': 'application/json',
             Accept: 'application/json'
           },
-          body: JSON.stringify({ action, payload, sessionId })
+          body: JSON.stringify({ action: normalizedAction, payload, sessionId })
         });
         const text = await response.text();
+        if (!response.ok) {
+          console.warn(
+            `[Gateway] requestId=${req.awwalRequestId} action upstream rejected action=${normalizedAction} agent=${agentId} status=${response.status}`
+          );
+          return res.status(502).json({
+            success: false,
+            error: 'The connected agent could not process this action.',
+            code: 'ACTION_UPSTREAM_REJECTED',
+            requestId: req.awwalRequestId
+          });
+        }
         res.status(response.status).type(response.headers.get('content-type') || 'application/json').send(text);
         return;
       } catch (error) {
-        console.error('[Gateway] Agent action proxy failed:', error);
+        console.error(
+          `[Gateway] requestId=${req.awwalRequestId} action proxy failed action=${normalizedAction} agent=${agentId} error=${error?.name || 'Error'}`
+        );
         res.status(502).json({
           success: false,
-          error: error.message || 'The selected connected agent could not process this action.'
+          error: 'The selected connected agent could not process this action.',
+          code: 'ACTION_PROXY_FAILED',
+          requestId: req.awwalRequestId
         });
         return;
       }
@@ -164,111 +221,18 @@ export function registerChatRoutes(app) {
     if (!agent) {
       res.status(404).json({
         success: false,
-        error: `No connected agent exists for agentId "${agentId}".`
+        error: `No connected agent exists for agentId "${agentId}".`,
+        code: 'AGENT_NOT_FOUND',
+        requestId: req.awwalRequestId
       });
       return;
     }
 
-    if (action === 'summarize_email') {
-      return res.status(200).json({
-        success: true,
-        text: `Email Summary from "${payload.sender}":\nThis email confirms your travel booking details for your upcoming trip. All conflicts are resolved and calendar items are up to date.`,
-        updatedUi: {
-          cardId: "email_summary_card",
-          schema: {
-            type: "card",
-            title: "Email Summary",
-            style: { border: "thin", padding: "medium", theme: "slate" },
-            children: [
-              {
-                type: "status_banner",
-                status: "SUCCESS",
-                title: `Summarized: ${payload.subject}`,
-                subtitle: `Sender: ${payload.sender}`
-              },
-              {
-                type: "text",
-                text: "The sender confirms that your reservations have been successfully locked and verified. No action is required.",
-                style: "body"
-              }
-            ]
-          }
-        }
-      });
-    }
-
-    if (action === 'export_pdf_receipt') {
-      return res.status(200).json({
-        success: true,
-        text: `Successfully exported travel budget receipt PDF (Total: ${payload.total}). A copy has been saved to your local downloads directory.`,
-        updatedUi: {
-          cardId: "pdf_export_success",
-          schema: {
-            type: "card",
-            title: "PDF Export Complete",
-            style: { border: "thick", padding: "medium", theme: "monochrome" },
-            children: [
-              {
-                type: "status_banner",
-                status: "SUCCESS",
-                title: "PDF Receipt Generated",
-                subtitle: `Total Documented: ${payload.total}`
-              },
-              {
-                type: "text",
-                text: "The generated PDF contains itemized details of flights, hotel stays, and dining category costs.",
-                style: "body"
-              }
-            ]
-          }
-        }
-      });
-    }
-
-    if (action === 'book_flight') {
-      const calendarResultText = "I have blocked out June 6th to June 8th on your Google Calendar (Sandbox) and sent the receipt to your Gmail.";
-      const detailsStatus = "EVENT_CREATED_SANDBOX";
-
-      return res.status(200).json({
-        success: true,
-        text: `Booking initiated for ${payload.airline} (${payload.flightId}) at ${payload.price}.`,
-        updatedUi: {
-          cardId: "booking_confirmation_101",
-          schema: {
-            type: "card",
-            title: "Booking Confirmed",
-            style: { border: "thick", padding: "medium", theme: "monochrome" },
-            children: [
-              {
-                type: "status_banner",
-                status: "SUCCESS",
-                title: "Ticket Reserved Successfully",
-                subtitle: `${payload.airline} ${payload.flightId} | JFK -> LAX`
-              },
-              {
-                type: "text",
-                text: calendarResultText,
-                style: "body"
-              },
-              {
-                type: "integration_badge",
-                integrations: [
-                  { name: "Google Calendar", status: detailsStatus },
-                  { name: "Gmail", status: "RECEIPT_SENT" }
-                ]
-              },
-              {
-                type: "button",
-                label: "View Flight Event",
-                action: "open_calendar",
-                payload: { eventId: "cal_evt_jfk_lax_668" }
-              }
-            ]
-          }
-        }
-      });
-    }
-
-    res.status(400).json({ error: "Unknown action" });
+    return res.status(501).json({
+      success: false,
+      error: 'The connected agent does not expose an action endpoint.',
+      code: 'ACTION_UNSUPPORTED',
+      requestId: req.awwalRequestId
+    });
   });
 }

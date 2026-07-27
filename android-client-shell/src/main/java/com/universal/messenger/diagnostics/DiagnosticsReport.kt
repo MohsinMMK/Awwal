@@ -33,7 +33,6 @@ fun buildDiagnosticsReport(
         appendLine("baseUrl=${redactUrl(uiState.gatewayBaseUrl.ifBlank { uiState.defaultGatewayBaseUrl })}")
         appendLine("status=${uiState.gatewayConnectionStatus}")
         appendLine("keyConfigured=${uiState.gatewayApiKey.isNotBlank()}")
-        appendLine("mockFallback=${uiState.usesMockStreamFallback}")
         appendLine("setupHermesReady=${uiState.setupHermesReady}")
         appendLine("onboardingCompleted=${uiState.onboardingCompleted}")
         appendLine()

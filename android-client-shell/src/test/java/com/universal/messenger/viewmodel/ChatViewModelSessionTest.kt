@@ -9,7 +9,10 @@ import com.universal.messenger.db.ChatDao
 import com.universal.messenger.db.ChatMessageEntity
 import com.universal.messenger.db.ThoughtEntity
 import com.universal.messenger.db.LEGACY_GATEWAY_CONFIG_ID
+import com.universal.messenger.model.AgentFrame
+import com.universal.messenger.model.FrameType
 import com.universal.messenger.network.StreamProcessor
+import com.universal.messenger.network.StreamSource
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -31,8 +34,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -862,6 +867,21 @@ class ChatViewModelSessionTest {
                 }
             },
             json = Json { ignoreUnknownKeys = true },
+            streamSourceFactory = { _, _, _, _, _ ->
+                StreamSource {
+                    flowOf(
+                        AgentFrame(
+                            type = FrameType.TEXT_FRAME,
+                            timestamp = "2026-01-01T00:00:00.000Z",
+                            payload = buildJsonObject {
+                                put("text", "Hello from the test agent.")
+                                put("delta", false)
+                                put("final", true)
+                            }
+                        )
+                    )
+                }
+            },
         )
         return ChatViewModel(
             streamProcessor = resolvedStreamProcessor,

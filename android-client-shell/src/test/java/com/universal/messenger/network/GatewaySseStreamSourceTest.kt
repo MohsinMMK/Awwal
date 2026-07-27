@@ -28,7 +28,7 @@ class GatewaySseStreamSourceTest {
     }
 
     @Test
-    fun streamFallsBackToMockWhenGatewayFailsAndStrictIsFalse() = runTest {
+    fun streamPropagatesGatewayFailureWithoutFabricatingFrames() = runTest {
         val client = HttpClient(MockEngine { error("gateway down") }) {
             install(SSE)
         }
@@ -37,14 +37,11 @@ class GatewaySseStreamSourceTest {
             json = json,
             url = "https://gateway.example/api/chat/stream",
             agentId = "hermes",
-            sessionId = "default",
-            fallback = MockStreamSource(firstDelayMs = 0, frameDelayMs = 0, clock = { "fallback" }),
-            strict = false
+            sessionId = "default"
         )
 
-        val frame = source.stream("hello").first()
+        val failure = runCatching { source.stream("hello").first() }.exceptionOrNull()
 
-        assertEquals(FrameType.THOUGHT_FRAME, frame.type)
-        assertEquals("fallback", frame.timestamp)
+        assertTrue(failure != null)
     }
 }

@@ -14,7 +14,7 @@ graphify path "ChatViewModel" "StreamProcessor"
 ## Rules
 
 - Code and `agents.md` beat the graph when they disagree.
-- Ignore `taskplane-tasks/` communities and historical Hermes-app naming in the graph.
+- Ignore historical task communities and Hermes-app naming in older graph snapshots.
 - Prefer product hubs: ChatViewModel, AwwalAppShell, gateway bridges.
 - Full semantic rebuilds need the graphify skill pipeline; hooks only rebuild code on commit/checkout.
 

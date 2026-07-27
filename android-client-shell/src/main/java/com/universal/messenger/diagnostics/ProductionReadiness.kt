@@ -42,10 +42,7 @@ data class ProductionReadinessReport(
 const val FREE_ONLY_PROFILE =
     "Free-only: your VPS, domain, GitHub APK, and file-store gateway. No Firebase, Play Store, or paid SaaS."
 
-fun buildProductionReadinessReport(
-    uiState: ChatUiState,
-    usesMockStreamFallback: Boolean
-): ProductionReadinessReport {
+fun buildProductionReadinessReport(uiState: ChatUiState): ProductionReadinessReport {
     val hermes = uiState.setupDiscover?.hermes
     val gatewayKeyConfigured = uiState.gatewayApiKey.isNotBlank() || uiState.defaultGatewayApiKey.isNotBlank()
     val gatewayOnline = uiState.gatewayConnectionStatus == GatewayConnectionStatus.Online
@@ -170,12 +167,8 @@ fun buildProductionReadinessReport(
         readinessItem(
             id = "strict-streaming",
             title = "Production strict streaming",
-            detail = if (usesMockStreamFallback) {
-                "Dev build allows local mock stream fallback."
-            } else {
-                "Release defaults should use a live gateway SSE stream."
-            },
-            status = if (usesMockStreamFallback) ReadinessStatus.InProgress else ReadinessStatus.Ready
+            detail = "All builds use the connected gateway SSE stream and surface failures visibly.",
+            status = ReadinessStatus.Ready
         ),
         readinessItem(
             id = "local-notifications",

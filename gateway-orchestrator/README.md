@@ -25,12 +25,17 @@ npm start
 npm test
 ```
 
+Runtime: Node.js 22 or newer with Express 5.
+
 Default local URL: `http://localhost:3000`.
 
 Operator probes:
 
 - `GET /healthz` reports process liveness.
-- `GET /readyz` returns `200` only when storage and every enabled bridge are ready.
+- `GET /readyz` returns `200` only when storage and every enabled bridge are ready and
+  the process is not draining.
+- `SIGTERM`/`SIGINT` stop readiness, heartbeat and attachment cleanup, close native
+  bridge clients, persist auth state, and drain HTTP connections.
 
 ## Android Phone Contract
 
@@ -111,7 +116,7 @@ Do not add operator routes to Android phone contract without explicit product de
 | `HERMES_BRIDGE_ENABLED` | Enable Hermes bridge |
 | `HERMES_BRIDGE_KEY` | Gateway-to-Hermes bridge authentication |
 | `HERMES_BRIDGE_BASE_PATH` | Public Hermes bridge path |
-| `HERMES_RPC_URL` | Native Hermes TUI gateway WebSocket, normally `ws://127.0.0.1:9119/api/ws` in Gateway's shared network namespace |
+| `HERMES_RPC_URL` | Native Hermes TUI gateway WebSocket, normally `ws://127.0.0.1:9119/api/ws` in the pinned netns anchor shared by Gateway and Hermes RPC |
 | `HERMES_RPC_TOKEN` | Hermes dashboard session token used only as the WebSocket `token` query parameter |
 | `HERMES_REQUEST_TIMEOUT_MS` | Upstream timeout, default `15000` |
 | `AWWAL_ATTACHMENT_MAX_BYTES` | Upload cap, default `10485760` |

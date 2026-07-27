@@ -26,6 +26,7 @@ export function registerAttachmentRoutes(app) {
       const displayName = String(req.query.displayName || req.get('x-awwal-display-name') || 'attachment').trim();
       const mimeType = String(req.get('content-type') || req.query.mimeType || '').split(';')[0].trim().toLowerCase();
       const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const principalId = attachmentPrincipalId(req);
 
       if (!agentId) return res.status(400).json({ success: false, error: 'agentId is required.' });
       if (!clientAttachmentId) return res.status(400).json({ success: false, error: 'clientAttachmentId is required.' });
@@ -44,6 +45,7 @@ export function registerAttachmentRoutes(app) {
       }
 
       const uploaded = await attachmentStore.create({
+        principalId,
         agentId,
         sessionId,
         clientAttachmentId,
@@ -64,11 +66,19 @@ export function registerAttachmentRoutes(app) {
   );
 
   app.delete('/api/chat/attachments/:attachmentId', requireAttachmentWrite, async (req, res) => {
-    const deleted = await attachmentStore.delete(req.params.attachmentId);
+    const deleted = await attachmentStore.delete(req.params.attachmentId, attachmentPrincipalId(req));
     if (!deleted) return res.status(404).json({ success: false, error: 'Attachment not found.' });
     recordAuditEvent('chat.attachment.deleted', { attachmentId: req.params.attachmentId }, req);
     res.json({ success: true });
   });
+}
+
+export function attachmentPrincipalId(req) {
+  const authenticated = req.awwalAuth;
+  if (authenticated?.type === 'device' && authenticated.deviceId) {
+    return `device:${authenticated.deviceId}`;
+  }
+  return 'operator';
 }
 
 function expressRawAttachmentBody(req, res, next) {

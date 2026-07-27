@@ -15,7 +15,7 @@ const loadArtifacts = async () => {
   return { installer, cli };
 };
 
-test('bundled installer pins Hermes and keeps native RPC on Gateway loopback', async () => {
+test('bundled installer pins Hermes and keeps Gateway plus native RPC on a stable netns anchor', async () => {
   const { installer } = await loadArtifacts();
   assert.match(
     installer,
@@ -25,7 +25,13 @@ test('bundled installer pins Hermes and keeps native RPC on Gateway loopback', a
   assert.match(installer, /HERMES_DASHBOARD_SESSION_TOKEN=\$HERMES_RPC_TOKEN/);
   assert.match(installer, /HERMES_RPC_URL=ws:\/\/127\.0\.0\.1:9119\/api\/ws/);
   assert.match(installer, /command: \["serve", "--host", "127\.0\.0\.1", "--port", "9119"\]/);
-  assert.match(installer, /network_mode: "service:gateway"/);
+  assert.match(
+    installer,
+    /^NETNS_IMAGE=alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1$/m
+  );
+  assert.match(installer, /network_mode: "service:netns"/);
+  assert.doesNotMatch(installer, /^\s+network_mode: "service:gateway"$/m);
+  assert.match(installer, /reverse_proxy netns:3000/);
   assert.match(installer, /volumes: \["\/srv\/awwal\/data\/hermes:\/opt\/data"\]/);
 
   const rpcService = installer.slice(
@@ -35,6 +41,15 @@ test('bundled installer pins Hermes and keeps native RPC on Gateway loopback', a
   assert.ok(rpcService.length > 0);
   assert.doesNotMatch(rpcService, /^\s+ports:/m);
   assert.doesNotMatch(installer, /gateway:[\s\S]*depends_on:[^\n]*hermes-rpc/);
+});
+
+test('resume reuses verified CLI bytes and migrates legacy shared networking with a backup', async () => {
+  const { installer } = await loadArtifacts();
+  assert.match(installer, /trusted_cli="\/usr\/local\/libexec\/awwal-cli-\$CLI_SHA256"/);
+  assert.match(installer, /if \[\[ -f "\$trusted_cli" \]\]/);
+  assert.match(installer, /migrate_legacy_gateway_network_namespace/);
+  assert.match(installer, /netns-migration-\$\(date -u \+%Y%m%dT%H%M%SZ\)/);
+  assert.match(installer, /docker compose[\s\S]*-f "\$compose_candidate" config --quiet/);
 });
 
 test('existing-Hermes mode requires authenticated native RPC configuration', async () => {

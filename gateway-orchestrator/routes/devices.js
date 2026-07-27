@@ -32,7 +32,7 @@ const validUuid = (value) => (
 const reportPairingState = () => {
   const paired = Array.from(db.devices.values()).some((device) => !device.revokedAt);
   sendGatewayHeartbeat({ config, paired }).catch((error) => {
-    console.warn(`[heartbeat] Unable to report device pairing: ${error.message}`);
+    console.warn(`[heartbeat] Unable to report device pairing error=${error?.name || 'Error'}`);
   });
 };
 
@@ -88,7 +88,8 @@ export function registerDeviceRoutes(app, { verifyPairingGrant = null } = {}) {
       reportPairingState();
       return res.status(201).json(deviceResponse(created));
     } catch (error) {
-      return res.status(400).json({ error: error.message || 'Unable to exchange pairing grant.' });
+      console.warn(`[devices] Pairing grant exchange failed error=${error?.name || 'Error'}`);
+      return res.status(400).json({ error: 'Unable to exchange pairing grant.', code: 'PAIRING_GRANT_REJECTED' });
     }
   });
 

@@ -23859,7 +23859,7 @@ SPLcom/universal/messenger/db/UniversalMessengerDatabase_Impl$createOpenDelegate
 SPLcom/universal/messenger/db/UniversalMessengerDatabase_Impl$createOpenDelegate$_openDelegate$1;->createAllTables(Landroidx/sqlite/SQLiteConnection;)V
 SPLcom/universal/messenger/db/UniversalMessengerDatabase_Impl$createOpenDelegate$_openDelegate$1;->onCreate(Landroidx/sqlite/SQLiteConnection;)V
 SPLcom/universal/messenger/db/UniversalMessengerDatabase_Impl$createOpenDelegate$_openDelegate$1;->onOpen(Landroidx/sqlite/SQLiteConnection;)V
-HPLcom/universal/messenger/diagnostics/ProductionReadinessKt;->buildProductionReadinessReport(Lcom/universal/messenger/viewmodel/ChatUiState;Z)Lcom/universal/messenger/diagnostics/ProductionReadinessReport;
+HPLcom/universal/messenger/diagnostics/ProductionReadinessKt;->buildProductionReadinessReport(Lcom/universal/messenger/viewmodel/ChatUiState;)Lcom/universal/messenger/diagnostics/ProductionReadinessReport;
 PLcom/universal/messenger/diagnostics/ProductionReadinessKt;->gatewayReachableDetail(Lcom/universal/messenger/viewmodel/ChatUiState;)Ljava/lang/String;
 PLcom/universal/messenger/diagnostics/ProductionReadinessKt;->hermesBridgeDetail(Lcom/universal/messenger/network/SetupDiscoverHermesDto;Z)Ljava/lang/String;
 PLcom/universal/messenger/diagnostics/ProductionReadinessKt;->hermesBridgeStatus(Lcom/universal/messenger/network/SetupDiscoverHermesDto;Z)Lcom/universal/messenger/diagnostics/ReadinessStatus;
@@ -24093,12 +24093,6 @@ SPLcom/universal/messenger/network/GatewayHttpClientFactory$$ExternalSyntheticLa
 Lcom/universal/messenger/network/GatewayHttpClientFactory$$ExternalSyntheticLambda2;
 SPLcom/universal/messenger/network/GatewayHttpClientFactory$$ExternalSyntheticLambda2;-><init>(Lcom/universal/messenger/network/GatewayAuthProvider;Ljava/lang/String;Lkotlinx/serialization/json/Json;)V
 SPLcom/universal/messenger/network/GatewayHttpClientFactory$$ExternalSyntheticLambda2;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
-Lcom/universal/messenger/network/MockStreamSource;
-SPLcom/universal/messenger/network/MockStreamSource;-><clinit>()V
-SPLcom/universal/messenger/network/MockStreamSource;-><init>(JJLkotlin/jvm/functions/Function0;)V
-SPLcom/universal/messenger/network/MockStreamSource;-><init>(JJLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-Lcom/universal/messenger/network/MockStreamSource$$ExternalSyntheticLambda0;
-SPLcom/universal/messenger/network/MockStreamSource$$ExternalSyntheticLambda0;-><init>()V
 PLcom/universal/messenger/network/SetupDiscoverHermesDto;-><clinit>()V
 PLcom/universal/messenger/network/SetupDiscoverHermesDto;-><init>(IZZZZLcom/universal/messenger/network/ConnectedAgentDto;Ljava/lang/String;Lkotlinx/serialization/internal/SerializationConstructorMarker;)V
 PLcom/universal/messenger/network/SetupDiscoverHermesDto;->getBridgeEnabled()Z
@@ -24130,8 +24124,6 @@ PLcom/universal/messenger/network/SetupDiscoverResponse$Companion;-><init>(Lkotl
 PLcom/universal/messenger/network/SetupDiscoverResponse$Companion;->serializer()Lkotlinx/serialization/KSerializer;
 Lcom/universal/messenger/network/StreamProcessor;
 SPLcom/universal/messenger/network/StreamProcessor;-><clinit>()V
-SPLcom/universal/messenger/network/StreamProcessor;-><init>(Lio/ktor/client/HttpClient;Lkotlinx/serialization/json/Json;Lcom/universal/messenger/network/StreamSourceMode;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/universal/messenger/network/MockStreamSource;)V
-SPLcom/universal/messenger/network/StreamProcessor;-><init>(Lio/ktor/client/HttpClient;Lkotlinx/serialization/json/Json;Lcom/universal/messenger/network/StreamSourceMode;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/universal/messenger/network/MockStreamSource;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 PLcom/universal/messenger/network/StreamProcessor;->access$getClient$p(Lcom/universal/messenger/network/StreamProcessor;)Lio/ktor/client/HttpClient;
 PLcom/universal/messenger/network/StreamProcessor;->access$retryGatewayUrls(Lcom/universal/messenger/network/StreamProcessor;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/universal/messenger/network/StreamProcessor;->candidateGatewayUrls(Ljava/lang/String;)Ljava/util/List;
@@ -24180,10 +24172,6 @@ Lcom/universal/messenger/network/StreamProcessor$retryGatewayUrls$1;
 PLcom/universal/messenger/network/StreamProcessor$retryGatewayUrls$1;-><init>(Lcom/universal/messenger/network/StreamProcessor;Lkotlin/coroutines/Continuation;)V
 PLcom/universal/messenger/network/StreamProcessor$retryGatewayUrls$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 Lcom/universal/messenger/network/StreamSource;
-Lcom/universal/messenger/network/StreamSourceMode;
-SPLcom/universal/messenger/network/StreamSourceMode;->$values()[Lcom/universal/messenger/network/StreamSourceMode;
-SPLcom/universal/messenger/network/StreamSourceMode;-><clinit>()V
-SPLcom/universal/messenger/network/StreamSourceMode;-><init>(Ljava/lang/String;I)V
 Lcom/universal/messenger/notifications/AwwalNotificationCenter;
 SPLcom/universal/messenger/notifications/AwwalNotificationCenter;-><clinit>()V
 SPLcom/universal/messenger/notifications/AwwalNotificationCenter;-><init>(Landroid/content/Context;)V
