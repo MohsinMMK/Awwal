@@ -70,6 +70,12 @@ export function registerMockAgentRoutes(app) {
     res.status(local.status).json(local.body);
   });
 
+  app.get('/api/mock-agents/:agentId/commands', (req, res) => {
+    const profile = mockAgentForRequest(req, res);
+    if (!profile) return;
+    res.json({ agentId: profile.agentId, commands: defaultCommandsForAgent(profile) });
+  });
+
   app.get('/api/mock-agents/:agentId/stream', async (req, res) => {
     const profile = mockAgentForRequest(req, res);
     if (!profile) return;
@@ -110,31 +116,24 @@ export function registerMockAgentRoutes(app) {
     }
 
     if (lowPrompt.includes('email') || lowPrompt.includes('receipt')) {
-      sendSSE(res, 'TEXT_FRAME', { text: `${agentName} found related workspace messages.` });
+      sendSSE(res, 'TEXT_FRAME', { text: `${agentName} returned a development-only connector result.` });
       await delay(250);
       sendSSE(res, 'THOUGHT_FRAME', {
         state: 'SUCCESS',
-        activity: 'Fetched workspace messages',
-        thought: 'The external agent streamed a Gmail-style card without exposing its private runtime.',
+        activity: 'Checked connector simulation',
+        thought: 'The development agent streamed a generic status widget.',
         connector: profile.type
       });
       await delay(250);
       sendSSE(res, 'UI_FRAME', {
-        cardId: `${profile.agentId}_gmail_list`,
+        cardId: `${profile.agentId}_connector_status`,
         schema: {
-          type: 'gmail_list',
+          type: 'status_banner',
           version: 1,
           payload: {
-            emails: [
-              {
-                sender: `${agentName} Workspace`,
-                avatar: agentName.slice(0, 1),
-                avatarColor: '#3B82F6',
-                subject: 'Connected agent receipt',
-                snippet: 'This card was returned by a connected Awwal-compatible agent.',
-                date: 'Now'
-              }
-            ]
+            title: 'Development connector result',
+            detail: 'No external workspace operation was performed.',
+            status: 'simulated'
           }
         }
       });

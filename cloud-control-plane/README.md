@@ -57,8 +57,9 @@ Bundled installs pin the official Hermes `v2026.7.7.2` multi-platform manifest a
 containers against the same `/srv/awwal/data/hermes` state:
 
 - `hermes` keeps the messaging/API gateway on the private Compose network.
-- `hermes-rpc` runs `hermes serve` on `127.0.0.1:9119` inside the Gateway container's network
-  namespace. It publishes no port and is reachable only as
+- A pinned Alpine `netns` container owns the loopback namespace and the host-only Gateway port.
+- `gateway` and `hermes-rpc` share that stable namespace; `hermes-rpc` runs `hermes serve` on
+  `127.0.0.1:9119`. It publishes no port and is reachable only as
   `ws://127.0.0.1:9119/api/ws` from Gateway.
 
 The installer creates a 256-bit dashboard session token in root-only
@@ -67,5 +68,6 @@ The installer creates a 256-bit dashboard session token in root-only
 requires an operator-supplied container-reachable RPC WebSocket URL and dashboard session token;
 installation fails closed when authenticated RPC readiness cannot be proven.
 
-`sudo awwal doctor`, update, rollback, and backup all verify or preserve the RPC sidecar. Backups
-stop `hermes-rpc` before the Gateway namespace and archive both Hermes state and `/etc/awwal`.
+`sudo awwal doctor`, update, rollback, and backup all verify or preserve the RPC sidecar. Installer
+resume migrates the legacy restart-sensitive `service:gateway` topology only after a timestamped
+backup and Compose validation.

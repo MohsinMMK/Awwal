@@ -16,8 +16,6 @@ import io.ktor.http.encodeURLPathPart
 import io.ktor.sse.ServerSentEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -271,12 +269,6 @@ data class AgentRunStatusDto(
     val updatedAt: String? = null
 )
 
-enum class StreamSourceMode {
-    LOCAL_MOCK,
-    GATEWAY_WITH_FALLBACK,
-    GATEWAY_STRICT
-}
-
 enum class GatewayProbeResult {
     ONLINE,
     UNAUTHENTICATED,
@@ -287,13 +279,26 @@ class StreamProcessor(
     private val client: HttpClient,
     private val streamClient: HttpClient = client,
     private val json: Json,
-    private val streamMode: StreamSourceMode = StreamSourceMode.LOCAL_MOCK,
     gatewayUrl: String = DEFAULT_GATEWAY_STREAM_URL,
     agentsUrl: String = DEFAULT_GATEWAY_AGENTS_URL,
     actionUrl: String = DEFAULT_GATEWAY_ACTION_URL,
     vaultBaseUrl: String = DEFAULT_GATEWAY_VAULT_URL,
-    private val fallbackSource: MockStreamSource = MockStreamSource(),
-    private val setupClient: HttpClient = GatewayHttpClientFactory.create(json = json)
+    private val setupClient: HttpClient = GatewayHttpClientFactory.create(json = json),
+    private val streamSourceFactory: (
+        client: HttpClient,
+        json: Json,
+        url: String,
+        agentId: String,
+        sessionId: String
+    ) -> StreamSource = { streamClient, streamJson, streamUrl, streamAgentId, streamSessionId ->
+        GatewaySseStreamSource(
+            client = streamClient,
+            json = streamJson,
+            url = streamUrl,
+            agentId = streamAgentId,
+            sessionId = streamSessionId
+        )
+    }
 ) {
     private var gatewayUrl: String = gatewayUrl
     private var agentsUrl: String = agentsUrl
@@ -404,36 +409,9 @@ class StreamProcessor(
         }
         throw lastError ?: IllegalStateException("Setup code is invalid or expired.")
     }
-    private val selectedMode: StreamSourceMode
-        get() = streamMode
-
-    /**
-     * Streams agent frames from deterministic local mock by default. Gateway SSE
-     * remains optional and degrades to the same local frame contract when unavailable.
-     */
+    /** Streams agent frames from the selected connected gateway agent. */
     fun streamAgentEvents(prompt: String, agentId: String = "hermes", sessionId: String = "default"): Flow<AgentFrame> {
-        val source: StreamSource = when (selectedMode) {
-            StreamSourceMode.LOCAL_MOCK -> fallbackSource
-            StreamSourceMode.GATEWAY_WITH_FALLBACK -> GatewaySseStreamSource(
-                client = streamClient,
-                json = json,
-                url = gatewayUrl,
-                agentId = agentId,
-                sessionId = sessionId,
-                fallback = fallbackSource,
-                strict = false
-            )
-            StreamSourceMode.GATEWAY_STRICT -> GatewaySseStreamSource(
-                client = streamClient,
-                json = json,
-                url = gatewayUrl,
-                agentId = agentId,
-                sessionId = sessionId,
-                fallback = fallbackSource,
-                strict = true
-            )
-        }
-        return source.stream(prompt)
+        return streamSourceFactory(streamClient, json, gatewayUrl, agentId, sessionId).stream(prompt)
     }
 
     suspend fun getAgentRunStatus(runId: String, agentId: String = "hermes"): AgentRunStatusDto {
@@ -443,8 +421,6 @@ class StreamProcessor(
             parameter("agentId", agentId)
         }.body()
     }
-
-    fun mockAgentEvents(prompt: String): Flow<AgentFrame> = fallbackSource.stream(prompt)
 
     suspend fun listConnectedAgents(): List<ConnectedAgentDto> =
         retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { url ->
@@ -778,12 +754,10 @@ internal class GatewaySseStreamSource(
     private val json: Json,
     private val url: String,
     private val agentId: String,
-    private val sessionId: String,
-    private val fallback: MockStreamSource,
-    private val strict: Boolean
+    private val sessionId: String
 ) : StreamSource {
     override fun stream(prompt: String): Flow<AgentFrame> {
-        val gatewayFlow = flow {
+        return flow {
             client.sse(
                 urlString = url,
                 request = {
@@ -798,16 +772,6 @@ internal class GatewaySseStreamSource(
                         emit(frame)
                     }
                 }
-            }
-        }
-
-        return if (strict) {
-            gatewayFlow
-        } else {
-            gatewayFlow.catch { error ->
-                error.rethrowIfCancellation()
-                Log.w("StreamProcessor", "Gateway stream unavailable; using local mock stream: ${error.message}")
-                emitAll(fallback.stream(prompt))
             }
         }
     }

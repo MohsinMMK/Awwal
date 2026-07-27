@@ -13,7 +13,7 @@ import org.junit.Test
 class ProductionReadinessTest {
     @Test
     fun reportContainsTwentySevenFeatures() {
-        val report = buildProductionReadinessReport(ChatUiState(), usesMockStreamFallback = false)
+        val report = buildProductionReadinessReport(ChatUiState())
         assertEquals(27, report.items.size)
     }
 
@@ -45,8 +45,7 @@ class ProductionReadinessTest {
                         capabilities = "chat"
                     )
                 )
-            ),
-            usesMockStreamFallback = false
+            )
         )
 
         val readyIds = report.items
@@ -64,7 +63,7 @@ class ProductionReadinessTest {
 
     @Test
     fun freeOnlyProfileSkipsPaidIntegrations() {
-        val report = buildProductionReadinessReport(ChatUiState(), usesMockStreamFallback = false)
+        val report = buildProductionReadinessReport(ChatUiState())
         val skipped = report.items.filter { it.status == ReadinessStatus.SkippedFree }.map { it.id }.toSet()
 
         assertEquals(4, report.skippedCount)
@@ -77,10 +76,9 @@ class ProductionReadinessTest {
     @Test
     fun offlineGatewayMarksReachabilityNeedsSetup() {
         val report = buildProductionReadinessReport(
-            uiState = ChatUiState(
+            ChatUiState(
                 gatewayConnectionStatus = GatewayConnectionStatus.Offline
-            ),
-            usesMockStreamFallback = false
+            )
         )
 
         val gateway = report.items.first { it.id == "gateway-reachable" }
@@ -88,13 +86,10 @@ class ProductionReadinessTest {
     }
 
     @Test
-    fun devMockFallbackMarksStrictStreamingInProgress() {
-        val report = buildProductionReadinessReport(
-            uiState = ChatUiState(),
-            usesMockStreamFallback = true
-        )
+    fun strictStreamingIsAlwaysReady() {
+        val report = buildProductionReadinessReport(ChatUiState())
 
         val streaming = report.items.first { it.id == "strict-streaming" }
-        assertEquals(ReadinessStatus.InProgress, streaming.status)
+        assertEquals(ReadinessStatus.Ready, streaming.status)
     }
 }

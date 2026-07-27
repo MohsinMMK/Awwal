@@ -72,8 +72,6 @@ data class ChatShellState(
     val activeAgentSubtitle: String,
     val messages: List<ChatMessageUi>,
     val timelineItems: List<ChatTimelineItem>,
-    val cardPayloads: List<JsonObject>,
-    val fileOcrPayload: JsonObject?,
     val offlineModeState: OfflineModeState,
     val noAgentSelectedState: NoAgentSelectedState?
 )
@@ -148,8 +146,6 @@ fun ChatUiState.toChatShellState(
             ?: "Connect an agent to start chatting",
         messages = orderedItems.mapNotNull { (it as? ChatTimelineItem.Bubble)?.message },
         timelineItems = orderedItems,
-        cardPayloads = emptyList(),
-        fileOcrPayload = null,
         offlineModeState = offlineModeState,
         noAgentSelectedState = if (activeAgent == null) NoAgentSelectedState() else null
     )
@@ -284,8 +280,6 @@ fun ChatIntegrationRoute(
         } else {
             "Connect an agent to message"
         },
-        cardPayloads = shellState.cardPayloads,
-        fileOcrPayload = shellState.fileOcrPayload,
         runActivity = uiState.runActivity,
         attachments = localAttachments,
         commands = uiState.activeAgentCommands,

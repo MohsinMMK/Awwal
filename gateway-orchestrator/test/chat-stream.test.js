@@ -184,8 +184,8 @@ test('chat action proxies to mock agent and returns success', async () => {
     },
     body: JSON.stringify({
       agentId: 'hermes',
-      action: 'summarize_email',
-      payload: { sender: 'Test Sender', subject: 'Test Subject' }
+      action: 'mock_test_action',
+      payload: { fixture: 'test' }
     })
   });
   assert.equal(response.status, 200);
@@ -203,7 +203,7 @@ test('chat action returns 404 for unknown agent', async () => {
     },
     body: JSON.stringify({
       agentId: 'nonexistent-agent',
-      action: 'summarize_email',
+      action: 'mock_test_action',
       payload: {}
     })
   });
@@ -217,7 +217,31 @@ test('chat action requires gateway auth', async () => {
   const response = await fetch(`${BASE_URL}/api/chat/action`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'summarize_email', payload: {} })
+    body: JSON.stringify({ action: 'mock_test_action', payload: {} })
   });
   assert.equal(response.status, 401);
+});
+
+test('unknown API routes return a stable JSON error with a request id', async () => {
+  const response = await fetch(`${BASE_URL}/api/not-a-route`, { headers: { Authorization: `Bearer ${API_KEY}` } });
+  assert.equal(response.status, 404);
+  const body = await response.json();
+  assert.equal(body.code, 'ROUTE_NOT_FOUND');
+  assert.equal(body.requestId, response.headers.get('x-request-id'));
+});
+
+test('malformed JSON returns a stable client error without parser details', async () => {
+  const response = await fetch(`${BASE_URL}/api/chat/action`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: '{"action":'
+  });
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.code, 'INVALID_JSON');
+  assert.equal(body.requestId, response.headers.get('x-request-id'));
+  assert.doesNotMatch(body.error, /syntax|position|token/i);
 });

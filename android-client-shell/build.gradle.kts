@@ -28,10 +28,6 @@ val cloudGoogleWebClientId = providers.gradleProperty("awwal.cloud.googleWebClie
     .getOrElse("")
 val updateFeedUrl = providers.gradleProperty("awwal.update.feedUrl")
     .getOrElse("https://updates.awwal.khanect.com/v1/android/stable.json")
-val mockStreamFallbackOverride = providers.gradleProperty("awwal.allowMockStreamFallback").orNull
-fun mockStreamFallbackValue(defaultValue: Boolean): String =
-    (mockStreamFallbackOverride?.toBooleanStrictOrNull() ?: defaultValue).toString()
-
 // Local: keystore.properties. CI: env vars written by android-release.yml.
 fun envOrProp(envName: String, propName: String): String? =
     System.getenv(envName)?.takeIf { it.isNotBlank() }
@@ -95,10 +91,8 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", mockStreamFallbackValue(defaultValue = true))
         }
         release {
-            buildConfigField("boolean", "AWWAL_ALLOW_MOCK_STREAM_FALLBACK", mockStreamFallbackValue(defaultValue = false))
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -212,10 +206,6 @@ dependencies {
     implementation("androidx.room:room-runtime:2.8.4")
     implementation("androidx.room:room-ktx:2.8.4")
     ksp("androidx.room:room-compiler:2.8.4")
-
-
-    // Coil (Image Loading)
-    implementation("io.coil-kt:coil-compose:2.7.0")
 
     // Debugging / Testing
     testImplementation("junit:junit:4.13.2")

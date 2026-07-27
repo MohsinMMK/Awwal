@@ -14,6 +14,7 @@ INSTALLER_SHA256=$CURRENT_INSTALLER_SHA256
 GATEWAY_IMAGE_DEFAULT=ghcr.io/mohsinmmk/awwal-gateway:83805dc1af3d333ea3699eb9946b2fe5f5a90545
 HERMES_IMAGE=nousresearch/hermes-agent@sha256:9c841866021c54c4596849f6135717e8a4d52ba510b7f52c50aef1de1a283973
 CADDY_IMAGE=caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+NETNS_IMAGE=alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
 CLI_SHA256=2793967d667982de6ca6c983ec00b236ab2c190d40e4535d9df2c4fe5ef03a97
 
 ENROLLMENT_TOKEN=
@@ -83,9 +84,9 @@ install_docker() {
 
 if ! command -v curl >/dev/null || ! command -v jq >/dev/null ||
    ! command -v openssl >/dev/null || ! command -v dig >/dev/null ||
-   ! command -v ss >/dev/null; then
+   ! command -v ss >/dev/null || ! command -v python3 >/dev/null; then
   apt-get update -qq
-  apt-get install -y ca-certificates curl jq openssl dnsutils iproute2
+  apt-get install -y ca-certificates curl jq openssl dnsutils iproute2 python3
 fi
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then install_docker; fi
 mkdir -p "$STACK" "$DATA/hermes" "$DATA/caddy/data" "$DATA/caddy/config" "$BACKUPS" "$ETC/identity"
@@ -102,11 +103,19 @@ if [[ $(readlink -f "$0") != $(readlink -f "$trusted_installer") ]]; then
   install -o root -g root -m 0755 "$0" "$trusted_installer"
 fi
 printf '%s  %s\n' "$INSTALLER_SHA256" "$trusted_installer" | sha256sum -c - >/dev/null
-cli_temp=$(mktemp)
-curl -fsSL "$CLOUD_URL/awwal-cli" -o "$cli_temp"
-printf '%s  %s\n' "$CLI_SHA256" "$cli_temp" | sha256sum -c -
-install -o root -g root -m 0755 "$cli_temp" /usr/local/bin/awwal
-rm -f "$cli_temp"
+trusted_cli="/usr/local/libexec/awwal-cli-$CLI_SHA256"
+if [[ -f "$trusted_cli" ]]; then
+  printf '%s  %s\n' "$CLI_SHA256" "$trusted_cli" | sha256sum -c - >/dev/null
+else
+  cli_temp=$(mktemp)
+  trap 'rm -f "$cli_temp"' EXIT
+  curl -fsSL "$CLOUD_URL/awwal-cli" -o "$cli_temp"
+  printf '%s  %s\n' "$CLI_SHA256" "$cli_temp" | sha256sum -c -
+  install -o root -g root -m 0755 "$cli_temp" "$trusted_cli"
+  rm -f "$cli_temp"
+  trap - EXIT
+fi
+install -o root -g root -m 0755 "$trusted_cli" /usr/local/bin/awwal
 
 authorized_post() (
   token=$1
@@ -225,6 +234,74 @@ fi
 
 CONFIGURED=0
 [[ -f "$ETC/gateway.env" && -f "$ETC/stack.env" && -f "$STACK/compose.yaml" ]] && CONFIGURED=1
+
+migrate_legacy_gateway_network_namespace() {
+  grep -Fq 'network_mode: "service:gateway"' "$STACK/compose.yaml" || return 0
+  migration_backup="$BACKUPS/netns-migration-$(date -u +%Y%m%dT%H%M%SZ)"
+  install -d -m 0700 "$migration_backup"
+  cp -a "$STACK/compose.yaml" "$ETC/stack.env" "$migration_backup/"
+  [[ ! -f "$STACK/Caddyfile" ]] || cp -a "$STACK/Caddyfile" "$migration_backup/"
+  grep -q '^NETNS_IMAGE=' "$ETC/stack.env" || printf 'NETNS_IMAGE=%s\n' "$NETNS_IMAGE" >> "$ETC/stack.env"
+
+  compose_candidate=$(mktemp "$STACK/compose.yaml.netns.XXXXXX")
+  python3 - "$STACK/compose.yaml" "$compose_candidate" <<'PY'
+import re
+import sys
+
+source, target = sys.argv[1:]
+with open(source, encoding="utf-8") as handle:
+    compose = handle.read()
+
+if 'network_mode: "service:gateway"' not in compose:
+    raise SystemExit("legacy shared network namespace was not found")
+if "\n  netns:\n" not in compose:
+    compose = compose.replace(
+        "services:\n  gateway:\n",
+        """services:
+  netns:
+    image: ${NETNS_IMAGE}
+    restart: unless-stopped
+    command: ["sh", "-c", "trap : TERM INT; sleep infinity & wait"]
+    ports: ["127.0.0.1:3000:3000"]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=1m"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+  gateway:
+""",
+        1,
+    )
+
+gateway = re.search(r"(?ms)^  gateway:\n.*?(?=^  [a-zA-Z0-9_-]+:\n)", compose)
+if gateway is None:
+    raise SystemExit("gateway service block was not found")
+gateway_block = re.sub(r'(?m)^    ports: \["127\.0\.0\.1:3000:3000"\]\n', "", gateway.group(0))
+if 'network_mode: "service:netns"' not in gateway_block:
+    gateway_block = gateway_block.replace(
+        "    init: true\n",
+        '    init: true\n    network_mode: "service:netns"\n',
+        1,
+    )
+compose = compose[:gateway.start()] + gateway_block + compose[gateway.end():]
+compose = compose.replace('network_mode: "service:gateway"', 'network_mode: "service:netns"')
+
+with open(target, "w", encoding="utf-8") as handle:
+    handle.write(compose)
+PY
+  docker compose --project-directory "$STACK" --env-file "$ETC/stack.env" \
+    -f "$compose_candidate" config --quiet
+  install -o root -g root -m 0600 "$compose_candidate" "$STACK/compose.yaml"
+  rm -f "$compose_candidate"
+  if [[ -f "$STACK/Caddyfile" ]]; then
+    sed -i 's/reverse_proxy gateway:3000/reverse_proxy netns:3000/' "$STACK/Caddyfile"
+  fi
+  echo "Migrated the restart-sensitive shared Gateway namespace. Backup: $migration_backup"
+}
+
+if (( CONFIGURED )); then
+  migrate_legacy_gateway_network_namespace
+fi
+
 if (( ! CONFIGURED )); then
 PROXY_MODE=managed
 if ss -ltnH | awk '{print $4}' | grep -Eq ':(80|443)$'; then PROXY_MODE=external; fi
@@ -294,6 +371,7 @@ cat > "$ETC/stack.env" <<EOF
 AWWAL_GATEWAY_IMAGE=${AWWAL_GATEWAY_IMAGE:-$GATEWAY_IMAGE_DEFAULT}
 HERMES_IMAGE=$HERMES_IMAGE
 CADDY_IMAGE=$CADDY_IMAGE
+NETNS_IMAGE=$NETNS_IMAGE
 DOMAIN=$DOMAIN
 MODE=$MODE
 PROXY_MODE=$PROXY_MODE
@@ -303,12 +381,21 @@ chmod 600 "$ETC/stack.env"
 cat > "$STACK/compose.yaml" <<'YAML'
 name: awwal
 services:
+  netns:
+    image: ${NETNS_IMAGE}
+    restart: unless-stopped
+    command: ["sh", "-c", "trap : TERM INT; sleep infinity & wait"]
+    ports: ["127.0.0.1:3000:3000"]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=1m"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
   gateway:
     image: ${AWWAL_GATEWAY_IMAGE}
     restart: unless-stopped
     init: true
+    network_mode: "service:netns"
     env_file: /etc/awwal/gateway.env
-    ports: ["127.0.0.1:3000:3000"]
     volumes:
       - /srv/awwal/data/gateway:/var/lib/awwal
       - /etc/awwal/identity:/run/awwal-identity:ro
@@ -354,7 +441,7 @@ if [[ "$MODE" == bundled ]]; then
     restart: unless-stopped
     command: ["serve", "--host", "127.0.0.1", "--port", "9119"]
     env_file: /etc/awwal/hermes-rpc.env
-    network_mode: "service:gateway"
+    network_mode: "service:netns"
     volumes: ["/srv/awwal/data/hermes:/opt/data"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9119/api/status"]
@@ -378,7 +465,7 @@ if [[ "$PROXY_MODE" == managed ]]; then
       - /srv/awwal/stack/Caddyfile:/etc/caddy/Caddyfile:ro
       - /srv/awwal/data/caddy/data:/data
       - /srv/awwal/data/caddy/config:/config
-    depends_on: [gateway]
+    depends_on: [netns]
     mem_limit: 256m
     pids_limit: 128
     security_opt: ["no-new-privileges:true"]
@@ -386,7 +473,7 @@ YAML
   cat > "$STACK/Caddyfile" <<EOF
 $DOMAIN {
   encode zstd gzip
-  reverse_proxy gateway:3000
+  reverse_proxy netns:3000
 }
 EOF
 else

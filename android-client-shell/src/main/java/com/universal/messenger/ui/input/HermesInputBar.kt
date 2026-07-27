@@ -368,7 +368,6 @@ fun HermesInputBar(
                 Text("$agentLabel commands", style = MaterialTheme.typography.titleMedium)
                 visibleCommands.forEach { command ->
                     ListItem(
-                        headlineContent = { Text(command.label) },
                         supportingContent = {
                             Text(
                                 listOfNotNull(
@@ -386,9 +385,11 @@ fun HermesInputBar(
                                 selectedCommandId = command.id
                                 updateDraft(command.prompt)
                                 closeTools()
-                            },
+                        },
                         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent)
-                    )
+                    ) {
+                        Text(command.label)
+                    }
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }

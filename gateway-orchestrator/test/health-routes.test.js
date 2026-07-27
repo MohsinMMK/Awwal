@@ -36,7 +36,7 @@ test('readyz reports initialized storage and healthy enabled bridges', async () 
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       status: 'ready',
-      checks: { store: true, hermes: true, openclaw: true }
+      checks: { draining: true, store: true, hermes: true, openclaw: true }
     });
   } finally {
     server.close();
@@ -50,8 +50,32 @@ test('readyz returns 503 when storage or an enabled bridge is unavailable', asyn
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), {
       status: 'not_ready',
-      checks: { store: false, hermes: false, openclaw: true }
+      checks: { draining: true, store: false, hermes: false, openclaw: true }
     });
+  } finally {
+    server.close();
+  }
+});
+
+test('readyz returns 503 while the gateway is draining', async () => {
+  let draining = false;
+  const app = express();
+  registerHealthRoutes(app, {
+    config: {
+      hermesBridge: { enabled: false },
+      openclawBridge: { enabled: false }
+    },
+    getStore: () => ({ kind: 'json' }),
+    isDraining: () => draining,
+    fetchWithTimeout: async () => ({ ok: true })
+  });
+  const server = app.listen(0);
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    draining = true;
+    const response = await fetch(`${baseUrl}/readyz`);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).checks.draining, false);
   } finally {
     server.close();
   }

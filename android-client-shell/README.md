@@ -53,7 +53,7 @@ Production distribution is a **signed release** APK on GitHub Releases (tag `v*`
 
 ## Capabilities
 
-- Room-backed conversations, inbox summaries, and per-agent runtime capability model (schema 8, gateway-scoped)
+- Room-backed conversations, inbox summaries, and per-agent runtime capability model (schema 10, gateway-scoped)
 - Keystore-encrypted gateway key storage
 - Setup QR/deep-link parsing and CameraX + ML Kit scanning
 - Ktor SSE streaming through gateway

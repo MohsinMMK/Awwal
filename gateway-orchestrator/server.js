@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import crypto from 'node:crypto';
+import http from 'node:http';
 import https from 'node:https';
 import { config, validateRuntimeConfig } from './config.js';
 import { loadTlsOptions } from './lib/tls.js';
@@ -36,11 +38,13 @@ import { registerHealthRoutes } from './lib/healthRoutes.js';
 import { createPairingGrantVerifier } from './lib/pairingGrantVerifier.js';
 import { registerDeviceRoutes } from './routes/devices.js';
 import { startGatewayHeartbeat } from './lib/heartbeat.js';
+import { attachmentStore } from './lib/attachmentStore.js';
 
 const app = express();
 app.disable('x-powered-by');
 const PORT = config.port;
 const REQUEST_TIMEOUT_MS = config.requestTimeoutMs;
+let draining = false;
 
 if (config.trustProxy) {
   app.set('trust proxy', 1);
@@ -55,6 +59,14 @@ app.use(cors({
     callback(null, isTrustedOrigin(origin));
   }
 }));
+app.use((req, res, next) => {
+  const providedRequestId = String(req.get('x-request-id') || '').trim();
+  req.awwalRequestId = /^[A-Za-z0-9._:-]{8,128}$/.test(providedRequestId)
+    ? providedRequestId
+    : crypto.randomUUID();
+  res.setHeader('X-Request-Id', req.awwalRequestId);
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 app.use('/api/setup', (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -66,7 +78,7 @@ app.use('/api/', authRateLimiter);
 app.use((req, res, next) => {
   const authPresent = Boolean(req.get('authorization'));
   console.log(
-    `[${new Date().toISOString()}] ${req.method} ${req.path}${authPresent ? ' auth=present' : ''}`
+    `[${new Date().toISOString()}] requestId=${req.awwalRequestId} ${req.method} ${req.path}${authPresent ? ' auth=present' : ''}`
   );
   next();
 });
@@ -74,6 +86,7 @@ app.use((req, res, next) => {
 registerHealthRoutes(app, {
   config,
   getStore: () => pairingStore,
+  isDraining: () => draining,
   fetchWithTimeout
 });
 
@@ -134,15 +147,45 @@ const mountedBridges = mountAgentBridges(app, {
   openclaw: config.openclawBridge
 });
 
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    error: 'Route not found.',
+    code: 'ROUTE_NOT_FOUND',
+    requestId: req.awwalRequestId
+  });
+});
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  const isInvalidJson = error?.type === 'entity.parse.failed';
+  const status = isInvalidJson ? 400 : 500;
+  console.error(
+    `[Gateway] requestId=${req.awwalRequestId || 'unassigned'} request failed error=${error?.name || 'Error'}`
+  );
+  return res.status(status).json({
+    success: false,
+    error: isInvalidJson ? 'Request body must contain valid JSON.' : 'Internal gateway error.',
+    code: isInvalidJson ? 'INVALID_JSON' : 'INTERNAL_ERROR',
+    requestId: req.awwalRequestId
+  });
+});
+
 const startGateway = async () => {
   validateRuntimeConfig();
   await loadPersistentStore();
   seedDevAgents();
   seedBridgeAgents();
-  startGatewayHeartbeat({
+  const heartbeat = startGatewayHeartbeat({
     config,
     isPaired: () => Array.from(db.devices.values()).some((device) => !device.revokedAt)
   });
+  const attachmentCleanup = setInterval(() => {
+    attachmentStore.deleteExpired(config.attachmentUpload.ttlMs).catch((error) => {
+      console.warn(`[attachments] Cleanup failed: ${error?.name || 'Error'}`);
+    });
+  }, Math.max(Math.min(config.attachmentUpload.ttlMs, 60 * 60 * 1000), 60_000));
+  attachmentCleanup.unref?.();
 
   const tlsOptions = loadTlsOptions();
   const scheme = tlsOptions ? 'https' : 'http';
@@ -160,12 +203,43 @@ const startGateway = async () => {
     console.log(`====================================================`);
   };
 
-  if (tlsOptions) {
-    https.createServer(tlsOptions, app).listen(PORT, '0.0.0.0', onReady);
-  } else {
-    // Bind all interfaces so Android emulators can reach the host via 10.0.2.2.
-    app.listen(PORT, '0.0.0.0', onReady);
-  }
+  const server = tlsOptions ? https.createServer(tlsOptions, app) : http.createServer(app);
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
+  server.listen(PORT, '0.0.0.0', onReady);
+
+  let shutdownStarted = false;
+  const shutdown = async (signal) => {
+    if (shutdownStarted) return;
+    shutdownStarted = true;
+    draining = true;
+    console.log(`[Gateway] ${signal} received; draining connections.`);
+    heartbeat?.stop();
+    clearInterval(attachmentCleanup);
+
+    const forceClose = setTimeout(() => {
+      console.warn('[Gateway] Graceful shutdown timed out; closing remaining connections.');
+      server.closeAllConnections?.();
+    }, 10_000);
+    forceClose.unref?.();
+
+    try {
+      await Promise.allSettled(mountedBridges.map((bridge) => bridge.close?.()));
+      await persistAuthState();
+      await new Promise((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+        server.closeIdleConnections?.();
+      });
+      await pairingStore?.close?.();
+      clearTimeout(forceClose);
+      console.log('[Gateway] Shutdown complete.');
+      process.exitCode = 0;
+    } catch (error) {
+      console.error(`[Gateway] Shutdown failed error=${error?.name || 'Error'}`);
+      process.exitCode = 1;
+    }
+  };
+  process.once('SIGTERM', () => void shutdown('SIGTERM'));
+  process.once('SIGINT', () => void shutdown('SIGINT'));
 };
 
 startGateway().catch((error) => {

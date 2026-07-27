@@ -4,6 +4,9 @@
   "description": "Awwal Gateway — auth, setup, agent registry, SSE streaming, and bridge adapters for Hermes/OpenClaw to the Android client. Mock agents are opt-in via ENABLE_MOCK_AGENTS.",
   "main": "server.js",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
@@ -11,7 +14,7 @@
   },
   "dependencies": {
     "cors": "^2.8.5",
-    "express": "^4.19.2",
+    "express": "^5.2.1",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.1.0",
     "pg": "^8.16.3",

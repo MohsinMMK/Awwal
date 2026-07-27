@@ -110,7 +110,7 @@ fi
 
 probe_sse "budget" "UI_FRAME" || true
 probe_sse "itinerary" "map_itinerary" || true
-probe_sse "email" "gmail_list" || true
+probe_sse "email" "status_banner" || true
 probe_sse "help me find a flight" "UI_FRAME" || true
 
 SERIAL=""

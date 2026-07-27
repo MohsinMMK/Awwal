@@ -59,8 +59,7 @@ class ChatAttachmentCapabilityTest {
                 json = Json { ignoreUnknownKeys = true }
             ),
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
-            chatDao = dao,
-            usesMockStreamFallback = false
+            chatDao = dao
         )
 
         waitForCondition { viewModel.uiState.value.availableAgents.any { it.agentId == "hermes" } }
@@ -94,8 +93,7 @@ class ChatAttachmentCapabilityTest {
                 client = HttpClient(MockEngine { respond("{}") }),
                 json = Json { ignoreUnknownKeys = true }
             ),
-            gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
-            usesMockStreamFallback = false
+            gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider()
         )
 
         viewModel.handleIntent(

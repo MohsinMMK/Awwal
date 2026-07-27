@@ -80,7 +80,7 @@ test('Hermes fails closed when native RPC is not configured', async () => {
   assert.equal(manifest.status, 200);
   const payload = await manifest.json();
   assert.deepEqual(payload.commands, []);
-  assert.match(payload.statusDetail, /HERMES_RPC_URL/);
+  assert.equal(payload.statusDetail, 'Live manifest probe failed.');
 
   const stream = await fetch(`${unconfiguredHermesApp.baseUrl}/stream?prompt=hi&sessionId=s1`, {
     headers: { Authorization: `Bearer ${BRIDGE_KEY}` }
@@ -97,4 +97,37 @@ test('unrelated OpenClaw bridge remains OpenAI-compatible', async () => {
   assert.equal(response.status, 200);
   const frames = await collectSseFrames(response);
   assert.ok(frames.some((frame) => frame.type === 'TEXT_FRAME' && frame.payload.text.includes('Hello from OpenClaw')));
+});
+
+test('OpenClaw does not advertise or fabricate unsupported actions and commands', async () => {
+  const manifestResponse = await fetch(`${openclawApp.baseUrl}/manifest`, {
+    headers: { Authorization: `Bearer ${BRIDGE_KEY}` }
+  });
+  assert.equal(manifestResponse.status, 200);
+  const manifest = await manifestResponse.json();
+  assert.equal(manifest.runtimeCapabilities.actions, false);
+  assert.equal(manifest.runtimeCapabilities.commands, false);
+  assert.deepEqual(manifest.commands, []);
+
+  const actionResponse = await fetch(`${openclawApp.baseUrl}/action`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${BRIDGE_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ action: 'book_flight', payload: {} })
+  });
+  assert.equal(actionResponse.status, 501);
+  assert.equal((await actionResponse.json()).success, false);
+
+  const commandResponse = await fetch(`${openclawApp.baseUrl}/commands/execute`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${BRIDGE_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ command: 'start', rawText: '/start' })
+  });
+  assert.equal(commandResponse.status, 404);
+  assert.equal((await commandResponse.json()).success, false);
 });

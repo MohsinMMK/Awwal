@@ -111,7 +111,7 @@ jobs:
           test "$expected" = "$actual"
 
   android:
-    name: Android unit tests + debug build
+    name: Android tests + debug/release builds
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -130,8 +130,11 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4.0.1
 
-      - name: Test, lint, and build debug APK
-        run: ./gradlew testDebug lintDebug assembleDebug --no-daemon
+      - name: Test, lint, and build debug plus release APKs
+        run: ./gradlew testDebug lintDebug assembleDebug assembleRelease --no-daemon
+
+      - name: Verify release shrinker and baseline-profile structure
+        run: ../scripts/verify-android-release-structure.sh
 
   integration:
     name: Gateway smoke (test.sh)

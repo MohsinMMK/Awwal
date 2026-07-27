@@ -38,7 +38,6 @@ import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
 import com.universal.messenger.ui.states.OfflineModeBanner
 import com.universal.messenger.ui.motion.HermesTimelineMotionItem
 import com.universal.messenger.ui.theme.LocalHermesTokens
-import kotlinx.serialization.json.JsonObject
 
 @Composable
 fun ChatTimeline(
@@ -46,9 +45,6 @@ fun ChatTimeline(
     listState: LazyListState,
     modifier: Modifier = Modifier,
     timelineItems: List<ChatTimelineItem> = messages.toBubbleTimelineItems(),
-    flightPayload: JsonObject? = null,
-    cardPayloads: List<JsonObject> = emptyList(),
-    fileOcrPayload: JsonObject? = null,
     runActivity: RunActivityUiState? = null,
     isRunPolling: Boolean = false,
     streamingState: StreamingState = StreamingState.Idle,
@@ -179,33 +175,6 @@ fun ChatTimeline(
                         onDeleteMessage = onDeleteMessage,
                         onCopied = onCopied
                     )
-                }
-            }
-
-            val timelineCards = buildList {
-                flightPayload?.let { add(it) }
-                addAll(cardPayloads)
-            }
-            itemsIndexed(
-                items = timelineCards,
-                key = { index, schema -> "sdui-card-$index-${schema.hashCode()}" }
-            ) { _, schema ->
-                timelineItem {
-                    GenerativeUiRenderer(
-                        schema = schema,
-                        onActionClick = onUiAction
-                    )
-                }
-            }
-
-            fileOcrPayload?.let { schema ->
-                item(key = "file-ocr-card") {
-                    timelineItem {
-                        GenerativeUiRenderer(
-                            schema = schema,
-                            onActionClick = onUiAction
-                        )
-                    }
                 }
             }
 

@@ -49,27 +49,3 @@ data class CommandCompletionUi(
     val display: String,
     val description: String = ""
 )
-
-val HermesMockAttachments = listOf(
-    InputAttachment(
-        id = "receipt_snapshot",
-        displayName = "receipt_snapshot.jpg",
-        type = InputAttachmentType.Image,
-        sizeLabel = "2.4 MB",
-        statusLabel = "OCR ready"
-    ),
-    InputAttachment(
-        id = "briefing_pdf",
-        displayName = "briefing.pdf",
-        type = InputAttachmentType.Pdf,
-        sizeLabel = "840 KB",
-        statusLabel = "Parsed"
-    ),
-    InputAttachment(
-        id = "expense_breakdown",
-        displayName = "expense_breakdown.xlsx",
-        type = InputAttachmentType.Sheet,
-        sizeLabel = "128 KB",
-        statusLabel = "Ready"
-    )
-)

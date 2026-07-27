@@ -21,6 +21,7 @@ const probeBridge = async (name, bridge, fetchWithTimeout, hermesRpcProbe) => {
 export function registerHealthRoutes(app, {
   config,
   getStore,
+  isDraining = () => false,
   fetchWithTimeout,
   hermesRpcProbe = probeHermesRpcReady
 }) {
@@ -30,6 +31,7 @@ export function registerHealthRoutes(app, {
 
   app.get('/readyz', async (_req, res) => {
     const checks = {
+      draining: !isDraining(),
       store: Boolean(getStore()?.kind)
     };
 

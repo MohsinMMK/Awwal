@@ -7,8 +7,8 @@ const DEFAULT_RUNTIME_CAPABILITIES = {
   runs: false,
   runEventsSse: false,
   runStop: false,
-  commands: true,
-  actions: true,
+  commands: false,
+  actions: false,
   approvals: false,
   sessions: false,
   toolProgress: true,
@@ -21,10 +21,7 @@ const DEFAULT_RUNTIME_CAPABILITIES = {
   source: 'bridge'
 };
 
-const DEFAULT_COMMANDS = [
-  { name: 'help', description: 'Show OpenClaw commands', args: [], scope: ['chat'] },
-  { name: 'start', description: 'Start or reset OpenClaw', args: [], scope: ['chat'] }
-];
+const DEFAULT_COMMANDS = [];
 
 export function createOpenclawBridge({
   bridgeKey,

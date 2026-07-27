@@ -52,7 +52,6 @@ class ChatViewModel(
     private val gatewayPreferences: GatewayPreferences? = null,
     private val defaultGatewayBaseUrl: String = "",
     private val defaultGatewayApiKey: String = "",
-    private val usesMockStreamFallback: Boolean = false,
     private val retryScheduler: ((messageId: Int, gatewayBaseUrl: String, gatewayConfigId: String) -> Unit)? = null,
     private val retryWorkCanceller: (suspend (messageId: Int) -> Unit)? = null,
     private val onGatewayChanged: (suspend () -> Unit)? = null,
@@ -220,8 +219,7 @@ class ChatViewModel(
                 defaultGatewayBaseUrl = resolvedDefaultGatewayBaseUrl,
                 gatewayBaseUrl = resolvedDefaultGatewayBaseUrl,
                 defaultGatewayApiKey = defaultGatewayApiKey,
-                gatewayApiKey = defaultGatewayApiKey,
-                usesMockStreamFallback = usesMockStreamFallback
+                gatewayApiKey = defaultGatewayApiKey
             )
         }
         composerDraftStore?.let { store ->
@@ -282,14 +280,12 @@ class ChatViewModel(
             viewModelScope.launch {
                 launch {
                     gatewayConfigIdFlow.filterNotNull().collectLatest { gatewayConfigId ->
-                        if (!usesMockStreamFallback) {
-                            dao.getDevMockAgentIds(gatewayConfigId).forEach { agentId ->
-                                cancelPendingRetryWork(
-                                    dao.getPendingMessageIdsForAgent(gatewayConfigId, agentId)
-                                )
-                            }
-                            dao.deleteDevMockAgents(gatewayConfigId)
+                        dao.getDevMockAgentIds(gatewayConfigId).forEach { agentId ->
+                            cancelPendingRetryWork(
+                                dao.getPendingMessageIdsForAgent(gatewayConfigId, agentId)
+                            )
                         }
+                        dao.deleteDevMockAgents(gatewayConfigId)
                         dao.getAgents(gatewayConfigId).collect { agents ->
                             if (gatewayConfigId != installedGatewayConfigId) return@collect
                             val legacySeedAgents = agents.filter { it.isLegacyDevSeed() }
@@ -634,13 +630,7 @@ class ChatViewModel(
                     dao.getPendingMessageIdsForAgent(gatewayConfigId, agentId)
                 )
                 if (revision != gatewayConfigRevision) return@launchConnectionScoped
-                try {
-                    streamProcessor.deleteAgent(agentId)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    if (!usesMockStreamFallback) throw error
-                }
+                streamProcessor.deleteAgent(agentId)
                 if (revision != gatewayConfigRevision) return@launchConnectionScoped
                 dao.deleteAgentData(gatewayConfigId, agentId)
                 if (revision != gatewayConfigRevision) return@launchConnectionScoped
@@ -908,7 +898,7 @@ class ChatViewModel(
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 if (!gatewayCommitCompleted) {
                     if (previousPersistedConfig != null) {
-                        gatewayPreferences?.restoreConnectionConfig(previousPersistedConfig)
+                        gatewayPreferences.restoreConnectionConfig(previousPersistedConfig)
                     }
                     gatewayConfigurationReady = !isInitialHydration
                     gatewayConfigIdFlow.value = installedGatewayConfigId.takeUnless { isInitialHydration }
@@ -1731,7 +1721,6 @@ class ChatViewModel(
                 return@launch
             }
             if (
-                !usesMockStreamFallback &&
                 dao !== NoOpChatDao &&
                 _uiState.value.availableAgents.none { it.agentId == message.agentId }
             ) {
@@ -1798,7 +1787,7 @@ class ChatViewModel(
         val gatewayConfigId = installedGatewayConfigId
         viewModelScope.launch {
             val run = chatDao.getAgentRunForMessage(messageId, gatewayConfigId)
-            if (run?.runId.isNullOrBlank() || run?.phase != "RECONNECTING") {
+            if (run?.runId.isNullOrBlank() || run.phase != "RECONNECTING") {
                 _uiState.update { it.copy(error = "This run is no longer waiting to reconnect.") }
                 return@launch
             }
@@ -1860,7 +1849,6 @@ class ChatViewModel(
 
     private fun shouldUseNativeHermesSessions(agentId: String): Boolean =
         agentId == HERMES_AGENT_ID &&
-            !usesMockStreamFallback &&
             _uiState.value.availableAgents.runtimeCapabilitiesFor(agentId).sessions
 
     private fun prepareFreshNativeHermesSession(afterCreate: (HermesSessionDto) -> Unit) {
@@ -1950,7 +1938,7 @@ class ChatViewModel(
             var terminalRunPhase: String? = null
             var lastUiFlushAt = 0L
             var lastPersistenceFlushAt = 0L
-            if (!usesMockStreamFallback && attachments.isNotEmpty() && prompt.isBlank()) {
+            if (attachments.isNotEmpty() && prompt.isBlank()) {
                 val attachmentNotice = "Attachments are not uploaded to the connected agent yet. Add message text or wait for gateway upload support."
                 if (chatDao !== NoOpChatDao) {
                     val timestamp = System.currentTimeMillis()
@@ -3076,7 +3064,7 @@ class ChatViewModel(
                             } else {
                                 "Run continues on the VPS"
                             },
-                            activityStepsJson = ledgerRun?.activityStepsJson.orEmpty().ifBlank { "[]" },
+                            activityStepsJson = ledgerRun.activityStepsJson.ifBlank { "[]" },
                             partialResponse = partialText,
                             terminalError = null,
                             updatedAt = cancellationTimestamp
@@ -3411,11 +3399,7 @@ class ChatViewModel(
             } catch (e: Exception) {
                 if (gatewayRevision != gatewayConfigRevision) return@launchConnectionScoped
                 onFailure?.invoke(e.message ?: "Action request failed")
-                val fallbackText = if (usesMockStreamFallback) {
-                    "Action '$action' queued in local mock mode. Gateway unavailable: ${e.message}"
-                } else {
-                    "Connected agent action '$action' failed: ${e.message}"
-                }
+                val fallbackText = "Connected agent action '$action' failed."
                 if (isApprovalResponse) {
                     _uiState.update { state ->
                         if (
@@ -3453,7 +3437,7 @@ class ChatViewModel(
                         ) return@update state
                         state.copy(
                             isLoading = false,
-                            error = if (usesMockStreamFallback) "Gateway action fallback used: ${e.message}" else "Connected agent action failed: ${e.message}"
+                            error = "Connected agent action failed."
                         )
                     }
                 } else {
@@ -3466,7 +3450,7 @@ class ChatViewModel(
                         ) return@update state
                         state.copy(
                             isLoading = false,
-                            error = if (usesMockStreamFallback) "Gateway action fallback used: ${e.message}" else "Connected agent action failed: ${e.message}",
+                            error = "Connected agent action failed.",
                             messages = state.messages + ChatMessage.AgentText(fallbackText)
                         )
                     }
@@ -3758,7 +3742,7 @@ class ChatViewModel(
         if (!requireStableGateway()) return false
         val state = _uiState.value
         if (state.availableAgents.any { it.agentId == state.activeAgentId }) return true
-        if (usesMockStreamFallback || chatDao === NoOpChatDao) return true
+        if (chatDao === NoOpChatDao) return true
         _uiState.update { it.copy(error = "Connect an agent before sending a message.") }
         return false
     }
@@ -3919,96 +3903,6 @@ class ChatViewModel(
 
     }
 }
-
-private fun HermesSessionMessageDto.toChatMessageEntity(
-    gatewayConfigId: String,
-    agentId: String,
-    sessionId: String,
-    fallbackTimestamp: Long
-): ChatMessageEntity? {
-    val stableId = id.trim().takeIf { it.isNotEmpty() } ?: return null
-    val content = text.trim().takeIf { it.isNotEmpty() } ?: return null
-    val sender = when (role.trim().lowercase()) {
-        "user", "human" -> "USER"
-        "command" -> "COMMAND"
-        else -> "AGENT"
-    }
-    return ChatMessageEntity(
-        gatewayConfigId = gatewayConfigId,
-        agentId = agentId,
-        sessionId = sessionId,
-        senderType = sender,
-        textContent = content,
-        cardId = null,
-        cardSchema = null,
-        timestamp = createdAt.remoteTimestampOrNull() ?: fallbackTimestamp,
-        deliveryStatus = "sent",
-        remoteMessageId = stableId
-    )
-}
-
-private fun JsonElement?.remoteTimestampOrNull(): Long? {
-    val raw = this?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return raw.toLongOrNull()
-        ?: runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrNull()
-}
-
-private fun AgentEntity.isLegacyDevSeed(): Boolean =
-    endpoint == "http://10.0.2.2:3000/api/mock-agents/$agentId" &&
-        agentId in setOf("hermes", "openclaw", "aether")
-
-private val RuntimeCapabilityJson = kotlinx.serialization.json.Json {
-    ignoreUnknownKeys = true
-    coerceInputValues = true
-}
-
-private fun List<AgentEntity>.runtimeCapabilitiesFor(agentId: String): AgentRuntimeCapabilities =
-    firstOrNull { it.agentId == agentId }?.toRuntimeCapabilities() ?: AgentRuntimeCapabilities()
-
-private fun AgentEntity.toRuntimeCapabilities(): AgentRuntimeCapabilities =
-    AgentRuntimeCapabilities.decodeOrLegacy(
-        rawJson = runtimeCapabilitiesJson,
-        capabilities = capabilities.split(',').map { it.trim() }.filter { it.isNotBlank() },
-        json = RuntimeCapabilityJson
-    )
-
-private fun ConnectedAgentDto.toAgentEntity(gatewayConfigId: String): AgentEntity = AgentEntity(
-    gatewayConfigId = gatewayConfigId,
-    agentId = agentId,
-    name = name,
-    avatarUrl = avatarUrl,
-    description = description,
-    endpoint = endpoint,
-    agentType = type,
-    status = status,
-    capabilities = capabilities.joinToString(","),
-    runtimeCapabilitiesJson = RuntimeCapabilityJson.encodeToString(runtimeCapabilities.takeIf { it != AgentRuntimeCapabilities() }
-        ?: AgentRuntimeCapabilities.fromCapabilities(capabilities, source = "legacy")),
-    validatedAt = System.currentTimeMillis()
-)
-
-private fun List<AgentCommandDto>.toInputCommandChips(): List<InputCommandChip> =
-    map { command ->
-        InputCommandChip(
-            id = "slash_${command.name}",
-            label = "/${command.name}",
-            prompt = "/${command.name}",
-            description = command.description,
-            slashName = command.name,
-            category = command.category,
-            aliases = command.aliases,
-            surface = command.surface,
-            risk = command.risk,
-            args = command.args.map { arg ->
-                CommandArgSpec(
-                    name = arg.name,
-                    description = arg.description,
-                    type = arg.type,
-                    required = arg.required
-                )
-            }
-        )
-    }
 
 internal fun appendTextFrameChunk(buffer: StringBuilder, chunk: String): String {
     buffer.append(chunk)

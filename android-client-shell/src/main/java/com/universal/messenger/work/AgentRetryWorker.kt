@@ -27,7 +27,6 @@ import com.universal.messenger.network.GatewayConnectionIdentity
 import com.universal.messenger.network.GatewayHttpClientFactory
 import com.universal.messenger.network.GatewayUrlPolicy
 import com.universal.messenger.network.StreamProcessor
-import com.universal.messenger.network.StreamSourceMode
 import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.updater.UpdatePreferences
@@ -140,7 +139,6 @@ class AgentRetryWorker(
             client = ordinaryClient,
             streamClient = workerStreamClient,
             json = json,
-            streamMode = StreamSourceMode.GATEWAY_STRICT,
             gatewayUrl = endpoints.streamUrl,
             agentsUrl = endpoints.agentsUrl,
             actionUrl = endpoints.actionUrl,

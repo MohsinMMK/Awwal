@@ -84,7 +84,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       res.json({
         ...baseManifest(),
         runtimeCapabilities: { ...runtimeCapabilities, source: 'bridge-fallback' },
-        statusDetail: error.message || 'Live manifest probe failed.'
+        statusDetail: 'Live manifest probe failed.'
       });
     }
   });
@@ -166,8 +166,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       );
 
       if (!response.ok || !response.body) {
-        const errorText = await response.text().catch(() => '');
-        throw new Error(`${name} upstream returned HTTP ${response.status}. ${errorText}`.trim());
+        throw new Error(`${name} upstream returned HTTP ${response.status}.`);
       }
 
       emit.thought('RUNNING', runningThought.activity, runningThought.thought);
@@ -213,14 +212,21 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       emit.thought('SUCCESS', successThought.activity, successThought.thought);
       res.end();
     } catch (error) {
+      console.error(
+        `[Bridge] requestId=${req.awwalRequestId || 'unknown'} stream failed agent=${agentId} error=${error?.name || 'Error'}`
+      );
       sendSSE(res, 'THOUGHT_FRAME', {
         state: 'FAILED',
         activity: `${name} stream failed`,
-        thought: error.message || `Unable to reach ${name} upstream.`,
-        connector
+        thought: `Unable to reach ${name} upstream.`,
+        connector,
+        code: 'AGENT_STREAM_FAILED',
+        requestId: req.awwalRequestId
       });
       sendSSE(res, 'TEXT_FRAME', {
-        text: `${name} could not respond: ${error.message || 'unknown error'}`
+        text: `${name} could not respond. Try again.`,
+        code: 'AGENT_STREAM_FAILED',
+        requestId: req.awwalRequestId
       });
       res.end();
     }
@@ -254,12 +260,22 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
         const result = await executeAction({ action, payload, sessionId, body: req.body || {} });
         return res.status(result.status || 200).json(result.body || result);
       } catch (error) {
-        return res.status(502).json({ success: false, error: `${name} action ${action || 'unknown'} failed: ${error.message || 'unknown error'}` });
+        console.error(
+          `[Bridge] requestId=${req.awwalRequestId || 'unknown'} action failed agent=${agentId} action=${action || 'unknown'} error=${error?.name || 'Error'}`
+        );
+        return res.status(502).json({
+          success: false,
+          error: `${name} could not process this action.`,
+          code: 'ACTION_PROXY_FAILED',
+          requestId: req.awwalRequestId
+        });
       }
     }
-    res.json({
-      success: true,
-      text: `${name} received action "${action}" for ${payload.subject || payload.total || 'this chat'}.`
+    return res.status(501).json({
+      success: false,
+      error: `${name} does not expose an action endpoint.`,
+      code: 'ACTION_UNSUPPORTED',
+      requestId: req.awwalRequestId
     });
   });
 
@@ -286,14 +302,20 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
         const result = await executeCommand({ command, rawText, body: req.body || {} });
         return res.status(result.status || 200).json(result.body || result);
       } catch (error) {
-        return res.status(502).json({ success: false, error: `${name} command /${command} failed: ${error.message || 'unknown error'}` });
+        console.warn(`[Bridge:${agentId}] command failed error=${error?.name || 'Error'}`);
+        return res.status(502).json({ success: false, error: `${name} command execution failed.`, code: 'COMMAND_FAILED' });
       }
     }
     const helpText = commands.map((item) => `/${item.name} - ${item.description}`).join('\n');
     if (command === 'help') {
       return res.json({ success: true, text: helpText });
     }
-    return res.json({ success: true, text: `${name} accepted /${command}.`, prompt: rawText || `/${command}` });
+    return res.status(501).json({
+      success: false,
+      error: `${name} does not execute /${command}.`,
+      code: 'COMMAND_UNSUPPORTED',
+      requestId: req.awwalRequestId
+    });
   });
 
   router.get('/commands', async (req, res) => {
@@ -301,7 +323,8 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     try {
       return res.json(await listCommands({ query: req.query || {} }));
     } catch (error) {
-      return res.status(502).json({ success: false, error: `${name} command catalog failed: ${error.message || 'unknown error'}` });
+      console.warn(`[Bridge:${agentId}] command catalog failed error=${error?.name || 'Error'}`);
+      return res.status(502).json({ success: false, error: `${name} command catalog is unavailable.`, code: 'COMMAND_CATALOG_UNAVAILABLE' });
     }
   });
 
@@ -310,7 +333,8 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     try {
       return res.json(await completeCommands({ query: req.query || {} }));
     } catch (error) {
-      return res.status(502).json({ success: false, error: `${name} command completion failed: ${error.message || 'unknown error'}` });
+      console.warn(`[Bridge:${agentId}] command completion failed error=${error?.name || 'Error'}`);
+      return res.status(502).json({ success: false, error: `${name} command completion is unavailable.`, code: 'COMMAND_COMPLETION_UNAVAILABLE' });
     }
   });
 
@@ -320,7 +344,8 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       const result = await listSessions({ query: req.query || {} });
       return res.json(result);
     } catch (error) {
-      return res.status(502).json({ success: false, error: `${name} sessions failed: ${error.message || 'unknown error'}` });
+      console.warn(`[Bridge:${agentId}] session list failed error=${error?.name || 'Error'}`);
+      return res.status(502).json({ success: false, error: `${name} sessions are unavailable.`, code: 'SESSIONS_UNAVAILABLE' });
     }
   });
 
@@ -330,7 +355,8 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       const result = await createSession({ body: req.body || {} });
       return res.status(201).json(result);
     } catch (error) {
-      return res.status(502).json({ success: false, error: `${name} session creation failed: ${error.message || 'unknown error'}` });
+      console.warn(`[Bridge:${agentId}] session creation failed error=${error?.name || 'Error'}`);
+      return res.status(502).json({ success: false, error: `${name} session creation failed.`, code: 'SESSION_CREATE_FAILED' });
     }
   });
 
@@ -339,8 +365,8 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     try {
       return res.json(await activateSession({ sessionId: String(req.params.sessionId || ''), body: req.body || {} }));
     } catch (error) {
-      const status = Number(error.status) || (Number(error.code) === 4007 ? 404 : 502);
-      return res.status(status).json({ success: false, error: status === 404 ? 'Session not found.' : `${name} session activation failed: ${error.message || 'unknown error'}` });
+      const status = Number(error.status) === 404 || Number(error.code) === 4007 ? 404 : 502;
+      return res.status(status).json({ success: false, error: status === 404 ? 'Session not found.' : `${name} session activation failed.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_ACTIVATION_FAILED' });
     }
   });
 
@@ -349,8 +375,8 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     try {
       return res.json(await sessionMessages({ sessionId: String(req.params.sessionId || ''), query: req.query || {} }));
     } catch (error) {
-      const status = Number(error.status) || (Number(error.code) === 4007 ? 404 : 502);
-      return res.status(status).json({ success: false, error: status === 404 ? 'Session not found.' : `${name} session history failed: ${error.message || 'unknown error'}` });
+      const status = Number(error.status) === 404 || Number(error.code) === 4007 ? 404 : 502;
+      return res.status(status).json({ success: false, error: status === 404 ? 'Session not found.' : `${name} session history is unavailable.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_HISTORY_UNAVAILABLE' });
     }
   });
 

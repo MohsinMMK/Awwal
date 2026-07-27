@@ -57,7 +57,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.serialization.json.JsonObject
 
 private data class TimelineLayoutSnapshot(
     val viewportHeight: Int,
@@ -75,9 +74,6 @@ fun ChatShell(
     timelineItems: List<ChatTimelineItem> = messages.toBubbleTimelineItems(),
     modifier: Modifier = Modifier,
     inputPlaceholder: String = "Message Agent...",
-    flightPayload: JsonObject? = null,
-    cardPayloads: List<JsonObject> = emptyList(),
-    fileOcrPayload: JsonObject? = null,
     runActivity: RunActivityUiState? = null,
     attachments: List<InputAttachment> = emptyList(),
     commands: List<InputCommandChip> = emptyList(),
@@ -123,9 +119,6 @@ fun ChatShell(
         derivedStateOf { listState.layoutInfo.totalItemsCount.minus(1).coerceAtLeast(0) }
     }
     val hasTimelineContent = timelineItems.isNotEmpty() ||
-        flightPayload != null ||
-        cardPayloads.isNotEmpty() ||
-        fileOcrPayload != null ||
         runActivity != null ||
         inputStreaming ||
         streamingState is StreamingState.Error ||
@@ -292,9 +285,6 @@ fun ChatShell(
                         messages = messages,
                         listState = listState,
                         timelineItems = timelineItems,
-                        flightPayload = flightPayload,
-                        cardPayloads = cardPayloads,
-                        fileOcrPayload = fileOcrPayload,
                         runActivity = runActivity,
                         isRunPolling = runActivity?.phase == com.universal.messenger.model.RunPhaseUi.RECONNECTING &&
                             streamingState.isActive(),

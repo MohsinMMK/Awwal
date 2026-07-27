@@ -217,9 +217,12 @@ export function registerMobileSetupRoutes(app, deps) {
       upsertDefaultSession(stored);
       res.status(201).json({ success: true, agent: stored });
     } catch (error) {
+      console.warn(`[setup] Hermes connection failed error=${error?.name || 'Error'}`);
       res.status(400).json({
         success: false,
-        error: error.message || 'Unable to connect Hermes on this gateway.'
+        error: 'Unable to connect Hermes on this gateway.',
+        code: 'HERMES_CONNECTION_FAILED',
+        requestId: req.awwalRequestId
       });
     }
   });

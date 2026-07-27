@@ -420,11 +420,6 @@ private fun DeviceManagementSheet(
                 else -> LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
                     items(devices, key = { it.deviceId }) { device ->
                         ListItem(
-                            headlineContent = {
-                                Text(
-                                    if (device.deviceId == currentDeviceId) "${device.label} (this phone)" else device.label
-                                )
-                            },
                             supportingContent = {
                                 Text("Last used ${formatDeviceTime(device.lastSeenAt)}")
                             },
@@ -434,7 +429,11 @@ private fun DeviceManagementSheet(
                                 }
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                        )
+                        ) {
+                            Text(
+                                if (device.deviceId == currentDeviceId) "${device.label} (this phone)" else device.label
+                            )
+                        }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }

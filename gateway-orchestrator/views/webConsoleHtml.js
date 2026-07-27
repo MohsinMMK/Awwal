@@ -210,63 +210,6 @@ export function renderWebConsole() {
             font-weight: 700;
             white-space: nowrap;
         }
-        .gmail-list-card {
-            gap: 14px;
-        }
-        .gmail-list {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-        .gmail-item {
-            display: grid;
-            grid-template-columns: 40px minmax(0, 1fr);
-            gap: 12px;
-            padding: 12px;
-            border-radius: 14px;
-            background-color: var(--bg-obsidian);
-            border: 1px solid var(--border-slate);
-        }
-        .gmail-avatar {
-            width: 40px;
-            height: 40px;
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-family: 'Outfit', sans-serif;
-            font-weight: 700;
-            color: var(--bg-obsidian);
-            background: linear-gradient(135deg, #A5C3F4 0%, #D6B8FF 100%);
-        }
-        .gmail-meta {
-            display: flex;
-            justify-content: space-between;
-            gap: 12px;
-            align-items: baseline;
-            margin-bottom: 4px;
-        }
-        .gmail-sender {
-            font-weight: 600;
-            color: var(--text-white);
-            font-size: 13px;
-        }
-        .gmail-date {
-            font-size: 10px;
-            color: var(--text-grey);
-            flex-shrink: 0;
-        }
-        .gmail-subject {
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--accent-blue);
-            margin-bottom: 4px;
-        }
-        .gmail-snippet {
-            font-size: 12px;
-            line-height: 1.45;
-            color: var(--text-grey);
-        }
         .sdui-flight-option {
             background-color: var(--bg-obsidian);
             border: 1px solid var(--border-slate);
@@ -872,33 +815,6 @@ export function renderWebConsole() {
                         </div>
                     </div>
                 \\\`;
-            }
-            else if (schema.type === 'gmail_list') {
-                card.className = 'sdui-card gmail-list-card';
-                card.innerHTML = \\\`<div class="sdui-title">Recent Workspace Mail</div>\\\`;
-
-                const list = document.createElement('div');
-                list.className = 'gmail-list';
-
-                (payload.emails || []).forEach((email) => {
-                    const item = document.createElement('div');
-                    item.className = 'gmail-item';
-                    const avatarLabel = (email.avatar || email.sender || '?').toString().slice(0, 1).toUpperCase();
-                    item.innerHTML = \\\`
-                        <div class="gmail-avatar" style="background-color: \\\${email.avatarColor || '#A5C3F4'}">\\\${escapeHtml(avatarLabel)}</div>
-                        <div>
-                            <div class="gmail-meta">
-                                <span class="gmail-sender">\\\${escapeHtml(email.sender || 'Unknown Sender')}</span>
-                                <span class="gmail-date">\\\${escapeHtml(email.date || '')}</span>
-                            </div>
-                            <div class="gmail-subject">\\\${escapeHtml(email.subject || 'No subject')}</div>
-                            <div class="gmail-snippet">\\\${escapeHtml(email.snippet || '')}</div>
-                        </div>
-                    \\\`;
-                    list.appendChild(item);
-                });
-
-                card.appendChild(list);
             }
             else if (schema.type === 'expense_chart') {
                 card.className = 'expense-chart-card';
