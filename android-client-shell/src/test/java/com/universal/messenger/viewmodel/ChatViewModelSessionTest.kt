@@ -133,6 +133,10 @@ class ChatViewModelSessionTest {
 
         viewModel.handleIntent(ChatIntent.OpenChat("hermes", "stored-existing"))
         advanceUntilIdle()
+        waitForCondition(timeoutMillis = 5_000) {
+            val syncedMessages = dao.messagesSnapshot().filter { it.sessionId == "stored-existing" }
+            syncedMessages.size == 2 && syncedMessages.all { it.remoteMessageId != null }
+        }
 
         val messages = dao.messagesSnapshot().filter { it.sessionId == "stored-existing" }
         assertEquals(2, messages.size)
