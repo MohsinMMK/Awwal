@@ -22,6 +22,9 @@ const rowToToken = (row, sanitizeCapabilities) => ({
 
 export function createPostgresStore(databaseUrl) {
   const pool = new pg.Pool({ connectionString: databaseUrl });
+  pool.on('error', (error) => {
+    console.error(`[Gateway] idle PostgreSQL client failed error=${error?.name || 'Error'}`);
+  });
 
   return {
     kind: 'postgres',

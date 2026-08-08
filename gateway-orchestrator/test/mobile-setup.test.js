@@ -126,8 +126,10 @@ test('setup code redeem is single use', async () => {
       headers: { Authorization: `Bearer ${GATEWAY_KEY}` }
     });
     assert.equal(created.status, 201);
-    const { code, deepLink } = await created.json();
-    assert.match(deepLink, /^awwal:\/\/connect\?code=/);
+    const { code, deepLink, httpsLink, qrDataUrl } = await created.json();
+    assert.equal(deepLink, httpsLink);
+    assert.match(httpsLink, /^https:\/\/awwal\.test\/setup\?code=/);
+    assert.match(qrDataUrl, /^data:image\/png;base64,/);
 
     const redeemed = await fetch(`http://127.0.0.1:${port}/api/setup/codes/${code}`);
     assert.equal(redeemed.status, 200);
@@ -212,6 +214,8 @@ test('setup page renders html', async () => {
     const html = await response.text();
     assert.match(html, /Connect your phone/);
     assert.match(html, /https:\/\/awwal\.test/);
+    assert.doesNotMatch(html, /cdn\.jsdelivr\.net/);
+    assert.match(response.headers.get('content-security-policy'), /default-src 'none'/);
   } finally {
     server.close();
   }

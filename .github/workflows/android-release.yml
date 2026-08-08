@@ -48,6 +48,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
+      - name: Require trusted main for manual publication
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]] || {
+            echo 'Manual production publication must run from main.' >&2
+            exit 1
+          }
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || {
+            echo 'Manual production publication must use the current main commit.' >&2
+            exit 1
+          }
+
       - name: Setup Java 17
         uses: actions/setup-java@0f481fcb613427c0f801b606911222b5b6f3083a # v5.5.0
         with:
@@ -181,7 +196,7 @@ jobs:
             echo "2. Allow install from the browser/file manager if prompted."
             echo "3. Open Awwal and sign in with Google or an email magic link."
             echo "4. Add your VPS, run its one-time installation command, then send \`hi\`."
-            echo "5. Awwal 1.1.3 is the one-time updater bootstrap; later stable releases appear inside the app."
+            echo "5. Install later releases manually until the signed in-app stable channel is activated."
             echo "6. Existing users are migrated from the stored Gateway key to a device credential once."
             echo ""
             echo "## Notes"
@@ -216,6 +231,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
     permissions:
       contents: write
+    environment: android-production-release
     steps:
       - name: Download APK artifact
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1

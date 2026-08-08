@@ -318,7 +318,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleConnectionIntent(intent: Intent?, viewModel: ChatViewModel) {
-        val bundle = ConnectionBundleParser.parseDeepLink(intent?.data) ?: return
+        val bundle = ConnectionBundleParser.parseExternalIntent(intent?.data) ?: return
         if (bundle.setupCode.isNotBlank()) {
             viewModel.handleIntent(ChatIntent.StageConnectionLink(intent?.dataString.orEmpty()))
         }
@@ -329,11 +329,12 @@ class MainActivity : FragmentActivity() {
         if (
             data.scheme == "https" &&
             data.host == "cloud.awwal.khanect.com" &&
-            data.path == "/auth/email/complete"
+            data.path == "/auth/email/complete/app"
         ) {
             val token = data.getQueryParameter("token").orEmpty()
+            val state = data.getQueryParameter("state").orEmpty()
             if (token.isNotBlank()) {
-                setupViewModel.handleIntent(AwwalSetupIntent.CompleteEmail(token))
+                setupViewModel.handleIntent(AwwalSetupIntent.CompleteEmail(token, state))
                 intent.data = null
             }
         }
@@ -468,9 +469,6 @@ class MainActivity : FragmentActivity() {
                     onResult(false)
                 }
 
-                override fun onAuthenticationFailed() {
-                    onResult(false)
-                }
             }
         )
         val promptInfo = BiometricPrompt.PromptInfo.Builder()

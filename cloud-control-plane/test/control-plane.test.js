@@ -44,19 +44,20 @@ const startHarness = async () => {
   };
 };
 
-const signInWithEmail = async (harness, email = 'owner@example.com') => {
+const signInWithEmail = async (harness, email = 'owner@example.com', state = '') => {
   const started = await fetch(`${harness.baseUrl}/v1/auth/email/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email })
+    body: JSON.stringify({ email, ...(state ? { state } : {}) })
   });
   assert.equal(started.status, 202);
   const token = new URL(harness.sentLink()).searchParams.get('token');
   assert.ok(token);
+  const callbackState = new URL(harness.sentLink()).searchParams.get('state') || '';
   const completed = await fetch(`${harness.baseUrl}/v1/auth/email/complete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token })
+    body: JSON.stringify({ token, ...(callbackState ? { state: callbackState } : {}) })
   });
   assert.equal(completed.status, 200);
   return completed.json();
@@ -76,6 +77,39 @@ test('signed-out dashboard renders with Google-only authentication', async () =>
     assert.doesNotMatch(html, /Email magic link/);
   } finally {
     server.close();
+  }
+});
+
+test('app magic links require the state bound to the initiating device', async () => {
+  const harness = await startHarness();
+  const state = 'a'.repeat(43);
+  try {
+    const started = await fetch(`${harness.baseUrl}/v1/auth/email/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@example.com', state })
+    });
+    assert.equal(started.status, 202);
+    const callback = new URL(harness.sentLink());
+    const token = callback.searchParams.get('token');
+    assert.equal(callback.pathname, '/auth/email/complete/app');
+    assert.equal(callback.searchParams.get('state'), state);
+
+    const wrongState = await fetch(`${harness.baseUrl}/v1/auth/email/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, state: 'b'.repeat(43) })
+    });
+    assert.equal(wrongState.status, 400);
+
+    const completed = await fetch(`${harness.baseUrl}/v1/auth/email/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, state })
+    });
+    assert.equal(completed.status, 200);
+  } finally {
+    harness.server.close();
   }
 });
 

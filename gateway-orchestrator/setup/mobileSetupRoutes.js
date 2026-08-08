@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import QRCode from 'qrcode';
 import { createDeviceCredential } from '../lib/deviceCredentials.js';
 import { probeHermesRpcReady } from '../lib/hermesRpcHealth.js';
 import { renderSetupPage } from './renderSetupPage.js';
@@ -71,11 +72,30 @@ export function registerMobileSetupRoutes(app, deps) {
     );
   };
 
-  app.get('/setup', (req, res) => {
-    res.type('html').send(renderSetupPage({
-      gatewayUrl: publicGatewayBase(),
-      setupCode: String(req.query.code || '')
-    }));
+  app.get('/setup', async (req, res, next) => {
+    try {
+      const gatewayUrl = publicGatewayBase();
+      const setupCode = String(req.query.code || '');
+      const validCode = /^[A-Za-z0-9_-]{6,128}$/.test(setupCode) ? setupCode : '';
+      const qrTarget = validCode
+        ? `${gatewayUrl}/setup?code=${encodeURIComponent(validCode)}`
+        : gatewayUrl;
+      const nonce = crypto.randomBytes(18).toString('base64');
+      const initialQrDataUrl = await QRCode.toDataURL(qrTarget, { width: 220, margin: 1 });
+      res.setHeader(
+        'Content-Security-Policy',
+        `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; ` +
+          "img-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+      );
+      res.type('html').send(renderSetupPage({
+        gatewayUrl,
+        setupCode: validCode,
+        nonce,
+        initialQrDataUrl
+      }));
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get('/api/setup/discover', requirePhoneScope('gateway:read'), async (_req, res) => {
@@ -115,6 +135,13 @@ export function registerMobileSetupRoutes(app, deps) {
     const codeHash = hashCode(code);
     const expiresAt = Date.now() + CODE_TTL_MS;
     const gatewayUrl = publicGatewayBase();
+    const httpsLink = `${gatewayUrl}/setup?code=${encodeURIComponent(code)}`;
+    let qrDataUrl;
+    try {
+      qrDataUrl = await QRCode.toDataURL(httpsLink, { width: 220, margin: 1 });
+    } catch {
+      return res.status(500).json({ error: 'Unable to generate the setup QR code.' });
+    }
     setupCodes.set(codeHash, {
       codeHash,
       gatewayUrl,
@@ -128,12 +155,12 @@ export function registerMobileSetupRoutes(app, deps) {
       setupCodes.delete(codeHash);
       return res.status(500).json({ error: 'Unable to persist the setup code.' });
     }
-    const deepLink = `awwal://connect?code=${code}&gw=${encodeURIComponent(gatewayUrl)}`;
     res.status(201).json({
       code,
       expiresAt,
-      deepLink,
-      httpsLink: `${gatewayUrl}/setup?code=${code}`,
+      deepLink: httpsLink,
+      httpsLink,
+      qrDataUrl,
       gatewayUrl
     });
   });

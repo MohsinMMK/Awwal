@@ -32,12 +32,13 @@ HTTPS, access-token and signing-key configuration.
 | `GOOGLE_WEB_CLIENT_ID` | Web/server OAuth client used as Android token audience |
 | `GOOGLE_WEB_CLIENT_SECRET` | Web OAuth secret |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Replaceable SMTP adapter |
-| `AWWAL_ANDROID_APP_CERT_SHA256` | Release signing fingerprint for verified magic-link app links |
+| `AWWAL_ANDROID_APP_CERT_SHA256` | Release signing SHA-256 fingerprint for verified magic-link app links; compact hex is normalized to uppercase colon-delimited Digital Asset Links form |
 
 ## Trust boundaries
 
 - Account access tokens expire after 15 minutes; refresh tokens rotate and expire after 30 days.
-- Magic links are single-use and expire after ten minutes.
+- Magic links are single-use and expire after ten minutes; Android requests carry a persisted,
+  one-time state value that must match on both the phone and Cloud before the token is consumed.
 - Pairing requires a sign-in less than five minutes old.
 - Pairing grants are Ed25519-signed, single-use, audience-bound and expire after 60 seconds.
 - The Gateway creates the 256-bit device secret and returns it directly to the phone. Cloud never sees it.

@@ -40,6 +40,9 @@ const rowToGateway = (row) => row ? ({
 
 export const createPostgresStore = (databaseUrl) => {
   const pool = new pg.Pool({ connectionString: databaseUrl });
+  pool.on('error', (error) => {
+    console.error(`[awwal-cloud] idle PostgreSQL client failed error=${error?.name || 'Error'}`);
+  });
   return {
     kind: 'postgres',
     async healthCheck() {

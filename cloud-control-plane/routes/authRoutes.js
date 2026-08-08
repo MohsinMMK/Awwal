@@ -3,6 +3,8 @@ import { OAuth2Client } from 'google-auth-library';
 import { normalizeEmail, randomOpaqueToken, sha256, validEmail } from '../lib/validation.js';
 
 const MAGIC_TTL_MS = 10 * 60 * 1000;
+const EMAIL_STATE_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
+const magicTokenHash = (token, state = '') => sha256(state ? `${token}.${state}` : token);
 
 const sessionPayload = (session) => ({
   accessToken: session.accessToken,
@@ -38,8 +40,13 @@ export function registerAuthRoutes(app, {
     config.signupMode === 'open' || await store.isInviteAllowed(email)
   );
 
-  const finishMagicLink = async (token) => {
-    const link = await store.consumeMagicLink(sha256(token));
+  const finishMagicLink = async (token, state = '') => {
+    const normalizedToken = String(token || '').trim();
+    const normalizedState = String(state || '').trim();
+    if (!normalizedToken || (normalizedState && !EMAIL_STATE_PATTERN.test(normalizedState))) {
+      throw new Error('Magic link is invalid or expired.');
+    }
+    const link = await store.consumeMagicLink(magicTokenHash(normalizedToken, normalizedState));
     if (!link) throw new Error('Magic link is invalid or expired.');
     if (!await accountAllowed(link.email)) throw new Error('This account is not invited to the beta.');
     const account = await store.upsertAccount({
@@ -82,22 +89,37 @@ export function registerAuthRoutes(app, {
 
   app.post('/v1/auth/email/start', rateLimiter, async (req, res) => {
     const email = normalizeEmail(req.body?.email);
+    const state = String(req.body?.state || '').trim();
     if (!validEmail(email)) return res.status(400).json({ error: 'A valid email address is required.' });
+    if (state && !EMAIL_STATE_PATTERN.test(state)) {
+      return res.status(400).json({ error: 'Email sign-in state is invalid.' });
+    }
     if (!mailer.configured) return res.status(503).json({ error: 'Email sign-in is not configured.' });
     const expiresAt = Date.now() + MAGIC_TTL_MS;
     if (!await accountAllowed(email)) {
       return res.status(202).json({ accepted: true, expiresAt });
     }
     const token = randomOpaqueToken('awm_');
-    await store.createMagicLink({ tokenHash: sha256(token), email, expiresAt, createdAt: Date.now() });
-    const link = `${config.publicUrl}/auth/email/complete?token=${encodeURIComponent(token)}`;
+    await store.createMagicLink({
+      tokenHash: magicTokenHash(token, state),
+      email,
+      expiresAt,
+      createdAt: Date.now()
+    });
+    const linkUrl = new URL(
+      state ? '/auth/email/complete/app' : '/auth/email/complete',
+      config.publicUrl
+    );
+    linkUrl.searchParams.set('token', token);
+    if (state) linkUrl.searchParams.set('state', state);
+    const link = linkUrl.toString();
     await mailer.sendMagicLink({ email, link });
     res.status(202).json({ accepted: true, expiresAt });
   });
 
   app.post('/v1/auth/email/complete', rateLimiter, async (req, res) => {
     try {
-      const session = await finishMagicLink(req.body?.token);
+      const session = await finishMagicLink(req.body?.token, req.body?.state);
       setSessionCookies(res, session, secureCookies);
       res.json(sessionPayload(session));
     } catch (error) {
@@ -105,9 +127,9 @@ export function registerAuthRoutes(app, {
     }
   });
 
-  app.get('/auth/email/complete', rateLimiter, async (req, res) => {
+  app.get(['/auth/email/complete', '/auth/email/complete/app'], rateLimiter, async (req, res) => {
     try {
-      const session = await finishMagicLink(req.query.token);
+      const session = await finishMagicLink(req.query.token, req.query.state);
       setSessionCookies(res, session, secureCookies);
       res.redirect('/');
     } catch (error) {

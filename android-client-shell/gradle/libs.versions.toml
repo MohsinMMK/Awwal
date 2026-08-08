@@ -2,7 +2,6 @@
 agp = "9.2.1"
 kotlin = "2.3.21"
 ksp = "2.3.9"
-hilt = "2.51.1"
 # 1.4.1 does not recognize AGP 9 application modules; 1.5 alpha supports AGP 9.2.1.
 baselineprofile = "1.5.0-alpha07"
 benchmark = "1.4.1"
@@ -14,7 +13,6 @@ baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprof
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotlin-plugin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
-hilt-android = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 
 [libraries]
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }

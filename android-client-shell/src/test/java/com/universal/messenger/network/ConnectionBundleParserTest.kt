@@ -51,6 +51,22 @@ class ConnectionBundleParserTest {
     }
 
     @Test
+    fun externalHttpsIntentRejectsUntrustedGatewayHost() {
+        assertNull(
+            ConnectionBundleParser.parseExternalLink("https://evil.example/setup?code=abc123")
+        )
+    }
+
+    @Test
+    fun externalHttpsIntentAcceptsExactProductionSetupLink() {
+        val bundle = ConnectionBundleParser.parseExternalLink(
+            "https://awwal.khanect.com/setup?code=abc123"
+        )
+        assertEquals("https://awwal.khanect.com", bundle?.gatewayUrl)
+        assertEquals("abc123", bundle?.setupCode)
+    }
+
+    @Test
     fun parseBareOneTimeCode() {
         val bundle = ConnectionBundleParser.parsePaste("abc123")
         assertNotNull(bundle)

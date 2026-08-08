@@ -68,6 +68,18 @@ class CloudSessionStore(private val context: Context) {
         return created
     }
 
+    suspend fun savePendingEmailState(state: String) {
+        context.awwalCloudDataStore.edit { prefs -> prefs[PENDING_EMAIL_STATE] = state }
+    }
+
+    suspend fun readPendingEmailState(): String? =
+        context.awwalCloudDataStore.data.first()[PENDING_EMAIL_STATE]
+            ?.takeIf { it.isNotBlank() }
+
+    suspend fun clearPendingEmailState() {
+        context.awwalCloudDataStore.edit { prefs -> prefs.remove(PENDING_EMAIL_STATE) }
+    }
+
     suspend fun clear() {
         context.awwalCloudDataStore.edit { prefs ->
             val deviceId = prefs[DEVICE_ID]
@@ -88,5 +100,6 @@ class CloudSessionStore(private val context: Context) {
         val ACCOUNT_EMAIL = stringPreferencesKey("cloud_account_email")
         val ACCOUNT_NAME = stringPreferencesKey("cloud_account_name")
         val DEVICE_ID = stringPreferencesKey("awwal_device_id")
+        val PENDING_EMAIL_STATE = stringPreferencesKey("pending_email_state")
     }
 }

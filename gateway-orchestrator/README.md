@@ -68,8 +68,8 @@ Operator probes:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/` | Landing page |
-| `GET` | `/setup` | Setup wizard |
+| `GET` | `/` | Development chat console; authenticated fetch streaming and no third-party scripts |
+| `GET` | `/setup` | CSP-isolated setup wizard with server-generated QR codes |
 | `GET` | `/admin` | Health/audit console |
 | `POST` | `/api/setup/local-codes` | Create a five-minute recovery code |
 | `POST` | `/api/setup/codes` | Create a legacy setup code during the compatibility window |
@@ -108,6 +108,7 @@ Do not add operator routes to Android phone contract without explicit product de
 | `AWWAL_HEARTBEAT_URL` | Minimal signed status endpoint |
 | `AWWAL_ENABLE_LEGACY_PHONE_AUTH` | Compatibility switch; operator use remains available when `false` |
 | `PUBLIC_GATEWAY_BASE_URL` | Canonical HTTPS base URL |
+| `AWWAL_ANDROID_APP_CERT_SHA256` | Awwal release signing SHA-256 fingerprint served from `/.well-known/assetlinks.json`; defaults to the current production signer and must change on signing-key rotation |
 | `TRUST_PROXY` | Trust headers from the production reverse proxy (Caddy on Khanect) |
 | `AWWAL_GATEWAY_DATA_FILE` | JSON store path |
 | `DATABASE_URL` | Optional Postgres store |

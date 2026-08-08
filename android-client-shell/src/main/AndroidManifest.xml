@@ -50,7 +50,7 @@
                 <data
                     android:scheme="https"
                     android:host="cloud.awwal.khanect.com"
-                    android:pathPrefix="/auth/email/complete" />
+                    android:path="/auth/email/complete/app" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

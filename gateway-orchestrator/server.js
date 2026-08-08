@@ -90,6 +90,18 @@ registerHealthRoutes(app, {
   fetchWithTimeout
 });
 
+app.get('/.well-known/assetlinks.json', (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app',
+      package_name: 'com.universal.messenger',
+      sha256_cert_fingerprints: [config.androidAppCertSha256]
+    }
+  }]);
+});
+
 const verifyPairingGrant = (
   config.controlPlaneIssuer &&
   config.controlPlaneJwksUrl &&
@@ -223,13 +235,14 @@ const startGateway = async () => {
     forceClose.unref?.();
 
     try {
-      await Promise.allSettled(mountedBridges.map((bridge) => bridge.close?.()));
-      await persistAuthState();
-      await new Promise((resolve, reject) => {
+      const serverClosed = new Promise((resolve, reject) => {
         server.close((error) => error ? reject(error) : resolve());
         server.closeIdleConnections?.();
       });
+      await Promise.allSettled(mountedBridges.map((bridge) => bridge.close?.()));
+      await persistAuthState();
       await pairingStore?.close?.();
+      await serverClosed;
       clearTimeout(forceClose);
       console.log('[Gateway] Shutdown complete.');
       process.exitCode = 0;

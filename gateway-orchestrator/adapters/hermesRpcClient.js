@@ -181,7 +181,7 @@ export class HermesRpcClient extends EventEmitter {
     });
   }
 
-  close() {
+  async close() {
     this.closed = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
@@ -191,7 +191,26 @@ export class HermesRpcClient extends EventEmitter {
       pending.reject(error);
     }
     this.pending.clear();
-    this.socket?.close?.();
+    const socket = this.socket;
     this.socket = null;
+    if (!socket || socket.readyState === WebSocket.CLOSED) return;
+    await new Promise((resolve) => {
+      const timeout = setTimeout(() => {
+        socket.terminate?.();
+        resolve();
+      }, 2_000);
+      timeout.unref?.();
+      socket.once?.('close', () => {
+        clearTimeout(timeout);
+        resolve();
+      });
+      try {
+        socket.close?.();
+      } catch (_) {
+        clearTimeout(timeout);
+        socket.terminate?.();
+        resolve();
+      }
+    });
   }
 }

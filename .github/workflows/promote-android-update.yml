@@ -85,11 +85,9 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/source"
           gh release download "$SOURCE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/source" \
-            --pattern 'AwwalAndroidClient-*.apk' --pattern 'AwwalAndroidClient-*.apk.sha256'
-          APK=$(find "$RUNNER_TEMP/source" -maxdepth 1 -name 'AwwalAndroidClient-*.apk' -type f | head -n1)
-          CHECKSUM="$APK.sha256"
-          [[ -f "$APK" && -f "$CHECKSUM" ]]
-          (cd "$RUNNER_TEMP/source" && sha256sum -c "$(basename "$CHECKSUM")")
+            --pattern 'Awwal.apk'
+          APK="$RUNNER_TEMP/source/Awwal.apk"
+          [[ -f "$APK" ]]
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)
           "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apksigner.txt"
           grep -Fq 'Number of signers: 1' "$RUNNER_TEMP/apksigner.txt"
@@ -146,6 +144,7 @@ jobs:
       - name: Sign and publish stable feed
         shell: bash
         env:
+          GH_TOKEN: ${{ secrets.AWWAL_RELEASES_TOKEN }}
           AWWAL_RELEASES_TOKEN: ${{ secrets.AWWAL_RELEASES_TOKEN }}
           UPDATE_SIGNING_KEY: ${{ secrets.AWWAL_UPDATE_SIGNING_PRIVATE_KEY_PEM }}
         run: |
@@ -183,7 +182,7 @@ jobs:
           git -C "$RUNNER_TEMP/public" add site/v1/android/stable.json
           if ! git -C "$RUNNER_TEMP/public" diff --cached --quiet; then
             git -C "$RUNNER_TEMP/public" commit -m "Promote Awwal $VERSION_NAME to $ROLLOUT_PERCENT%"
-            GH_TOKEN="$AWWAL_RELEASES_TOKEN" gh auth setup-git
+            gh auth setup-git
             git -C "$RUNNER_TEMP/public" push origin main
           fi
           rm -f "$KEY_FILE"

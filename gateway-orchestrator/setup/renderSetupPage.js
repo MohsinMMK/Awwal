@@ -1,6 +1,15 @@
-export function renderSetupPage({ gatewayUrl, setupCode = '' }) {
-  const safeGateway = String(gatewayUrl || '').replace(/"/g, '&quot;');
-  const safeCode = String(setupCode || '').replace(/[^a-f0-9]/gi, '');
+export function renderSetupPage({ gatewayUrl, setupCode = '', nonce, initialQrDataUrl }) {
+  const gateway = String(gatewayUrl || '').replace(/\/+$/, '');
+  const safeGateway = gateway
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+  const safeCode = /^[A-Za-z0-9_-]{6,128}$/.test(String(setupCode || ''))
+    ? String(setupCode)
+    : '';
+  const gatewayJson = JSON.stringify(gateway).replace(/</g, '\\u003c');
+  const qrJson = JSON.stringify(String(initialQrDataUrl || '')).replace(/</g, '\\u003c');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -8,8 +17,7 @@ export function renderSetupPage({ gatewayUrl, setupCode = '' }) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Connect Mobile App | Awwal</title>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
-  <style>
+  <style nonce="${nonce}">
     :root {
       --bg: #0a0e17;
       --card: rgba(18, 26, 43, 0.72);
@@ -74,6 +82,7 @@ export function renderSetupPage({ gatewayUrl, setupCode = '' }) {
     }
     .status { color: var(--ok); font-size: 0.9rem; }
     .error { color: #f87171; font-size: 0.9rem; }
+    .manual-instructions { margin-top: 12px; }
   </style>
 </head>
 <body>
@@ -81,7 +90,7 @@ export function renderSetupPage({ gatewayUrl, setupCode = '' }) {
     <div class="card">
       <h1>Connect your phone</h1>
       <p>Scan the QR code with the Awwal Android app, or paste the setup link in the app onboarding screen.</p>
-      <div class="qr"><canvas id="qr"></canvas></div>
+      <div class="qr"><img id="qr" width="220" height="220" alt="Awwal setup QR code" /></div>
       <p id="status" class="status"></p>
       <pre id="link"></pre>
       <button type="button" id="copy">Copy setup link</button>
@@ -92,12 +101,13 @@ export function renderSetupPage({ gatewayUrl, setupCode = '' }) {
       <p>If you prefer typing credentials in the app:</p>
       <p><strong>Gateway URL</strong></p>
       <code>${safeGateway}</code>
-      <p style="margin-top:12px">In the app: <strong>Settings</strong> → enter URL and access key → <strong>Agents</strong> → <strong>Add Hermes</strong>.</p>
+      <p class="manual-instructions">In the app: <strong>Settings</strong> → enter URL and access key → <strong>Agents</strong> → <strong>Add Hermes</strong>.</p>
     </div>
   </div>
-  <script>
-    const gatewayUrl = "${safeGateway}";
+  <script nonce="${nonce}">
+    const gatewayUrl = ${gatewayJson};
     const initialCode = "${safeCode}";
+    const initialQrDataUrl = ${qrJson};
     let currentLink = "";
 
     async function createCode() {
@@ -114,29 +124,29 @@ export function renderSetupPage({ gatewayUrl, setupCode = '' }) {
       return res.json();
     }
 
-    function setupDeepLink(code) {
-      return "awwal://connect?code=" + encodeURIComponent(code) + "&gw=" + encodeURIComponent(gatewayUrl || "");
+    function setupHttpsLink(code) {
+      return gatewayUrl + "/setup?code=" + encodeURIComponent(code);
     }
 
     function renderLink(payload) {
-      currentLink = payload.deepLink || setupDeepLink(payload.code);
+      currentLink = payload.httpsLink || setupHttpsLink(payload.code);
       document.getElementById("link").textContent = currentLink;
       document.getElementById("status").textContent = "Code expires in 15 minutes. Single use.";
-      QRCode.toCanvas(document.getElementById("qr"), currentLink, { width: 220, margin: 1 });
+      document.getElementById("qr").src = payload.qrDataUrl || "";
     }
 
     async function bootstrap() {
       const status = document.getElementById("status");
       try {
         if (initialCode) {
-          currentLink = setupDeepLink(initialCode);
+          currentLink = setupHttpsLink(initialCode);
           document.getElementById("link").textContent = currentLink;
           status.textContent = "Open this link on your phone to finish setup.";
-          QRCode.toCanvas(document.getElementById("qr"), currentLink, { width: 220, margin: 1 });
+          document.getElementById("qr").src = initialQrDataUrl;
           return;
         }
         status.textContent = "Tap generate to create a QR code (requires gateway access key).";
-        QRCode.toCanvas(document.getElementById("qr"), gatewayUrl || "awwal://connect", { width: 220, margin: 1 });
+        document.getElementById("qr").src = initialQrDataUrl;
         document.getElementById("link").textContent = gatewayUrl;
       } catch (error) {
         status.className = "error";

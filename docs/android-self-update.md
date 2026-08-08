@@ -1,8 +1,10 @@
 # Awwal self-hosted Android updates
 
-Awwal 1.1.3 (`versionCode 29`) is the one-time manually installed updater bootstrap. Later
-stable releases are discovered, downloaded, verified and handed to Android from inside Awwal.
-Application source stays private.
+Awwal 1.1.3 (`versionCode 29`) contains the updater bootstrap. The signed in-app stable channel
+is not currently live: its public release repository, Pages feed, DNS and HTTPS activation remain
+deployment gates. Until those gates are complete, install production `Awwal.apk` releases
+manually. Once activated, stable releases are discovered, downloaded, verified and handed to
+Android from inside Awwal; application source stays private.
 
 ## Trust model
 
@@ -83,7 +85,7 @@ versionCode; never point updated devices at a downgrade.
 
 1. Install production-signed 1.1.2 and create a chat, draft and paired Gateway credential.
 2. Install production-signed 1.1.3 manually with `adb install -r` and verify all state remains.
-3. On a dedicated test device/feed, update from 1.1.3 to a signed 1.1.4 candidate entirely inside
+3. On a dedicated test device/feed, update from 1.1.3 to a signed current candidate entirely inside
    Awwal.
 4. Repeat installation behavior on API 26, 30, 31, 35 and 37; always verify the confirmation
    fallback as well as the seamless path.

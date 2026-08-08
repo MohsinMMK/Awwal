@@ -20,6 +20,9 @@ import com.universal.messenger.prefs.StoredCloudSession
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.statement.bodyAsText
 import java.util.Locale
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -54,7 +57,7 @@ data class AwwalSetupState(
 
 sealed interface AwwalSetupIntent {
     data class StartEmail(val email: String) : AwwalSetupIntent
-    data class CompleteEmail(val token: String) : AwwalSetupIntent
+    data class CompleteEmail(val token: String, val state: String) : AwwalSetupIntent
     data class CompleteGoogle(val idToken: String, val nonce: String) : AwwalSetupIntent
     data class CreateInstallation(
         val domain: String,
@@ -93,7 +96,7 @@ class AwwalSetupViewModel(
     fun handleIntent(intent: AwwalSetupIntent) {
         when (intent) {
             is AwwalSetupIntent.StartEmail -> startEmail(intent.email)
-            is AwwalSetupIntent.CompleteEmail -> completeEmail(intent.token)
+            is AwwalSetupIntent.CompleteEmail -> completeEmail(intent.token, intent.state)
             is AwwalSetupIntent.CompleteGoogle -> completeGoogle(intent.idToken, intent.nonce)
             is AwwalSetupIntent.CreateInstallation -> createInstallation(
                 intent.domain,
@@ -129,15 +132,28 @@ class AwwalSetupViewModel(
 
     private fun startEmail(email: String) = runBusy {
         require(email.contains('@')) { "Enter a valid email address." }
-        cloud.startEmail(email)
+        val emailState = newEmailState()
+        cloudSessionStore.savePendingEmailState(emailState)
+        try {
+            cloud.startEmail(email, emailState)
+        } catch (error: Exception) {
+            cloudSessionStore.clearPendingEmailState()
+            throw error
+        }
         _state.update {
             it.copy(stage = AccountSetupStage.EMAIL_SENT, busy = false, error = null)
         }
     }
 
-    private fun completeEmail(token: String) = runBusy {
+    private fun completeEmail(token: String, callbackState: String) = runBusy {
         require(token.isNotBlank()) { "Magic-link token is missing." }
-        finishSession(cloud.completeEmail(token), attemptAutoConnect = true)
+        val pendingState = cloudSessionStore.readPendingEmailState()
+            ?: throw IllegalStateException("Request a new email sign-in link on this device.")
+        require(constantTimeEquals(pendingState, callbackState)) {
+            "This email sign-in link was not requested on this device."
+        }
+        val session = cloud.completeEmail(token, pendingState)
+        finishSession(session, attemptAutoConnect = true)
     }
 
     private fun completeGoogle(idToken: String, nonce: String) = runBusy {
@@ -148,6 +164,7 @@ class AwwalSetupViewModel(
         cloudSession: CloudSessionDto,
         attemptAutoConnect: Boolean
     ) {
+        cloudSessionStore.clearPendingEmailState()
         val stored = StoredCloudSession(
             accessToken = cloudSession.accessToken,
             refreshToken = cloudSession.refreshToken,
@@ -354,6 +371,18 @@ class AwwalSetupViewModel(
                 _state.update { it.copy(busy = false, error = friendlyMessage(error)) }
             }
         }
+    }
+
+    private fun newEmailState(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
+    private fun constantTimeEquals(expected: String, actual: String): Boolean {
+        val expectedBytes = expected.encodeToByteArray()
+        val actualBytes = actual.encodeToByteArray()
+        return expectedBytes.size == actualBytes.size && MessageDigest.isEqual(expectedBytes, actualBytes)
     }
 
     private fun requireSession(): StoredCloudSession = session

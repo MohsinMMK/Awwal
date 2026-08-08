@@ -5,11 +5,28 @@ const isStagingOrProd = nodeEnv === 'staging' || nodeEnv === 'production';
 const mockAgentsFlag = process.env.ENABLE_MOCK_AGENTS;
 
 const missingGatewayKeyValues = new Set(['', 'REPLACE_WITH_GATEWAY_API_KEY', 'your-local-or-vps-key']);
+const defaultAndroidAppCertSha256 =
+  'AC:F3:CD:0D:4E:72:BA:43:28:45:FA:CE:61:9C:ED:EB:D2:CB:9F:87:AB:65:D0:23:30:CF:60:AC:CA:1A:BB:4C';
+
+export const normalizeAndroidCertFingerprint = (value) => {
+  const input = String(value || '').trim();
+  const compact = /^[0-9a-f]{64}$/i.test(input)
+    ? input
+    : /^(?:[0-9a-f]{2}:){31}[0-9a-f]{2}$/i.test(input)
+      ? input.replaceAll(':', '')
+      : '';
+  return compact
+    ? compact.toUpperCase().match(/.{2}/g).join(':')
+    : '';
+};
 
 export const validateRuntimeConfig = (runtimeConfig = config) => {
   const strictEnv = runtimeConfig.nodeEnv === 'staging' || runtimeConfig.nodeEnv === 'production';
   if (strictEnv && missingGatewayKeyValues.has(String(runtimeConfig.gatewayApiKey || '').trim())) {
     throw new Error('GATEWAY_API_KEY must be set in staging/production. Refusing to start with open gateway auth.');
+  }
+  if (strictEnv && !normalizeAndroidCertFingerprint(runtimeConfig.androidAppCertSha256)) {
+    throw new Error('AWWAL_ANDROID_APP_CERT_SHA256 must be a SHA-256 certificate fingerprint.');
   }
   const cloudValues = [
     runtimeConfig.gatewayId,
@@ -122,5 +139,8 @@ export const config = {
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean)
   },
-  publicGatewayBaseUrl: String(process.env.PUBLIC_GATEWAY_BASE_URL || '').trim().replace(/\/+$/, '')
+  publicGatewayBaseUrl: String(process.env.PUBLIC_GATEWAY_BASE_URL || '').trim().replace(/\/+$/, ''),
+  androidAppCertSha256: normalizeAndroidCertFingerprint(
+    process.env.AWWAL_ANDROID_APP_CERT_SHA256 || defaultAndroidAppCertSha256
+  )
 };

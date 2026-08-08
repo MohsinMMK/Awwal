@@ -22,6 +22,10 @@ The release workflow also requires the `AWWAL_CLOUD_GOOGLE_WEB_CLIENT_ID` Action
 secret. It passes the fixed production Cloud origin and OAuth audience as Gradle
 properties; no Gateway, Hermes, or device secret is embedded in the APK.
 
+All publication passes through the `android-production-release` environment; configure its
+required reviewers before publishing. Manual publication is additionally accepted only from the
+current `main` commit when `workflow_dispatch` uses `publish_release=true`.
+
 ## Operator release (automated)
 
 1. Bump **both** fields in `android-client-shell/build.gradle.kts` (source of truth). Also update the verified version line in `agents.md` and the version bullet in `android-client-shell/README.md` in the **same commit**:

@@ -12,17 +12,23 @@ data class ConnectionBundle(
 )
 
 object ConnectionBundleParser {
-    fun parseDeepLink(uri: Uri?): ConnectionBundle? {
-        if (uri == null) return null
+    fun parseExternalIntent(uri: Uri?): ConnectionBundle? {
+        return uri?.toString()?.let(::parseExternalLink)
+    }
+
+    internal fun parseExternalLink(text: String): ConnectionBundle? {
+        val uri = runCatching { URI(text) }.getOrNull() ?: return null
         return when {
-            uri.scheme == "awwal" && uri.host == "connect" -> parseAwwalConnectQuery(
-                code = uri.getQueryParameter("code"),
-                gatewayUrl = uri.getQueryParameter("gw"),
-                gatewayApiKey = uri.getQueryParameter("key"),
-                agentId = uri.getQueryParameter("agent")
+            uri.scheme.equals("awwal", ignoreCase = true) && uri.host == "connect" -> parseAwwalConnectQuery(
+                code = queryParam(uri.rawQuery.orEmpty(), "code"),
+                gatewayUrl = queryParam(uri.rawQuery.orEmpty(), "gw"),
+                gatewayApiKey = queryParam(uri.rawQuery.orEmpty(), "key"),
+                agentId = queryParam(uri.rawQuery.orEmpty(), "agent")
             )
-            uri.scheme == "https" && uri.path.orEmpty().startsWith("/setup") ->
-                parseHttpsSetupLink(uri.toString())
+            uri.scheme == "https" &&
+                uri.host == TRUSTED_SETUP_HOST &&
+                uri.path == TRUSTED_SETUP_PATH ->
+                parseHttpsSetupLink(text)
             else -> null
         }
     }
@@ -33,9 +39,23 @@ object ConnectionBundleParser {
         if (trimmed.matches(Regex("[A-Za-z0-9_-]{6,128}"))) {
             return ConnectionBundle(gatewayUrl = "", setupCode = trimmed)
         }
-        return runCatching { parseDeepLink(trimmed.toUri()) }.getOrNull()
+        return runCatching { parseManualLink(trimmed.toUri()) }.getOrNull()
             ?: parseHttpsSetupLink(trimmed)
             ?: parseAwwalConnectString(trimmed)
+    }
+
+    private fun parseManualLink(uri: Uri?): ConnectionBundle? {
+        if (uri == null) return null
+        return when {
+            uri.scheme == "awwal" && uri.host == "connect" -> parseAwwalConnectQuery(
+                code = uri.getQueryParameter("code"),
+                gatewayUrl = uri.getQueryParameter("gw"),
+                gatewayApiKey = uri.getQueryParameter("key"),
+                agentId = uri.getQueryParameter("agent")
+            )
+            uri.scheme in setOf("https", "http") -> parseHttpsSetupLink(uri.toString())
+            else -> null
+        }
     }
 
     internal fun parseAwwalConnectString(raw: String): ConnectionBundle? {
@@ -91,4 +111,7 @@ object ConnectionBundleParser {
             ?.getOrNull(1)
             ?.let { java.net.URLDecoder.decode(it, Charsets.UTF_8.name()) }
     }
+
+    private const val TRUSTED_SETUP_HOST = "awwal.khanect.com"
+    private const val TRUSTED_SETUP_PATH = "/setup"
 }

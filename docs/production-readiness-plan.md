@@ -32,6 +32,8 @@ Current status for the Android app and gateway.
 | Crash reporting | Firebase/Crashlytics config and secrets |
 | Accessibility device pass | TalkBack, switch access, 200% font scale, light/dark contrast, and runtime-resize verification on representative phones/tablets |
 | Store distribution | Play track/app listing/release process |
+| In-app update distribution | Public `awwal-releases` release, Pages feed, `updates.awwal.khanect.com` DNS and enforced HTTPS |
+| Container signature enforcement | Canonical `khanect-vps-infra` deploy must resolve image tags to digests and verify Cosign GitHub Actions identity before pull/deploy |
 
 ## Verification Commands
 

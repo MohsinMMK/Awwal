@@ -34,13 +34,13 @@ data class CloudSessionDto(
 )
 
 @Serializable
-data class EmailStartRequest(val email: String)
+data class EmailStartRequest(val email: String, val state: String)
 
 @Serializable
 data class EmailStartResponse(val accepted: Boolean, val expiresAt: Long? = null)
 
 @Serializable
-data class EmailCompleteRequest(val token: String)
+data class EmailCompleteRequest(val token: String, val state: String)
 
 @Serializable
 data class GoogleAuthRequest(val idToken: String, val nonce: String)
@@ -105,16 +105,16 @@ class AwwalCloudClient(
         install(ContentNegotiation) { json(json) }
     }
 
-    suspend fun startEmail(email: String): EmailStartResponse =
+    suspend fun startEmail(email: String, state: String): EmailStartResponse =
         client.post("$origin/v1/auth/email/start") {
             contentType(ContentType.Application.Json)
-            setBody(EmailStartRequest(email.trim()))
+            setBody(EmailStartRequest(email.trim(), state))
         }.body()
 
-    suspend fun completeEmail(token: String): CloudSessionDto =
+    suspend fun completeEmail(token: String, state: String): CloudSessionDto =
         client.post("$origin/v1/auth/email/complete") {
             contentType(ContentType.Application.Json)
-            setBody(EmailCompleteRequest(token))
+            setBody(EmailCompleteRequest(token, state))
         }.body()
 
     suspend fun signInWithGoogle(idToken: String, nonce: String): CloudSessionDto =

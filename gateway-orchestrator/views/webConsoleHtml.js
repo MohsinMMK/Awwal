@@ -1,14 +1,13 @@
 // Web console HTML — extracted from server.js.
 // Pure string template; no server state.
-export function renderWebConsole() {
+export function renderWebConsole({ nonce }) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Universal AI Agent Messenger - Web Console</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
-    <style>
+    <style nonce="${nonce}">
         :root {
             --bg-obsidian: #0B0C0E;
             --bg-charcoal: #13151A;
@@ -537,7 +536,7 @@ export function renderWebConsole() {
         </div>
     </div>
 
-    <script>
+    <script nonce="${nonce}">
         const chatContainer = document.getElementById('chatContainer');
         const messageInput = document.getElementById('messageInput');
         const sendBtn = document.getElementById('sendBtn');
@@ -547,6 +546,16 @@ export function renderWebConsole() {
         const attachedFiles = [];
         const mockFiles = ["receipt_snapshot.jpg", "itinerary_lax.pdf", "expense_breakdown.xlsx"];
         let cycleCount = 0;
+        let gatewayAccessKey;
+
+        function authorizedHeaders(json = false) {
+            if (gatewayAccessKey === undefined) {
+                gatewayAccessKey = prompt('Gateway access key (leave blank only for local development):') || '';
+            }
+            const headers = json ? { 'Content-Type': 'application/json' } : {};
+            if (gatewayAccessKey) headers.Authorization = 'Bearer ' + gatewayAccessKey.trim();
+            return headers;
+        }
 
         // Attachment click
         attachBtn.addEventListener('click', () => {
@@ -570,11 +579,18 @@ export function renderWebConsole() {
                 
                 const tag = document.createElement('div');
                 tag.className = 'attachment-tag';
-                tag.innerHTML = \\\`
-                    <span class="tag-badge \\\${badgeClass}">\\\${badgeLabel}</span>
-                    <span>\\\${file}</span>
-                    <span class="tag-close" onclick="removeAttachment(\\\${index})">✕</span>
-                \\\`;
+                const badge = document.createElement('span');
+                badge.className = 'tag-badge ' + badgeClass;
+                badge.textContent = badgeLabel;
+                const fileName = document.createElement('span');
+                fileName.textContent = file;
+                const close = document.createElement('span');
+                close.className = 'tag-close';
+                close.textContent = '✕';
+                close.addEventListener('click', () => removeAttachment(index));
+                tag.appendChild(badge);
+                tag.appendChild(fileName);
+                tag.appendChild(close);
                 attachmentsStrip.appendChild(tag);
             });
         }
@@ -618,7 +634,7 @@ export function renderWebConsole() {
         function appendUserBubble(text) {
             const wrapper = document.createElement('div');
             wrapper.className = 'bubble-wrapper user';
-            wrapper.innerHTML = \\\`<div class="bubble">\\\${escapeHtml(text)}</div>\\\`;
+            wrapper.innerHTML = \`<div class="bubble">\${escapeHtml(text)}</div>\`;
             chatContainer.appendChild(wrapper);
             scrollToBottom();
         }
@@ -638,20 +654,20 @@ export function renderWebConsole() {
             
             const bubble = document.createElement('div');
             bubble.className = 'bubble';
-            bubble.innerHTML = \\\`I see you have attached \\\${files.length} document(s): <strong>\\\${files.join(', ')}</strong>. Initializing OCR Vision parser...\\\`;
+            bubble.innerHTML = \`I see you have attached \${files.length} document(s): <strong>\${files.join(', ')}</strong>. Initializing OCR Vision parser...\`;
             agentWrapper.appendChild(bubble);
             chatContainer.appendChild(agentWrapper);
 
             // Add pipeline thoughts
             const pipeline = document.createElement('div');
             pipeline.className = 'pipeline-container';
-            pipeline.innerHTML = \\\`
+            pipeline.innerHTML = \`
                 <div class="pipeline-header">COGNITIVE PIPELINE LOGS</div>
                 <div class="thought-item">
                     <div class="thought-dot success"></div>
                     <div class="thought-content">
                         <span class="thought-activity">Multi-Modal Ingestion</span>
-                        <div class="thought-body">Successfully ingested \\\${files.join(', ')}. Activating image enhancement...</div>
+                        <div class="thought-body">Successfully ingested \${files.join(', ')}. Activating image enhancement...</div>
                         <span class="thought-connector">gemini_vision</span>
                     </div>
                 </div>
@@ -671,13 +687,13 @@ export function renderWebConsole() {
                         <span class="thought-connector">analytics_engine</span>
                     </div>
                 </div>
-            \\\`;
+            \`;
             bubble.appendChild(pipeline);
             scrollToBottom();
         }
 
         // SSE connection
-        function startSseStream(prompt) {
+        async function startSseStream(prompt) {
             const agentWrapper = document.createElement('div');
             agentWrapper.className = 'bubble-wrapper agent';
             const bubble = document.createElement('div');
@@ -690,11 +706,7 @@ export function renderWebConsole() {
             let activeThoughtContainer = null;
             let currentText = '';
 
-            const es = new EventSource('/api/chat/stream?prompt=' + encodeURIComponent(prompt));
-            
-            es.onmessage = (event) => {
-                const data = JSON.parse(event.data);
-                
+            const handleFrame = (data) => {
                 if (data.type === 'TEXT_FRAME') {
                     if (bubble.innerHTML.startsWith('<em>')) {
                         bubble.innerHTML = '';
@@ -717,29 +729,51 @@ export function renderWebConsole() {
                     // Create or update thought item
                     const item = document.createElement('div');
                     item.className = 'thought-item';
-                    item.innerHTML = \\\`
-                        <div class="thought-dot \\\${dotClass}"></div>
+                    item.innerHTML = \`
+                        <div class="thought-dot \${dotClass}"></div>
                         <div class="thought-content">
-                            <span class="thought-activity">\\\${escapeHtml(p.activity)}</span>
-                            <div class="thought-body">\\\${escapeHtml(p.thought)}</div>
-                            <span class="thought-connector">\\\${escapeHtml(p.connector)}</span>
+                            <span class="thought-activity">\${escapeHtml(p.activity)}</span>
+                            <div class="thought-body">\${escapeHtml(p.thought)}</div>
+                            <span class="thought-connector">\${escapeHtml(p.connector)}</span>
                         </div>
-                    \\\`;
+                    \`;
                     activeThoughtContainer.appendChild(item);
                     scrollToBottom();
                 }
                 else if (data.type === 'UI_FRAME') {
-                    es.close();
                     renderSduiCard(data.payload.schema);
                 }
             };
 
-            es.onerror = () => {
-                es.close();
-                if (bubble.innerHTML.includes('thinking')) {
-                    bubble.innerHTML = '<span style="color:#EF4444;">Connection failed. Ensure the server is online.</span>';
+            try {
+                const response = await fetch('/api/chat/stream', {
+                    method: 'POST',
+                    headers: authorizedHeaders(true),
+                    body: JSON.stringify({ prompt, agentId: 'hermes', sessionId: 'web-console' })
+                });
+                if (!response.ok || !response.body) {
+                    if (response.status === 401 || response.status === 403) gatewayAccessKey = undefined;
+                    throw new Error('HTTP ' + response.status);
                 }
-            };
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                while (true) {
+                    const result = await reader.read();
+                    buffer += decoder.decode(result.value || new Uint8Array(), { stream: !result.done });
+                    const records = buffer.split(/\\n\\n/);
+                    buffer = records.pop() || '';
+                    for (const record of records) {
+                        const dataLine = record.split('\\n').find(line => line.startsWith('data:'));
+                        if (dataLine) handleFrame(JSON.parse(dataLine.slice(5).trim()));
+                    }
+                    if (result.done) break;
+                }
+            } catch (error) {
+                if (bubble.innerHTML.includes('thinking')) {
+                    bubble.innerHTML = '<span style="color:#EF4444;">Connection failed. Check the Gateway key and server status.</span>';
+                }
+            }
         }
 
         // Render SDUI Cards
@@ -749,7 +783,7 @@ export function renderWebConsole() {
             
             if (schema.type === 'card') {
                 card.className = 'sdui-card';
-                card.innerHTML = \\\`<div class="sdui-title">\\\${escapeHtml(schema.title)}</div>\\\`;
+                card.innerHTML = \`<div class="sdui-title">\${escapeHtml(schema.title)}</div>\`;
                 
                 schema.children.forEach(child => {
                     if (child.type === 'text') {
@@ -761,13 +795,13 @@ export function renderWebConsole() {
                     else if (child.type === 'flight_option') {
                         const opt = document.createElement('div');
                         opt.className = 'sdui-flight-option';
-                        opt.innerHTML = \\\`
+                        opt.innerHTML = \`
                             <div>
-                                <div class="flight-airline">\\\${escapeHtml(child.airline)}</div>
-                                <div class="flight-details">&bull; \\\${escapeHtml(child.departure)} to \\\${escapeHtml(child.arrival)} (\\\${child.duration})</div>
+                                <div class="flight-airline">\${escapeHtml(child.airline)}</div>
+                                <div class="flight-details">&bull; \${escapeHtml(child.departure)} to \${escapeHtml(child.arrival)} (\${child.duration})</div>
                             </div>
-                            <div class="flight-price">\\\${escapeHtml(child.price)}</div>
-                        \\\`;
+                            <div class="flight-price">\${escapeHtml(child.price)}</div>
+                        \`;
                         card.appendChild(opt);
                     }
                     else if (child.type === 'button') {
@@ -798,23 +832,23 @@ export function renderWebConsole() {
             }
             else if (schema.type === 'map_itinerary') {
                 card.className = 'sdui-card map-itinerary-card';
-                card.innerHTML = \\\`
+                card.innerHTML = \`
                     <div class="sdui-title">Interactive Route Map</div>
-                    <div class="sdui-body">A premium route preview for \\\${escapeHtml(payload.origin)} to \\\${escapeHtml(payload.destination)}.</div>
+                    <div class="sdui-body">A premium route preview for \${escapeHtml(payload.origin)} to \${escapeHtml(payload.destination)}.</div>
                     <div class="route-visual">
                         <div class="route-stop">
                             <span class="route-label">Origin</span>
-                            <span class="route-code">\\\${escapeHtml(payload.origin)}</span>
+                            <span class="route-code">\${escapeHtml(payload.origin)}</span>
                         </div>
                         <div class="route-line">
-                            <span class="route-duration">\\\${escapeHtml(payload.duration)}</span>
+                            <span class="route-duration">\${escapeHtml(payload.duration)}</span>
                         </div>
                         <div class="route-stop route-stop-end">
                             <span class="route-label">Destination</span>
-                            <span class="route-code">\\\${escapeHtml(payload.destination)}</span>
+                            <span class="route-code">\${escapeHtml(payload.destination)}</span>
                         </div>
                     </div>
-                \\\`;
+                \`;
             }
             else if (schema.type === 'expense_chart') {
                 card.className = 'expense-chart-card';
@@ -824,24 +858,24 @@ export function renderWebConsole() {
                 
                 (payload.categories || []).forEach(cat => {
                     const pct = (cat.ratio * 100).toFixed(0) + '%';
-                    barsHtml += \\\`<div class="expense-bar-segment" style="width: \\\${pct}; background-color: \\\${cat.color};" title="\\\${cat.name}: \\\${cat.amount}"></div>\\\`;
-                    legendsHtml += \\\`
+                    barsHtml += \`<div class="expense-bar-segment" style="width: \${pct}; background-color: \${cat.color};" title="\${cat.name}: \${cat.amount}"></div>\`;
+                    legendsHtml += \`
                         <div class="legend-item">
                             <div class="legend-label">
-                                <span class="legend-color" style="background-color: \\\${cat.color};"></span>
-                                <span>\\\${cat.name}</span>
+                                <span class="legend-color" style="background-color: \${cat.color};"></span>
+                                <span>\${cat.name}</span>
                             </div>
-                            <span class="legend-value">\\\${cat.amount} (\\\${pct})</span>
+                            <span class="legend-value">\${cat.amount} (\${pct})</span>
                         </div>
-                    \\\`;
+                    \`;
                 });
 
-                card.innerHTML = \\\`
+                card.innerHTML = \`
                     <div class="sdui-title">Expense Summary Indicator</div>
-                    <div class="flight-details">Total expenditure analyzed: <strong style="color:var(--text-white);">\\\${escapeHtml(payload.total || '')}</strong></div>
-                    <div class="expense-bar-container">\\\${barsHtml}</div>
-                    <div class="expense-legends">\\\${legendsHtml}</div>
-                \\\`;
+                    <div class="flight-details">Total expenditure analyzed: <strong style="color:var(--text-white);">\${escapeHtml(payload.total || '')}</strong></div>
+                    <div class="expense-bar-container">\${barsHtml}</div>
+                    <div class="expense-legends">\${legendsHtml}</div>
+                \`;
             }
 
             chatContainer.appendChild(card);
@@ -854,7 +888,7 @@ export function renderWebConsole() {
             
             fetch('/api/chat/action', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authorizedHeaders(true),
                 body: JSON.stringify({ action, payload })
             })
             .then(res => res.json())
@@ -865,7 +899,7 @@ export function renderWebConsole() {
                 } else if (data.text) {
                     const confirmWrapper = document.createElement('div');
                     confirmWrapper.className = 'bubble-wrapper agent';
-                    confirmWrapper.innerHTML = \\\`<div class="bubble">\\\${escapeHtml(data.text)}</div>\\\`;
+                    confirmWrapper.innerHTML = \`<div class="bubble">\${escapeHtml(data.text)}</div>\`;
                     chatContainer.appendChild(confirmWrapper);
                     scrollToBottom();
                 }

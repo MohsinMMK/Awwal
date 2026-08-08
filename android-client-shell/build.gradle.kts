@@ -64,8 +64,8 @@ android {
         applicationId = "com.universal.messenger"
         minSdk = 26
         targetSdk = 37
-        versionCode = 30
-        versionName = "1.1.4"
+        versionCode = 31
+        versionName = "1.1.5"
         buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$defaultGatewayUrl\"")
         buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
         buildConfigField("String", "AWWAL_CLOUD_URL", "\"$cloudUrl\"")
@@ -176,7 +176,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.6.1")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
-    // Jetpack Compose 1.8+ (Slate & Monochrome styling engine)
+    // Jetpack Compose versions are supplied by the pinned BOM below.
     implementation(platform(composeBomArtifact))
     testImplementation(platform(composeBomArtifact))
     androidTestImplementation(platform(composeBomArtifact))

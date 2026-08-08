@@ -46,7 +46,7 @@ ssh khanect-vps 'sudo khanect doctor'
 ```
 
 The doctor check must include an authenticated Hermes RPC session probe. For bundled installs,
-also confirm that `/etc/awwal/hermes-rpc.env` is root-owned mode `0600` without printing its
+also confirm that `/etc/khanect/hermes-rpc.env` is root-owned mode `0600` without printing its
 contents. Gateway's `HERMES_RPC_TOKEN` and the sidecar's
 `HERMES_DASHBOARD_SESSION_TOKEN` must be the same 256-bit value.
 
