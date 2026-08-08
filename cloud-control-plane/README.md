@@ -54,14 +54,16 @@ set to public before a customer beta.
 The customer installer supports Ubuntu 22.04/24.04 and Debian 12 on amd64. It never changes
 SSH or firewall rules, preserves data under `/srv/awwal`, and provides resumable DNS/proxy setup.
 
-Bundled installs pin the official Hermes `v2026.7.7.2` multi-platform manifest and run two
-containers against the same `/srv/awwal/data/hermes` state:
+Bundled installs pin the official Hermes `v2026.8.3` multi-platform manifest and run one
+supervised Hermes container against `/srv/awwal/data/hermes`:
 
-- `hermes` keeps the messaging/API gateway on the private Compose network.
 - A pinned Alpine `netns` container owns the loopback namespace and the host-only Gateway port.
-- `gateway` and `hermes-rpc` share that stable namespace; `hermes-rpc` runs `hermes serve` on
-  `127.0.0.1:9119`. It publishes no port and is reachable only as
+- `gateway` and `hermes` share that stable namespace. Hermes supervises its messaging gateway
+  and headless dashboard/RPC backend in the same container, so only one process tree owns its data.
+- Hermes RPC listens on `127.0.0.1:9119`. It publishes no port and is reachable only as
   `ws://127.0.0.1:9119/api/ws` from Gateway.
+- Browser automation receives the documented 1 GiB shared-memory allocation, and unattended
+  tool-loop hard stops are enabled during installation.
 
 The installer creates a 256-bit dashboard session token in root-only
 `/etc/awwal/hermes-rpc.env` and writes the same value to root-only
@@ -69,6 +71,6 @@ The installer creates a 256-bit dashboard session token in root-only
 requires an operator-supplied container-reachable RPC WebSocket URL and dashboard session token;
 installation fails closed when authenticated RPC readiness cannot be proven.
 
-`sudo awwal doctor`, update, rollback, and backup all verify or preserve the RPC sidecar. Installer
+`sudo awwal doctor`, update, rollback, and backup all verify or preserve the supervised RPC backend. Installer
 resume migrates the legacy restart-sensitive `service:gateway` topology only after a timestamped
 backup and Compose validation.

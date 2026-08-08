@@ -117,7 +117,7 @@ Do not add operator routes to Android phone contract without explicit product de
 | `HERMES_BRIDGE_ENABLED` | Enable Hermes bridge |
 | `HERMES_BRIDGE_KEY` | Gateway-to-Hermes bridge authentication |
 | `HERMES_BRIDGE_BASE_PATH` | Public Hermes bridge path |
-| `HERMES_RPC_URL` | Native Hermes TUI gateway WebSocket, normally `ws://127.0.0.1:9119/api/ws` in the pinned netns anchor shared by Gateway and Hermes RPC |
+| `HERMES_RPC_URL` | Native Hermes TUI gateway WebSocket, normally `ws://127.0.0.1:9119/api/ws` in the pinned netns anchor shared by Gateway and the single supervised Hermes container |
 | `HERMES_RPC_TOKEN` | Hermes dashboard session token used only as the WebSocket `token` query parameter |
 | `HERMES_REQUEST_TIMEOUT_MS` | Upstream timeout, default `15000` |
 | `AWWAL_ATTACHMENT_MAX_BYTES` | Upload cap, default `10485760` |

@@ -104,7 +104,7 @@ Expose these to Android through existing `/api/agents` capabilities or future ri
 
 ## Security rules
 
-- Phone never receives `HERMES_UPSTREAM_KEY` or bridge keys.
+- Phone never receives server-side Hermes bridge or RPC credentials.
 - Gateway validates MIME, size, count, and session ownership before storage.
 - Gateway strips EXIF/metadata only if configured; otherwise disclose retention behavior.
 - Uploaded files expire by TTL and on session delete.

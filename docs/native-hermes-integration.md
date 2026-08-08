@@ -9,9 +9,11 @@ not automatically load a persisted conversation transcript.
 
 - Android talks only to the authenticated Awwal Gateway phone API.
 - Awwal Gateway holds the Hermes RPC URL and dashboard session token.
-- Bundled deployments place Gateway and `hermes serve` in the same pinned
-  minimal `netns` service. Hermes RPC binds only their shared loopback and port
-  9119 is never published.
+- Bundled deployments use one supervised Hermes container for both its
+  messaging gateway and headless dashboard/RPC backend. Hermes and Awwal
+  Gateway share a pinned minimal `netns` service; RPC binds only their shared
+  loopback and port 9119 is never published. No second container mounts the
+  Hermes data directory.
 - Hermes' stored session ID is the canonical conversation ID exposed to the
   phone. The short live TUI session ID never crosses the Gateway boundary.
 - Gateway reconnects and calls `session.resume` after either process restarts.

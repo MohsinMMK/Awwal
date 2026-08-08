@@ -74,15 +74,13 @@ flowchart LR
   Phone["Android\ncom.universal.messenger"]
   Cloud["Awwal Cloud\nidentity + enrollment only"]
   Gateway["Awwal Gateway\nHTTPS + SSE"]
-  HermesRPC["Hermes native RPC\nshared loopback :9119"]
-  Hermes["Hermes messaging gateway\nprivate :8642"]
+  Hermes["Hermes Agent container\nMessaging + RPC :9119"]
   OpenClaw["OpenClaw\n127.0.0.1:18789"]
 
   Phone -.->|"sign in + 60s pairing grant"| Cloud
   Cloud -.->|"signed grant + minimal status"| Gateway
   Phone -->|"scoped device token"| Gateway
-  Gateway -->|"JSON-RPC sessions + commands"| HermesRPC
-  HermesRPC <-->|"shared state"| Hermes
+  Gateway -->|"JSON-RPC sessions + commands"| Hermes
   Gateway -.->|"optional bridge"| OpenClaw
 ```
 
@@ -229,6 +227,7 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 - `/`, `/setup`, `/admin`, mobile bundle, claims, and mock-agent surfaces are operator/development concerns, not phone contract by default.
 - Hermes bridge mounts under `/agents/hermes` when enabled.
 - Hermes chat requires the native TUI Gateway RPC WebSocket; its dashboard token and transient live session IDs never cross the phone boundary.
+- Production uses one supervised Hermes container for its messaging gateway and headless RPC backend. Never mount one Hermes data directory into multiple live containers.
 - OpenClaw bridge mounts under `/agents/openclaw` when enabled.
 - Production/staging disable mock and development seeds by default.
 - JSON file is default store; `DATABASE_URL` enables Postgres.
@@ -336,5 +335,5 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 | Setup QR rejected | Generate a new five-minute local recovery code with `sudo awwal pair --local` |
 | `/setup` missing | Deploy current gateway |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Uninstall `com.universal.messenger`, then reinstall |
-| Gateway upstream unhealthy | Hermes key and service on `127.0.0.1:8642` |
+| Gateway upstream unhealthy | Hermes RPC token and private service on `127.0.0.1:9119` |
 | `./test.sh` auth failure | Export matching `GATEWAY_API_KEY` |

@@ -139,7 +139,8 @@
 ## Agent bridges
 
 - [Hermes Agent documentation](https://hermes-agent.nousresearch.com/docs/)
-- [Hermes v2026.7.7.2 programmatic integration and TUI Gateway JSON-RPC](https://github.com/NousResearch/hermes-agent/blob/v2026.7.7.2/website/docs/developer-guide/programmatic-integration.md)
+- [Hermes v2026.8.3 programmatic integration and TUI Gateway JSON-RPC](https://github.com/NousResearch/hermes-agent/blob/v2026.8.3/website/docs/developer-guide/programmatic-integration.md)
+- [Hermes v2026.8.3 Docker deployment](https://github.com/NousResearch/hermes-agent/blob/v2026.8.3/website/docs/user-guide/docker.md)
 - [Hermes TUI Gateway and shared sessions](https://hermes-agent.nousresearch.com/docs/user-guide/tui)
 - [OpenClaw documentation](https://docs.openclaw.ai/)
 - [OpenClaw Gateway](https://docs.openclaw.ai/cli/gateway)

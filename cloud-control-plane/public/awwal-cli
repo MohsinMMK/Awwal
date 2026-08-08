@@ -68,7 +68,7 @@ Usage:
   awwal pair --local [label]
   awwal devices
   awwal revoke <device-id>
-  awwal logs [gateway|hermes|hermes-rpc|caddy]
+  awwal logs [gateway|hermes|caddy]
   awwal install resume
   awwal update <image@sha256:digest>
   awwal rollback
@@ -97,7 +97,7 @@ case "$command" in
     if [[ "$mode" == bundled ]]; then
       rpc_env=/etc/awwal/hermes-rpc.env
       [[ -f "$rpc_env" && $(stat -c '%a' "$rpc_env") == 600 ]] || {
-        echo "hermes-rpc.env must exist with mode 600 for bundled Hermes" >&2
+        echo "Hermes RPC environment must exist with mode 600 for bundled Hermes" >&2
         failed=1
       }
       gateway_rpc_token=$(sed -n 's/^HERMES_RPC_TOKEN=//p' "$GATEWAY_ENV" | head -n 1)
@@ -137,7 +137,7 @@ case "$command" in
   logs)
     require_install
     service=${2:-}
-    [[ -z "$service" || "$service" =~ ^(gateway|hermes|hermes-rpc|caddy)$ ]] || { echo "Unknown service: $service" >&2; exit 2; }
+    [[ -z "$service" || "$service" =~ ^(gateway|hermes|caddy)$ ]] || { echo "Unknown service: $service" >&2; exit 2; }
     if [[ -n "$service" ]]; then compose logs --tail=200 -f "$service"; else compose logs --tail=200 -f; fi
     ;;
   install)
@@ -188,7 +188,7 @@ case "$command" in
     mkdir -p "$destination"
     stopped_services=()
     running_services=$(compose ps --services --status running)
-    for service in hermes-rpc gateway hermes; do
+    for service in gateway hermes; do
       if grep -qx "$service" <<<"$running_services"; then stopped_services+=("$service"); fi
     done
     ((${#stopped_services[@]} == 0)) || compose stop -t 30 "${stopped_services[@]}"

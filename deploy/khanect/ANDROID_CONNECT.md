@@ -24,11 +24,12 @@ Gateway and reverse-proxy status:
 ssh khanect-vps 'sudo khanect status'
 ```
 
-Caddy is the production reverse proxy and owns ports 80/443. The Gateway, Hermes messaging/API
-service, and the `hermes-rpc` session/command sidecar run in the canonical `awwal` Compose project;
-Nginx remains masked. A pinned Alpine `netns` container owns the stable loopback namespace;
-Gateway and `hermes-rpc` share it, while RPC listens only on `127.0.0.1:9119` with no host or
-public port. The phone reaches it only through Gateway-owned contracts.
+Caddy is the production reverse proxy and owns ports 80/443. The Gateway and one supervised
+Hermes container run in the canonical `awwal` Compose project; Nginx remains masked. Hermes owns
+both its messaging gateway and headless session/command RPC backend, so no two containers
+share its data directory. A pinned Alpine `netns` container owns the stable loopback namespace;
+Gateway and Hermes share it, while RPC listens only on `127.0.0.1:9119` with no host or public
+port. The phone reaches it only through Gateway-owned contracts.
 
 Confirm root-only secret permissions without printing their contents:
 
@@ -47,7 +48,7 @@ ssh khanect-vps 'sudo khanect doctor'
 
 The doctor check must include an authenticated Hermes RPC session probe. For bundled installs,
 also confirm that `/etc/khanect/hermes-rpc.env` is root-owned mode `0600` without printing its
-contents. Gateway's `HERMES_RPC_TOKEN` and the sidecar's
+contents. Gateway's `HERMES_RPC_TOKEN` and Hermes' supervised backend
 `HERMES_DASHBOARD_SESSION_TOKEN` must be the same 256-bit value.
 
 ## Get the production APK

@@ -83,7 +83,7 @@ fun buildProductionReadinessReport(uiState: ChatUiState): ProductionReadinessRep
         ),
         readinessItem(
             id = "hermes-upstream",
-            title = "Hermes upstream healthy",
+            title = "Hermes native RPC healthy",
             detail = hermesUpstreamDetail(hermes, gatewayOnline),
             status = hermesUpstreamStatus(hermes, gatewayOnline),
             action = ReadinessAction.RefreshGateway
@@ -286,8 +286,8 @@ private fun hermesBridgeDetail(hermes: SetupDiscoverHermesDto?, gatewayOnline: B
     !gatewayOnline -> "Load gateway discover after the gateway is online."
     hermes == null -> "Discover response not loaded yet. Refresh gateway health."
     !hermes.bridgeEnabled -> "HERMES_BRIDGE_ENABLED is false on the gateway."
-    hermes.bridgeReady -> "Bridge keys and upstream URL are configured server-side."
-    else -> "Bridge is enabled but bridge/upstream keys need configuration on the VPS."
+    hermes.bridgeReady -> "Bridge key and authenticated native RPC are configured server-side."
+    else -> "Bridge is enabled but its bridge key or native RPC credentials need configuration on the VPS."
 }
 
 private fun hermesBridgeStatus(hermes: SetupDiscoverHermesDto?, gatewayOnline: Boolean): ReadinessStatus = when {
@@ -301,8 +301,8 @@ private fun hermesUpstreamDetail(hermes: SetupDiscoverHermesDto?, gatewayOnline:
     !gatewayOnline -> "Requires an online gateway."
     hermes == null -> "Refresh gateway health to load upstream status."
     !hermes.bridgeEnabled -> "Enable the Hermes bridge on the gateway first."
-    hermes.upstreamHealthy -> "Hermes loopback upstream responded healthy."
-    else -> "Gateway cannot reach Hermes on the VPS (check container, port :8642, HERMES_UPSTREAM_KEY)."
+    hermes.upstreamHealthy -> "Hermes native RPC responded on the shared loopback."
+    else -> "Gateway cannot reach Hermes native RPC on the VPS (check the Hermes container, port :9119, and session token)."
 }
 
 private fun hermesUpstreamStatus(hermes: SetupDiscoverHermesDto?, gatewayOnline: Boolean): ReadinessStatus = when {

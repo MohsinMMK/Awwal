@@ -10,7 +10,7 @@ import { db } from '../lib/sharedState.js';
 const BRIDGE_KEY = 'native-bridge-key';
 const RPC_TOKEN = 'native-rpc-secret';
 const stableFixture = JSON.parse(readFileSync(
-  new URL('./fixtures/hermes-tui-rpc-v2026.7.7.2.json', import.meta.url),
+  new URL('./fixtures/hermes-tui-rpc-v2026.8.3.json', import.meta.url),
   'utf8'
 ));
 
