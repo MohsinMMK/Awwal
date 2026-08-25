@@ -1,8 +1,12 @@
 package com.universal.messenger.ui.theme
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -10,6 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -17,8 +24,13 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,8 +38,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -211,6 +223,59 @@ fun AwwalGroupDivider(modifier: Modifier = Modifier) {
     )
 }
 
+/** Adds long-press, hover, and keyboard-focus help to compact icon actions. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AwwalTooltip(
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+            positioning = TooltipAnchorPosition.Above
+        ),
+        tooltip = {
+            PlainTooltip {
+                Text(text = label)
+            }
+        },
+        state = rememberTooltipState(),
+        modifier = modifier,
+        content = content
+    )
+}
+
+/**
+ * Places either a short count or a status dot on an existing avatar/icon without duplicating
+ * accessibility output. The owning row must describe the underlying status and count.
+ */
+@Composable
+fun AwwalStatusBadge(
+    containerColor: Color,
+    modifier: Modifier = Modifier,
+    count: Int = 0,
+    borderColor: Color = MaterialTheme.colorScheme.background,
+    content: @Composable () -> Unit
+) {
+    BadgedBox(
+        badge = {
+            if (count > 0) {
+                Badge(containerColor = containerColor) {
+                    Text(text = if (count > 99) "99+" else count.toString())
+                }
+            } else {
+                Badge(
+                    modifier = Modifier.border(BorderStroke(2.dp, borderColor), CircleShape),
+                    containerColor = containerColor
+                )
+            }
+        },
+        modifier = modifier,
+        content = { content() }
+    )
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AwwalExpressiveLoadingIndicator(
@@ -234,4 +299,40 @@ fun AwwalExpressiveLoadingIndicator(
             .then(accessibilityModifier),
         color = color
     )
+}
+
+@Composable
+fun AwwalLoadingState(
+    label: String,
+    modifier: Modifier = Modifier,
+    supporting: String? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AwwalExpressiveLoadingIndicator(
+            label = label,
+            size = 32.dp,
+            announce = false
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xxs)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium
+            )
+            supporting?.let { supportingText ->
+                Text(
+                    text = supportingText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
 }

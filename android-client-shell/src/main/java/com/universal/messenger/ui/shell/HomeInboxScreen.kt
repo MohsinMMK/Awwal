@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -61,6 +60,9 @@ import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaf
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -87,6 +89,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -105,6 +108,8 @@ import com.universal.messenger.model.InboxFilter
 import com.universal.messenger.model.filterInboxSummaries
 import com.universal.messenger.model.sessionSourceLabel
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
+import com.universal.messenger.ui.theme.AwwalStatusBadge
+import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.toAgentPickerModel
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
@@ -148,7 +153,6 @@ internal fun HomeInboxScreen(
     modifier: Modifier = Modifier
 ) {
     var searchExpanded by rememberSaveable { mutableStateOf(inboxSearchQuery.isNotBlank()) }
-    var homeMenuExpanded by rememberSaveable { mutableStateOf(false) }
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -174,7 +178,6 @@ internal fun HomeInboxScreen(
             HomeTopBar(
                 searchExpanded = searchExpanded,
                 searchQuery = inboxSearchQuery,
-                menuExpanded = homeMenuExpanded,
                 includeStatusBarsPadding = includeStatusBarsPadding,
                 onSearchClick = { searchExpanded = true },
                 onSearchQueryChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
@@ -183,17 +186,22 @@ internal fun HomeInboxScreen(
                     Unit
                 },
                 onCloseSearch = closeSearch,
-                searchFocusRequester = focusRequester,
-                onMenuClick = { homeMenuExpanded = true },
-                onMenuDismiss = { homeMenuExpanded = false },
-                onFilterSelected = { filter ->
-                    onIntent(ChatIntent.SetInboxFilter(filter))
-                    homeMenuExpanded = false
-                }
+                searchFocusRequester = focusRequester
             )
 
             AwwalUpdateBanner(
                 bindings = updateBindings,
+                modifier = Modifier.padding(
+                    horizontal = HermesTabLayout.horizontalPadding,
+                    vertical = LocalHermesTokens.current.spacing.xs
+                )
+            )
+
+            HomeInboxFilterBar(
+                selectedFilter = inboxFilter,
+                onFilterSelected = { filter ->
+                    onIntent(ChatIntent.SetInboxFilter(filter))
+                },
                 modifier = Modifier.padding(
                     horizontal = HermesTabLayout.horizontalPadding,
                     vertical = LocalHermesTokens.current.spacing.xs
@@ -265,16 +273,12 @@ internal fun HomeInboxScreen(
 private fun HomeTopBar(
     searchExpanded: Boolean,
     searchQuery: String,
-    menuExpanded: Boolean,
     includeStatusBarsPadding: Boolean,
     onSearchClick: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSearchSubmitted: () -> Unit,
     onCloseSearch: () -> Unit,
-    searchFocusRequester: FocusRequester,
-    onMenuClick: () -> Unit,
-    onMenuDismiss: () -> Unit,
-    onFilterSelected: (InboxFilter) -> Unit
+    searchFocusRequester: FocusRequester
 ) {
     val noInsets = WindowInsets(0, 0, 0, 0)
 
@@ -311,39 +315,26 @@ private fun HomeTopBar(
         },
         navigationIcon = {
             if (searchExpanded) {
-                IconButton(onClick = onCloseSearch) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.home_close_search)
-                    )
+                val closeSearchLabel = stringResource(R.string.home_close_search)
+                AwwalTooltip(label = closeSearchLabel) {
+                    IconButton(onClick = onCloseSearch) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = closeSearchLabel
+                        )
+                    }
                 }
             }
         },
         actions = {
             if (!searchExpanded) {
-                IconButton(onClick = onSearchClick) {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = stringResource(R.string.home_search_chats)
-                    )
-                }
-                Box {
-                    IconButton(onClick = onMenuClick) {
+                val searchLabel = stringResource(R.string.home_search_chats)
+                AwwalTooltip(label = searchLabel) {
+                    IconButton(onClick = onSearchClick) {
                         Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.home_more_options)
+                            Icons.Filled.Search,
+                            contentDescription = searchLabel
                         )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = onMenuDismiss
-                    ) {
-                        InboxFilter.entries.forEach { filter ->
-                            DropdownMenuItem(
-                                text = { Text(homeFilterMenuLabel(filter)) },
-                                onClick = { onFilterSelected(filter) }
-                            )
-                        }
                     }
                 }
             }
@@ -357,7 +348,37 @@ private fun HomeTopBar(
 }
 
 @Composable
-private fun homeFilterMenuLabel(filter: InboxFilter): String = when (filter) {
+private fun HomeInboxFilterBar(
+    selectedFilter: InboxFilter,
+    onFilterSelected: (InboxFilter) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
+        InboxFilter.entries.forEachIndexed { index, filter ->
+            val description = homeFilterContentDescription(filter)
+            SegmentedButton(
+                selected = selectedFilter == filter,
+                onClick = { onFilterSelected(filter) },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = InboxFilter.entries.size
+                ),
+                modifier = Modifier.semantics { contentDescription = description },
+                label = { Text(homeFilterLabel(filter)) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun homeFilterLabel(filter: InboxFilter): String = when (filter) {
+    InboxFilter.All -> stringResource(R.string.home_filter_all_short)
+    InboxFilter.Pinned -> stringResource(R.string.home_filter_pinned_short)
+    InboxFilter.Archived -> stringResource(R.string.home_filter_archived_short)
+}
+
+@Composable
+private fun homeFilterContentDescription(filter: InboxFilter): String = when (filter) {
     InboxFilter.All -> stringResource(R.string.home_filter_all)
     InboxFilter.Pinned -> stringResource(R.string.home_filter_pinned)
     InboxFilter.Archived -> stringResource(R.string.home_filter_archived)
@@ -461,7 +482,14 @@ internal fun SummaryRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { stateDescription = "Agent status: $statusLabel" },
+            .semantics {
+                stateDescription = buildString {
+                    append("Agent status: $statusLabel")
+                    if (summary.unreadCount > 0) {
+                        append(". ${summary.unreadCount} unread")
+                    }
+                }
+            },
         shape = containerShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         onClick = { onOpenChat(summary.agentId, summary.sessionId) }
@@ -474,13 +502,18 @@ internal fun SummaryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
     ) {
-        Box(
-            modifier = Modifier.size(HermesTabLayout.avatarSize + 4.dp)
+        AwwalStatusBadge(
+            containerColor = if (summary.unreadCount > 0) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                statusAccent
+            },
+            count = summary.unreadCount,
+            borderColor = MaterialTheme.colorScheme.surfaceContainer
         ) {
             Box(
                 modifier = Modifier
                     .size(HermesTabLayout.avatarSize)
-                    .align(Alignment.Center)
                     .clip(CircleShape)
                     .background(identity.container),
                 contentAlignment = Alignment.Center
@@ -490,20 +523,6 @@ internal fun SummaryRow(
                     color = identity.accent,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .align(Alignment.TopEnd)
-                    .background(MaterialTheme.colorScheme.background, CircleShape)
-                    .padding(2.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .background(statusAccent)
                 )
             }
         }
@@ -548,8 +567,10 @@ internal fun SummaryRow(
         }
         var menuOpen by rememberSaveable(summary.agentId, summary.sessionId) { mutableStateOf(false) }
         Box {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation actions")
+            AwwalTooltip(label = "Conversation actions") {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation actions")
+                }
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(

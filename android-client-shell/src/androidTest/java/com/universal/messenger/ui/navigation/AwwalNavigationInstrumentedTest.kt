@@ -19,6 +19,7 @@ import androidx.navigation.testing.TestNavHostController
 import androidx.navigation.toRoute
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.universal.messenger.model.InboxFilter
 import com.universal.messenger.ui.shell.AwwalAppSection
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import com.universal.messenger.viewmodel.ChatIntent
@@ -105,6 +106,9 @@ class AwwalNavigationInstrumentedTest {
     fun startDestinationIsHomeWithDockVisible() {
         assertCurrentDestination<HomeDestination>()
         composeRule.onNodeWithText("Your conversations start here").assertIsDisplayed()
+        composeRule.onNodeWithText("All").assertIsDisplayed()
+        composeRule.onNodeWithText("Pinned").assertIsDisplayed()
+        composeRule.onNodeWithText("Archived").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Home").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Agents").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
@@ -124,6 +128,16 @@ class AwwalNavigationInstrumentedTest {
         composeRule.onNodeWithText("Awwal").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Search chats").assertIsDisplayed()
         assertTrue(handledIntents.contains(ChatIntent.SetInboxSearchQuery("")))
+    }
+
+    @Test
+    fun homeConversationFiltersAreVisibleAndDispatchSelection() {
+        composeRule.onNodeWithText("All").assertIsDisplayed()
+        composeRule.onNodeWithText("Pinned").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(handledIntents.contains(ChatIntent.SetInboxFilter(InboxFilter.Pinned)))
+        composeRule.onNodeWithText("Archived").assertIsDisplayed()
     }
 
     @Test

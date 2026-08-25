@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,10 +38,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.universal.messenger.R
+import com.universal.messenger.ui.theme.AwwalExpressiveLoadingIndicator
+import com.universal.messenger.ui.theme.AwwalLoadingState
 import com.universal.messenger.viewmodel.AccountSetupStage
 import com.universal.messenger.viewmodel.AwwalSetupIntent
 import com.universal.messenger.viewmodel.AwwalSetupState
@@ -235,7 +238,11 @@ fun AwwalAccountSetupDialog(
                     AccountSetupStage.CONNECTING
                 )
             ) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                AwwalExpressiveLoadingIndicator(
+                    label = setupTitle(state.stage),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    announce = true
+                )
             }
 
             HorizontalDivider()
@@ -278,14 +285,11 @@ private fun ModeRow(
 
 @Composable
 private fun LoadingStep(label: String) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        CircularProgressIndicator()
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-    }
+    AwwalLoadingState(
+        label = label,
+        supporting = stringResource(R.string.setup_secure_exchange_supporting),
+        modifier = Modifier.padding(vertical = 24.dp)
+    )
 }
 
 @Composable

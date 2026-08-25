@@ -63,6 +63,7 @@ import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.CommandCompletionUi
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.ui.chat.ChatTestTags
+import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.LocalHermesTokens
 import kotlinx.coroutines.launch
 
@@ -198,16 +199,18 @@ fun HermesInputBar(
                     horizontalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
                 ) {
                     Text(command.label, style = MaterialTheme.typography.labelMedium)
-                    IconButton(
-                        onClick = {
-                            tapHaptic()
-                            selectedCommandId = null
-                            if (text == command.prompt) updateDraft("")
-                        },
-                        enabled = composerEnabled,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear selected action")
+                    AwwalTooltip(label = "Clear selected action") {
+                        IconButton(
+                            onClick = {
+                                tapHaptic()
+                                selectedCommandId = null
+                                if (text == command.prompt) updateDraft("")
+                            },
+                            enabled = composerEnabled,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear selected action")
+                        }
                     }
                 }
             }
@@ -255,17 +258,19 @@ fun HermesInputBar(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                 leadingIcon = if (actions.hasActions) {
                 {
-                    IconButton(
-                        onClick = {
-                            tapHaptic()
-                            restoreComposerFocus = composerFocused
-                            focusManager.clearFocus(force = true)
-                            toolsOpen = true
-                        },
-                        enabled = composerEnabled,
-                        modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Open commands")
+                    AwwalTooltip(label = "Open commands") {
+                        IconButton(
+                            onClick = {
+                                tapHaptic()
+                                restoreComposerFocus = composerFocused
+                                focusManager.clearFocus(force = true)
+                                toolsOpen = true
+                            },
+                            enabled = composerEnabled,
+                            modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Open commands")
+                        }
                     }
                 }
                 } else {
@@ -274,39 +279,44 @@ fun HermesInputBar(
                 trailingIcon = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     onVoiceMockClick?.let { voiceClick ->
-                        IconButton(
-                            onClick = {
-                                tapHaptic()
-                                voiceClick()
-                            },
-                            enabled = composerEnabled,
-                            modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
-                        ) {
-                            Icon(Icons.Default.Mic, contentDescription = "Voice input")
+                        AwwalTooltip(label = "Voice input") {
+                            IconButton(
+                                onClick = {
+                                    tapHaptic()
+                                    voiceClick()
+                                },
+                                enabled = composerEnabled,
+                                modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
+                            ) {
+                                Icon(Icons.Default.Mic, contentDescription = "Voice input")
+                            }
                         }
                     }
-                    FilledIconButton(
-                        onClick = {
-                            if (isStreaming) {
-                                confirmHaptic()
-                                onStop()
-                            } else {
-                                submit()
-                            }
-                        },
-                        enabled = isStreaming || canSubmit,
-                        modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = tokens.surfaces.panelRaised,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    ) {
-                        Icon(
-                            imageVector = if (isStreaming) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
-                            contentDescription = if (isStreaming) "Stop response" else "Send message"
-                        )
+                    val submitLabel = if (isStreaming) "Stop response" else "Send message"
+                    AwwalTooltip(label = submitLabel) {
+                        FilledIconButton(
+                            onClick = {
+                                if (isStreaming) {
+                                    confirmHaptic()
+                                    onStop()
+                                } else {
+                                    submit()
+                                }
+                            },
+                            enabled = isStreaming || canSubmit,
+                            modifier = Modifier.size(chrome.actionButtonSizeDp.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                disabledContainerColor = tokens.surfaces.panelRaised,
+                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (isStreaming) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                                contentDescription = submitLabel
+                            )
+                        }
                     }
                 }
                 },

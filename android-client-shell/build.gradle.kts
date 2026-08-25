@@ -64,8 +64,8 @@ android {
         applicationId = "com.universal.messenger"
         minSdk = 26
         targetSdk = 37
-        versionCode = 31
-        versionName = "1.1.5"
+        versionCode = 32
+        versionName = "1.1.6"
         buildConfigField("String", "AWWAL_GATEWAY_URL", "\"$defaultGatewayUrl\"")
         buildConfigField("String", "AWWAL_GATEWAY_API_KEY", "\"$gatewayApiKey\"")
         buildConfigField("String", "AWWAL_CLOUD_URL", "\"$cloudUrl\"")
@@ -152,10 +152,10 @@ kotlin {
 dependencies {
     baselineProfile(project(":benchmark"))
 
-    val composeBomArtifact = "androidx.compose:compose-bom:2026.06.01"
+    val composeBomArtifact = "androidx.compose:compose-bom:2026.08.00"
     // Product decision: Awwal uses Material 3 Expressive alpha wrappers while
     // the app shell migrates to the official expressive toolbar APIs.
-    val material3ExpressiveVersion = "1.5.0-alpha24"
+    val material3ExpressiveVersion = "1.5.0-alpha26"
     val material3AdaptiveNavigationSuiteVersion = material3ExpressiveVersion
 
     // Platform Core
@@ -184,18 +184,18 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3:$material3ExpressiveVersion")
-    implementation("androidx.compose.material3.adaptive:adaptive:1.2.0")
-    implementation("androidx.compose.material3.adaptive:adaptive-layout:1.2.0")
-    implementation("androidx.compose.material3.adaptive:adaptive-navigation:1.2.0")
+    implementation("androidx.compose.material3.adaptive:adaptive:1.3.0")
+    implementation("androidx.compose.material3.adaptive:adaptive-layout:1.3.0")
+    implementation("androidx.compose.material3.adaptive:adaptive-navigation:1.3.0")
     implementation("androidx.compose.material3:material3-adaptive-navigation-suite:$material3AdaptiveNavigationSuiteVersion")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
 
     // Ktor Client 3.0+ (Server-Sent Events streaming client)
-    implementation("io.ktor:ktor-client-core:3.5.1")
-    implementation("io.ktor:ktor-client-okhttp:3.5.1")
-    implementation("io.ktor:ktor-client-content-negotiation:3.5.1")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.1")
+    implementation("io.ktor:ktor-client-core:3.5.2")
+    implementation("io.ktor:ktor-client-okhttp:3.5.2")
+    implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
 
     // Kotlinx Serialization & Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
@@ -210,7 +210,7 @@ dependencies {
     // Debugging / Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
-    testImplementation("io.ktor:ktor-client-mock:3.5.1")
+    testImplementation("io.ktor:ktor-client-mock:3.5.2")
     testImplementation("androidx.arch.core:core-testing:2.2.0")
     androidTestImplementation("androidx.room:room-testing:2.8.4")
     androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")

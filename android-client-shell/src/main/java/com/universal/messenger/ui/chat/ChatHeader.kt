@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.ui.theme.LightBackground
+import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.themedAgentVisualIdentityFor
 
 internal data class ChatHeaderSurfaceStyle(
@@ -72,16 +73,18 @@ fun ChatHeader(
     TopAppBar(
         modifier = modifier,
         navigationIcon = {
-            IconButton(
-                onClick = {
-                    hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onBackClick()
+            AwwalTooltip(label = "Back") {
+                IconButton(
+                    onClick = {
+                        hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onBackClick()
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back"
+                    )
                 }
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back"
-                )
             }
         },
         title = {
@@ -127,16 +130,18 @@ fun ChatHeader(
             }
         },
         actions = {
-            IconButton(
-                onClick = {
-                    hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onOverflowClick()
+            AwwalTooltip(label = "Chat options") {
+                IconButton(
+                    onClick = {
+                        hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onOverflowClick()
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = "Chat options"
+                    )
                 }
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = "Chat options"
-                )
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(

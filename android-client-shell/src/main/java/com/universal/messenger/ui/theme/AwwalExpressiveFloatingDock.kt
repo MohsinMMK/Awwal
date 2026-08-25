@@ -51,13 +51,15 @@ internal fun AwwalExpressiveFloatingDock(
         expanded = true,
         modifier = modifier.selectableGroup(),
         floatingActionButton = {
-            FloatingToolbarDefaults.VibrantFloatingActionButton(
-                onClick = onPrimaryAction
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = primaryActionContentDescription
-                )
+            AwwalTooltip(label = primaryActionContentDescription) {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(
+                    onClick = onPrimaryAction
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = primaryActionContentDescription
+                    )
+                }
             }
         },
         contentPadding = PaddingValues(horizontal = 8.dp),
@@ -71,40 +73,42 @@ internal fun AwwalExpressiveFloatingDock(
 
 @Composable
 private fun RowScope.DockActionButton(action: AwwalFloatingDockAction) {
-    if (action.selected) {
-        FilledIconButton(
-            onClick = action.onClick,
-            modifier = Modifier
-                .size(AwwalExpressiveFloatingDockDefaults.ToolbarItemSize)
-                .semantics {
-                    selected = true
-                    role = Role.Tab
-                },
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        ) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = action.contentDescription
-            )
-        }
-    } else {
-        IconButton(
-            onClick = action.onClick,
-            modifier = Modifier
-                .size(AwwalExpressiveFloatingDockDefaults.ToolbarItemSize)
-                .semantics {
-                    selected = false
-                    role = Role.Tab
-                }
-        ) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = action.contentDescription,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    AwwalTooltip(label = action.contentDescription) {
+        if (action.selected) {
+            FilledIconButton(
+                onClick = action.onClick,
+                modifier = Modifier
+                    .size(AwwalExpressiveFloatingDockDefaults.ToolbarItemSize)
+                    .semantics {
+                        selected = true
+                        role = Role.Tab
+                    },
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            ) {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = action.contentDescription
+                )
+            }
+        } else {
+            IconButton(
+                onClick = action.onClick,
+                modifier = Modifier
+                    .size(AwwalExpressiveFloatingDockDefaults.ToolbarItemSize)
+                    .semantics {
+                        selected = false
+                        role = Role.Tab
+                    }
+            ) {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = action.contentDescription,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

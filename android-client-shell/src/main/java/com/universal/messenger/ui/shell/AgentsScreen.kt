@@ -89,6 +89,8 @@ import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.model.InboxFilter
 import com.universal.messenger.model.filterInboxSummaries
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
+import com.universal.messenger.ui.theme.AwwalExpressiveLoadingIndicator
+import com.universal.messenger.ui.theme.AwwalStatusBadge
 import com.universal.messenger.ui.agents.AgentProfileSelector
 import com.universal.messenger.ui.agents.toAgentPickerModel
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
@@ -108,7 +110,7 @@ import com.universal.messenger.ui.theme.HermesTabListPadding
 import com.universal.messenger.ui.theme.HermesTertiaryAction
 import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
 import com.universal.messenger.ui.theme.hermesTabScreen
-import com.universal.messenger.ui.theme.agentVisualIdentityFor
+import com.universal.messenger.ui.theme.themedAgentVisualIdentityFor
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
@@ -246,6 +248,7 @@ internal fun AgentHealthCard(
         "offline", "error", "failed" -> LocalHermesTokens.current.semantic.dangerContainer
         else -> LocalHermesTokens.current.semantic.warningContainer
     }
+    val identity = themedAgentVisualIdentityFor(agent.agentId, agent.name)
     var confirmRemoval by rememberSaveable(agent.agentId) { mutableStateOf(false) }
 
     if (confirmRemoval) {
@@ -281,8 +284,27 @@ internal fun AgentHealthCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
             ) {
+                AwwalStatusBadge(
+                    containerColor = statusAccent,
+                    borderColor = MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    Surface(
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        color = identity.container
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = identity.initials,
+                                color = identity.accent,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = agent.name,
@@ -356,7 +378,17 @@ internal fun AgentHealthCard(
                     onClick = onRefresh,
                     enabled = !isLoading,
                     modifier = Modifier.weight(1f)
-                ) { Text(if (isLoading) "Checking…" else "Refresh") }
+                ) {
+                    if (isLoading) {
+                        AwwalExpressiveLoadingIndicator(
+                            label = "Checking ${agent.name}",
+                            size = 22.dp,
+                            announce = false
+                        )
+                        Spacer(modifier = Modifier.size(LocalHermesTokens.current.spacing.xs))
+                    }
+                    Text(if (isLoading) "Checking…" else "Refresh")
+                }
                 OutlinedButton(
                     onClick = { confirmRemoval = true },
                     enabled = !isLoading,

@@ -67,8 +67,10 @@ import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.theme.AwwalActionRow
 import com.universal.messenger.ui.theme.AwwalGroupDivider
 import com.universal.messenger.ui.theme.AwwalListChevron
+import com.universal.messenger.ui.theme.AwwalLoadingState
 import com.universal.messenger.ui.theme.AwwalSectionTitle
 import com.universal.messenger.ui.theme.AwwalTonalGroup
+import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.HermesFormError
 import com.universal.messenger.ui.theme.HermesStatusPill
 import com.universal.messenger.ui.theme.HermesTabLayout
@@ -398,8 +400,11 @@ private fun DeviceManagementSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onRefresh, enabled = !loading) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh devices")
+                val refreshDevicesLabel = stringResource(R.string.settings_refresh_devices)
+                AwwalTooltip(label = refreshDevicesLabel) {
+                    IconButton(onClick = onRefresh, enabled = !loading) {
+                        Icon(Icons.Filled.Refresh, contentDescription = refreshDevicesLabel)
+                    }
                 }
             }
             error?.let {
@@ -409,8 +414,9 @@ private fun DeviceManagementSheet(
                 )
             }
             when {
-                loading && devices.isEmpty() -> Text(
-                    "Loading devices…",
+                loading && devices.isEmpty() -> AwwalLoadingState(
+                    label = stringResource(R.string.settings_loading_devices),
+                    supporting = stringResource(R.string.settings_loading_devices_supporting),
                     modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
                 )
                 devices.isEmpty() -> Text(
@@ -424,8 +430,11 @@ private fun DeviceManagementSheet(
                                 Text("Last used ${formatDeviceTime(device.lastSeenAt)}")
                             },
                             trailingContent = {
-                                IconButton(onClick = { onRevoke(device) }) {
-                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Revoke ${device.label}")
+                                val revokeLabel = "Revoke ${device.label}"
+                                AwwalTooltip(label = revokeLabel) {
+                                    IconButton(onClick = { onRevoke(device) }) {
+                                        Icon(Icons.Filled.DeleteOutline, contentDescription = revokeLabel)
+                                    }
                                 }
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -516,14 +525,17 @@ private fun GatewayActivitySheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(
-                    onClick = onRefresh,
-                    enabled = !uiState.auditLogLoading
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = stringResource(R.string.settings_refresh_gateway_activity)
-                    )
+                val refreshLabel = stringResource(R.string.settings_refresh_gateway_activity)
+                AwwalTooltip(label = refreshLabel) {
+                    IconButton(
+                        onClick = onRefresh,
+                        enabled = !uiState.auditLogLoading
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = refreshLabel
+                        )
+                    }
                 }
             }
 
@@ -536,9 +548,9 @@ private fun GatewayActivitySheet(
 
             when {
                 uiState.auditLogLoading && uiState.auditEvents.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.settings_gateway_activity_loading),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    AwwalLoadingState(
+                        label = stringResource(R.string.settings_gateway_activity_loading),
+                        supporting = stringResource(R.string.settings_loading_activity_supporting),
                         modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
                     )
                 }
