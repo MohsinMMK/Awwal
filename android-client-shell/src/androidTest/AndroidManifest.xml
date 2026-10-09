@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Test-only, non-exported provider: the target app must handle denied metadata access. -->
+        <provider
+            android:name="com.universal.messenger.regression.DeniedMetadataProvider"
+            android:authorities="${applicationId}.denied-metadata"
+            android:exported="false" />
+    </application>
+</manifest>

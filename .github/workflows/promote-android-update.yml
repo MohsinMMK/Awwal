@@ -47,7 +47,7 @@ jobs:
       RELEASE_NOTES: ${{ inputs.release_notes }}
     steps:
       - name: Checkout trusted promotion code
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
@@ -75,7 +75,7 @@ jobs:
           }
 
       - name: Set up Android verification tools
-        uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4.0.1
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       - name: Download and verify private source release
         shell: bash
@@ -195,13 +195,14 @@ jobs:
           for attempt in $(seq 1 30); do
             if curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "$FEED_URL" -o "$RUNNER_TEMP/live-feed.json"; then
               if node scripts/verify-update-feed.mjs "$RUNNER_TEMP/live-feed.json" \
-                scripts/keys/awwal-update-2026-01-public.pem | jq -e --arg version "$VERSION_NAME" '.versionName == $version' >/dev/null; then
+                scripts/keys/awwal-update-2026-01-public.pem > "$RUNNER_TEMP/live-payload.json" &&
+                jq -e -s '.[0] == .[1]' "$RUNNER_TEMP/payload.json" "$RUNNER_TEMP/live-payload.json" >/dev/null; then
                 exit 0
               fi
             fi
             sleep 10
           done
-          echo 'Public update feed did not converge to the promoted version.' >&2
+          echo 'Public update feed did not converge to the exact promoted payload.' >&2
           exit 1
 
       - name: Retain three public recovery releases

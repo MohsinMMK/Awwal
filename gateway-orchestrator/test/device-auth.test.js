@@ -156,3 +156,26 @@ test('cloud grant exchange is single use and the issued token can manage devices
     resetDeviceState();
   }
 });
+
+test('invalid device input leaves a recovery code usable for a corrected request', async () => {
+  resetDeviceState();
+  const created = createLocalRecoveryCode({ localSetupCodes: db.localSetupCodes, gatewayUrl: 'https://gateway.test' });
+  const app = express();
+  app.use(express.json());
+  registerDeviceRoutes(app);
+  const server = app.listen(0);
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const exchange = (deviceId) => fetch(`${baseUrl}/api/setup/local-exchange`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: created.code, deviceId })
+  });
+  try {
+    assert.equal((await exchange('invalid')).status, 400);
+    assert.equal(db.localSetupCodes.size, 1);
+    assert.equal((await exchange(crypto.randomUUID())).status, 201);
+    assert.equal(db.localSetupCodes.size, 0);
+  } finally {
+    server.close();
+    resetDeviceState();
+  }
+});

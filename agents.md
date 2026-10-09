@@ -20,7 +20,7 @@ Keep this file short and current. Detailed procedures belong in linked component
 | Package / `applicationId` | `com.universal.messenger` (stable; do not rename without explicit migration) |
 | Gradle / APK base name | `AwwalAndroidClient` |
 | Android version source of truth | `android-client-shell/build.gradle.kts` (`versionCode`, `versionName`) |
-| Current verified version | **versionName = 1.1.6** · **versionCode = 32** (must match Gradle in the same commit) |
+| Current verified version | **versionName = 1.1.7** · **versionCode = 33** (must match Gradle in the same commit) |
 | Product flavors | **None**. Debug vs release is build type only. Gateway is selected at runtime. |
 
 **Not the app name:**
@@ -277,7 +277,7 @@ cd android-client-shell
 - Release APK must contain `assets/dexopt/baseline.prof` and `baseline.profm`.
 - Run release-grade Macrobenchmarks on physical hardware.
 - Emulator suppression is smoke-only; never use emulator metrics as release gates.
-- `androidx.baselineprofile` currently uses `1.5.0-alpha07` for AGP 9.2 compatibility.
+- `androidx.baselineprofile` uses stable `1.5.0` with AGP 9.4.1.
 
 ### Full Local Smoke
 
@@ -292,7 +292,8 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 
 - Public gateway: `https://awwal.khanect.com`
 - Public account/pairing control plane: `https://cloud.awwal.khanect.com` (invite-only Google sign-in for the current beta)
-- Current Android release target: **Awwal 1.1.6** (`versionCode 32`); it ships the Material 3 Expressive inbox/kit polish, Hermes 0.20 single-container pin, and current library updates, and is published from tag `v1.1.6` after acceptance checks pass.
+- Current Android source/build target: **Awwal 1.1.7** (`versionCode 33`), with updated dependencies, account/session fixes, and review regressions. Published APK remains **1.1.6**; this review does not publish a tag.
+- Gateway and Cloud public access remain **retired (HTTP 410)** by operator direction on 2026-10-09. Do not restore or deploy them without a new explicit request.
 - VPS access: SSH alias `khanect-vps` as the `codex` operator
 - SSH key: `~/.ssh/codex-hostinger-admin`
 - Reverse proxy: Caddy on ports 80/443; Nginx is masked on the production VPS

@@ -32,8 +32,14 @@ export function registerHealthRoutes(app, {
   app.get('/readyz', async (_req, res) => {
     const checks = {
       draining: !isDraining(),
-      store: Boolean(getStore()?.kind)
+      store: false
     };
+
+    try {
+      checks.store = Boolean(await getStore()?.healthCheck?.());
+    } catch (error) {
+      console.warn(`[health] Store readiness failed error=${error?.name || 'Error'}`);
+    }
 
     await Promise.all(bridgeChecks.map(async ([name, configKey]) => {
       checks[name] = await probeBridge(name, config[configKey], fetchWithTimeout, hermesRpcProbe);

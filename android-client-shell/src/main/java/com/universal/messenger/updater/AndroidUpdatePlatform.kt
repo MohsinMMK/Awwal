@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
@@ -81,6 +82,19 @@ class AndroidUpdateDownloader(private val context: Context) {
     }
 }
 
+@Suppress("DEPRECATION")
+internal fun readAwwalPackageArchive(
+    manager: PackageManager,
+    path: String,
+    sdkInt: Int = Build.VERSION.SDK_INT
+): PackageInfo? = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && sdkInt >= Build.VERSION_CODES.TIRAMISU -> manager.getPackageArchiveInfo(
+        path, PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+    )
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && sdkInt >= Build.VERSION_CODES.P -> manager.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES)
+    else -> manager.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
+}
+
 object AwwalApkVerifier {
     data class VerifiedApk(val file: File, val versionCode: Long, val versionName: String)
 
@@ -90,14 +104,7 @@ object AwwalApkVerifier {
         require(file.length() == expected.apk.size) { "Downloaded update size does not match." }
         require(file.sha256().equals(expected.apk.sha256, ignoreCase = true)) { "Downloaded update checksum does not match." }
         val manager = context.packageManager
-        val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            manager.getPackageArchiveInfo(
-                file.absolutePath,
-                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
-            )
-        } else {
-            manager.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNATURES)
-        } ?: error("Downloaded file is not a valid Android package.")
+        val packageInfo = readAwwalPackageArchive(manager, file.absolutePath) ?: error("Downloaded file is not a valid Android package.")
         require(packageInfo.packageName == UpdateFeedVerifier.AWWAL_PACKAGE) { "Downloaded package is not Awwal." }
         val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
         require(versionCode == expected.versionCode.toLong() && versionCode > installedVersionCode) {

@@ -22,7 +22,9 @@ Bridge and upstream keys remain server-side.
 ```bash
 npm install
 npm start
+npm run lint
 npm test
+npm audit --omit=dev
 ```
 
 Runtime: Node.js 22 or newer with Express 5.
@@ -146,3 +148,7 @@ curl -s https://awwal.khanect.com/healthz
 curl -s https://awwal.khanect.com/readyz
 ssh khanect-vps 'sudo khanect doctor'
 ```
+
+## October 2026 review status
+
+Public Gateway and Cloud access remain retired (HTTP 410) by operator direction. Current source changes are verified locally and in CI; they do not restore or deploy those services. See [`docs/codebase-review-2026-10-09.md`](../docs/codebase-review-2026-10-09.md) for scope, exact verification commands, and limitations.

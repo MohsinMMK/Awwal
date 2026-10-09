@@ -57,6 +57,8 @@ class GatewayPairingClient(
         install(ContentNegotiation) { json(json) }
     }
 
+    fun close() = client.close()
+
     suspend fun identity(gatewayUrl: String): GatewayIdentityDto {
         val origin = exactOrigin(gatewayUrl)
         return client.get("$origin/.well-known/awwal-gateway").body()

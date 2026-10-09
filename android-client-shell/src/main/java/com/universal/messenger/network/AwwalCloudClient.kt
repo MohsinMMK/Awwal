@@ -105,6 +105,8 @@ class AwwalCloudClient(
         install(ContentNegotiation) { json(json) }
     }
 
+    fun close() = client.close()
+
     suspend fun startEmail(email: String, state: String): EmailStartResponse =
         client.post("$origin/v1/auth/email/start") {
             contentType(ContentType.Application.Json)

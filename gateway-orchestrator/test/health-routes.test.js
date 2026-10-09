@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { registerHealthRoutes } from '../lib/healthRoutes.js';
 
-const startHarness = ({ store = { kind: 'json' }, hermesEnabled = true, upstreamHealthy = true } = {}) => {
+const startHarness = ({ store = { kind: 'json', healthCheck: async () => true }, hermesEnabled = true, upstreamHealthy = true } = {}) => {
   const app = express();
   registerHealthRoutes(app, {
     config: {
@@ -65,7 +65,7 @@ test('readyz returns 503 while the gateway is draining', async () => {
       hermesBridge: { enabled: false },
       openclawBridge: { enabled: false }
     },
-    getStore: () => ({ kind: 'json' }),
+    getStore: () => ({ kind: 'json', healthCheck: async () => true }),
     isDraining: () => draining,
     fetchWithTimeout: async () => ({ ok: true })
   });
@@ -76,6 +76,20 @@ test('readyz returns 503 while the gateway is draining', async () => {
     const response = await fetch(`${baseUrl}/readyz`);
     assert.equal(response.status, 503);
     assert.equal((await response.json()).checks.draining, false);
+  } finally {
+    server.close();
+  }
+});
+
+
+test('readyz detects a storage outage after successful initialization', async () => {
+  const { server, baseUrl } = startHarness({
+    store: { kind: 'postgres', healthCheck: async () => { throw new Error('database unavailable'); } }
+  });
+  try {
+    const response = await fetch(`${baseUrl}/readyz`);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).checks.store, false);
   } finally {
     server.close();
   }

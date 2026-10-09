@@ -154,3 +154,17 @@ test('SSE heartbeat flushes immediately and stops when the response finishes', a
   await new Promise((resolve) => setTimeout(resolve, 12));
   assert.equal(response.writes.length, writesAfterFinish);
 });
+
+test('proxy cancels idle upstream and releases its reader on downstream close', async () => {
+  let cancelled = false;
+  const responseBody = new ReadableStream({ cancel() { cancelled = true; } });
+  const res = new EventEmitter();
+  res.write = () => assert.fail('disconnected stream must not write');
+  const proxy = proxyNormalizedAwwalSse({ responseBody, res });
+  res.destroyed = true;
+  res.emit('close');
+  await proxy;
+  assert.equal(cancelled, true);
+  assert.equal(responseBody.locked, false);
+  assert.equal(res.listenerCount('close'), 0);
+});

@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.universal.messenger.network.AwwalCloudClient
+import com.universal.messenger.network.CloudSessionCoordinator
 import com.universal.messenger.network.CloudAccountDto
 import com.universal.messenger.network.CloudSessionDto
 import com.universal.messenger.network.GatewayCredentialBundle
@@ -18,7 +19,6 @@ import com.universal.messenger.prefs.GatewayCredentialKind
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.prefs.StoredCloudSession
 import io.ktor.client.plugins.ClientRequestException
-import io.ktor.client.statement.bodyAsText
 import java.util.Locale
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -82,11 +82,21 @@ class AwwalSetupViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(AwwalSetupState())
     val state: StateFlow<AwwalSetupState> = _state.asStateFlow()
-    private var session: StoredCloudSession? = null
+    private val sessions = CloudSessionCoordinator(
+        read = cloudSessionStore::read,
+        save = cloudSessionStore::save,
+        clear = cloudSessionStore::clear,
+        refresh = cloud::refresh
+    )
+    private val session: StoredCloudSession? get() = sessions.current
     private var installationPolling: Job? = null
+    private var accountOperation: Job? = null
+    private var gatewayConnection: Job? = null
+    private var installationRefresh: Job? = null
+    private var accountRevision = 0L
 
     init {
-        viewModelScope.launch { restoreSession() }
+        accountOperation = viewModelScope.launch { restoreSession() }
         viewModelScope.launch {
             delay(600)
             migrateLegacyCredentialIfAvailable()
@@ -103,7 +113,10 @@ class AwwalSetupViewModel(
                 intent.mode
             )
             AwwalSetupIntent.RefreshInstallation -> refreshInstallation()
-            AwwalSetupIntent.ConnectGateway -> viewModelScope.launch { connectOwnedGateway() }
+            AwwalSetupIntent.ConnectGateway -> {
+                gatewayConnection?.cancel()
+                gatewayConnection = viewModelScope.launch { connectOwnedGateway() }
+            }
             AwwalSetupIntent.SignOut -> signOut()
             is AwwalSetupIntent.ShowAdvancedRecovery -> _state.update {
                 it.copy(showAdvancedRecovery = intent.show, error = null)
@@ -116,19 +129,35 @@ class AwwalSetupViewModel(
     }
 
     private suspend fun restoreSession() {
-        val stored = cloudSessionStore.read()
-        if (stored == null) {
-            _state.update { it.copy(stage = AccountSetupStage.SIGNED_OUT) }
-            return
-        }
-        runCatching { cloud.refresh(stored.refreshToken) }
-            .onSuccess { finishSession(it, attemptAutoConnect = true) }
-            .onFailure {
-                cloudSessionStore.clear()
-                session = null
-                _state.update { state -> state.copy(stage = AccountSetupStage.SIGNED_OUT) }
+        val revision = accountRevision
+        try {
+            val restored = sessions.restore()
+            if (revision != accountRevision) return
+            if (restored == null) {
+                _state.update { it.copy(stage = AccountSetupStage.SIGNED_OUT) }
+            } else {
+                _state.update {
+                    it.copy(stage = AccountSetupStage.ACCOUNT_READY, account = restored.account())
+                }
+                connectOwnedGateway()
             }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (revision != accountRevision) return
+            val retained = session
+            _state.update {
+                it.copy(
+                    stage = if (retained == null) AccountSetupStage.SIGNED_OUT else AccountSetupStage.ACCOUNT_READY,
+                    account = retained?.account(),
+                    error = friendlyMessage(error)
+                )
+            }
+        }
     }
+
+    private fun StoredCloudSession.account(): CloudAccountDto =
+        CloudAccountDto(accountId, email, displayName)
 
     private fun startEmail(email: String) = runBusy {
         require(email.contains('@')) { "Enter a valid email address." }
@@ -165,16 +194,7 @@ class AwwalSetupViewModel(
         attemptAutoConnect: Boolean
     ) {
         cloudSessionStore.clearPendingEmailState()
-        val stored = StoredCloudSession(
-            accessToken = cloudSession.accessToken,
-            refreshToken = cloudSession.refreshToken,
-            refreshExpiresAt = cloudSession.refreshExpiresAt,
-            accountId = cloudSession.account.accountId,
-            email = cloudSession.account.email,
-            displayName = cloudSession.account.displayName
-        )
-        cloudSessionStore.save(stored)
-        session = stored
+        sessions.accept(cloudSession)
         _state.update {
             it.copy(
                 stage = AccountSetupStage.ACCOUNT_READY,
@@ -187,11 +207,9 @@ class AwwalSetupViewModel(
     }
 
     private fun createInstallation(domain: String, mode: String) = runBusy {
-        val current = requireSession()
-        val created = cloud.createInstallation(
-            current.accessToken,
-            InstallationRequest(domain.trim(), mode)
-        )
+        val created = sessions.withSession { current ->
+            cloud.createInstallation(current.accessToken, InstallationRequest(domain.trim(), mode))
+        }
         _state.update {
             it.copy(
                 stage = AccountSetupStage.INSTALLATION_CREATED,
@@ -205,7 +223,8 @@ class AwwalSetupViewModel(
 
     private fun refreshInstallation() {
         val id = _state.value.installation?.installationId ?: return
-        viewModelScope.launch { pollOnce(id) }
+        installationRefresh?.cancel()
+        installationRefresh = viewModelScope.launch { pollOnce(id) }
     }
 
     private fun startPolling(installationId: String) {
@@ -220,9 +239,12 @@ class AwwalSetupViewModel(
 
     /** Returns true when polling reached a terminal state. */
     private suspend fun pollOnce(installationId: String): Boolean {
-        val current = session ?: return true
+        if (session == null) return true
+        val revision = accountRevision
         return try {
-            val latest = cloud.installation(current.accessToken, installationId)
+            val latest = sessions.withSession { current ->
+                cloud.installation(current.accessToken, installationId)
+            }
             val command = _state.value.installation?.command.orEmpty()
             val merged = latest.copy(command = command)
             _state.update {
@@ -247,16 +269,18 @@ class AwwalSetupViewModel(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            if (revision != accountRevision) return true
             _state.update { it.copy(error = friendlyMessage(error)) }
             false
         }
     }
 
     private suspend fun connectOwnedGateway() {
-        val current = session ?: return
+        if (session == null) return
+        val revision = accountRevision
         try {
             _state.update { it.copy(busy = true, stage = AccountSetupStage.CONNECTING, error = null) }
-            val gateways = cloud.gateways(current.accessToken)
+            val gateways = sessions.withSession { current -> cloud.gateways(current.accessToken) }
             val ready = gateways.firstOrNull {
                 it.readiness in setOf("hermes_ready", "paired")
             }
@@ -276,18 +300,18 @@ class AwwalSetupViewModel(
             }
             val deviceId = cloudSessionStore.deviceId()
             val label = deviceLabel()
-            val grant = cloud.pairingGrant(
-                current.accessToken,
-                ready.gatewayId,
-                PairingGrantRequest(deviceId, label)
-            )
+            val grant = sessions.withSession { current ->
+                cloud.pairingGrant(current.accessToken, ready.gatewayId, PairingGrantRequest(deviceId, label))
+            }
             val identity = pairing.identity(grant.gatewayUrl)
             check(identity.gatewayId == grant.gatewayId && identity.pairing) {
                 "The Gateway identity did not match the account claim."
             }
             val bundle = pairing.exchange(grant.gatewayUrl, grant.grant, label)
             check(pairing.verify(bundle)) { "The new device credential could not be verified." }
+            if (revision != accountRevision) return
             activateDeviceCredential(bundle)
+            if (revision != accountRevision) return
             _state.update {
                 it.copy(
                     stage = AccountSetupStage.PAIRED,
@@ -299,6 +323,7 @@ class AwwalSetupViewModel(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            if (revision != accountRevision) return
             _state.update {
                 it.copy(
                     stage = if (it.installation == null) {
@@ -349,28 +374,41 @@ class AwwalSetupViewModel(
     }
 
     private fun signOut() {
+        accountRevision++
         installationPolling?.cancel()
-        viewModelScope.launch {
-            session?.refreshToken?.let { refreshToken ->
-                runCatching { cloud.logout(refreshToken) }
-            }
-            cloudSessionStore.clear()
-            session = null
+        accountOperation?.cancel()
+        gatewayConnection?.cancel()
+        installationRefresh?.cancel()
+        accountOperation = viewModelScope.launch {
+            val refreshToken = session?.refreshToken
+            sessions.signOut()
             _state.value = AwwalSetupState(stage = AccountSetupStage.SIGNED_OUT)
+            if (refreshToken != null) runCatching { cloud.logout(refreshToken) }
         }
     }
 
     private fun runBusy(block: suspend () -> Unit) {
-        viewModelScope.launch {
+        accountOperation?.cancel()
+        gatewayConnection?.cancel()
+        installationRefresh?.cancel()
+        accountRevision++
+        val revision = accountRevision
+        accountOperation = viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null) }
             try {
                 block()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                if (revision != accountRevision) return@launch
                 _state.update { it.copy(busy = false, error = friendlyMessage(error)) }
             }
         }
+    }
+
+    override fun onCleared() {
+        cloud.close()
+        pairing.close()
     }
 
     private fun newEmailState(): String {
@@ -384,9 +422,6 @@ class AwwalSetupViewModel(
         val actualBytes = actual.encodeToByteArray()
         return expectedBytes.size == actualBytes.size && MessageDigest.isEqual(expectedBytes, actualBytes)
     }
-
-    private fun requireSession(): StoredCloudSession = session
-        ?: throw IllegalStateException("Sign in to Awwal before creating an installation.")
 
     private fun deviceLabel(): String = listOf(Build.MANUFACTURER, Build.MODEL)
         .filter { it.isNotBlank() }

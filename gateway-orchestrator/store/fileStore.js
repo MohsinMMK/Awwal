@@ -1,4 +1,4 @@
-import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const serializePairingToken = (token) => ({
@@ -76,8 +76,13 @@ const serializeHermesSessionBinding = (binding) => ({
 });
 
 export function createFileStore(filePath) {
+  mkdirSync(dirname(filePath), { recursive: true });
   return {
     kind: 'file',
+    async healthCheck() {
+      accessSync(dirname(filePath), constants.W_OK | constants.X_OK);
+      return true;
+    },
     async load({
       pairingTokens,
       agents,

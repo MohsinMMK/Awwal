@@ -83,6 +83,9 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import java.security.SecureRandom
 import android.util.Base64
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import com.universal.messenger.work.AgentRetryWorker
@@ -92,6 +95,7 @@ import kotlinx.serialization.json.Json
 class MainActivity : FragmentActivity() {
     private val chatViewModelFactory by lazy { ChatViewModelFactory(this) }
     private lateinit var setupViewModel: AwwalSetupViewModel
+    private var sharedContentJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -281,15 +285,16 @@ class MainActivity : FragmentActivity() {
 
     private fun handleShareIntent(intent: Intent?, viewModel: ChatViewModel) {
         val payload = parseShareIntent(intent) ?: return
-        val attachment = payload.streamUri?.let { uri ->
-            buildInputAttachment(this, uri, payload.mimeType)
+        sharedContentJob?.cancel()
+        sharedContentJob = lifecycleScope.launch {
+            val attachment = withContext(Dispatchers.IO) {
+                payload.streamUri?.let { buildInputAttachment(applicationContext, it, payload.mimeType) }
+            }
+            viewModel.handleIntent(ChatIntent.ApplySharedContent(text = payload.text, attachment = attachment))
+            if (payload.streamUri != null && attachment == null) {
+                viewModel.handleIntent(ChatIntent.ShowInlineMessage("The shared file could not be read. Share it again with access permission."))
+            }
         }
-        viewModel.handleIntent(
-            ChatIntent.ApplySharedContent(
-                text = payload.text,
-                attachment = attachment
-            )
-        )
     }
 
     private fun shareConversationText(text: String) {
@@ -508,8 +513,10 @@ private class AwwalSetupViewModelFactory(
 }
 
 private class ChatViewModelFactory(
-    private val activity: FragmentActivity
+    activity: FragmentActivity
 ) : ViewModelProvider.Factory {
+    private val applicationContext = activity.applicationContext
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -520,28 +527,33 @@ private class ChatViewModelFactory(
         initialGatewayBaseUrl = BuildConfig.AWWAL_GATEWAY_URL
     )
 
-    private val client = GatewayHttpClientFactory.create(
-        json = json,
-        gatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
-        gatewayBaseUrl = BuildConfig.AWWAL_GATEWAY_URL,
-        authProvider = gatewayAuthProvider
-    )
+    private val client by lazy {
+        GatewayHttpClientFactory.create(
+            json = json,
+            gatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
+            gatewayBaseUrl = BuildConfig.AWWAL_GATEWAY_URL,
+            authProvider = gatewayAuthProvider
+        )
+    }
 
-    private val streamClient = GatewayHttpClientFactory.createStreaming(
-        json = json,
-        gatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
-        gatewayBaseUrl = BuildConfig.AWWAL_GATEWAY_URL,
-        authProvider = gatewayAuthProvider
-    )
+    private val streamClient by lazy {
+        GatewayHttpClientFactory.createStreaming(
+            json = json,
+            gatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
+            gatewayBaseUrl = BuildConfig.AWWAL_GATEWAY_URL,
+            authProvider = gatewayAuthProvider
+        )
+    }
 
-    private val setupClient = GatewayHttpClientFactory.create(json = json)
+
+    private val setupClient by lazy { GatewayHttpClientFactory.create(json = json) }
 
     private val database by lazy {
-        (activity.applicationContext as AwwalApplication).database
+        (applicationContext as AwwalApplication).database
     }
 
     private val gatewayPreferences by lazy {
-        GatewayPreferences(activity.applicationContext)
+        GatewayPreferences(applicationContext)
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -567,28 +579,33 @@ private class ChatViewModelFactory(
                 defaultGatewayApiKey = BuildConfig.AWWAL_GATEWAY_API_KEY,
                 retryScheduler = { messageId, gatewayBaseUrl, gatewayConfigId ->
                     AgentRetryWorker.enqueue(
-                        context = activity.applicationContext,
+                        context = applicationContext,
                         messageId = messageId,
                         gatewayBaseUrl = gatewayBaseUrl,
                         gatewayConfigId = gatewayConfigId
                     )
                 },
                 retryWorkCanceller = { messageId ->
-                    AgentRetryWorker.cancel(activity.applicationContext, messageId)
+                    AgentRetryWorker.cancel(applicationContext, messageId)
                 },
                 onGatewayChanged = {
-                    AgentRetryWorker.cancelAll(activity.applicationContext)
+                    AgentRetryWorker.cancelAll(applicationContext)
                 },
                 deliveryNotifier = { agentName, preview, queued ->
-                    val center = AwwalNotificationCenter.from(activity)
+                    val center = AwwalNotificationCenter.from(applicationContext)
                     if (queued) {
                         center.notifyMessageQueued(agentName, preview)
                     } else {
                         center.notifyMessageFailed(agentName, preview)
                     }
                 },
-                composerDraftStore = ComposerDraftStore(activity.applicationContext),
-                newRunBlockReason = { UpdateRunGate.blockReason }
+                composerDraftStore = ComposerDraftStore(applicationContext),
+                newRunBlockReason = { UpdateRunGate.blockReason },
+                closeNetworkClients = {
+                    client.close()
+                    streamClient.close()
+                    setupClient.close()
+                }
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class ${modelClass.name}")

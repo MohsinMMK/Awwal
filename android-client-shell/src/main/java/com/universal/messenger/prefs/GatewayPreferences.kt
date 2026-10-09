@@ -59,6 +59,10 @@ class GatewayPreferences(
             prefs[GATEWAY_BASE_URL_KEY] = url.trim()
             prefs.remove(GATEWAY_API_KEY_ENCRYPTED_KEY)
             prefs.remove(GATEWAY_API_KEY_KEY)
+            prefs.remove(DEVICE_TOKEN_ENCRYPTED_KEY)
+            prefs.remove(GATEWAY_ID_KEY)
+            prefs.remove(DEVICE_ID_KEY)
+            prefs.remove(CREDENTIAL_KIND_KEY)
         }
         clearLegacyEncryptedSharedPreferences()
     }

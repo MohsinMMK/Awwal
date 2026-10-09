@@ -21,13 +21,17 @@ const rowToToken = (row, sanitizeCapabilities) => ({
 });
 
 export function createPostgresStore(databaseUrl) {
-  const pool = new pg.Pool({ connectionString: databaseUrl });
+  const pool = new pg.Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 5000, query_timeout: 5000 });
   pool.on('error', (error) => {
     console.error(`[Gateway] idle PostgreSQL client failed error=${error?.name || 'Error'}`);
   });
 
   return {
     kind: 'postgres',
+    async healthCheck() {
+      await pool.query('SELECT 1');
+      return true;
+    },
     async init() {
       await pool.query(`
         CREATE TABLE IF NOT EXISTS pairing_tokens (

@@ -45,8 +45,8 @@ before(async () => {
   upstream = await startFakeUpstream((req, res) => {
     if (req.url === '/v1/chat/completions' && req.method === 'POST') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      res.write('data: {"choices":[{"delta":{"content":"Hello from OpenClaw"}}]}\n\n');
-      res.write('data: [DONE]\n\n');
+      res.write('data: {"choices":[{"delta":{"content":"Hello from OpenClaw"}}]}\r\n\r\n');
+      res.write('data: {"choices":[{"delta":{"content":" final chunk"}}]}');
       res.end();
       return;
     }
@@ -97,6 +97,7 @@ test('unrelated OpenClaw bridge remains OpenAI-compatible', async () => {
   assert.equal(response.status, 200);
   const frames = await collectSseFrames(response);
   assert.ok(frames.some((frame) => frame.type === 'TEXT_FRAME' && frame.payload.text.includes('Hello from OpenClaw')));
+  assert.ok(frames.some((frame) => frame.type === 'TEXT_FRAME' && frame.payload.text.includes('final chunk')));
 });
 
 test('OpenClaw does not advertise or fabricate unsupported actions and commands', async () => {

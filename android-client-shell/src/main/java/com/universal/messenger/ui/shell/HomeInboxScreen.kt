@@ -183,7 +183,6 @@ internal fun HomeInboxScreen(
                 onSearchQueryChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
                 onSearchSubmitted = {
                     keyboardController?.hide()
-                    Unit
                 },
                 onCloseSearch = closeSearch,
                 searchFocusRequester = focusRequester

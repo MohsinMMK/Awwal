@@ -51,7 +51,11 @@ export const createAuthService = ({ store, issuer, secret }) => {
       audience: 'awwal-cloud',
       algorithms: ['HS256']
     });
-    return verified.payload;
+    const claims = verified.payload;
+    if (!claims.sid || !claims.sub || !await store.isSessionActive({
+      sessionId: claims.sid, accountId: claims.sub, now: Date.now()
+    })) throw new Error('Account session has been revoked or expired.');
+    return claims;
   };
 
   const refreshSession = async (refreshToken) => {
@@ -79,8 +83,8 @@ export const createAuthService = ({ store, issuer, secret }) => {
   };
 
   const revokeSession = async (refreshToken) => {
-    const match = /^awr_([0-9a-f-]{36})\./i.exec(String(refreshToken || ''));
-    if (match) await store.revokeRefreshSession(match[1]);
+    const match = /^awr_([0-9a-f-]{36})\.(.+)$/i.exec(String(refreshToken || ''));
+    if (match) await store.revokeRefreshSession(match[1], sha256(refreshToken));
   };
 
   return { issueSession, verifyAccessToken, refreshSession, revokeSession };

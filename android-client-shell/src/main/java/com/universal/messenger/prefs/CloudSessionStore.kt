@@ -20,7 +20,8 @@ data class StoredCloudSession(
     val refreshExpiresAt: Long,
     val accountId: String,
     val email: String,
-    val displayName: String
+    val displayName: String,
+    val accessExpiresAt: Long = 0L
 )
 
 class CloudSessionStore(private val context: Context) {
@@ -42,7 +43,8 @@ class CloudSessionStore(private val context: Context) {
             refreshExpiresAt = expiresAt,
             accountId = prefs[ACCOUNT_ID].orEmpty(),
             email = prefs[ACCOUNT_EMAIL].orEmpty(),
-            displayName = prefs[ACCOUNT_NAME].orEmpty()
+            displayName = prefs[ACCOUNT_NAME].orEmpty(),
+            accessExpiresAt = prefs[ACCESS_EXPIRES_AT] ?: 0L
         )
     }
 
@@ -53,6 +55,7 @@ class CloudSessionStore(private val context: Context) {
             prefs[ACCESS_TOKEN] = access
             prefs[REFRESH_TOKEN] = refresh
             prefs[REFRESH_EXPIRES_AT] = session.refreshExpiresAt
+            prefs[ACCESS_EXPIRES_AT] = session.accessExpiresAt
             prefs[ACCOUNT_ID] = session.accountId
             prefs[ACCOUNT_EMAIL] = session.email
             prefs[ACCOUNT_NAME] = session.displayName
@@ -93,6 +96,7 @@ class CloudSessionStore(private val context: Context) {
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
     private companion object {
+        val ACCESS_EXPIRES_AT = longPreferencesKey("cloud_access_expires_at")
         val ACCESS_TOKEN = stringPreferencesKey("cloud_access_token")
         val REFRESH_TOKEN = stringPreferencesKey("cloud_refresh_token")
         val REFRESH_EXPIRES_AT = longPreferencesKey("cloud_refresh_expires_at")

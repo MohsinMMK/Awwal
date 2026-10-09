@@ -213,22 +213,31 @@ export const proxyAgentStream = async ({ agent, prompt, sessionId, res }) => {
   target.searchParams.set('agentId', agent.agentId);
   target.searchParams.set('sessionId', sessionId || 'default');
 
-  const response = await fetchWithTimeout(target, {
-    headers: {
-      Authorization: `Bearer ${agent.apiKey}`,
-      Accept: 'text/event-stream'
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  res.once('close', abort);
+  if (res.destroyed || res.writableEnded) controller.abort();
+  try {
+    const response = await fetchWithTimeout(target, {
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${agent.apiKey}`,
+        Accept: 'text/event-stream'
+      }
+    });
+    if (!response.ok || !response.body) {
+      throw new Error(`Agent stream failed with HTTP ${response.status}.`);
     }
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`Agent stream failed with HTTP ${response.status}.`);
-  }
 
-  await proxyNormalizedAwwalSse({
-    responseBody: response.body,
-    res,
-    connector: agent.agentId || 'agent_stream'
-  });
-  res.end();
+    await proxyNormalizedAwwalSse({
+      responseBody: response.body,
+      res,
+      connector: agent.agentId || 'agent_stream'
+    });
+    res.end();
+  } finally {
+    res.off('close', abort);
+  }
 };
 
 export const fetchAgentRunStatus = async ({ agent, runId }) => {

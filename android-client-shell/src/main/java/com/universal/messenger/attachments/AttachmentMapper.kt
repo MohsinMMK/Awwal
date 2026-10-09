@@ -1,6 +1,7 @@
 package com.universal.messenger.attachments
 
 import android.content.Context
+import android.util.Log
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -43,39 +44,53 @@ fun buildInputAttachment(
     uri: Uri,
     mimeType: String? = null
 ): InputAttachment? {
-    val resolver = context.contentResolver
-    val resolvedMime = mimeType?.takeIf { it.isNotBlank() }
-        ?: resolver.getType(uri)
-    var displayName = uri.lastPathSegment.orEmpty()
-    var sizeBytes = 0L
-    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
-        ?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (nameIndex >= 0) {
-                    displayName = cursor.getString(nameIndex).orEmpty().ifBlank { displayName }
-                }
-                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
-                    sizeBytes = cursor.getLong(sizeIndex)
+    return try {
+        val resolver = context.contentResolver
+        val resolvedMime = mimeType?.takeIf { it.isNotBlank() }
+            ?: resolver.getType(uri)
+        var displayName = uri.lastPathSegment.orEmpty()
+        var sizeBytes = 0L
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex >= 0) {
+                        displayName = cursor.getString(nameIndex).orEmpty().ifBlank { displayName }
+                    }
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                        sizeBytes = cursor.getLong(sizeIndex)
+                    }
                 }
             }
+        if (displayName.isBlank()) {
+            displayName = "shared_file"
         }
-    if (displayName.isBlank()) {
-        displayName = "shared_file"
+        val type = resolvedMime?.let(::attachmentTypeFromMime)
+            ?: attachmentTypeFromName(displayName)
+        val id = "${uri}_${displayName.hashCode()}"
+        InputAttachment(
+            id = id,
+            displayName = displayName,
+            type = type,
+            sizeLabel = formatSizeLabel(sizeBytes),
+            statusLabel = "Selected locally",
+            contentUri = uri.toString(),
+            mimeType = resolvedMime ?: guessMimeFromName(displayName)
+        )
+    } catch (error: SecurityException) {
+        Log.w("AttachmentMapper", "Shared attachment permission was denied", error)
+        null
+    } catch (error: IllegalArgumentException) {
+        Log.w("AttachmentMapper", "Shared attachment URI was rejected", error)
+        null
+    } catch (error: android.database.SQLException) {
+        Log.w("AttachmentMapper", "Shared attachment metadata could not be queried", error)
+        null
+    } catch (error: IllegalStateException) {
+        Log.w("AttachmentMapper", "Shared attachment provider was unavailable", error)
+        null
     }
-    val type = resolvedMime?.let(::attachmentTypeFromMime)
-        ?: attachmentTypeFromName(displayName)
-    val id = "${uri}_${displayName.hashCode()}"
-    return InputAttachment(
-        id = id,
-        displayName = displayName,
-        type = type,
-        sizeLabel = formatSizeLabel(sizeBytes),
-        statusLabel = "Selected locally",
-        contentUri = uri.toString(),
-        mimeType = resolvedMime ?: guessMimeFromName(displayName)
-    )
 }
 
 private fun guessMimeFromName(fileName: String): String? {

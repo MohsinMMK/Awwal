@@ -6,7 +6,7 @@ export function renderWebConsole({ nonce }) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Universal AI Agent Messenger - Web Console</title>
+    <title>Awwal Web Console</title>
     <style nonce="${nonce}">
         :root {
             --bg-obsidian: #0B0C0E;
@@ -72,6 +72,28 @@ export function renderWebConsole({ nonce }) {
             background-color: var(--accent-blue);
             border-radius: 50%;
         }
+        .gateway-auth {
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 16px 24px 0;
+            display: grid;
+            gap: 8px;
+        }
+        .gateway-auth label { font-size: 14px; color: var(--text-white); }
+        .gateway-auth input {
+            width: 100%;
+            min-width: 0;
+            padding: 12px;
+            font: inherit;
+            font-size: 16px;
+            color: var(--text-white);
+            background: var(--bg-charcoal);
+            border: 1px solid var(--border-slate);
+            border-radius: 12px;
+        }
+        .gateway-auth input:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
+        .gateway-auth p { margin: 0; font-size: 14px; color: var(--text-grey); }
         .chat-container {
             flex: 1;
             display: flex;
@@ -460,7 +482,6 @@ export function renderWebConsole({ nonce }) {
         }
         .expense-bar-segment {
             height: 100%;
-            transition: width 0.5s ease;
         }
         .expense-legends {
             display: flex;
@@ -509,28 +530,32 @@ export function renderWebConsole({ nonce }) {
 </head>
 <body>
     <header>
-        <div class="header-title">UNIVERSAL MESSENGER WEB CONSOLE</div>
+        <div class="header-title">AWWAL WEB CONSOLE</div>
         <div class="agent-pill">
             <div class="agent-indicator"></div>
             <span id="activeAgentLabel">HERMES</span>
         </div>
     </header>
 
+    <div class="gateway-auth">
+        <label for="gatewayAccessKey">Gateway access key</label>
+        <input type="password" id="gatewayAccessKey" autocomplete="off" spellcheck="false" aria-describedby="gatewayKeyHint">
+        <p id="gatewayKeyHint">Required when Gateway authentication is enabled. Kept only on this page.</p>
+    </div>
+
     <div class="chat-container" id="chatContainer">
         <!-- Initial Greetings -->
         <div class="bubble-wrapper agent">
             <div class="bubble">
-                Welcome to the Awwal Web Console. I am <strong>Hermes</strong>, your travel and Workspace coordinator. Feel free to type a prompt (like "find me a flight") or attach files to test the MVI ingestion flow!
+                Send a text message to your connected Hermes agent. Enter the Gateway access key above if authentication is required.
             </div>
         </div>
     </div>
 
     <div class="bottom-bar">
-        <div class="attachments-strip" id="attachmentsStrip" style="display: none;"></div>
         <div class="input-row">
-            <button class="action-btn" id="attachBtn" title="Attach file">+</button>
-            <input type="text" class="input-box" id="messageInput" placeholder="Message Agent..." autocomplete="off">
-            <button class="send-btn" id="sendBtn" title="Send message">
+            <input type="text" class="input-box" id="messageInput" placeholder="Message Hermes" aria-label="Message Hermes" autocomplete="off">
+            <button class="send-btn" id="sendBtn" title="Send message" aria-label="Send message">
                 <span class="send-icon"></span>
             </button>
         </div>
@@ -540,65 +565,14 @@ export function renderWebConsole({ nonce }) {
         const chatContainer = document.getElementById('chatContainer');
         const messageInput = document.getElementById('messageInput');
         const sendBtn = document.getElementById('sendBtn');
-        const attachBtn = document.getElementById('attachBtn');
-        const attachmentsStrip = document.getElementById('attachmentsStrip');
-        
-        const attachedFiles = [];
-        const mockFiles = ["receipt_snapshot.jpg", "itinerary_lax.pdf", "expense_breakdown.xlsx"];
-        let cycleCount = 0;
-        let gatewayAccessKey;
+        const gatewayKeyInput = document.getElementById('gatewayAccessKey');
 
         function authorizedHeaders(json = false) {
-            if (gatewayAccessKey === undefined) {
-                gatewayAccessKey = prompt('Gateway access key (leave blank only for local development):') || '';
-            }
             const headers = json ? { 'Content-Type': 'application/json' } : {};
-            if (gatewayAccessKey) headers.Authorization = 'Bearer ' + gatewayAccessKey.trim();
+            const gatewayAccessKey = gatewayKeyInput.value.trim();
+            if (gatewayAccessKey) headers.Authorization = 'Bearer ' + gatewayAccessKey;
             return headers;
         }
-
-        // Attachment click
-        attachBtn.addEventListener('click', () => {
-            if (attachedFiles.length >= 5) return;
-            const file = mockFiles[cycleCount % mockFiles.length];
-            attachedFiles.push(file);
-            cycleCount++;
-            renderAttachments();
-        });
-
-        function renderAttachments() {
-            if (attachedFiles.length === 0) {
-                attachmentsStrip.style.display = 'none';
-                return;
-            }
-            attachmentsStrip.style.display = 'flex';
-            attachmentsStrip.innerHTML = '';
-            attachedFiles.forEach((file, index) => {
-                const badgeClass = file.endsWith('.jpg') ? 'img' : (file.endsWith('.pdf') ? 'pdf' : 'xlsx');
-                const badgeLabel = badgeClass.toUpperCase();
-                
-                const tag = document.createElement('div');
-                tag.className = 'attachment-tag';
-                const badge = document.createElement('span');
-                badge.className = 'tag-badge ' + badgeClass;
-                badge.textContent = badgeLabel;
-                const fileName = document.createElement('span');
-                fileName.textContent = file;
-                const close = document.createElement('span');
-                close.className = 'tag-close';
-                close.textContent = '✕';
-                close.addEventListener('click', () => removeAttachment(index));
-                tag.appendChild(badge);
-                tag.appendChild(fileName);
-                tag.appendChild(close);
-                attachmentsStrip.appendChild(tag);
-            });
-        }
-
-        window.removeAttachment = function(index) {
-            attachedFiles.splice(index, 1);
-            renderAttachments();
-        };
 
         // Send Click
         sendBtn.addEventListener('click', sendMessage);
@@ -608,24 +582,10 @@ export function renderWebConsole({ nonce }) {
 
         function sendMessage() {
             const prompt = messageInput.value.trim();
-            if (!prompt && attachedFiles.length === 0) return;
+            if (!prompt || sendBtn.disabled) return;
             
-            let fullText = prompt;
-            if (attachedFiles.length > 0) {
-                fullText += " [Attached: " + attachedFiles.join(', ') + "]";
-            }
-
-            // Render User Bubble
-            appendUserBubble(fullText);
+            appendUserBubble(prompt);
             messageInput.value = '';
-            
-            // If attachments are active, mock visual OCR ingestion instantly
-            if (attachedFiles.length > 0) {
-                mockAttachmentResponse([...attachedFiles]);
-                attachedFiles.length = 0;
-                renderAttachments();
-                return;
-            }
 
             // Stream from server SSE endpoint
             startSseStream(prompt);
@@ -647,51 +607,6 @@ export function renderWebConsole({ nonce }) {
             return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         }
 
-        // Mock Attachment Action
-        function mockAttachmentResponse(files) {
-            const agentWrapper = document.createElement('div');
-            agentWrapper.className = 'bubble-wrapper agent';
-            
-            const bubble = document.createElement('div');
-            bubble.className = 'bubble';
-            bubble.innerHTML = \`I see you have attached \${files.length} document(s): <strong>\${files.join(', ')}</strong>. Initializing OCR Vision parser...\`;
-            agentWrapper.appendChild(bubble);
-            chatContainer.appendChild(agentWrapper);
-
-            // Add pipeline thoughts
-            const pipeline = document.createElement('div');
-            pipeline.className = 'pipeline-container';
-            pipeline.innerHTML = \`
-                <div class="pipeline-header">COGNITIVE PIPELINE LOGS</div>
-                <div class="thought-item">
-                    <div class="thought-dot success"></div>
-                    <div class="thought-content">
-                        <span class="thought-activity">Multi-Modal Ingestion</span>
-                        <div class="thought-body">Successfully ingested \${files.join(', ')}. Activating image enhancement...</div>
-                        <span class="thought-connector">gemini_vision</span>
-                    </div>
-                </div>
-                <div class="thought-item">
-                    <div class="thought-dot success"></div>
-                    <div class="thought-content">
-                        <span class="thought-activity">Extracting Tables</span>
-                        <div class="thought-body">Extracted structural receipt metadata and invoice totals. Processing coordinates...</div>
-                        <span class="thought-connector">gateway_orchestrator</span>
-                    </div>
-                </div>
-                <div class="thought-item">
-                    <div class="thought-dot success"></div>
-                    <div class="thought-content">
-                        <span class="thought-activity">Recalculating Ledger</span>
-                        <div class="thought-body">Adjusted budget sheets dynamically. Live ledger charts re-rendered on dashboard widget!</div>
-                        <span class="thought-connector">analytics_engine</span>
-                    </div>
-                </div>
-            \`;
-            bubble.appendChild(pipeline);
-            scrollToBottom();
-        }
-
         // SSE connection
         async function startSseStream(prompt) {
             const agentWrapper = document.createElement('div');
@@ -703,6 +618,7 @@ export function renderWebConsole({ nonce }) {
             chatContainer.appendChild(agentWrapper);
             scrollToBottom();
 
+            sendBtn.disabled = true;
             let activeThoughtContainer = null;
             let currentText = '';
 
@@ -752,8 +668,12 @@ export function renderWebConsole({ nonce }) {
                     body: JSON.stringify({ prompt, agentId: 'hermes', sessionId: 'web-console' })
                 });
                 if (!response.ok || !response.body) {
-                    if (response.status === 401 || response.status === 403) gatewayAccessKey = undefined;
-                    throw new Error('HTTP ' + response.status);
+                    if (response.status === 401 || response.status === 403) {
+                        gatewayKeyInput.value = '';
+                        gatewayKeyInput.focus();
+                        throw new Error('Gateway access was denied. Enter a valid key and send again.');
+                    }
+                    throw new Error('Gateway returned HTTP ' + response.status + '. Try sending again.');
                 }
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
@@ -770,9 +690,17 @@ export function renderWebConsole({ nonce }) {
                     if (result.done) break;
                 }
             } catch (error) {
-                if (bubble.innerHTML.includes('thinking')) {
-                    bubble.innerHTML = '<span style="color:#EF4444;">Connection failed. Check the Gateway key and server status.</span>';
-                }
+                console.warn('Gateway web stream failed: ' + error.name);
+                const failureMessage = error.message?.startsWith('Gateway ')
+                    ? error.message
+                    : 'The connection failed. Check the Gateway server and send again.';
+                const failure = document.createElement('p');
+                failure.textContent = failureMessage;
+                failure.setAttribute('role', 'alert');
+                if (!currentText) bubble.replaceChildren();
+                bubble.appendChild(failure);
+            } finally {
+                sendBtn.disabled = false;
             }
         }
 

@@ -39,7 +39,9 @@ const persistentState = () => ({
 
 export const persistAuthState = () => {
   if (!pairingStore) return Promise.resolve();
-  persistQueue = persistQueue.then(() => pairingStore.persist(persistentState()));
+  // A failed write must reject its caller without disabling all later writes.
+  const persist = () => pairingStore.persist(persistentState());
+  persistQueue = persistQueue.then(persist, persist);
   return persistQueue;
 };
 

@@ -57,8 +57,13 @@ class ChatViewModel(
     private val onGatewayChanged: (suspend () -> Unit)? = null,
     private val deliveryNotifier: ((agentName: String, preview: String, queued: Boolean) -> Unit)? = null,
     private val composerDraftStore: ComposerDraftStore? = null,
-    private val newRunBlockReason: () -> String? = { null }
+    private val newRunBlockReason: () -> String? = { null },
+    private val closeNetworkClients: () -> Unit = {}
 ) : ViewModel() {
+
+    override fun onCleared() {
+        closeNetworkClients()
+    }
 
     private val resolvedDefaultGatewayBaseUrl =
         GatewayUrlPolicy.normalizeBaseUrl(defaultGatewayBaseUrl)

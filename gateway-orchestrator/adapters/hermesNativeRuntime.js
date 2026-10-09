@@ -2,6 +2,9 @@ import crypto from 'node:crypto';
 import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
 import { HermesRpcError } from './hermesRpcClient.js';
 
+const MAX_TERMINAL_RUNS = 100;
+const TERMINAL_RUN_TTL_MS = 24 * 60 * 60 * 1000;
+
 const TERMINAL_COMMANDS = new Set([
   'approve', 'browser', 'busy', 'clear', 'compact', 'config', 'copy', 'cron',
   'curator', 'deny', 'details', 'exit', 'fast', 'footer', 'fullscreen', 'gateway',
@@ -537,13 +540,19 @@ export class HermesNativeRuntime {
       assistantMessageId: '',
       subscribers: new Set()
     };
+    this.pruneTerminalRuns();
     this.runs.set(runId, run);
 
     let finishStream;
     const finished = new Promise((resolve) => { finishStream = resolve; });
     const subscriber = { emit, res, resolve: finishStream };
     run.subscribers.add(subscriber);
-    res.once?.('close', () => run.subscribers.delete(subscriber));
+    const disconnect = () => {
+      run.subscribers.delete(subscriber);
+      finishStream();
+    };
+    res.once?.('close', disconnect);
+    if (res.destroyed || res.writableEnded) disconnect();
 
     try {
       await this.rpc.request('prompt.submit', {
@@ -563,6 +572,7 @@ export class HermesNativeRuntime {
       });
     } catch (error) {
       if (!error?.sent) {
+        res.off?.('close', disconnect);
         this.runs.delete(runId);
         run.subscribers.delete(subscriber);
         throw error;
@@ -575,14 +585,16 @@ export class HermesNativeRuntime {
         sessionId: binding.storedSessionId
       });
       run.subscribers.delete(subscriber);
+      res.off?.('close', disconnect);
       res.end();
       return true;
     }
 
     if (run.terminal) finishStream();
     await finished;
+    res.off?.('close', disconnect);
     run.subscribers.delete(subscriber);
-    if (!res.writableEnded) res.end();
+    if (!res.writableEnded && !res.destroyed) res.end();
     return true;
   }
 
@@ -598,6 +610,24 @@ export class HermesNativeRuntime {
 
   finishRun(run) {
     for (const subscriber of run.subscribers) subscriber.resolve();
+    if (run.terminal) {
+      // Canonical history remains in Hermes; recovery only needs the final result.
+      run.baselineMessages = [];
+      run.prompt = '';
+      run.partial = '';
+      this.pruneTerminalRuns();
+    }
+  }
+
+  pruneTerminalRuns() {
+    const terminal = Array.from(this.runs.values())
+      .filter((run) => run.terminal)
+      .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
+    for (const [index, run] of terminal.entries()) {
+      if (index >= MAX_TERMINAL_RUNS || this.now() - Date.parse(run.updatedAt) > TERMINAL_RUN_TTL_MS) {
+        this.runs.delete(run.runId);
+      }
+    }
   }
 
   handleEvent(event) {
@@ -763,6 +793,7 @@ export class HermesNativeRuntime {
   }
 
   async getRunStatus(runId) {
+    this.pruneTerminalRuns();
     const run = this.runs.get(String(runId || ''));
     if (!run) return { httpStatus: 404, body: { success: false, error: 'Run not found.' } };
     if (!run.terminal && this.rpc.connected) {

@@ -3,7 +3,7 @@
 Native mobile-first Jetpack Compose app for **Awwal** (A-W-W-A-L). Hermes/OpenClaw are optional agents connected through the gateway, not the app name.
 
 - Package: `com.universal.messenger`
-- Version: `1.1.6` (`versionCode = 32`) — Material 3 Expressive kit polish, Hermes 0.20, and current library pins; source of truth: `build.gradle.kts`; keep in lockstep with `agents.md` on every bump
+- Version: `1.1.7` (`versionCode = 33`) — current libraries, credential/session fixes, and regression coverage; unpublished build target; source of truth: `build.gradle.kts`; keep in lockstep with `agents.md` on every bump
 - Min SDK: 26
 - Target/compile SDK: 37
 - Root Gradle project is application module; benchmark producer is `:benchmark`.
@@ -121,7 +121,7 @@ src/release/generated/baselineProfiles/startup-prof.txt
 
 See [`benchmark/README.md`](benchmark/README.md) for physical-device startup/frame commands and emulator caveats.
 
-`androidx.baselineprofile` uses `1.5.0-alpha07` because stable `1.4.1` does not recognize AGP 9.2 application modules.
+`androidx.baselineprofile` uses stable `1.5.0` with AGP `9.4.1` and Gradle `9.6.0`.
 
 ## Test
 

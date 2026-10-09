@@ -112,15 +112,15 @@ export function registerDeviceRoutes(app, { verifyPairingGrant = null } = {}) {
 
   app.post('/api/setup/local-exchange', setupCodeRateLimiter, async (req, res) => {
     pruneEphemeralAuthState(db);
+    const requestedId = String(req.body?.deviceId || '').trim();
+    if (requestedId && !validUuid(requestedId)) {
+      return res.status(400).json({ error: 'deviceId must be a UUID.' });
+    }
     const consumed = consumeLocalRecoveryCode({
       localSetupCodes: db.localSetupCodes,
       code: req.body?.code
     });
     if (!consumed) return res.status(404).json({ error: 'Recovery code is invalid or expired.' });
-    const requestedId = String(req.body?.deviceId || '').trim();
-    if (requestedId && !validUuid(requestedId)) {
-      return res.status(400).json({ error: 'deviceId must be a UUID.' });
-    }
     const deviceId = requestedId || undefined;
     const previous = deviceId ? db.devices.get(deviceId) || null : null;
     const created = createDeviceCredential({

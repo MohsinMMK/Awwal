@@ -1,3 +1,4 @@
+import { exerciseSessionLifecycle } from './fixtures/session-lifecycle.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
@@ -62,4 +63,9 @@ test('Postgres preserves ownership state and cascades account deletion', {
   } finally {
     await store.close();
   }
+});
+
+
+test('Postgres logout validates the refresh secret and invalidates access', { skip: !databaseUrl }, async () => {
+  await exerciseSessionLifecycle(createPostgresStore(databaseUrl));
 });

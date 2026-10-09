@@ -202,8 +202,15 @@ export const createPostgresStore = (databaseUrl) => {
         lastAuthAt: Number(row.last_auth_at)
       } : null;
     },
-    async revokeRefreshSession(sessionId) {
-      await pool.query('UPDATE cloud_refresh_sessions SET revoked_at=$2 WHERE session_id=$1', [sessionId, Date.now()]);
+    async isSessionActive({ sessionId, accountId, now }) {
+      const result = await pool.query(
+        'SELECT 1 FROM cloud_refresh_sessions WHERE session_id=$1 AND account_id=$2 AND revoked_at IS NULL AND expires_at>$3',
+        [sessionId, accountId, now]
+      );
+      return result.rowCount > 0;
+    },
+    async revokeRefreshSession(sessionId, tokenHash) {
+      await pool.query('UPDATE cloud_refresh_sessions SET revoked_at=$2 WHERE session_id=$1 AND token_hash=$3', [sessionId, Date.now(), tokenHash]);
     },
     async createMagicLink(link) {
       await pool.query(

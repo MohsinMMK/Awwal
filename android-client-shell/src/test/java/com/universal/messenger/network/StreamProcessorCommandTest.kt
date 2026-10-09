@@ -8,7 +8,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.content.OutgoingContent
 import io.ktor.utils.io.core.readText
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -127,7 +127,7 @@ class StreamProcessorCommandTest {
 
     private suspend fun io.ktor.client.request.HttpRequestData.bodyText(): String = when (val content = body) {
         is OutgoingContent.ByteArrayContent -> content.bytes().decodeToString()
-        is OutgoingContent.ReadChannelContent -> content.readFrom().readRemaining().readText()
+        is OutgoingContent.ReadChannelContent -> content.readFrom().readBuffer().readText()
         else -> content.toString()
     }
 

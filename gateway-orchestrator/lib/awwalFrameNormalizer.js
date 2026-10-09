@@ -117,9 +117,17 @@ export async function proxyNormalizedAwwalSse({ responseBody, res, connector = '
   const decoder = new TextDecoder();
   let buffer = '';
   let emittedMalformed = false;
+  let disconnected = Boolean(res.destroyed || res.writableEnded);
+  const cancelReader = () => {
+    disconnected = true;
+    reader.cancel().catch((error) => {
+      console.warn(`[stream] Reader cancellation failed error=${error?.name || 'Error'}`);
+    });
+  };
+  res.once?.('close', cancelReader);
 
   async function processBuffer(final = false) {
-    while (true) {
+    while (!disconnected) {
       const separator = buffer.search(/\r?\n\r?\n/);
       if (separator < 0) break;
       const record = buffer.slice(0, separator);
@@ -149,12 +157,20 @@ export async function proxyNormalizedAwwalSse({ responseBody, res, connector = '
     }
   }
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    await processBuffer(false);
+  try {
+    if (disconnected) await reader.cancel();
+    while (!disconnected) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      await processBuffer(false);
+    }
+    if (!disconnected) {
+      buffer += decoder.decode();
+      await processBuffer(true);
+    }
+  } finally {
+    res.off?.('close', cancelReader);
+    reader.releaseLock();
   }
-  buffer += decoder.decode();
-  await processBuffer(true);
 }

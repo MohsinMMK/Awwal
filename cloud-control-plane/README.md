@@ -8,7 +8,9 @@ keys, Gateway operator keys or device tokens.
 
 ```bash
 npm ci
+npm run lint
 npm test
+npm audit --omit=dev
 npm start
 ```
 
@@ -74,3 +76,7 @@ installation fails closed when authenticated RPC readiness cannot be proven.
 `sudo awwal doctor`, update, rollback, and backup all verify or preserve the supervised RPC backend. Installer
 resume migrates the legacy restart-sensitive `service:gateway` topology only after a timestamped
 backup and Compose validation.
+
+## October 2026 review status
+
+Public Gateway and Cloud access remain retired (HTTP 410) by operator direction. Current source changes are verified locally and in CI; they do not restore or deploy those services. See [`docs/codebase-review-2026-10-09.md`](../docs/codebase-review-2026-10-09.md) for scope, exact verification commands, and limitations.

@@ -57,9 +57,14 @@ export const createMemoryStore = ({ invites = [] } = {}) => {
       session.expiresAt = expiresAt;
       return copy(session);
     },
-    async revokeRefreshSession(sessionId) {
+    async isSessionActive({ sessionId, accountId, now }) {
       const session = state.sessions.get(sessionId);
-      if (session) session.revokedAt = Date.now();
+      return Boolean(session && session.accountId === accountId && !session.revokedAt &&
+        session.expiresAt > now && state.accounts.has(accountId));
+    },
+    async revokeRefreshSession(sessionId, tokenHash) {
+      const session = state.sessions.get(sessionId);
+      if (session && session.tokenHash === tokenHash) session.revokedAt = Date.now();
     },
     async createMagicLink(link) {
       state.magicLinks.set(link.tokenHash, copy(link));

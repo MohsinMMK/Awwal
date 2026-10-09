@@ -42,8 +42,21 @@ const apkBytes = readFileSync(apkPath);
 const apkName = `AwwalAndroidClient-${versionName}.apk`;
 const apkUrl = `https://github.com/MohsinMMK/awwal-releases/releases/download/v${versionName}/${apkName}`;
 
+/** @param {string} timestamp */
+const isAndroidTimestamp = (timestamp) => {
+  // Date.parse accepts date-only values and normalizes impossible calendar days.
+  // Require the full instant format consumed by Android's Instant.parse.
+  const parts = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:0\d|1[0-7]):[0-5]\d|[+-]18:00)$/i.exec(timestamp);
+  if (!parts) return false;
+  const year = Number(parts[1]);
+  const month = Number(parts[2]);
+  const day = Number(parts[3]);
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= days[month - 1] && Number.isFinite(Date.parse(timestamp));
+};
 for (const timestamp of [publishedAt, requiredAfter].filter(Boolean)) {
-  if (Number.isNaN(Date.parse(timestamp))) throw new Error(`Invalid RFC3339 timestamp: ${timestamp}`);
+  if (!isAndroidTimestamp(timestamp)) throw new Error(`Invalid RFC3339 timestamp: ${timestamp}`);
 }
 if (!/^\d+\.\d+\.\d+$/.test(versionName)) throw new Error('Version name must be semantic X.Y.Z.');
 if (!/^[A-Za-z0-9._-]{16,128}$/.test(rolloutSalt)) throw new Error('Rollout salt must be 16-128 safe characters.');

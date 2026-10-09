@@ -126,6 +126,10 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       }
     };
 
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    res.once('close', abort);
+    if (res.destroyed || res.writableEnded) controller.abort();
     try {
       if (customStreamHandler) {
         const handled = await customStreamHandler({
@@ -149,6 +153,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
         `${normalizedUpstream}/v1/chat/completions`,
         {
           method: 'POST',
+          signal: controller.signal,
           headers: {
             Authorization: `Bearer ${upstreamKey}`,
             'Content-Type': 'application/json',
@@ -176,33 +181,47 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       let pending = '';
       let emittedText = false;
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        pending += decoder.decode(value, { stream: true });
-        const chunks = pending.split('\n\n');
-        pending = chunks.pop() || '';
-        for (const chunk of chunks) {
-          parseSseLines(chunk, (eventName, data) => {
-            if (data === '[DONE]') return;
-            if (parseUpstreamEvent && parseUpstreamEvent(eventName, data, emit)) return;
-            try {
-              const payload = JSON.parse(data);
-              const delta = payload?.choices?.[0]?.delta;
-              const toolCalls = delta?.tool_calls;
-              if (toolCalls?.length) {
-                const toolName = toolCalls[0]?.function?.name || 'tool';
-                emit.thought('RUNNING', `Running ${toolName}`, `${name} requested a tool call.`, { category: 'tool', toolName });
-              }
-              if (delta?.content) {
-                emit.text(delta.content);
-                emittedText = true;
-              }
-            } catch (_) {
-              // ignore malformed chunks
+      const processChunk = (chunk) => {
+        parseSseLines(chunk, (eventName, data) => {
+          if (parseUpstreamEvent && parseUpstreamEvent(eventName, data, emit)) return;
+          try {
+            const payload = JSON.parse(data);
+            const delta = payload?.choices?.[0]?.delta;
+            const toolCalls = delta?.tool_calls;
+            if (toolCalls?.length) {
+              const toolName = toolCalls[0]?.function?.name || 'tool';
+              emit.thought('RUNNING', `Running ${toolName}`, `${name} requested a tool call.`, { category: 'tool', toolName });
             }
-          });
+            if (delta?.content) {
+              emit.text(delta.content);
+              emittedText = true;
+            }
+          } catch (error) {
+            console.warn(`[Bridge] Invalid upstream SSE JSON agent=${agentId} error=${error?.name || 'Error'}`);
+          }
+        });
+      };
+      const disconnect = () => {
+        reader.cancel().catch((error) => {
+          console.warn(`[Bridge] Reader cancellation failed error=${error?.name || 'Error'}`);
+        });
+      };
+      res.once('close', disconnect);
+      try {
+        while (!res.destroyed && !res.writableEnded) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          pending += decoder.decode(value, { stream: true });
+          const chunks = pending.split(/\r?\n\r?\n/);
+          pending = chunks.pop() || '';
+          for (const chunk of chunks) processChunk(chunk);
         }
+        if (res.destroyed || res.writableEnded) return;
+        pending += decoder.decode();
+        if (pending.trim()) processChunk(pending);
+     } finally {
+        res.off('close', disconnect);
+        reader.releaseLock();
       }
 
       if (!emittedText) {
@@ -212,6 +231,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       emit.thought('SUCCESS', successThought.activity, successThought.thought);
       res.end();
     } catch (error) {
+      if (res.destroyed || res.writableEnded) return;
       console.error(
         `[Bridge] requestId=${req.awwalRequestId || 'unknown'} stream failed agent=${agentId} error=${error?.name || 'Error'}`
       );
@@ -229,6 +249,8 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
         requestId: req.awwalRequestId
       });
       res.end();
+    } finally {
+      res.off('close', abort);
     }
   });
 
