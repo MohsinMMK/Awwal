@@ -58,6 +58,12 @@ logged by type only and never thrown.
   `ActiveGatewayResolver.observe()` → `flatMapLatest` `chatDao.getInboxSummaries(configId)` →
   `debounce(1 s)` → `distinctUntilChanged()` → `publishRecent`. This re-publishes on every launch
   (dynamic shortcuts are not preserved across restore) and after renames/pins/archives.
+- Agent names: the inbox is combined with the gateway's T5-F3 local aliases
+  (`AgentPreferencesStore.observe(configId)`, via `ConversationSurfaces.withAliases`) before
+  `publishRecent`, and `labels()` / `requestPin` / ViewModel usage pushes use the same alias. The
+  sync's `(id, shortLabel, rank)` comparison therefore matches the usage push, so it no longer
+  rewrites the label and Person back to the Room name (dropping the capability binding) on every
+  message. The widget rows use the same aliases.
 
 ### Static shortcut and share target (`res/xml/shortcuts.xml`)
 
@@ -114,7 +120,8 @@ None. New strings: `shortcut_new_chat_short`, `shortcut_new_chat_long`,
   `ShortcutManagerCompat` on `ShadowShortcutManager`): label limits, long-lived + person + locus
   (read from the platform `ShortcutInfo`), Hermes-only share category, extras round trip, recent-set
   order / cap 3 / 30-day staleness / archived excluded, no republish when unchanged, republish on
-  rename, SEND/RECEIVE capability bindings on usage pushes, dynamic set trimmed to the cap,
+  rename, SEND/RECEIVE capability bindings on usage pushes, an aliased usage push is not rewritten
+  by the aliased sync (label and RECEIVE binding kept), dynamic set trimmed to the cap,
   removal and `resolve`, pin request with the stable id and unsupported launcher.
 - `.../conversations/ConversationLaunchIntentsTest.kt`: `EXTRA_SHORTCUT_ID` resolves to a
   `SHARE_TARGET` request (fake resolver and the real shortcut lookup); unknown ids and plain shares
@@ -124,8 +131,9 @@ None. New strings: `shortcut_new_chat_short`, `shortcut_new_chat_long`,
 - `.../ui/navigation/ConversationLaunchRoutingTest.kt`: Direct Share target opens `[Home, Chat(s7)]`;
   a share without target keeps the new-Hermes-chat route; plus the F1 routing cases (no nested Chat).
 - `.../screenshots/AppScreensScreenshotTest.kt`: `homeRowMenuAddToHomeScreenLight/Dark` →
-  `build/outputs/renders/home_row_menu_add_to_home_screen-{light,dark}.png` (popup) and
-  `-window.png` (whole screen); reviewed visually.
+  `build/outputs/renders/home_row_menu_add_to_home_screen-{light,dark}.png` (the DropdownMenu popup
+  window); a failed popup capture fails the test and the PNG is asserted to exist; reviewed
+  visually.
 - Lint: static shortcut intent has an action; shortcut icons are untinted; 0 errors.
 
 ## Manual verification (real device)

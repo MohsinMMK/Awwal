@@ -49,7 +49,10 @@ sealed interface WidgetState { Loading; NotConnected; Empty; Error; Content(rows
 data class WidgetRow(key: ConversationKey, title, agentName, preview, lastActivityAt, unreadCount, pinned)
 ```
 
-No new Room tables; `unreadCount` comes from T4-F1's `lastReadAt`.
+No new Room tables; `unreadCount` comes from T4-F1's `lastReadAt`. `agentName` (and the title
+fallback) use the T5-F3 local alias when set: `ConversationSurfaceRepository` combines the inbox
+with `AgentPreferencesStore.observe(configId)` aliases, the same resolution as notifications and
+shortcuts.
 
 Dependencies (stable): `androidx.glance:glance-appwidget:1.2.0`, `androidx.glance:glance-material3:1.2.0`,
 `testImplementation androidx.glance:glance-appwidget-testing:1.2.0` (catalog `glance = "1.2.0"`).

@@ -112,6 +112,26 @@ class ConversationShortcutPublisherTest {
     }
 
     @Test
+    fun aliasedSyncMatchesTheAliasedUsagePushAndKeepsItsCapabilityBinding() {
+        // A title over 10 characters falls back to the agent name in the short label.
+        val title = "Deploy plan for prod"
+        publisher.pushUsage(hermes, "Ops", title, outgoing = false)
+        val summaries = listOf(summary("s1", title, now - 1_000))
+
+        // The debounced sync resolves the same alias, so nothing is rewritten.
+        val aliased = ConversationSurfaces.withAliases(summaries, mapOf("hermes" to "Ops"))
+        assertEquals("Ops", aliased.single().agentName)
+        assertFalse(publisher.publishRecent(TEST_GATEWAY_CONFIG_ID, aliased))
+        val platform = context.getSystemService(ShortcutManager::class.java).dynamicShortcuts.single()
+        assertEquals("Ops", platform.shortLabel.toString())
+        assertTrue(ConversationShortcutPublisher.CAPABILITY_RECEIVE_MESSAGE in platform.categories.orEmpty())
+
+        // Without the alias the labels differ (the flapping the shared resolution prevents).
+        assertTrue(publisher.publishRecent(TEST_GATEWAY_CONFIG_ID, summaries))
+        assertEquals(summaries, ConversationSurfaces.withAliases(summaries, mapOf("hermes" to " ")))
+    }
+
+    @Test
     fun usagePushesCarryCapabilityBindingsAndStayWithinTheCap() {
         publisher.pushUsage(hermes, "Hermes", "Deploy plan", outgoing = true)
         val platform = context.getSystemService(ShortcutManager::class.java).dynamicShortcuts.single()

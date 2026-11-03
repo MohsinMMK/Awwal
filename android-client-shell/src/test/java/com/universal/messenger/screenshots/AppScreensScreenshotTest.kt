@@ -27,6 +27,7 @@ import com.universal.messenger.viewmodel.AwwalSetupState
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import org.junit.Rule
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -152,13 +153,14 @@ class AppScreensScreenshotTest {
         rule.saveScreenshot("agents-refresh-error-light")
     }
 
-    /** T4-F2: Home row menu with "Add to Home screen" (popup window captured, then the main window). */
+    /** T4-F2: Home row menu with "Add to Home screen"; the DropdownMenu popup window is the render. */
     private fun showRowMenu(dark: Boolean, name: String) {
         showApp(dark = dark)
         rule.onAllNodesWithContentDescription("Conversation actions")[0].performClick()
         rule.onNodeWithText("Add to Home screen").assertExists()
-        runCatching { rule.saveNodeScreenshot(name, rule.onNode(isPopup())) }
-        rule.saveScreenshot("$name-window")
+        // A failed popup capture must fail the test: the required render is the open menu.
+        val file = rule.saveNodeScreenshot(name, rule.onNode(isPopup()))
+        assertTrue("Missing render ${file.path}", file.isFile && file.length() > 0)
     }
 
     @Test fun homeRowMenuAddToHomeScreenLight() = showRowMenu(dark = false, name = "home_row_menu_add_to_home_screen-light")

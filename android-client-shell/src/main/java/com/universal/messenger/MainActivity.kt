@@ -16,14 +16,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -59,6 +60,7 @@ import com.universal.messenger.viewmodel.ShareTarget
 import com.universal.messenger.conversations.ConversationLaunchState
 import com.universal.messenger.conversations.ConversationLaunchValidation
 import com.universal.messenger.conversations.ConversationVisibility
+import com.universal.messenger.conversations.ConversationVisibilityReporter
 import com.universal.messenger.attachments.parseShareIntent
 import com.universal.messenger.diagnostics.buildDiagnosticsReport
 import com.universal.messenger.notifications.AwwalNotificationCenter
@@ -145,6 +147,17 @@ class MainActivity : FragmentActivity() {
         (application as AwwalApplication).conversationSurfaces.ensureSyncStarted()
         val canPinShortcuts = (application as AwwalApplication).conversationSurfaces.shortcuts.isPinSupported()
         val systemSurfacePreferences = SystemSurfacePreferences(applicationContext)
+        // T4-F1 (spec 0.1): the conversation on screen counts only while RESUMED. ON_PAUSE clears it
+        // synchronously here, not from composition (Compose pauses its frame clock at ON_STOP).
+        val visibilityReporter = ConversationVisibilityReporter { visible ->
+            applyVisibleConversation(viewModel, visible)
+        }
+        lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onResume(owner: LifecycleOwner) = visibilityReporter.onResume()
+                override fun onPause(owner: LifecycleOwner) = visibilityReporter.onPause()
+            }
+        )
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -244,25 +257,6 @@ class MainActivity : FragmentActivity() {
             val pendingLaunch by launchState.pending.collectAsStateWithLifecycle()
             val showWidgetPreviews by systemSurfacePreferences.showWidgetPreviews
                 .collectAsStateWithLifecycle(initialValue = true)
-            // T4-F1: the conversation on screen counts only while the activity is RESUMED.
-            var navVisibleConversation by remember { mutableStateOf<Pair<String, String>?>(null) }
-            val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
-            val visibleConversation = navVisibleConversation
-                ?.takeIf { lifecycleState.isAtLeast(Lifecycle.State.RESUMED) }
-            androidx.compose.runtime.LaunchedEffect(visibleConversation) {
-                viewModel.handleIntent(
-                    ChatIntent.ConversationVisibilityChanged(visibleConversation?.first, visibleConversation?.second)
-                )
-                val key = visibleConversation?.let { (agentId, sessionId) ->
-                    viewModel.conversationKeyFor(agentId, sessionId)
-                }
-                ConversationVisibility.update(key)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    // Annotates the in-app conversation for the system (conversations guide).
-                    setLocusContext(key?.locusId()?.toLocusId(), null)
-                }
-            }
-
             UniversalMessengerTheme(darkTheme = darkTheme, dynamicColor = appearance.dynamicColor) {
                 AwwalNavHost(
                     uiState = uiState,
@@ -330,13 +324,9 @@ class MainActivity : FragmentActivity() {
                     onDynamicColorChange = appearanceViewModel::setDynamicColor,
                     pendingLaunch = pendingLaunch,
                     onLaunchConsumed = launchState::consume,
-                    onVisibleConversationChanged = { agentId, sessionId ->
-                        navVisibleConversation = if (agentId != null && sessionId != null) {
-                            agentId to sessionId
-                        } else {
-                            null
-                        }
-                    },
+                    // T4-F1: navigation half of the visibility signal; the lifecycle half is the
+                    // observer registered in onCreate (outside composition).
+                    onVisibleConversationChanged = visibilityReporter::onNavigation,
                     launchValidator = ::validateLaunch,
                     canPinShortcuts = canPinShortcuts,
                     onPinConversationShortcut = { summary -> pinConversationShortcut(viewModel, summary) },
@@ -347,6 +337,18 @@ class MainActivity : FragmentActivity() {
                     }
                 )
             }
+        }
+    }
+
+    /** Applies the effective visible conversation (or null) to the ViewModel, the process and the system. */
+    private fun applyVisibleConversation(viewModel: ChatViewModel, visible: Pair<String, String>?) {
+        viewModel.handleIntent(ChatIntent.ConversationVisibilityChanged(visible?.first, visible?.second))
+        val key = visible?.let { (agentId, sessionId) -> viewModel.conversationKeyFor(agentId, sessionId) }
+        ConversationVisibility.update(key)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Activity.setLocusContext is API 30 (api-versions.xml: since="30"; LocusId itself is
+            // API 29). Annotates the in-app conversation for the system (conversations guide).
+            setLocusContext(key?.locusId()?.toLocusId(), null)
         }
     }
 

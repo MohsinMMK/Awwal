@@ -44,7 +44,13 @@ data class ConversationNotificationContent(
     val approvalTitle: String? = null,
     /** App-side status line (e.g. a failed notification reply), shown as the newest message. */
     val statusLine: String? = null,
-    val allowReply: Boolean = true
+    val allowReply: Boolean = true,
+    /**
+     * App-side re-post of a notification that is already showing (notification-reply echo or
+     * failure line): `setOnlyAlertOnce` so it does not sound again. New agent replies and
+     * approvals keep this false and alert normally.
+     */
+    val silentUpdate: Boolean = false
 )
 
 /**
@@ -116,7 +122,9 @@ object ConversationNotificationBuilder {
             .addPerson(agentPerson)
             .setContentIntent(contentIntent(context, key))
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            // Only app-side re-posts are quiet; a new agent message in a conversation whose
+            // notification is still showing must alert again (build-notification guide).
+            .setOnlyAlertOnce(content.silentUpdate)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .setWhen(content.timestampMillis)

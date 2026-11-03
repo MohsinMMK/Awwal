@@ -70,9 +70,18 @@ class ConversationNotificationBuilderTest {
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, notification.visibility)
         assertEquals("New reply from Hermes", notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE))
         assertNull(notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT))
-        assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        // A new agent reply alerts even when this conversation's notification is still showing.
+        assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0)
         assertTrue(notification.flags and Notification.FLAG_AUTO_CANCEL != 0)
         assertNotNull(notification.contentIntent)
+    }
+
+    @Test
+    fun onlyAppSideRepostsAreOnlyAlertOnce() {
+        val repost = build(content().copy(silentUpdate = true, statusLine = "Couldn't send: x. Open Awwal to retry."))
+        assertTrue(repost.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        val approval = build(content(kind = ConversationNotificationKind.APPROVAL, approvalTitle = "Deploy"))
+        assertTrue(approval.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0)
     }
 
     @Test

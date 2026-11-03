@@ -9,6 +9,8 @@ import com.universal.messenger.prefs.GatewayCooldownStore
 import com.universal.messenger.updater.UpdatePreferences
 import com.universal.messenger.work.AgentRetryWorker
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Outcome of a notification reply (T4-F1). */
 sealed interface ReplyResult {
@@ -60,9 +62,18 @@ class ConversationReplySender(
                 clientRequestId = "${key.agentId}_${key.sessionId}_${UUID.randomUUID()}"
             )
         ).toInt()
-        dao.updateSessionSummary(key.gatewayConfigId, key.agentId, key.sessionId, text, now)
-        val cooldownMillis = cooldowns?.current(key.gatewayConfigId, now)?.remainingMillis(now) ?: 0L
-        enqueue(messageId, active.normalizedBaseUrl, key.gatewayConfigId, cooldownMillis)
+        try {
+            dao.updateSessionSummary(key.gatewayConfigId, key.agentId, key.sessionId, text, now)
+            val cooldownMillis = cooldowns?.current(key.gatewayConfigId, now)?.remainingMillis(now) ?: 0L
+            enqueue(messageId, active.normalizedBaseUrl, key.gatewayConfigId, cooldownMillis)
+        } catch (error: Exception) {
+            // Never leave a `queued` row that no worker will claim: mark it failed so the timeline
+            // offers Retry, then let the receiver post its failure line. Best effort.
+            withContext(NonCancellable) {
+                runCatching { dao.updateMessageDeliveryStatus(messageId, key.gatewayConfigId, "failed", clock()) }
+            }
+            throw error
+        }
         return ReplyResult.Queued(messageId)
     }
 

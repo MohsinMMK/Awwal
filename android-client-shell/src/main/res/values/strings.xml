@@ -474,6 +474,7 @@
     <string name="notification_approval_message">Needs your approval: %1$s</string>
     <string name="notification_reply_failed">Couldn\'t send: %1$s. Open Awwal to retry.</string>
     <string name="notification_reply_invalid">the message is empty or longer than 8,000 characters</string>
+    <string name="notification_reply_error_generic">something went wrong</string>
     <string name="notification_reply_gateway_changed">Gateway changed. Open Awwal to review.</string>
     <string name="notification_reply_update_blocked">Finish the Awwal update to send.</string>
     <string name="notification_reply_unavailable">This conversation is no longer available.</string>

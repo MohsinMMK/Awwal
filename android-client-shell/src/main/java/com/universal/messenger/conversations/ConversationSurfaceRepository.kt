@@ -36,7 +36,9 @@ data class WidgetRow(
 class ConversationSurfaceRepository(
     private val resolver: ActiveGatewayResolver,
     private val daoProvider: () -> ChatDao,
-    private val showPreviews: Flow<Boolean>
+    private val showPreviews: Flow<Boolean>,
+    /** T5-F3 local aliases of one gateway (agentId to display name). */
+    private val aliases: (gatewayConfigId: String) -> Flow<Map<String, String>> = { flowOf(emptyMap()) }
 ) {
     fun widgetState(): Flow<WidgetState> {
         val inbox: Flow<GatewayInbox?> = resolver.observe().flatMapLatest { active ->
@@ -44,8 +46,16 @@ class ConversationSurfaceRepository(
                 flowOf(null)
             } else {
                 val dao = daoProvider()
-                combine(dao.getAgents(active.configId), dao.getInboxSummaries(active.configId)) { agents, summaries ->
-                    GatewayInbox(active.configId, hasAgents = agents.isNotEmpty(), summaries = summaries)
+                combine(
+                    dao.getAgents(active.configId),
+                    dao.getInboxSummaries(active.configId),
+                    aliases(active.configId)
+                ) { agents, summaries, agentAliases ->
+                    GatewayInbox(
+                        active.configId,
+                        hasAgents = agents.isNotEmpty(),
+                        summaries = ConversationSurfaces.withAliases(summaries, agentAliases)
+                    )
                 }
             }
         }

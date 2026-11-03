@@ -21,6 +21,7 @@ import com.universal.messenger.conversations.ConversationLaunchIntents
 import com.universal.messenger.conversations.ConversationLaunchIntents.putKeyExtras
 import com.universal.messenger.conversations.ConversationReplySender
 import com.universal.messenger.conversations.ConversationSurfaces
+import com.universal.messenger.conversations.ConversationVisibility
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentSessionEntity
 import com.universal.messenger.db.ChatMessageEntity
@@ -30,6 +31,7 @@ import com.universal.messenger.work.AgentRetryWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import android.app.Notification
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -56,6 +58,9 @@ class ConversationActionReceiverTest {
     private lateinit var key: ConversationKey
     private var updateBlocked = false
     private val enqueued = mutableListOf<Int>()
+    private var failEnqueue = false
+    private val aliases = MutableStateFlow<Map<String, String>>(emptyMap())
+    private lateinit var surfaces: ConversationSurfaces
     private lateinit var handler: ConversationActionHandler
     private val notificationManager get() = context.getSystemService(NotificationManager::class.java)
 
@@ -79,7 +84,7 @@ class ConversationActionReceiverTest {
                 textContent = "Deployment finished.", cardId = null, cardSchema = null, timestamp = 200
             )
         )
-        val surfaces = ConversationSurfaces(
+        surfaces = ConversationSurfaces(
             context = context,
             daoProvider = { database.chatDao() },
             resolver = resolver,
@@ -90,11 +95,13 @@ class ConversationActionReceiverTest {
                     blocksNewRuns = { updateBlocked },
                     cooldowns = null,
                     enqueue = { messageId, baseUrl, configId2, delay ->
+                        if (failEnqueue) throw IllegalStateException("WorkManager unavailable")
                         enqueued += messageId
                         AgentRetryWorker.enqueue(context, messageId, baseUrl, configId2, delay)
                     }
                 )
-            }
+            },
+            agentAliases = { aliases }
         )
         handler = ConversationActionHandler(context, surfaces, clock = { 500L })
     }
@@ -102,6 +109,7 @@ class ConversationActionReceiverTest {
     @After
     fun tearDown() {
         ConversationActionReceiver.handlerOverride = null
+        ConversationVisibility.update(null)
         database.close()
     }
 
@@ -223,5 +231,58 @@ class ConversationActionReceiverTest {
             .setData(ConversationLaunchIntents.conversationUri(other))
         handler.handle(forged)
         assertTrue(userRows().isEmpty())
+    }
+
+    private fun lastLine(notification: Notification?) =
+        NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(requireNotNull(notification))!!
+            .messages.last().text.toString()
+
+    @Test
+    fun enqueueFailureMarksTheRowFailedAndTheFailureRepostKeepsReply() = runBlocking {
+        failEnqueue = true
+        val intent = actionIntent(ConversationActionReceiver.ACTION_REPLY, "hello")
+        assertTrue(runCatching { handler.handle(intent) }.isFailure)
+        // No orphaned `queued` row: the timeline offers Retry for it.
+        assertEquals("failed", userRows().single().deliveryStatus)
+
+        handler.reportFailure(intent)
+        val notification = requireNotNull(postedConversation())
+        assertEquals("Couldn't send: something went wrong. Open Awwal to retry.", lastLine(notification))
+        assertEquals(2, NotificationCompat.getActionCount(notification))
+        assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    }
+
+    @Test
+    fun receiverRepostsTheFailureLineWhenTheActionThrows() {
+        failEnqueue = true
+        ConversationActionReceiver.handlerOverride = handler
+        context.sendBroadcast(actionIntent(ConversationActionReceiver.ACTION_REPLY, "from broadcast"))
+        shadowOf(Looper.getMainLooper()).idle()
+        val deadline = System.currentTimeMillis() + 5_000
+        while (postedConversation() == null && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertEquals("Couldn't send: something went wrong. Open Awwal to retry.", lastLine(postedConversation()))
+    }
+
+    @Test
+    fun replyEchoIsQuietAndAVisibleConversationLeavesNoSendingNotification() = runBlocking {
+        handler.handle(actionIntent(ConversationActionReceiver.ACTION_REPLY, "hello"))
+        assertTrue(requireNotNull(postedConversation()).flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+
+        ConversationVisibility.update(key)
+        handler.handle(actionIntent(ConversationActionReceiver.ACTION_REPLY, "again"))
+        assertEquals(2, userRows().size)
+        assertNull(postedConversation())
+    }
+
+    @Test
+    fun backgroundLabelsUseTheLocalAliasLikeTheViewModel() = runBlocking {
+        aliases.value = mapOf("hermes" to "Ops")
+        assertEquals("Ops" to "Deploy plan", surfaces.labels(key))
+        handler.handle(actionIntent(ConversationActionReceiver.ACTION_REPLY, "hello"))
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(requireNotNull(postedConversation()))!!
+        assertEquals("Ops", style.messages.first().person?.name)
+
+        aliases.value = emptyMap()
+        assertEquals("Hermes" to "Deploy plan", surfaces.labels(key))
     }
 }

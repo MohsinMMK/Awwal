@@ -3,6 +3,8 @@ package com.universal.messenger.conversations
 import android.content.Context
 import android.util.Log
 import com.universal.messenger.db.ChatDao
+import com.universal.messenger.db.AgentInboxSummary
+import com.universal.messenger.prefs.AgentPreferencesStore
 import com.universal.messenger.prefs.SystemSurfacePreferences
 import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.notifications.ConversationNotificationContent
@@ -17,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -70,11 +73,19 @@ class ConversationSurfaces(
     },
     val shortcuts: ConversationShortcutPublisher = ConversationShortcutPublisher(context),
     private val widgetUpdater: WidgetUpdater = GlanceWidgetUpdater(context),
-    showWidgetPreviews: () -> Flow<Boolean> = { SystemSurfacePreferences(context).showWidgetPreviews }
+    showWidgetPreviews: () -> Flow<Boolean> = { SystemSurfacePreferences(context).showWidgetPreviews },
+    /**
+     * T5-F3 local aliases (agentId to display name) of one gateway. Every surface (notification
+     * Person, shortcut labels and Person, widget rows) resolves the agent name through it, the same
+     * way `ChatViewModel` does, so shortcuts and notifications never flip between alias and name.
+     */
+    private val agentAliases: (gatewayConfigId: String) -> Flow<Map<String, String>> = { configId ->
+        AgentPreferencesStore(context).observe(configId).map { it.aliases }
+    }
 ) : ConversationSurfaceEvents {
     /** T4-F3 widget data (read by `AwwalConversationsWidget.provideGlance`). */
     val widgetRepository: ConversationSurfaceRepository by lazy {
-        ConversationSurfaceRepository(resolver, { dao }, showWidgetPreviews())
+        ConversationSurfaceRepository(resolver, { dao }, showWidgetPreviews(), ::safeAliases)
     }
 
     private val syncStarted = AtomicBoolean(false)
@@ -165,7 +176,10 @@ class ConversationSurfaces(
     internal suspend fun refreshNow() {
         if (widgetUpdater.hasWidgets()) widgetUpdater.updateAll()
         val active = resolver.current() ?: return
-        shortcuts.publishRecent(active.configId, dao.getInboxSummaries(active.configId).first())
+        shortcuts.publishRecent(
+            active.configId,
+            withAliases(dao.getInboxSummaries(active.configId).first(), safeAliases(active.configId).first())
+        )
     }
 
     /**
@@ -182,7 +196,9 @@ class ConversationSurfaces(
                     if (active == null) {
                         flowOf(null)
                     } else {
-                        dao.getInboxSummaries(active.configId).map { active.configId to it }
+                        combine(dao.getInboxSummaries(active.configId), safeAliases(active.configId)) { summaries, aliases ->
+                            active.configId to withAliases(summaries, aliases)
+                        }
                     }
                 }
                 .debounce(SYNC_DEBOUNCE_MILLIS)
@@ -198,9 +214,13 @@ class ConversationSurfaces(
         }
     }
 
-    /** Agent display name and conversation title from Room, for background callers (worker, receiver). */
+    /**
+     * Agent display name (local alias first, then the Room name) and conversation title, for
+     * background callers (worker, receiver); matches `ChatViewModel.surfaceAgentName`.
+     */
     suspend fun labels(key: ConversationKey): Pair<String, String> {
-        val agentName = runCatching {
+        val alias = safeAliases(key.gatewayConfigId).first()[key.agentId]?.takeIf { it.isNotBlank() }
+        val agentName = alias ?: runCatching {
             dao.getAgents(key.gatewayConfigId).first().firstOrNull { it.agentId == key.agentId }?.name
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: key.agentId
         val title = dao.getSession(key.gatewayConfigId, key.agentId, key.sessionId)
@@ -221,7 +241,8 @@ class ConversationSurfaces(
         approvalTitle: String? = null,
         statusLine: String? = null,
         allowReply: Boolean = true,
-        fallbackText: String? = null
+        fallbackText: String? = null,
+        silentUpdate: Boolean = false
     ): Boolean {
         if (ConversationVisibility.isVisible(key)) return false
         val session = dao.getSession(key.gatewayConfigId, key.agentId, key.sessionId)
@@ -249,12 +270,20 @@ class ConversationSurfaces(
                 kind = kind,
                 approvalTitle = approvalTitle,
                 statusLine = statusLine,
-                allowReply = allowReply
+                allowReply = allowReply,
+                silentUpdate = silentUpdate
             )
         )
     }
 
     fun cancelConversation(key: ConversationKey) = notifications.cancelConversation(key)
+
+    /** Aliases never block a surface: a read failure means "no aliases". */
+    private fun safeAliases(gatewayConfigId: String): Flow<Map<String, String>> = try {
+        agentAliases(gatewayConfigId).catch { emit(emptyMap()) }
+    } catch (_: RuntimeException) {
+        flowOf(emptyMap())
+    }
 
     private fun launchSafely(block: suspend () -> Unit): Job = scope.launch {
         try {
@@ -268,6 +297,16 @@ class ConversationSurfaces(
     }
 
     companion object {
+        /** Replaces each summary's Room agent name with its non-blank local alias. */
+        internal fun withAliases(summaries: List<AgentInboxSummary>, aliases: Map<String, String>): List<AgentInboxSummary> =
+            if (aliases.isEmpty()) {
+                summaries
+            } else {
+                summaries.map { summary ->
+                    aliases[summary.agentId]?.takeIf { it.isNotBlank() }?.let { summary.copy(agentName = it) } ?: summary
+                }
+            }
+
         private const val TAG = "ConversationSurfaces"
         private const val RECENT_MESSAGES = 8
         internal const val SYNC_DEBOUNCE_MILLIS = 1_000L

@@ -81,8 +81,16 @@ on top of the current stack).
 
 Visibility: the Chat destination reports the applied conversation (keyed by back stack entry id,
 so a replaced Chat's late dispose never clears its successor); leaving Chat reports
-`(null, null)`. `MainActivity` combines it with `Lifecycle.State.RESUMED`, then sends
-`ChatIntent.ConversationVisibilityChanged`, sets `ConversationVisibility`, and on API 30+ calls
+`(null, null)`. `MainActivity` feeds it into `ConversationVisibilityReporter`
+(`conversations/ConversationVisibility.kt`) together with a `DefaultLifecycleObserver`
+registered in `onCreate` (`onResume` / `onPause`). The reporter runs outside composition: on
+ON_PAUSE it reports `null` synchronously from the lifecycle callback, on ON_RESUME it re-applies
+the last navigation pair. This matters because Compose pauses the window recomposer's frame clock
+at ON_STOP; a composition-driven signal (`collectAsState` + `LaunchedEffect`) could stay "visible"
+in the background when ON_PAUSE and ON_STOP arrive without a frame in between (screen off), and a
+background reply would then be marked read silently. On each change the activity sends
+`ChatIntent.ConversationVisibilityChanged`, sets `ConversationVisibility`, and on API 30+
+(`Activity.setLocusContext` is API 30; only `LocusId` is API 29) calls
 `Activity.setLocusContext(LocusIdCompat(shortcutId).toLocusId(), null)` (or `null`).
 
 ### Data (Room 10 → 11)
@@ -141,7 +149,7 @@ MessagingStyle(Person "You", key "awwal:user")
 setShortcutId(shortcutId) + setLocusId(LocusIdCompat(shortcutId)), CATEGORY_MESSAGE,
 addPerson(agent Person: name, key "awwal:agent:<id>", bot, adaptive-bitmap avatar)
 contentIntent = PendingIntent.getActivity(requestCode, openConversation(NOTIFICATION), UPDATE_CURRENT|IMMUTABLE)
-setAutoCancel(true), setOnlyAlertOnce(true), VISIBILITY_PRIVATE + public version, setWhen, PRIORITY_HIGH
+setAutoCancel(true), setOnlyAlertOnce(content.silentUpdate), VISIBILITY_PRIVATE + public version, setWhen, PRIORITY_HIGH
 Reply      = Action(ic_reply, "Reply", getBroadcast(UPDATE_CURRENT|MUTABLE on API 31+))
              + RemoteInput("com.universal.messenger.extra.TEXT_REPLY", label "Message <agent>")
              + SEMANTIC_ACTION_REPLY, showsUserInterface=false, allowGeneratedReplies=true
@@ -153,6 +161,15 @@ Mark read  = Action(ic_mark_chat_read, "Mark as read", getBroadcast(UPDATE_CURRE
   conversation data URI (distinct per conversation and per action). Avatars
   (`ConversationAvatars`) are 108 dp bitmaps with initials inside the 72 dp safe zone, cached per
   agent, generated locally.
+- Alerting: new agent replies and approvals alert (`setOnlyAlertOnce(false)`), also when the
+  conversation's notification is still in the shade. Only app-side re-posts over a notification
+  that is already showing (the notification-reply echo and its failure line) set
+  `ConversationNotificationContent.silentUpdate = true` → `setOnlyAlertOnce(true)` (the guide's
+  "`setOnlyAlertOnce()` on updates").
+- Agent names on every surface use the T5-F3 local alias first:
+  `ConversationSurfaces.labels()` (worker and receiver posts) reads `AgentPreferencesStore`, the
+  same order as `ChatViewModel.surfaceAgentName`, so a conversation's sender name does not switch
+  between notifications.
 - `ConversationSurfaces.postConversationNow()` always rebuilds content from Room
   (`getRecentTextMessages(limit = 8)` + `lastReadAt`), skips a visible conversation, and only
   terminal events post (never per token).
@@ -161,8 +178,10 @@ Mark read  = Action(ic_mark_chat_read, "Mark as read", getBroadcast(UPDATE_CURRE
 
 1. Manifest: `<receiver .notifications.ConversationActionReceiver exported="false" />`, actions
    `com.universal.messenger.action.CONVERSATION_REPLY` / `…CONVERSATION_MARK_READ`.
-2. `onReceive` → `goAsync()`; work on `Dispatchers.IO` inside `withTimeout(8_000)`; `finish()` in
-   `finally`. The body is `ConversationActionHandler` (testable).
+2. `onReceive` → `goAsync()`; work on `Dispatchers.IO` within an 8 s budget: `withTimeout(6_500)`
+   for the action, then, if it threw or timed out, `withTimeout(1_500)` for
+   `ConversationActionHandler.reportFailure()`; `finish()` in `finally`. The body is
+   `ConversationActionHandler` (testable).
 3. Reply: `RemoteInput.getResultsFromIntent()`; `ConversationReplySender.send()` validates
    (trimmed, non-blank, ≤ 8 000 chars = gateway `MAX_STRING_LENGTH`; key valid and data URI
    matching; `ActiveGatewayResolver.current().configId == key.gatewayConfigId`;
@@ -172,9 +191,15 @@ Mark read  = Action(ic_mark_chat_read, "Mark as read", getBroadcast(UPDATE_CURRE
    remaining)`. The worker's T6 `cooldownGate` and claim/lease logic apply unchanged (unique work
    `awwal_retry_message_<id>`, `KEEP`, `NetworkType.CONNECTED`, exponential backoff; not expedited
    because the worker has no `getForegroundInfo()`).
-4. The notification is re-posted (same tag/id) from Room, so the reply appears appended; on
-   failure an "Awwal" line explains why (Reply is removed when the gateway changed or the
-   conversation is gone).
+   If `updateSessionSummary` or the enqueue throws after the row was inserted, the row is marked
+   `failed` (so the timeline offers Retry) and the error propagates to the failure re-post.
+4. The notification is re-posted quietly (same tag/id, `silentUpdate`) from Room, so the reply
+   appears appended; on a rejected reply an "Awwal" line explains why (Reply is removed when the
+   gateway changed or the conversation is gone). When the action throws or times out (Keystore,
+   DataStore, Room or WorkManager error, slow cold start), `reportFailure` re-posts with
+   "Couldn't send: something went wrong. Open Awwal to retry." and Reply kept, so the system's
+   "sending" state never stays up. When nothing can be posted (the conversation is on screen, or
+   notifications are off) the notification is cancelled instead of being left in that state.
 5. `onUserMessageSent` (shortcut usage in T4-F2).
 6. Mark as read: `markSessionRead(now)`, cancel, `refreshSurfaces()`.
 
@@ -201,7 +226,8 @@ permission is granted).
 
 - `src/test/.../notifications/ConversationNotificationBuilderTest.kt` (Robolectric, sdk 36):
   title (60 chars), historic vs new split and order, persons, `shortcutId`, locus id,
-  `CATEGORY_MESSAGE`, channel, private visibility + public text, only-alert-once/auto-cancel,
+  `CATEGORY_MESSAGE`, channel, private visibility + public text, auto-cancel, new replies and
+  approvals alert while only `silentUpdate` re-posts are only-alert-once,
   actions (Reply semantic/RemoteInput/showsUserInterface/generated replies; Mark as read), approval
   variant (approval channel, no Reply, "Needs your approval: …"), 1 000-char truncation and 5-message
   cap, status line, distinct PendingIntents per conversation.
@@ -210,7 +236,13 @@ permission is granted).
   work `awwal_retry_message_<id>` enqueued, notification re-posted with the reply appended; blank,
   8 001 chars (8 000 accepted), wrong gateway, update-blocked, deleted session; Mark as read sets
   `lastReadAt` and cancels (`ShadowNotificationManager`); a real `sendBroadcast` through `goAsync`;
-  a forged data URI is ignored.
+  a forged data URI is ignored; an enqueue failure marks the row `failed` and `reportFailure`
+  posts the "Couldn't send" line with Reply kept and only-alert-once; the same through a real
+  broadcast; the reply echo is only-alert-once and a visible conversation leaves no notification;
+  background labels and the notification Person use the local alias.
+- `.../conversations/ConversationVisibilityReporterTest.kt` (JVM): nothing visible before
+  ON_RESUME; ON_PAUSE clears synchronously and ON_RESUME re-applies the navigation pair;
+  navigation changes reported once each; navigation while paused is held until resume.
 - `.../viewmodel/ChatSurfaceEventsTest.kt` (JVM, `MainDispatcherRule`, recording fake): completion
   while not visible → one `onAgentReply` with agent/title/text (after `onUserMessageSent`); while
   visible → no event and `markSessionRead`; leaving marks read; approval frame →
@@ -281,6 +313,18 @@ permission is granted).
 - Leaving a visible conversation also marks it read (messages synced while it was on screen).
 - Added a Robolectric migration test besides the instrumented one, so the migration actually runs
   in CI without a device.
+- The spec's builder sketch sets `setOnlyAlertOnce(true)` unconditionally; it is applied only to
+  app-side re-posts (`silentUpdate`), matching the spec's own intent ("re-posts after a reply don't
+  re-alert") and the guide's "`setOnlyAlertOnce()` on updates", so a second agent reply alerts.
+- `setLocusContext` is gated to API 30 (`Build.VERSION_CODES.R`), not the spec's API 29+: the
+  SDK's `platforms/android-37.0/data/api-versions.xml` lists
+  `Activity.setLocusContext(LocusId, Bundle)` with `since="30"` (only `android.content.LocusId` is
+  29), and lint's `NewApi` check fails a Q gate. On Android 10 the notification and shortcut still
+  carry the locus id; only the in-app annotation is skipped.
+- The receiver's 8 s budget is split 6.5 s (action) + 1.5 s (failure re-post) so a failure line can
+  still be posted within the broadcast limit.
+- A notification reply while its conversation is on screen cancels the notification (nothing is
+  posted for a visible conversation) rather than leaving the system "sending" state up.
 
 ## Shared docs to update
 
