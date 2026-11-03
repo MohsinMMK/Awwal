@@ -10,6 +10,7 @@ import {
 } from './awwalAgentContract.js';
 import { getOrCreateSessionKey } from './sessionStore.js';
 import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
+import { sendJsonStatus } from '../lib/httpErrors.js';
 
 /**
  * Unified factory for OpenAI-compatible agent bridges (Hermes, OpenClaw, future agents).
@@ -265,13 +266,13 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
         : Number.isInteger(result?.status) && result?.body
           ? result.status
           : 200;
-      return res.status(httpStatus).json(result.body || result);
+      return sendJsonStatus(res, httpStatus, result.body || result, { retryAfterSeconds: result?.retryAfterSeconds });
     } catch (error) {
       const status = Number(error.status) || 502;
-      return res.status(status).json({
+      return sendJsonStatus(res, status, {
         success: false,
         error: status === 404 ? 'Run not found.' : `${name} run status is unavailable.`
-      });
+      }, { retryAfterSeconds: error?.retryAfterSeconds });
     }
   });
 
@@ -280,7 +281,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     if (executeAction) {
       try {
         const result = await executeAction({ action, payload, sessionId, body: req.body || {} });
-        return res.status(result.status || 200).json(result.body || result);
+        return sendJsonStatus(res, result.status || 200, result.body || result, { retryAfterSeconds: result?.retryAfterSeconds });
       } catch (error) {
         console.error(
           `[Bridge] requestId=${req.awwalRequestId || 'unknown'} action failed agent=${agentId} action=${action || 'unknown'} error=${error?.name || 'Error'}`
@@ -322,7 +323,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     if (executeCommand) {
       try {
         const result = await executeCommand({ command, rawText, body: req.body || {} });
-        return res.status(result.status || 200).json(result.body || result);
+        return sendJsonStatus(res, result.status || 200, result.body || result, { retryAfterSeconds: result?.retryAfterSeconds });
       } catch (error) {
         console.warn(`[Bridge:${agentId}] command failed error=${error?.name || 'Error'}`);
         return res.status(502).json({ success: false, error: `${name} command execution failed.`, code: 'COMMAND_FAILED' });
@@ -388,7 +389,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       return res.json(await activateSession({ sessionId: String(req.params.sessionId || ''), body: req.body || {} }));
     } catch (error) {
       const status = Number(error.status) === 404 || Number(error.code) === 4007 ? 404 : 502;
-      return res.status(status).json({ success: false, error: status === 404 ? 'Session not found.' : `${name} session activation failed.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_ACTIVATION_FAILED' });
+      return sendJsonStatus(res, status, { success: false, error: status === 404 ? 'Session not found.' : `${name} session activation failed.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_ACTIVATION_FAILED' });
     }
   });
 
@@ -398,7 +399,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       return res.json(await sessionMessages({ sessionId: String(req.params.sessionId || ''), query: req.query || {} }));
     } catch (error) {
       const status = Number(error.status) === 404 || Number(error.code) === 4007 ? 404 : 502;
-      return res.status(status).json({ success: false, error: status === 404 ? 'Session not found.' : `${name} session history is unavailable.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_HISTORY_UNAVAILABLE' });
+      return sendJsonStatus(res, status, { success: false, error: status === 404 ? 'Session not found.' : `${name} session history is unavailable.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_HISTORY_UNAVAILABLE' });
     }
   });
 

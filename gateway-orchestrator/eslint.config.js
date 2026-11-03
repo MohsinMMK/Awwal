@@ -3,6 +3,7 @@ const nodeGlobals = Object.fromEntries([
   'AbortController',
   'AbortSignal',
   'Buffer',
+  'Headers',
   'ReadableStream',
   'TextDecoder',
   'TextEncoder',

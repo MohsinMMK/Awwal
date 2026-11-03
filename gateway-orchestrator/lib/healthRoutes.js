@@ -1,4 +1,5 @@
 import { probeHermesRpcReady } from './hermesRpcHealth.js';
+import { sendServiceUnavailable } from './httpErrors.js';
 
 const bridgeChecks = [
   ['hermes', 'hermesBridge'],
@@ -46,9 +47,12 @@ export function registerHealthRoutes(app, {
     }));
 
     const ready = Object.values(checks).every(Boolean);
-    res.status(ready ? 200 : 503).json({
-      status: ready ? 'ready' : 'not_ready',
-      checks
-    });
+    if (!ready) {
+      return sendServiceUnavailable(res, {
+        body: { status: 'not_ready', checks },
+        retryAfterSeconds: checks.draining ? 5 : 10
+      });
+    }
+    return res.status(200).json({ status: 'ready', checks });
   });
 }

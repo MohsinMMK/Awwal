@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { sendSSE, sseHeaders, isGreetingPrompt } from '../adapters/awwalAgentContract.js';
 import { delay, defaultCommandsForAgent } from '../lib/helpers.js';
 import { executeLocalCommand } from '../lib/agentRegistry.js';
+import { sendJsonStatus } from '../lib/httpErrors.js';
 
 const AGENT_PROFILES = {
   hermes: {
@@ -67,7 +68,7 @@ export function registerMockAgentRoutes(app) {
       command: req.body?.command,
       rawText: req.body?.rawText
     });
-    res.status(local.status).json(local.body);
+    sendJsonStatus(res, local.status, local.body);
   });
 
   app.get('/api/mock-agents/:agentId/commands', (req, res) => {

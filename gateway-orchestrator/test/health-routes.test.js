@@ -48,9 +48,11 @@ test('readyz returns 503 when storage or an enabled bridge is unavailable', asyn
   try {
     const response = await fetch(`${baseUrl}/readyz`);
     assert.equal(response.status, 503);
+    assert.equal(response.headers.get('retry-after'), '5');
     assert.deepEqual(await response.json(), {
       status: 'not_ready',
-      checks: { draining: true, store: false, hermes: false, openclaw: true }
+      checks: { draining: true, store: false, hermes: false, openclaw: true },
+      retryAfterSeconds: 5
     });
   } finally {
     server.close();
@@ -75,6 +77,7 @@ test('readyz returns 503 while the gateway is draining', async () => {
     draining = true;
     const response = await fetch(`${baseUrl}/readyz`);
     assert.equal(response.status, 503);
+    assert.equal(response.headers.get('retry-after'), '10');
     assert.equal((await response.json()).checks.draining, false);
   } finally {
     server.close();

@@ -3,6 +3,7 @@ import { requireOperatorAuth, requireOwnerAuth, requirePhoneScope } from '../mid
 import { requireTrustedOrigin } from '../middleware/requireTrustedOrigin.js';
 import { db, recordAuditEvent, savePersistentStore } from '../lib/sharedState.js';
 import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
+import { proxyStatus, sendJsonStatus, sendProxiedJson } from '../lib/httpErrors.js';
 import {
   seedDevAgents,
   validateAgentManifest,
@@ -140,7 +141,7 @@ export function registerAgentRoutes(app) {
         method: 'POST',
         body: { title: String(req.body?.title || '') }
       });
-      return res.status(response.status).json(payload);
+      return sendProxiedJson(res, response, payload);
     } catch (error) {
       return res.status(502).json({ success: false, error: `${agent.name} session creation is unavailable.` });
     }
@@ -153,7 +154,7 @@ export function registerAgentRoutes(app) {
     try {
       const path = `/sessions/${encodeURIComponent(String(req.params.sessionId || ''))}/activate`;
       const { response, payload } = await proxyAgentJson(agent, path, { method: 'POST', body: {} });
-      return res.status(response.status).json(payload);
+      return sendProxiedJson(res, response, payload);
     } catch (_) {
       return res.status(502).json({ success: false, error: `${agent.name} session activation is unavailable.` });
     }
@@ -170,7 +171,7 @@ export function registerAgentRoutes(app) {
     try {
       const path = `/sessions/${encodeURIComponent(String(req.params.sessionId || ''))}/messages?${query}`;
       const { response, payload } = await proxyAgentJson(agent, path);
-      return res.status(response.status).json(payload);
+      return sendProxiedJson(res, response, payload);
     } catch (_) {
       return res.status(502).json({ success: false, error: `${agent.name} session history is unavailable.` });
     }
@@ -203,7 +204,7 @@ export function registerAgentRoutes(app) {
         if (response.ok && Array.isArray(payload?.commands)) {
           return res.json({ agentId: agent.agentId, commands: payload.commands, ...(payload.warning ? { warning: payload.warning } : {}) });
         }
-        return res.status(response.status >= 400 ? response.status : 502).json({
+        return sendJsonStatus(res, response.status >= 400 ? response.status : 502, {
           success: false,
           error: `${agent.name} command catalog is unavailable.`,
           code: 'COMMAND_CATALOG_UNAVAILABLE',
@@ -239,7 +240,7 @@ export function registerAgentRoutes(app) {
     });
     try {
       const { response, payload } = await proxyAgentJson(agent, `/commands/complete?${query}`);
-      return res.status(response.status).json(payload);
+      return sendProxiedJson(res, response, payload);
     } catch (_) {
       return res.status(502).json({ success: false, error: `${agent.name} command completion is unavailable.` });
     }
@@ -289,7 +290,7 @@ export function registerAgentRoutes(app) {
           })
         });
         const text = await response.text();
-        res.status(response.status).type(response.headers.get('content-type') || 'application/json').send(text);
+        proxyStatus(res, response).type(response.headers.get('content-type') || 'application/json').send(text);
         return;
       } catch (error) {
         console.warn(`[Gateway] Agent command proxy failed error=${error?.name || 'Error'}`);

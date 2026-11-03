@@ -7,11 +7,12 @@ import { attachmentStore } from '../lib/attachmentStore.js';
 import { attachmentPrincipalId } from './attachments.js';
 import { sendSSE, sseHeaders, startSseHeartbeat } from '../adapters/awwalAgentContract.js';
 import { endTextStream, fetchWithTimeout } from '../lib/helpers.js';
+import { proxyStatus, sendJsonStatus } from '../lib/httpErrors.js';
 
 export function registerChatRoutes(app) {
   const requireChatWrite = requirePhoneScope('chat:write');
   // Stream endpoint routes client prompts to the selected connected external agent.
-  app.get('/api/chat/stream', chatStreamRateLimiter, requireChatWrite, async (req, res) => {
+  app.get('/api/chat/stream', requireChatWrite, chatStreamRateLimiter, async (req, res) => {
     const prompt = req.query.prompt || 'book a flight';
     const agentId = req.query.agentId || 'hermes';
     const sessionId = req.query.sessionId || 'default';
@@ -60,7 +61,7 @@ export function registerChatRoutes(app) {
     }
   });
 
-  app.post('/api/chat/stream', chatStreamRateLimiter, requireChatWrite, async (req, res) => {
+  app.post('/api/chat/stream', requireChatWrite, chatStreamRateLimiter, async (req, res) => {
     const { prompt = '', agentId = 'hermes', sessionId = 'default', attachments = [] } = req.body || {};
     res.writeHead(200, sseHeaders());
     startSseHeartbeat(res);
@@ -138,7 +139,7 @@ export function registerChatRoutes(app) {
     if (!agent) return res.status(404).json({ success: false, error: 'Agent not found.' });
     try {
       const result = await fetchAgentRunStatus({ agent, runId });
-      return res.status(result.status).json(result.body);
+      return sendJsonStatus(res, result.status, result.body, { retryAfterSeconds: result.retryAfterSeconds ?? undefined });
     } catch (error) {
       console.error('[Gateway] Agent run status proxy failed:', error);
       return res.status(502).json({ success: false, error: 'Run status is unavailable.' });
@@ -205,7 +206,7 @@ export function registerChatRoutes(app) {
             requestId: req.awwalRequestId
           });
         }
-        res.status(response.status).type(response.headers.get('content-type') || 'application/json').send(text);
+        proxyStatus(res, response).type(response.headers.get('content-type') || 'application/json').send(text);
         return;
       } catch (error) {
         console.error(

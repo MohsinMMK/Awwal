@@ -39,6 +39,7 @@ import { createPairingGrantVerifier } from './lib/pairingGrantVerifier.js';
 import { registerDeviceRoutes } from './routes/devices.js';
 import { startGatewayHeartbeat } from './lib/heartbeat.js';
 import { attachmentStore } from './lib/attachmentStore.js';
+import { sendJsonStatus } from './lib/httpErrors.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -54,10 +55,20 @@ app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false
 }));
+// Browser clients may read these response headers (Access-Control-Expose-Headers).
+const EXPOSED_RESPONSE_HEADERS = Object.freeze([
+  'Retry-After',
+  'RateLimit',
+  'RateLimit-Policy',
+  'X-Request-Id',
+  'Awwal-Stream-Id',
+  'Awwal-Resume-Status'
+]);
 app.use(cors({
   origin(origin, callback) {
     callback(null, isTrustedOrigin(origin));
-  }
+  },
+  exposedHeaders: [...EXPOSED_RESPONSE_HEADERS]
 }));
 app.use((req, res, next) => {
   const providedRequestId = String(req.get('x-request-id') || '').trim();
@@ -192,7 +203,7 @@ app.use((error, req, res, next) => {
     message = 'Request could not be processed.';
     code = 'REQUEST_INVALID';
   }
-  return res.status(status).json({
+  return sendJsonStatus(res, status, {
     success: false,
     error: message,
     code,

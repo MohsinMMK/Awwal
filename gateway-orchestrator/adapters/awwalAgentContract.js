@@ -1,3 +1,5 @@
+import { sendServiceUnavailable } from '../lib/httpErrors.js';
+
 export const FRAME_TYPES = ['TEXT_FRAME', 'THOUGHT_FRAME', 'UI_FRAME', 'ACTION_FRAME'];
 
 export const sseHeaders = () => ({
@@ -45,7 +47,12 @@ export const startSseHeartbeat = (res, intervalMs = 5_000) => {
 
 export const requireBridgeAuth = (expectedKey) => (req, res, next) => {
   if (!expectedKey) {
-    return res.status(503).json({ error: 'Bridge API key is not configured.' });
+    return sendServiceUnavailable(res, {
+      error: 'Bridge API key is not configured.',
+      code: 'BRIDGE_NOT_CONFIGURED',
+      retryAfterSeconds: 300,
+      requestId: req.awwalRequestId
+    });
   }
   const auth = req.headers.authorization || '';
   if (auth !== `Bearer ${expectedKey}`) {

@@ -16,6 +16,7 @@ import {
   fetchWithTimeout
 } from './helpers.js';
 import { proxyNormalizedAwwalSse, redactSecrets } from './awwalFrameNormalizer.js';
+import { parseRetryAfter } from './httpErrors.js';
 
 export const upsertAgent = (agent) => {
   db.agents.set(agent.agentId, agent);
@@ -254,7 +255,11 @@ export const fetchAgentRunStatus = async ({ agent, runId }) => {
   } catch (_) {
     payload = {};
   }
-  return { status: response.status, body: redactSecrets(payload) };
+  return {
+    status: response.status,
+    body: redactSecrets(payload),
+    retryAfterSeconds: parseRetryAfter(response.headers?.get?.('retry-after'))
+  };
 };
 
 export const createPairingToken = ({ label, agentType, capabilities = [] }) => {
