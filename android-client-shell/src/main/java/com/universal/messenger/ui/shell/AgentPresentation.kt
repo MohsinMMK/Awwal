@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import com.universal.messenger.R
 import com.universal.messenger.model.AgentRuntimeCapabilities
 import com.universal.messenger.ui.theme.LocalAwwalTokens
@@ -51,9 +52,14 @@ fun agentStatusSemantic(status: String): StatusSemantic = when (status.trim().lo
     else -> StatusSemantic.Pending
 }
 
-/** Capitalised status label; "Unknown" when blank. */
+/** Capitalised status label; [unknownLabel] when blank. */
+fun agentStatusLabel(status: String, unknownLabel: String): String =
+    status.trim().ifBlank { unknownLabel }.replaceFirstChar { it.uppercaseChar() }
+
+/** [agentStatusLabel] with the localised "Unknown" from `strings.xml`. */
+@Composable
 fun agentStatusLabel(status: String): String =
-    status.ifBlank { "Unknown" }.replaceFirstChar { it.uppercaseChar() }
+    agentStatusLabel(status, stringResource(R.string.agents_status_unknown))
 
 @Composable
 internal fun StatusSemantic.accent(): Color = when (this) {

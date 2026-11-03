@@ -2,7 +2,6 @@ package com.universal.messenger
 
 import android.Manifest
 import android.app.Activity
-import android.app.UiModeManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -23,7 +22,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -50,7 +48,6 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.universal.messenger.attachments.buildInputAttachment
 import com.universal.messenger.conversations.ConversationKey
@@ -68,7 +65,6 @@ import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.prefs.AgentPreferencesStore
 import com.universal.messenger.prefs.AppearancePreferences
 import com.universal.messenger.prefs.GatewayPreferences
-import com.universal.messenger.prefs.ThemeMode
 import com.universal.messenger.prefs.SystemSurfacePreferences
 import com.universal.messenger.prefs.CloudSessionStore
 import com.universal.messenger.prefs.ComposerDraftStore
@@ -82,7 +78,8 @@ import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.scanner.QrScannerActivity
 import com.universal.messenger.ui.navigation.AwwalNavHost
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
-import com.universal.messenger.ui.theme.applicationNightModeFor
+import com.universal.messenger.ui.theme.applyApplicationNightMode
+import com.universal.messenger.ui.theme.applyAwwalSystemBars
 import com.universal.messenger.ui.theme.resolveDarkTheme
 import com.universal.messenger.ui.theme.supportsDynamicColor
 import com.universal.messenger.viewmodel.AppearanceViewModel
@@ -123,10 +120,13 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         val viewModel = ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java]
         val updateViewModel = ViewModelProvider(this)[UpdateViewModel::class.java]
+        // The applier outlives this activity inside the retained ViewModel, so it captures only
+        // the application context (never `this`; see the ViewModel overview guide).
+        val appContext = applicationContext
         val appearanceViewModel = ViewModelProvider(
             this,
-            AppearanceViewModelFactory(AppearancePreferences(applicationContext)) { mode ->
-                applyApplicationNightMode(mode)
+            AppearanceViewModelFactory(AppearancePreferences(appContext)) { mode ->
+                applyApplicationNightMode(appContext, mode)
             }
         )[AppearanceViewModel::class.java]
         setupViewModel = ViewModelProvider(
@@ -161,11 +161,11 @@ class MainActivity : FragmentActivity() {
                 }
             }
             val darkTheme = resolveDarkTheme(appearance.themeMode, isSystemInDarkTheme())
-            SideEffect {
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
-                }
+            // T5-F4: system bar scrims and icons follow the resolved app theme (also on API 26-30,
+            // where the platform uiMode ignores the in-app choice).
+            DisposableEffect(darkTheme) {
+                applyAwwalSystemBars(darkTheme)
+                onDispose {}
             }
             ReportDrawnWhen { uiState.initialContentLoaded }
             val qrScannerLauncher = rememberLauncherForActivityResult(
@@ -347,18 +347,6 @@ class MainActivity : FragmentActivity() {
                     }
                 )
             }
-        }
-    }
-
-    /**
-     * T5-F4: tells the platform which theme the app runs (API 31+) so the launch window matches
-     * next time ("Change themes in-app", dark theme guide). Called only on a user change, because
-     * each call causes a `uiMode` configuration change and activity recreation.
-     */
-    private fun applyApplicationNightMode(mode: ThemeMode) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getSystemService(UiModeManager::class.java)
-                ?.setApplicationNightMode(applicationNightModeFor(mode))
         }
     }
 

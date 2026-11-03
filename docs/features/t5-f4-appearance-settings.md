@@ -38,12 +38,22 @@ colors (`LocalAwwalTokens`) stay branded in every mode; error colors come from t
   API 31 calls live in a `@RequiresApi(S) private object DynamicSchemes` and the lambdas are built
   inside an `if (SDK_INT >= S)` branch, so lint `NewApi` is satisfied without `@SuppressLint`.
   `LightColorScheme`/`DarkColorScheme` (read by T4's Glance widget) are unchanged.
-- `MainActivity.kt`: creates `AppearanceViewModel`; `applyApplicationNightMode(mode)` calls
-  `UiModeManager.setApplicationNightMode` only on API 31+ and only from a user change (each call
-  causes a `uiMode` configuration change). In `setContent`, while `settings` is null nothing is
-  rendered (avoids a brand → dynamic or light → dark flash); then
-  `darkTheme = resolveDarkTheme(themeMode, isSystemInDarkTheme())` feeds both the existing
-  `WindowCompat` bar-icon `SideEffect` and `UniversalMessengerTheme(darkTheme, dynamicColor)`.
+- `ui/theme/SystemBars.kt`: `applyApplicationNightMode(context, mode)` calls
+  `UiModeManager.setApplicationNightMode` on API 31+ through `context.applicationContext` only.
+  `ComponentActivity.applyAwwalSystemBars(darkTheme)` calls `enableEdgeToEdge` again with
+  `SystemBarStyle.auto(TRANSPARENT, TRANSPARENT) { darkTheme }` (status bar) and
+  `SystemBarStyle.auto(lightScrim, darkScrim) { darkTheme }` (navigation bar, the activity
+  library's default scrims), so the scrim *and* the bar icon appearance follow the resolved app
+  theme instead of the platform `uiMode`.
+- `MainActivity.kt`: creates `AppearanceViewModel` with an applier lambda that captures only
+  `applicationContext` (the ViewModel survives recreation, and `setApplicationNightMode` itself
+  recreates the activity, so capturing the activity would leak the first instance). The applier
+  runs only from a user change (each call causes a `uiMode` configuration change). In
+  `setContent`, while `settings` is null nothing is rendered (avoids a brand → dynamic or
+  light → dark flash); then `darkTheme = resolveDarkTheme(themeMode, isSystemInDarkTheme())`
+  feeds `DisposableEffect(darkTheme) { applyAwwalSystemBars(darkTheme) }` and
+  `UniversalMessengerTheme(darkTheme, dynamicColor)`. `onCreate` still calls the default
+  `enableEdgeToEdge()` first so the window is edge-to-edge before the first frame.
 - Plumbing: `AwwalNavHost` → `AwwalAppShell` → `SettingsScreen` gained `appearance`,
   `dynamicColorSupported`, `onThemeModeChange`, `onDynamicColorChange` (all defaulted).
 - `ui/settings/AppearanceSettings.kt`: `AppearanceSettingsRows` — non-interactive `ListItem`
@@ -64,7 +74,10 @@ persists the app night mode. Backup is disabled app-wide; uninstall/clear data r
 - Dark theme ("Change themes in-app", `setApplicationNightMode` on API 31+) — https://developer.android.com/develop/ui/views/theming/darktheme
 - `UiModeManager.setApplicationNightMode(int)` — https://developer.android.com/reference/android/app/UiModeManager#setApplicationNightMode(int)
 - DataStore (single instance, `data` flow, `edit`, expose through a ViewModel) — https://developer.android.com/topic/libraries/architecture/datastore
-- `SystemBarStyle` (why the existing `WindowCompat` icon handling is kept) — https://developer.android.com/reference/androidx/activity/SystemBarStyle
+- `SystemBarStyle` (`auto(lightScrim, darkScrim, detectDarkMode)`) — https://developer.android.com/reference/androidx/activity/SystemBarStyle
+- Display content edge-to-edge (call `enableEdgeToEdge` again when the app theme differs from the system) — https://developer.android.com/develop/ui/views/layout/edge-to-edge
+- ViewModel overview ("A ViewModel must never reference a view, Lifecycle, or any class that may hold a reference to the activity context") — https://developer.android.com/topic/libraries/architecture/viewmodel
+- activity 1.13.0 `EdgeToEdge.kt` (javap: API 26-28 `Window.setNavigationBarColor(style.getScrim(isDark))`, API 29+ `getScrimWithEnforcedContrast` and `setNavigationBarContrastEnforced`)
 - Material 3 1.5.0-beta02 sources: `DynamicTonalPalette.android.kt` (`dynamicLight/DarkColorScheme`, `@RequiresApi(S)`), `ListItem.kt` (toggle overload), `MaterialTheme.kt` (`MaterialExpressiveTheme`)
 - Material Symbols Rounded Android XML: https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/{palette,dark_mode}/materialsymbolsrounded/*_24px.xml
 
@@ -88,6 +101,9 @@ None. Defaults: theme System, dynamic color off.
   branded accents are kept).
 - `ui/settings/AppearanceSettingsTest.kt` (Robolectric Compose): Dark segment → callback,
   toggle → `true`, disabled with explanation when unsupported.
+- `ui/theme/SystemBarsTest.kt` (Robolectric SDK 36, `ComponentActivity`): in-app Dark on the
+  light system theme gives light status/navigation bar icons, switching back restores dark
+  icons; `applyApplicationNightMode` works with the application context alone.
 - Screenshots (`AppScreensScreenshotTest`): `settings-appearance-light`, `home-dynamic-color-light`.
 
 ## Manual verification (real device)
@@ -95,6 +111,12 @@ None. Defaults: theme System, dynamic color off.
 1. Android 12+: Settings > Appearance > Dark. The app turns dark immediately, bar icons become
    light. Force-stop and relaunch: the splash window is dark too.
 2. Choose System, then toggle the system dark theme: the app follows.
+2a. Android 8–9 (API 26–28) emulator with three-button navigation, system theme Light: choose
+   Dark. The navigation bar turns into the dark translucent scrim with light Back/Home/Recents
+   buttons (not white on white). System Dark + in-app Light: light scrim, dark buttons. (The
+   offline Robolectric set only has the API 36 jar, so this scrim colour is checked by hand.)
+2b. Android 12+: change the theme twice, then open Android Studio's Memory Profiler / LeakCanary
+   heap dump: only one `MainActivity` instance is retained.
 3. Turn on Dynamic color: colors follow the wallpaper; change the wallpaper and return — the app
    picks the new palette. Success/warning pills keep their brand colors.
 4. Android 8–11 device or emulator: Dynamic color is disabled with "Requires Android 12 or newer".
@@ -107,6 +129,12 @@ None. Defaults: theme System, dynamic color off.
 - The contrast check covers Robolectric's default system palette only, not every wallpaper.
 
 ## Deviations from the spec
+
+- The spec kept the default `enableEdgeToEdge()` plus a manual `WindowCompat` icon override. That
+  left the API 26–28 navigation-bar scrim on the system theme when the in-app choice differed
+  (white buttons on a white scrim). `enableEdgeToEdge` is now re-applied with
+  `SystemBarStyle.auto(...) { darkTheme }` whenever the resolved theme changes, and the manual
+  icon override is gone (`enableEdgeToEdge` sets the icon appearance itself).
 
 - The theme segments are text-only (the spec mentions icons but `brightness_auto` is not bundled
   and the spec settles on text labels); `dark_mode` is used as the leading icon of the Theme row.

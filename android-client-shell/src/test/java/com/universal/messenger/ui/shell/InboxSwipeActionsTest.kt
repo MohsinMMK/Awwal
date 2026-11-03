@@ -1,8 +1,12 @@
 package com.universal.messenger.ui.shell
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -97,7 +101,14 @@ class InboxSwipeActionsTest {
     @Test
     fun customActionsExposePinAndArchive() {
         show()
-        val node = rule.onNodeWithTag("inbox-row-hermes:s1").fetchSemanticsNode()
+        // The actions must sit on the node TalkBack focuses (the merged, clickable list item),
+        // not on the SwipeToDismissBox wrapper, which has no semantics of its own.
+        val node = rule.onNode(
+            hasAnyAncestor(hasTestTag("inbox-row-hermes:s1")) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription)
+        ).fetchSemanticsNode()
+        assertTrue(node.config.isMergingSemanticsOfDescendants)
         val actions = node.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
         assertEquals(listOf("Unpin", "Archive"), actions.map { it.label })
 

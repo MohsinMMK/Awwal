@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.R
@@ -100,7 +101,8 @@ internal fun SystemStatusScreen(
     nowMillis: () -> Long = System::currentTimeMillis
 ) {
     val currentOnRefresh by rememberUpdatedState(onRefresh)
-    // Loads on open and again after a gateway switch (the ViewModel resets the state then).
+    // Loads on open and again after every gateway credential install, including a re-pair of the
+    // same URL from Reconnect (the ViewModel resets the state then; see gatewayKey).
     LaunchedEffect(gatewayKey) { currentOnRefresh() }
 
     // Re-enables Retry once a server-requested wait elapses: one delay, no ticking live region.
@@ -120,12 +122,22 @@ internal fun SystemStatusScreen(
     val staleFailureText = state.failure?.let {
         stringResource(R.string.system_status_refresh_failed, failureTitle(it, now, state.retryNotBefore))
     }
+    // Each failure is shown once: reopening the screen starts from the current serial instead of
+    // replaying the last failure (the ViewModel keeps it until the next success). Plain
+    // `remember`: a gateway switch or process death restarts the ViewModel serial.
+    var shownFailureSerial by remember { mutableIntStateOf(state.failureSerial) }
+    val staleFailureRetryEnabled = state.failure?.let { failureMessage(it, now, state.retryNotBefore).retryEnabled } ?: true
     LaunchedEffect(state.failureSerial) {
-        if (state.failureSerial > 0 && state.status != null && staleFailureText != null) {
+        if (state.failureSerial < shownFailureSerial) shownFailureSerial = state.failureSerial
+        if (state.failureSerial > shownFailureSerial && state.status != null && staleFailureText != null) {
+            shownFailureSerial = state.failureSerial
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(
                 message = staleFailureText,
-                actionLabel = retryLabel,
+                // During a server-requested wait (429/503 with Retry-After) a Retry would be a
+                // silent no-op, so only the dismiss action is offered; the top-bar Refresh comes
+                // back when the wait elapses.
+                actionLabel = retryLabel.takeIf { staleFailureRetryEnabled },
                 withDismissAction = true,
                 duration = SnackbarDuration.Long
             )
@@ -375,6 +387,7 @@ private fun InfoRow(
     secondLineColor: Color = Color.Unspecified,
     thirdLine: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    supportingMaxLines: Int = Int.MAX_VALUE,
     modifier: Modifier = Modifier
 ) {
     ListItem(
@@ -383,7 +396,14 @@ private fun InfoRow(
         supportingContent = if (supporting != null || secondLine != null || thirdLine != null) {
             {
                 Column {
-                    supporting?.let { Text(it, maxLines = 2) }
+                    supporting?.let {
+                        // Wraps freely at large font scales; only URLs are capped (spec §6.6).
+                        Text(
+                            text = it,
+                            maxLines = supportingMaxLines,
+                            overflow = if (supportingMaxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis
+                        )
+                    }
                     secondLine?.let { Text(it, color = secondLineColor) }
                     thirdLine?.let { Text(it) }
                 }
@@ -461,7 +481,7 @@ private fun GatewaySection(status: SystemStatusDto, units: DurationUnits) {
     InfoRow(headline = stringResource(R.string.system_status_node), supporting = gateway.nodeVersion)
     gateway.publicBaseUrl?.takeIf { it.isNotBlank() }?.let { url ->
         AwwalGroupDivider()
-        InfoRow(headline = stringResource(R.string.system_status_public_url), supporting = url)
+        InfoRow(headline = stringResource(R.string.system_status_public_url), supporting = url, supportingMaxLines = 2)
     }
     if (gateway.draining) {
         AwwalGroupDivider()

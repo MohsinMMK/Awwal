@@ -87,7 +87,10 @@ data class AgentRemovalUiState(
     val agentName: String = "",
     val inProgress: Boolean = false,
     val error: String? = null,
-    /** Increments once per successful removal so the UI shows one "removed" snackbar. */
+    /**
+     * Increments once per successful removal so the UI shows one "removed" snackbar. It comes from
+     * a ViewModel-lifetime counter that a gateway switch never resets, so it only ever grows.
+     */
     val completedSerial: Int = 0
 )
 
@@ -102,7 +105,12 @@ data class SystemStatusUiState(
     val failure: com.universal.messenger.network.SystemStatusFailure? = null,
     val failureSerial: Int = 0,
     val fetchedAt: Long? = null,
-    val retryNotBefore: Long? = null
+    val retryNotBefore: Long? = null,
+    /**
+     * Changes on every gateway credential install (also a re-pair of the same URL), which resets
+     * this state; the screen keys its automatic load on it.
+     */
+    val gatewayRevision: Long = 0L
 )
 
 data class SessionState(

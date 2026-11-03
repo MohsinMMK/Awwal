@@ -141,8 +141,27 @@ class SystemStatusViewModelTest {
         vm.handleIntent(ChatIntent.RefreshSystemStatus)
         assertTrue(settle { vm.uiState.value.systemStatus.status != null })
 
+        val revisionBefore = vm.uiState.value.systemStatus.gatewayRevision
         vm.handleIntent(ChatIntent.UpdateGatewayBaseUrl("http://localhost:3999"))
         assertTrue(settle { vm.uiState.value.gatewayBaseUrl.startsWith("http://localhost:3999") })
-        assertEquals(SystemStatusUiState(), vm.uiState.value.systemStatus)
+        val state = vm.uiState.value.systemStatus
+        assertEquals(SystemStatusUiState(gatewayRevision = state.gatewayRevision), state)
+        assertTrue(state.gatewayRevision > revisionBefore)
+    }
+
+    /** Reconnect re-pairs the same URL with new credentials: the screen must be told to reload. */
+    @Test
+    fun sameUrlCredentialChangeBumpsRevision() = runTest {
+        val vm = viewModel(processor { okResponse })
+        settle(millis = 200)
+        vm.handleIntent(ChatIntent.RefreshSystemStatus)
+        assertTrue(settle { vm.uiState.value.systemStatus.status != null })
+        val url = vm.uiState.value.gatewayBaseUrl
+        val revisionBefore = vm.uiState.value.systemStatus.gatewayRevision
+
+        vm.handleIntent(ChatIntent.UpdateGatewayApiKey("rotated-key"))
+        assertTrue(settle { vm.uiState.value.systemStatus.gatewayRevision > revisionBefore })
+        assertEquals(url, vm.uiState.value.gatewayBaseUrl)
+        assertNull(vm.uiState.value.systemStatus.status)
     }
 }

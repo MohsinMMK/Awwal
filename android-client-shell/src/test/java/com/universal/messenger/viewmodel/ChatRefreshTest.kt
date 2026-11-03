@@ -162,6 +162,27 @@ class ChatRefreshTest {
     }
 
     @Test
+    fun refreshInboxNetworkFailureReportsNoConnection() = runTest {
+        val vm = viewModel(processor(agents = { throw java.io.IOException("socket closed") }))
+        settle(millis = 300)
+        vm.handleIntent(ChatIntent.RefreshInbox)
+        assertTrue(settle { vm.uiState.value.inboxRefresh.errorSerial == 1 })
+        assertEquals("No connection to the Gateway", vm.uiState.value.inboxRefresh.error)
+    }
+
+    @Test
+    fun refreshInboxUnreadableBodyIsNotReportedAsNoConnection() = runTest {
+        // A 200 from a captive portal or proxy: the Gateway path was reached, the body is not JSON.
+        val vm = viewModel(
+            processor(agents = { Triple(HttpStatusCode.OK, "<html><body>Sign in</body></html>", emptyMap()) })
+        )
+        settle(millis = 300)
+        vm.handleIntent(ChatIntent.RefreshInbox)
+        assertTrue(settle { vm.uiState.value.inboxRefresh.errorSerial == 1 })
+        assertEquals("Unexpected response from the Gateway", vm.uiState.value.inboxRefresh.error)
+    }
+
+    @Test
     fun refreshInboxIsSingleFlight() = runTest {
         val gate = CompletableDeferred<Unit>()
         val vm = viewModel(processor(agents = { gate.await(); Triple(HttpStatusCode.OK, agentsJson, emptyMap()) }))

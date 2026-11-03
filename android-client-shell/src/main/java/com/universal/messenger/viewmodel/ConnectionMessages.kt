@@ -39,6 +39,9 @@ interface ConnectionMessages {
     /** T5-F2: network failure (no HTTP response). */
     fun refreshNoConnection(): String
 
+    /** T5-F2: the Gateway answered, but the body could not be read (e.g. a proxy HTML page). */
+    fun refreshInvalidResponse(): String
+
     object English : ConnectionMessages {
         override fun sendCooldownGate(remainingMillis: Long) =
             "Please wait ${formatCountdown(remainingMillis, "s")} before sending."
@@ -58,6 +61,7 @@ interface ConnectionMessages {
         override fun refreshRejected(status: Int) = "Gateway rejected the request (HTTP $status)"
         override fun refreshServerUnavailable(status: Int) = "Gateway is unavailable (HTTP $status)"
         override fun refreshNoConnection() = "No connection to the Gateway"
+        override fun refreshInvalidResponse() = "Unexpected response from the Gateway"
     }
 }
 
@@ -87,6 +91,7 @@ class AndroidConnectionMessages(context: Context) : ConnectionMessages {
     override fun refreshServerUnavailable(status: Int): String =
         resources.getString(R.string.refresh_server_unavailable, status)
     override fun refreshNoConnection(): String = resources.getString(R.string.refresh_no_connection)
+    override fun refreshInvalidResponse(): String = resources.getString(R.string.refresh_invalid_response)
 }
 
 /** `m:ss` at or above one minute, otherwise `N s` (rounded up so 0.4 s still reads "1 s"). */

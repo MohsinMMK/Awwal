@@ -205,7 +205,9 @@ fun AwwalAppShell(
                 onOpenSetup = { onIntent(ChatIntent.ShowOnboarding) },
                 bottomPadding = bottomPadding,
                 includeStatusBarsPadding = true,
-                gatewayKey = uiState.gatewayBaseUrl,
+                // The revision changes on every credential install (also a same-URL re-pair after
+                // Reconnect), which resets the status; the URL alone would leave it unloaded.
+                gatewayKey = "${uiState.gatewayBaseUrl}#${uiState.systemStatus.gatewayRevision}",
                 modifier = Modifier.fillMaxSize()
             )
         }

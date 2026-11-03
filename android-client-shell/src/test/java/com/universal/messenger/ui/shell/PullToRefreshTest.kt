@@ -1,5 +1,9 @@
 package com.universal.messenger.ui.shell
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -133,5 +137,53 @@ class PullToRefreshTest {
         rule.onNodeWithText("No connection to the Gateway").assertExists()
         rule.onNodeWithText("Retry").performClick()
         assertTrue(intents.contains(ChatIntent.RefreshAgents))
+    }
+
+    @Test
+    fun homeRefreshFailureSnackbarIsNotReplayedWhenHomeReturns() {
+        val state = ScreenshotSupport.seededState()
+        var visible by mutableStateOf(true)
+        var serial by mutableIntStateOf(0)
+        var error by mutableStateOf<String?>(null)
+        rule.setContent {
+            UniversalMessengerTheme(darkTheme = false) {
+                if (visible) {
+                    HomeInboxScreen(
+                        summaries = state.inboxSummaries,
+                        inboxSearchQuery = "",
+                        inboxFilter = InboxFilter.All,
+                        onIntent = {},
+                        onOpenChat = { _, _ -> },
+                        hasConnectedAgents = true,
+                        bottomPadding = 16.dp,
+                        includeStatusBarsPadding = false,
+                        refreshErrorSerial = serial,
+                        refreshError = error
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val message = "Couldn't refresh chats. No connection to the Gateway"
+        error = "No connection to the Gateway"
+        serial = 1
+        rule.waitForIdle()
+        rule.onNodeWithText(message).assertExists()
+
+        // Home -> Chat -> back: the ViewModel still holds failure #1, it must not show again.
+        visible = false
+        rule.waitForIdle()
+        visible = true
+        rule.waitForIdle()
+        rule.onNodeWithText(message).assertDoesNotExist()
+
+        // A gateway switch resets the serial; the next failure is still shown.
+        serial = 0
+        error = null
+        rule.waitForIdle()
+        error = "No connection to the Gateway"
+        serial = 1
+        rule.waitForIdle()
+        rule.onNodeWithText(message).assertExists()
     }
 }

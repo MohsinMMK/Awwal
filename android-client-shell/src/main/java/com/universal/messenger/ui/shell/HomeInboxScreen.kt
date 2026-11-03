@@ -55,6 +55,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -174,8 +175,16 @@ internal fun HomeInboxScreen(
             }
         }
     }
+    // Show each failure once: the ViewModel keeps the last error until the next refresh, so a
+    // Home that re-enters composition (back from a chat, tab switch, rotation, layout change)
+    // starts from the current serial instead of replaying it. Plain `remember`, not saveable:
+    // the ViewModel serial restarts after process death and a saved value could hide new errors.
+    var shownRefreshErrorSerial by remember { mutableIntStateOf(refreshErrorSerial) }
     LaunchedEffect(refreshErrorSerial) {
-        if (refreshErrorSerial > 0 && latestRefreshError != null) {
+        // A gateway switch resets the ViewModel's refresh state (serial back to 0).
+        if (refreshErrorSerial < shownRefreshErrorSerial) shownRefreshErrorSerial = refreshErrorSerial
+        if (refreshErrorSerial > shownRefreshErrorSerial && latestRefreshError != null) {
+            shownRefreshErrorSerial = refreshErrorSerial
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(
                 message = latestRefreshError,
@@ -577,16 +586,7 @@ internal fun InboxSwipeRow(
         enableDismissFromStartToEnd = !summary.archived,
         enableDismissFromEndToStart = true,
         onDismiss = onDismiss,
-        modifier = modifier
-            .semantics {
-                customActions = buildList {
-                    if (!summary.archived) {
-                        add(CustomAccessibilityAction(pinLabel) { onPin(!summary.pinned); true })
-                    }
-                    add(CustomAccessibilityAction(archiveLabel) { onArchive(!summary.archived); true })
-                }
-            }
-            .testTag("inbox-row-${summary.agentId}:${summary.sessionId}"),
+        modifier = modifier.testTag("inbox-row-${summary.agentId}:${summary.sessionId}"),
         backgroundContent = {
             InboxSwipeBackground(
                 direction = state.dismissDirection,
@@ -607,7 +607,15 @@ internal fun InboxSwipeRow(
             onPin = onPin,
             onArchive = onArchive,
             displayName = displayName,
-            onPinShortcut = onPinShortcut
+            onPinShortcut = onPinShortcut,
+            // WCAG 2.5.7 alternative to swiping. SwipeToDismissBox's root has no semantics of its
+            // own, so the actions go on the merged, focusable list item TalkBack actually focuses.
+            customActions = buildList {
+                if (!summary.archived) {
+                    add(CustomAccessibilityAction(pinLabel) { onPin(!summary.pinned); true })
+                }
+                add(CustomAccessibilityAction(archiveLabel) { onArchive(!summary.archived); true })
+            }
         )
     }
 }
@@ -669,7 +677,8 @@ internal fun SummaryRow(
     onPin: (Boolean) -> Unit,
     onArchive: (Boolean) -> Unit,
     displayName: String = summary.agentName,
-    onPinShortcut: (() -> Unit)? = null
+    onPinShortcut: (() -> Unit)? = null,
+    customActions: List<CustomAccessibilityAction> = emptyList()
 ) {
     val identity = themedAgentVisualIdentityFor(summary.agentId, summary.agentName)
     val statusLabel = agentStatusLabel(summary.agentStatus)
@@ -695,6 +704,7 @@ internal fun SummaryRow(
         modifier = Modifier
             .fillMaxWidth()
             .semantics {
+                if (customActions.isNotEmpty()) this.customActions = customActions
                 stateDescription = buildString {
                     append("Agent status: $statusLabel")
                     if (summary.unreadCount > 0) {

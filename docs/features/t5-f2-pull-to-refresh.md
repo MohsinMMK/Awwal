@@ -92,6 +92,11 @@ None.
   Agents → `RefreshAgents`; Agents error shows Retry and the button is disabled while refreshing.
 - Screenshots: `home-refreshing-dark`, `agents-refresh-error-light`.
 
+- `ChatRefreshTest.refreshInboxNetworkFailureReportsNoConnection` /
+  `refreshInboxUnreadableBodyIsNotReportedAsNoConnection` (200 with an HTML body).
+- `PullToRefreshTest.homeRefreshFailureSnackbarIsNotReplayedWhenHomeReturns` (shown once, not
+  replayed after Home leaves and re-enters composition, shown again after a serial reset).
+
 ## Manual verification (real device)
 
 1. Home with a connected Gateway: pull down — the expressive indicator appears and disappears;
@@ -108,6 +113,19 @@ None.
 - Robolectric gesture fidelity differs from devices; tests assert intents, not pixels.
 
 ## Deviations from the spec
+
+- Each failure snackbar shows once. `HomeInboxScreen` keeps a plain `remember`ed last-shown
+  `errorSerial`, seeded with the current serial when it enters composition. Going back from a
+  chat, switching tabs, rotating or changing layout no longer replays the last failure, which the
+  ViewModel keeps until the next refresh. When the serial drops (a gateway switch resets it), the
+  remembered value follows it down. It is not `rememberSaveable`, because the ViewModel serial
+  restarts after process death.
+- Failure copy: `No connection to the Gateway` is used only for `IOException`s (socket, DNS, TLS
+  and Ktor timeouts) and `UnresolvedAddressException`, including when they appear as a cause.
+  A failure with an HTTP response but an unreadable body (serialization errors, Ktor
+  `JsonConvertException`, a captive-portal HTML page) shows the new
+  `refresh_invalid_response` = "Unexpected response from the Gateway". This matches T5-F5's
+  InvalidResponse copy. Agent removal errors and agent-details command errors use the same mapping.
 
 - The Home failure Snackbar text combines the spec's "Couldn't refresh chats" with the specific
   reason (`home_refresh_failed` = "Couldn't refresh chats. %1$s"), so both §3.1 and §3.3 hold.

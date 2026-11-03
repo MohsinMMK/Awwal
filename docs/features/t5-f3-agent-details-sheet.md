@@ -117,6 +117,11 @@ None.
 - Screenshots: `agents-list-light` (replaces `agents-light`), `agent-details-light`,
   `agent-details-dark` (`AgentDetailsContent` rendered directly; sheet chrome is not captured).
 
+- `ui/shell/AgentsScreenRemovalTest.kt` (Robolectric Compose): a successful removal closes the
+  sheet and shows "<name> removed"; the sheet also closes when the removal serial is not newer
+  than the one the screen started with, and an old removal snackbar is never replayed.
+- `AgentManagementTest.removalSerialKeepsGrowingAcrossGatewayReinstall`.
+
 ## Manual verification (real device)
 
 1. Agents: rows show status badge, description · status; tap Hermes → sheet opens; Back or scrim closes it.
@@ -136,6 +141,19 @@ None.
   graphics mode and qualifiers, so `AgentDetailsSheetTest` does not use `GraphicsMode.NATIVE`.
 
 ## Deviations from the spec
+
+- Closing after a removal no longer depends on a serial comparison. When the sheet's agent is
+  gone from `availableAgents` and `agentRemoval` is a finished, error-free removal of that agent,
+  the sheet closes with its hide animation. Otherwise it closes immediately (removed elsewhere,
+  gateway switch). This also covers a removal that finished while Agents was off screen.
+- `AgentRemovalUiState.completedSerial` comes from a ViewModel-lifetime counter
+  (`agentRemovalSerial`) that a gateway re-install does not reset, so it only grows. The screen's
+  "already shown" value is a plain `remember`, seeded with the current serial. It used to be
+  `rememberSaveable`, and that saved value could end up ahead of a reset ViewModel counter: after
+  process death or a re-install, the next removal would then leave the sheet open on the deleted
+  agent.
+- `agentStatusLabel` resolves its blank-status fallback from `R.string.agents_status_unknown`
+  (a `@Composable` overload; the pure overload takes the label).
 
 - `CapabilityChip.label/explanation` are `@StringRes` ids (all copy lives in `strings.xml`).
 - Removal progress is reported only through `agentRemoval.inProgress` (the Remove button is

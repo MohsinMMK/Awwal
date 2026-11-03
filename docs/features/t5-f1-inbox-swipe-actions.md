@@ -41,7 +41,11 @@ Track: T5 manage UI. Component: `android-client-shell/`.
     - Background: `Surface(shape = ListItemDefaults.segmentedShapes(index, count).shape)` with
       `lerp(surfaceContainer, secondary/tertiaryContainer, state.progress)` and an icon
       (`contentDescription = null`) plus a visible `labelLarge` label.
-    - `Modifier.semantics { customActions = … }` and test tag `inbox-row-<agentId>:<sessionId>`.
+    - Test tag `inbox-row-<agentId>:<sessionId>` on the `SwipeToDismissBox`. The Pin/Unpin and
+      Archive/Unarchive `CustomAccessibilityAction`s are passed into `SummaryRow(customActions = …)`
+      and set on the `SegmentedListItem`'s merged semantics. `SwipeToDismissBox`'s root (M3
+      1.5.0-beta02 `Box(Modifier.anchoredDraggable(...))`) has no semantics of its own, so TalkBack
+      never focuses it. Actions placed there would never show in the TalkBack actions menu.
   - `SummaryRow`: `stateDescription` adds ". Pinned" / ". Archived"; the menu labels, pills and
     "Conversation actions" moved to `strings.xml`; the Pin menu item is hidden for archived rows.
 - Icons: `ic_unarchive.xml`, `ic_keep_off.xml` → `AwwalIcons.Unarchive`, `AwwalIcons.PushPinOff`.
@@ -71,8 +75,9 @@ None.
 - `ui/shell/InboxSwipeActionsTest.kt` (Robolectric Compose, SDK 36):
   `swipeLeftArchivesAndUndoRestores`, `swipeRightTogglesPinAndResets` (content back at its
   original left edge), `archivedFilterDisablesPinSwipe`, `customActionsExposePinAndArchive`
-  (`["Unpin","Archive"]` for pinned `s1`; invoking Archive emits the intent and shows the
-  Snackbar), `secondArchiveReplacesFirstSnackbar` (one "Undo" node).
+  (reads the actions from the merged clickable list item inside the row, the node TalkBack
+  focuses, not from the wrapper: `["Unpin","Archive"]` for pinned `s1`; invoking Archive emits
+  the intent and shows the Snackbar), `secondArchiveReplacesFirstSnackbar` (one "Undo" node).
 - Screenshots: `home-archive-undo-light`, `home-swipe-archive-dark` (mid-swipe background).
 - Existing `HomeInboxPresentationTest` and `InboxModelsTest` stay green.
 
@@ -96,6 +101,9 @@ None.
   archive is persisted and can be undone from the Archived filter).
 
 ## Deviations from the spec
+
+- The custom actions sit on the list item inside the swipe box (the focusable merged node), not
+  on the `SwipeToDismissBox` modifier as the first implementation had them.
 
 - The swipe guide's `confirmValueChange` is deprecated in 1.5.0-beta02, so `onDismiss` +
   `state.reset()` is used (as the spec prescribes).

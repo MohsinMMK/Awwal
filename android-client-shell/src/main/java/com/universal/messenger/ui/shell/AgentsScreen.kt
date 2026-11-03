@@ -91,7 +91,11 @@ internal fun AgentsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val removal = uiState.agentRemoval
-    var shownRemovalSerial by rememberSaveable { mutableIntStateOf(removal?.completedSerial ?: 0) }
+    // The ViewModel's removal serial only grows within a process (a gateway switch does not reset
+    // it). Plain `remember`, not saveable: after process death the ViewModel starts again from 0,
+    // and a restored value would hide the next removal. Entering composition starts from the
+    // current serial, so an old "removed" snackbar is never replayed.
+    var shownRemovalSerial by remember { mutableIntStateOf(removal?.completedSerial ?: 0) }
     val removedMessage = removal?.let { stringResource(R.string.agents_removed_snackbar, it.agentName) }
 
     LaunchedEffect(detailsAgentId) {
@@ -106,22 +110,27 @@ internal fun AgentsScreen(
             }
         }
     }
-    // Successful removal: close the sheet (hide animation), then confirm with a snackbar.
+    // Successful removal: confirm with a snackbar (the sheet is closed by the effect below).
     LaunchedEffect(removal?.completedSerial) {
         val serial = removal?.completedSerial ?: return@LaunchedEffect
         if (serial > shownRemovalSerial) {
             shownRemovalSerial = serial
-            if (detailsAgentId == removal.agentId) closeSheet()
             removedMessage?.let { snackbarHostState.showSnackbar(it) }
         }
     }
-    // The agent disappeared for another reason (removed elsewhere, gateway switch): close.
+    // The sheet's agent is gone. Removed from this sheet: close with the hide animation; this
+    // does not depend on any serial, so it also works when the removal finished while Agents was
+    // off screen. Removed elsewhere or a gateway switch: close at once.
     LaunchedEffect(detailsAgentId, uiState.availableAgents) {
         val id = detailsAgentId ?: return@LaunchedEffect
-        if (uiState.availableAgents.none { it.agentId == id } && removal?.agentId != id) {
-            detailsAgentId = null
-            lastSheetAgent = null
-            onIntent(ChatIntent.DismissAgentDetails)
+        if (uiState.availableAgents.none { it.agentId == id }) {
+            if (removal?.agentId == id && !removal.inProgress && removal.error == null) {
+                closeSheet()
+            } else {
+                detailsAgentId = null
+                lastSheetAgent = null
+                onIntent(ChatIntent.DismissAgentDetails)
+            }
         }
     }
 

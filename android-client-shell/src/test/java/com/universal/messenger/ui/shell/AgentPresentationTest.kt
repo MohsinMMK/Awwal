@@ -37,7 +37,8 @@ class AgentPresentationTest {
         listOf("connected", "Online", " ready ").forEach { assertEquals(StatusSemantic.Positive, agentStatusSemantic(it)) }
         listOf("offline", "ERROR", "failed").forEach { assertEquals(StatusSemantic.Negative, agentStatusSemantic(it)) }
         listOf("", "starting", "degraded").forEach { assertEquals(StatusSemantic.Pending, agentStatusSemantic(it)) }
-        assertEquals("Unknown", agentStatusLabel(""))
-        assertEquals("Connected", agentStatusLabel("connected"))
+        assertEquals("Unknown", agentStatusLabel("", unknownLabel = "Unknown"))
+        assertEquals("Inconnu", agentStatusLabel("  ", unknownLabel = "inconnu"))
+        assertEquals("Connected", agentStatusLabel("connected", unknownLabel = "Unknown"))
     }
 }

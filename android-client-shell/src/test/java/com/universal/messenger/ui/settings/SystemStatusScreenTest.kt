@@ -139,4 +139,78 @@ class SystemStatusScreenTest {
         rule.onNodeWithContentDescription("Navigate up").assertExists()
         assertTrue(intents.contains(ChatIntent.RefreshSystemStatus))
     }
+
+    private var liveState by mutableStateOf(SystemStatusUiState())
+    private var liveVisible by mutableStateOf(true)
+    private var liveGatewayKey by mutableStateOf("http://gw#1")
+
+    private fun showLive(initial: SystemStatusUiState, nowMillis: () -> Long = System::currentTimeMillis) {
+        liveState = initial
+        rule.setContent {
+            UniversalMessengerTheme(darkTheme = false) {
+                if (liveVisible) {
+                    SystemStatusScreen(
+                        state = liveState,
+                        gatewayConfigured = true,
+                        onRefresh = { refreshes++ },
+                        onNavigateBack = {},
+                        onReconnect = { reconnects++ },
+                        onOpenSetup = {},
+                        bottomPadding = 16.dp,
+                        includeStatusBarsPadding = false,
+                        gatewayKey = liveGatewayKey,
+                        nowMillis = nowMillis
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private val staleUnavailable = "Couldn't refresh system status. Gateway is temporarily unavailable"
+
+    @Test
+    fun staleFailureSnackbarShowsOnceAndIsNotReplayedOnReopen() {
+        showLive(SystemStatusUiState(status = SystemStatusFixtures.ok(), fetchedAt = 1L))
+        liveState = liveState.copy(failure = SystemStatusFailure.Unavailable(503, null), failureSerial = 1)
+        rule.waitForIdle()
+        rule.onNodeWithText(staleUnavailable).assertExists()
+        rule.onNodeWithText("Retry").assertExists()
+
+        // Leave and reopen the screen: the ViewModel still holds failure #1.
+        liveVisible = false
+        rule.waitForIdle()
+        liveVisible = true
+        rule.waitForIdle()
+        rule.onNodeWithText(staleUnavailable).assertDoesNotExist()
+
+        liveState = liveState.copy(failureSerial = 2)
+        rule.waitForIdle()
+        rule.onNodeWithText(staleUnavailable).assertExists()
+    }
+
+    @Test
+    fun staleRateLimitSnackbarOffersNoRetryDuringTheWait() {
+        val now = 1_000_000L
+        showLive(SystemStatusUiState(status = SystemStatusFixtures.ok(), fetchedAt = 1L), nowMillis = { now })
+        liveState = liveState.copy(
+            failure = SystemStatusFailure.RateLimited(60),
+            failureSerial = 1,
+            retryNotBefore = now + 60_000
+        )
+        rule.waitForIdle()
+        rule.onNodeWithText("Couldn't refresh system status. Too many requests. Try again in 60 s.").assertExists()
+        rule.onNodeWithText("Retry").assertDoesNotExist()
+    }
+
+    @Test
+    fun credentialReinstallOnSameUrlReloads() {
+        showLive(SystemStatusUiState(failure = SystemStatusFailure.Unauthenticated, failureSerial = 1))
+        assertEquals(1, refreshes) // loads on open
+        // Reconnect re-pairs the same URL: the ViewModel resets the state and bumps the revision.
+        liveState = SystemStatusUiState(gatewayRevision = 2)
+        liveGatewayKey = "http://gw#2"
+        rule.waitForIdle()
+        assertEquals(2, refreshes)
+    }
 }

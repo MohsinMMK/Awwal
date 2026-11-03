@@ -125,6 +125,11 @@ None. The screen reads the currently installed gateway; there are no flags.
   Settings row in `AwwalNavHost` (screen shown, `RefreshSystemStatus` sent).
 - Screenshots: `system-status-ok-light`, `system-status-degraded-dark`, `system-status-not-supported-light`.
 
+- `SystemStatusScreenTest.staleFailureSnackbarShowsOnceAndIsNotReplayedOnReopen`,
+  `staleRateLimitSnackbarOffersNoRetryDuringTheWait`, `credentialReinstallOnSameUrlReloads`.
+- `SystemStatusViewModelTest.sameUrlCredentialChangeBumpsRevision`; `gatewaySwitchResetsStatus`
+  also checks that the revision grows.
+
 ## Manual verification (real device / server)
 
 1. Against a gateway without T1-F5: Settings > Advanced > System status → "This Gateway doesn't
@@ -144,6 +149,19 @@ None. The screen reads the currently installed gateway; there are no flags.
 - Relative times use the platform's abbreviated format ("2 min. ago" / "2 hr. ago").
 
 ## Deviations from the spec
+
+- Automatic load key: `SystemStatusUiState.gatewayRevision` (the ViewModel's
+  `gatewayConfigRevision`, set on every credential install). `AwwalAppShell` passes
+  `gatewayKey = "<baseUrl>#<revision>"`. The 401 → Reconnect → re-pair-the-same-URL flow resets
+  the state. With the URL alone as the key, the screen then sat on "Checking system status…" with
+  no request in flight.
+- The stale-data failure snackbar shows each `failureSerial` once. It uses a plain `remember`ed
+  last-shown serial, seeded on entry and following resets down, so reopening the screen does not
+  replay the last failure. During a server-requested wait (`retryEnabled == false`) the snackbar
+  offers only its dismiss action and no Retry, because a Retry would silently do nothing then.
+- `InfoRow` supporting text wraps without a line cap. Only the Public URL row uses
+  `maxLines = 2` with `TextOverflow.Ellipsis` (spec §6.6), so bridge/plugin/rate-limit details
+  are not silently clipped at large font scales.
 
 - The fixture replaces T1's placeholder `"ISO"` values with real ISO-8601 instants (otherwise the
   relative times would always be hidden); everything else is verbatim.

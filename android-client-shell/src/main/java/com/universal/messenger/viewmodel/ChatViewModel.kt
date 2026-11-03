@@ -94,6 +94,8 @@ class ChatViewModel(
     private var activeDeliveryMessageId: Int? = null
     private var activeDeliveryClaim: java.util.concurrent.atomic.AtomicLong? = null
     private var gatewayConfigRevision: Long = 0L
+    /** T5-F3: successful agent removals in this ViewModel's lifetime; never reset on a gateway switch. */
+    private var agentRemovalSerial: Int = 0
     private var installedGatewayBaseUrl: String = resolvedDefaultGatewayBaseUrl
     private var installedGatewayApiKey: String = defaultGatewayApiKey
     private var installedGatewayDeviceId: String? = null
@@ -745,9 +747,19 @@ class ChatViewModel(
             status == 401 || status == 403 -> connectionMessages.refreshNeedsReconnect()
             status != null && status in 400..499 -> connectionMessages.refreshRejected(status)
             status != null && status >= 500 -> connectionMessages.refreshServerUnavailable(status)
-            else -> connectionMessages.refreshNoConnection()
+            status != null -> connectionMessages.refreshRejected(status)
+            isNoConnectionFailure(error) -> connectionMessages.refreshNoConnection()
+            // Reached the Gateway but could not read the body (kotlinx SerializationException,
+            // Ktor JsonConvertException, a captive-portal HTML page...).
+            else -> connectionMessages.refreshInvalidResponse()
         }
     }
+
+    /** No HTTP response at all: socket, DNS, TLS and Ktor timeout failures are all IOExceptions. */
+    private fun isNoConnectionFailure(error: Throwable): Boolean =
+        generateSequence(error) { it.cause.takeIf { cause -> cause !== it } }.take(8).any {
+            it is java.io.IOException || it is java.nio.channels.UnresolvedAddressException
+        }
 
     /**
      * Runs a single-flight refresh that reports through a [RefreshUiState] slot of [ChatUiState].
@@ -920,7 +932,7 @@ class ChatViewModel(
                         agentId = agentId,
                         agentName = agentName,
                         inProgress = true,
-                        completedSerial = it.agentRemoval?.completedSerial ?: 0
+                        completedSerial = agentRemovalSerial
                     )
                 )
             }
@@ -944,6 +956,7 @@ class ChatViewModel(
                 if (revision != gatewayConfigRevision) return@launchConnectionScoped
                 agentPreferencesStore?.removeAgent(gatewayConfigId, agentId)
                 if (revision != gatewayConfigRevision) return@launchConnectionScoped
+                val completedSerial = ++agentRemovalSerial
                 _uiState.update { state ->
                     if (revision != gatewayConfigRevision) return@update state
                     val remaining = state.availableAgents.filterNot { it.agentId == agentId }
@@ -968,7 +981,7 @@ class ChatViewModel(
                             agentId = agentId,
                             agentName = agentName,
                             inProgress = false,
-                            completedSerial = (state.agentRemoval?.completedSerial ?: 0) + 1
+                            completedSerial = completedSerial
                         )
                     )
                 }
@@ -992,7 +1005,7 @@ class ChatViewModel(
                             agentName = agentName,
                             inProgress = false,
                             error = message,
-                            completedSerial = it.agentRemoval?.completedSerial ?: 0
+                            completedSerial = agentRemovalSerial
                         )
                     )
                 }
@@ -1217,7 +1230,7 @@ class ChatViewModel(
                         defaultAgentId = if (configurationChanged) null else state.defaultAgentId,
                         agentDetails = null,
                         agentRemoval = null,
-                        systemStatus = SystemStatusUiState(),
+                        systemStatus = SystemStatusUiState(gatewayRevision = gatewayConfigRevision),
                         isLoading = if (ownsActivation) false else state.isLoading,
                         error = if (ownsActivation) null else state.error
                     )

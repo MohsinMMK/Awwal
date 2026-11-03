@@ -266,4 +266,24 @@ class AgentManagementTest {
         assertEquals(null, stored.defaultAgentId)
         assertEquals("Claw", vm.uiState.value.agentRemoval?.agentName)
     }
+
+    /** The removal serial survives a gateway re-install, so the UI never sees it go backwards. */
+    @Test
+    fun removalSerialKeepsGrowingAcrossGatewayReinstall() = runTest {
+        val vm = viewModel(newStore())
+        ready(vm)
+        vm.handleIntent(ChatIntent.RemoveAgent("openclaw"))
+        assertTrue(settle { vm.uiState.value.agentRemoval?.completedSerial == 1 })
+
+        vm.handleIntent(ChatIntent.UpdateGatewayApiKey("rotated-key"))
+        assertTrue(settle { vm.uiState.value.agentRemoval == null })
+        assertTrue(settle { vm.uiState.value.availableAgents.any { it.agentId == "alpha" } })
+        settle(millis = 300)
+
+        vm.handleIntent(ChatIntent.RemoveAgent("alpha"))
+        assertTrue(
+            "removal=${vm.uiState.value.agentRemoval}",
+            settle { vm.uiState.value.agentRemoval?.completedSerial == 2 }
+        )
+    }
 }
