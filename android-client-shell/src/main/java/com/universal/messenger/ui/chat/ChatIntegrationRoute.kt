@@ -46,6 +46,13 @@ import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.isActive
 import com.universal.messenger.model.sessionSourceLabel
 import com.universal.messenger.ui.input.rememberComposerTextFieldState
+import com.universal.messenger.ui.voice.VoiceSettingsGroup
+import com.universal.messenger.ui.voice.rememberComposerDictation
+import com.universal.messenger.prefs.VoicePreferences
+import com.universal.messenger.prefs.VoiceSettings
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import com.universal.messenger.ui.theme.AwwalActionRow
 import com.universal.messenger.ui.theme.AwwalGroupDivider
 import com.universal.messenger.ui.theme.AwwalSelectableRow
@@ -145,7 +152,6 @@ fun ChatIntegrationRoute(
     onAttachClick: () -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onClearAttachments: () -> Unit = {},
-    onVoiceMockClick: (() -> Unit)? = null,
     onShareConversation: (String) -> Unit = {},
     consumePendingShare: Boolean = true,
     newRunsBlocked: Boolean = false
@@ -199,6 +205,23 @@ fun ChatIntegrationRoute(
         text = uiState.composerDrafts[activeDraftKey].orEmpty(),
         onTextChange = updateActiveDraft
     )
+    val composerEnabled = shellState.noAgentSelectedState == null
+    val voicePreferences = remember(context) { VoicePreferences(context.applicationContext) }
+    val voiceSettings by voicePreferences.settings.collectAsStateWithLifecycle(initialValue = VoiceSettings())
+    val voiceScope = rememberCoroutineScope()
+    val updateVoiceSettings: ((VoiceSettings) -> VoiceSettings) -> Unit = { transform ->
+        voiceScope.launch { voicePreferences.update(transform) }
+    }
+    // T2-F1 voice typing writes into the same hoisted composer state.
+    val dictation = rememberComposerDictation(
+        textFieldState = composerState,
+        preferOnDevice = voiceSettings.preferOnDeviceRecognition,
+        enabled = composerEnabled
+    )
+    LaunchedEffect(activeDraftKey) {
+        // Agent/session switch: stop listening and drop the uncommitted partial.
+        dictation.cancel(discardPartial = true)
+    }
     // The gateway advertises future attachment capabilities, but this client does not yet
     // implement the upload contract. Keep selection unavailable until delivery is end to end.
     val canPickPhoto = false
@@ -307,7 +330,7 @@ fun ChatIntegrationRoute(
         },
         canPickPhoto = canPickPhoto,
         canPickDocument = canPickDocument,
-        composerEnabled = shellState.noAgentSelectedState == null,
+        composerEnabled = composerEnabled,
         draftKey = activeDraftKey,
         composerText = uiState.composerDrafts[activeDraftKey].orEmpty(),
         onComposerTextChange = updateActiveDraft,
@@ -327,6 +350,7 @@ fun ChatIntegrationRoute(
             if (localAttachments.none { it.id == attachment.id }) localAttachments.add(attachment)
         },
         onSend = { prompt: String, sentAttachments: List<InputAttachment>, command: InputCommandChip? ->
+            dictation.cancel()
             if (prompt.trim().startsWith("/") && command?.slashName != null) {
                 if (command.risk.equals("dangerous", ignoreCase = true)) {
                     pendingDangerousCommand = PendingDangerousCommand(prompt.trim(), command)
@@ -344,7 +368,8 @@ fun ChatIntegrationRoute(
                 onClearAttachments()
             }
         },
-        onVoiceMockClick = onVoiceMockClick,
+        voiceInput = dictation.uiState,
+        onMicClick = dictation::onMicClick,
         onUiAction = { action, payload ->
             onIntent(ChatIntent.RequestActionApproval(action, payload))
         },
@@ -419,6 +444,13 @@ fun ChatIntegrationRoute(
             hasMessages = uiState.messages.isNotEmpty(),
             retryableCount = retryableCount,
             canSwitchConversation = uiState.activeAgentId == "hermes",
+            voiceSettings = {
+                VoiceSettingsGroup(
+                    settings = voiceSettings,
+                    onDeviceRecognitionAvailable = dictation.onDeviceRecognitionAvailable,
+                    onUpdate = updateVoiceSettings
+                )
+            },
             onDismiss = { optionsOpen = false },
             onNewChat = {
                 optionsOpen = false
@@ -499,6 +531,7 @@ private fun ChatOptionsSheet(
     hasMessages: Boolean,
     retryableCount: Int,
     canSwitchConversation: Boolean,
+    voiceSettings: @Composable () -> Unit,
     onDismiss: () -> Unit,
     onNewChat: () -> Unit,
     onSwitchConversation: () -> Unit,
@@ -560,6 +593,8 @@ private fun ChatOptionsSheet(
                     )
                 }
             }
+
+            voiceSettings()
 
             activeSession?.let { session ->
                 Text(

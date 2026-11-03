@@ -92,6 +92,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.platform.LocalResources
 import android.content.res.Resources
 import com.universal.messenger.attachments.RichContentImporter
+import com.universal.messenger.voice.VoiceInputUiState
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import com.universal.messenger.attachments.RichContentResult
 
 @Immutable
@@ -140,7 +146,8 @@ fun HermesInputBar(
     actions: ComposerActionsUiState = ComposerActionsUiState(),
     completions: List<CommandCompletionUi> = emptyList(),
     completionReplaceFrom: Int = 0,
-    onVoiceMockClick: (() -> Unit)? = null,
+    voiceInput: VoiceInputUiState = VoiceInputUiState(),
+    onMicClick: () -> Unit = {},
     agentName: String = "connected agent",
     sendCooldown: SendCooldownUi? = null,
     textFieldState: TextFieldState = rememberComposerTextFieldState(draftKey, text, onTextChange),
@@ -222,7 +229,7 @@ fun HermesInputBar(
             focusRequester.requestFocus()
         }
     }
-    val showFormattingToolbar = composerFocused && composerEnabled
+    val showFormattingToolbar = composerFocused && composerEnabled && !voiceInput.isActive
 
     // T2-F4: rich content is only receivable while the attachment gate is on and the composer is
     // enabled; otherwise no contentReceiver is attached and the IME is offered no MIME types.
@@ -338,6 +345,8 @@ fun HermesInputBar(
             TextField(
                 state = textFieldState,
                 enabled = composerEnabled,
+                // Dictation owns the buffer while active (partials stream in at the caret).
+                readOnly = voiceInput.isActive,
                 inputTransformation = InputTransformation.maxLength(ComposerMaxLength),
                 lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 4),
                 placeholder = {
@@ -390,19 +399,16 @@ fun HermesInputBar(
                 },
                 trailingIcon = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    onVoiceMockClick?.let { voiceClick ->
-                        AwwalTooltip(label = "Voice input") {
-                            IconButton(
-                                onClick = {
-                                    tapHaptic()
-                                    voiceClick()
-                                },
-                                enabled = composerEnabled,
-                                modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
-                            ) {
-                                Icon(AwwalIcons.Mic, contentDescription = "Voice input")
-                            }
-                        }
+                    if (voiceInput.visible) {
+                        MicToggleButton(
+                            voiceInput = voiceInput,
+                            enabled = composerEnabled,
+                            onClick = {
+                                tapHaptic()
+                                onMicClick()
+                            },
+                            modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
+                        )
                     }
                     val submitLabel = when {
                         isStreaming -> "Stop response"
@@ -500,6 +506,24 @@ fun HermesInputBar(
                     )
                 }
             }
+        }
+        voiceInput.statusMessage?.let { status ->
+            Text(
+                text = status,
+                color = if (voiceInput.isActive || voiceInput.permissionDenied) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp)
+                    .padding(horizontal = tokens.spacing.md)
+                    // Status changes only (Listening, Processing, errors); partials are not announced.
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag(ChatTestTags.VoiceStatus)
+            )
         }
         richContentReport?.let { report ->
             RichContentStatus(
@@ -638,3 +662,49 @@ private fun RichContentStatus(report: RichContentReport, modifier: Modifier = Mo
 }
 
 internal const val RichContentStatusTestTag = "composer_rich_content_status"
+
+/**
+ * Voice typing toggle: Material 3 Expressive `IconToggleButton` (toggleable shapes, vibrant toggle
+ * colours). While listening it shows a determinate `LoadingIndicator` whose shape morphs with the
+ * microphone level; its progress semantics are cleared so TalkBack does not read a changing
+ * percentage.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MicToggleButton(
+    voiceInput: VoiceInputUiState,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val label = stringResource(R.string.voice_typing)
+    val stateLabel = stringResource(
+        if (voiceInput.isListening) R.string.voice_state_listening else R.string.voice_state_off
+    )
+    AwwalTooltip(label = label) {
+        IconToggleButton(
+            checked = voiceInput.isListening,
+            onCheckedChange = { onClick() },
+            shapes = IconButtonDefaults.toggleableShapes(),
+            enabled = enabled,
+            colors = IconButtonDefaults.iconToggleButtonVibrantColors(),
+            modifier = modifier
+                .semantics {
+                    contentDescription = label
+                    stateDescription = stateLabel
+                }
+                .testTag(ChatTestTags.MicButton)
+        ) {
+            when {
+                voiceInput.isListening -> LoadingIndicator(
+                    progress = { voiceInput.level },
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clearAndSetSemantics { }
+                )
+                voiceInput.permissionDenied -> Icon(AwwalIcons.MicOff, contentDescription = null)
+                else -> Icon(AwwalIcons.Mic, contentDescription = null)
+            }
+        }
+    }
+}

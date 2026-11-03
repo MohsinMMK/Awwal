@@ -129,4 +129,24 @@
     <string name="rich_content_error_too_large">Couldn\'t attach that image (larger than 10 MB)</string>
     <string name="rich_content_error_unreadable">Couldn\'t attach that image (it couldn\'t be read)</string>
     <string name="rich_content_error_not_image">Couldn\'t attach that (only images are supported)</string>
+    <!-- T2-F1: voice dictation -->
+    <string name="voice_typing">Voice typing</string>
+    <string name="voice_state_listening">Listening</string>
+    <string name="voice_state_off">Off</string>
+    <string name="voice_status_listening">Listening…</string>
+    <string name="voice_status_processing">Processing…</string>
+    <string name="voice_permission_title">Use your microphone for voice typing?</string>
+    <string name="voice_permission_body">Awwal records audio only while the mic button is active. Your device\'s speech service (which may process audio online) turns it into text; audio is not sent to your agent.</string>
+    <string name="voice_permission_not_now">Not now</string>
+    <string name="voice_permission_continue">Continue</string>
+    <string name="voice_permission_denied">Microphone access is off, so voice typing is unavailable. You can keep typing or use your keyboard\'s voice input.</string>
+    <string name="voice_error_no_match">Didn\'t catch that. Try again.</string>
+    <string name="voice_error_mic_hint">Didn\'t catch that. Check that microphone access is on in Quick Settings.</string>
+    <string name="voice_error_network">Voice typing needs a connection right now</string>
+    <string name="voice_error_busy">Speech service is busy. Try again in a moment</string>
+    <string name="voice_error_language">Voice typing isn\'t available for %1$s on this device</string>
+    <string name="voice_error_stopped">Voice typing stopped unexpectedly</string>
+    <string name="voice_settings_title">Voice</string>
+    <string name="voice_setting_on_device">Prefer on-device speech recognition</string>
+    <string name="voice_setting_on_device_supporting">Keeps voice typing on this phone when the speech service supports it.</string>
 </resources>

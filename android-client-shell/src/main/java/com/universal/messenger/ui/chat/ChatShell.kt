@@ -49,6 +49,7 @@ import com.universal.messenger.model.RunActivityUiState
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.isActive
 import com.universal.messenger.ui.theme.LocalAwwalTokens
+import com.universal.messenger.voice.VoiceInputUiState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -99,7 +100,8 @@ fun ChatShell(
     onRemoveAttachment: (InputAttachment) -> Unit = {},
     onSend: (String, List<InputAttachment>, InputCommandChip?) -> Unit = { _, _, _ -> },
     onStopStreaming: () -> Unit = {},
-    onVoiceMockClick: (() -> Unit)? = null,
+    voiceInput: VoiceInputUiState = VoiceInputUiState(),
+    onMicClick: () -> Unit = {},
     onUiAction: (action: String, payload: Map<String, String>) -> Unit = { _, _ -> },
     onRetryMessage: ((Int) -> Unit)? = null,
     onRetryRun: ((Int) -> Unit)? = null,
@@ -260,7 +262,8 @@ fun ChatShell(
                         onRemoveAttachment = onRemoveAttachment,
                         onSendClick = onSend,
                         onStopClick = onStopStreaming,
-                        onVoiceMockClick = onVoiceMockClick,
+                        voiceInput = voiceInput,
+                        onMicClick = onMicClick,
                         commands = commands,
                         completions = commandCompletions,
                         completionReplaceFrom = commandCompletionReplaceFrom,

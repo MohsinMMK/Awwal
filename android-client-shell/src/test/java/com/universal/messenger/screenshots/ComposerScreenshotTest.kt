@@ -21,6 +21,9 @@ import com.universal.messenger.screenshots.ScreenshotSupport.saveScreenshot
 import com.universal.messenger.ui.chat.ChatTestTags
 import com.universal.messenger.ui.input.HermesInputBar
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
+import com.universal.messenger.voice.DictationAvailability
+import com.universal.messenger.voice.DictationPhase
+import com.universal.messenger.voice.VoiceInputUiState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,5 +102,50 @@ class ComposerScreenshotTest {
             )
         }
         rule.saveScreenshot("composer-drop-hover-light")
+    }
+
+    @Composable
+    private fun VoiceComposer(voice: VoiceInputUiState, text: String) {
+        HermesInputBar(
+            placeholder = "Message Hermes…",
+            attachments = emptyList(),
+            onRemoveAttachment = {},
+            onSend = { _, _, _ -> },
+            agentName = "Hermes",
+            textFieldState = TextFieldState(text),
+            voiceInput = voice
+        )
+    }
+
+    private val dictating = VoiceInputUiState(
+        availability = DictationAvailability.InApp,
+        phase = DictationPhase.Listening,
+        level = 0.6f,
+        statusMessage = "Listening…"
+    )
+
+    @Test fun dictatingLight() {
+        show(dark = false) { VoiceComposer(dictating, "Schedule the deploy for") }
+        rule.saveScreenshot("composer-dictating-light")
+    }
+
+    @Test fun dictatingDark() {
+        show(dark = true) { VoiceComposer(dictating, "Schedule the deploy for") }
+        rule.saveScreenshot("composer-dictating-dark")
+    }
+
+    @Test fun micDeniedLight() {
+        show(dark = false) {
+            VoiceComposer(
+                VoiceInputUiState(
+                    availability = DictationAvailability.InApp,
+                    permissionDenied = true,
+                    statusMessage = "Microphone access is off, so voice typing is unavailable. " +
+                        "You can keep typing or use your keyboard's voice input."
+                ),
+                ""
+            )
+        }
+        rule.saveScreenshot("composer-mic-denied-light")
     }
 }

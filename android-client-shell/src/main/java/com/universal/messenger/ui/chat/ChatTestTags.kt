@@ -10,4 +10,6 @@ object ChatTestTags {
     const val ReturnToLatest = "chat_return_to_latest"
     const val FormattingToolbar = "chat_formatting_toolbar"
     const val ComposerField = "chat_composer_field"
+    const val MicButton = "chat_mic_button"
+    const val VoiceStatus = "chat_voice_status"
 }
