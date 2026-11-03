@@ -41,6 +41,10 @@ internal data object SettingsDestination
 @Serializable
 internal data object VaultDestination
 
+/** T5-F5: Settings > Advanced > System status (full-screen, navigation suite visible). */
+@Serializable
+internal data object SystemStatusDestination
+
 @Serializable
 internal data class ChatDestination(
     val agentId: String,
@@ -52,6 +56,7 @@ internal fun NavDestination?.toAwwalSection(): AwwalAppSection = when {
     hasRoute<AgentsDestination>() -> AwwalAppSection.Agents
     hasRoute<SettingsDestination>() -> AwwalAppSection.Settings
     hasRoute<VaultDestination>() -> AwwalAppSection.Vault
+    hasRoute<SystemStatusDestination>() -> AwwalAppSection.SystemStatus
     hasRoute<ChatDestination>() -> AwwalAppSection.Chat
     else -> AwwalAppSection.Home
 }
@@ -62,6 +67,7 @@ internal fun NavHostController.navigateToTopLevel(section: AwwalAppSection) {
         AwwalAppSection.Agents -> AgentsDestination
         AwwalAppSection.Settings -> SettingsDestination
         AwwalAppSection.Vault,
+        AwwalAppSection.SystemStatus,
         AwwalAppSection.Chat -> return
     }
     navigate(destination) {
@@ -115,6 +121,9 @@ internal fun AwwalNavHost(
             AwwalAppSection.Agents,
             AwwalAppSection.Settings -> navController.navigateToTopLevel(section)
             AwwalAppSection.Vault -> navController.navigate(VaultDestination) {
+                launchSingleTop = true
+            }
+            AwwalAppSection.SystemStatus -> navController.navigate(SystemStatusDestination) {
                 launchSingleTop = true
             }
             AwwalAppSection.Chat -> navController.navigateToChat(
@@ -233,6 +242,32 @@ internal fun AwwalNavHost(
                     onGoogleSignIn = onGoogleSignIn,
                     onCopyInstallationCommand = onCopyInstallationCommand,
                     currentSection = AwwalAppSection.Vault,
+                    onSectionChange = ::navigate,
+                    onNavigateBack = navController::navigateUp,
+                    onIntent = routedIntent,
+                    onUnlockVault = onUnlockVault,
+                    onScanSetupQr = onScanSetupQr,
+                    onExportDiagnostics = onExportDiagnostics,
+                    onShareConversation = onShareConversation,
+                    deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                    onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                    updateBindings = updateBindings,
+                    contentBottomPadding = contentBottomPadding,
+                    appearance = appearance,
+                    dynamicColorSupported = dynamicColorSupported,
+                    onThemeModeChange = onThemeModeChange,
+                    onDynamicColorChange = onDynamicColorChange
+                )
+            }
+            composable<SystemStatusDestination> {
+                AwwalAppShell(
+                    uiState = uiState,
+                    accountSetupState = accountSetupState,
+                    googleSignInConfigured = googleSignInConfigured,
+                    onAccountSetupIntent = onAccountSetupIntent,
+                    onGoogleSignIn = onGoogleSignIn,
+                    onCopyInstallationCommand = onCopyInstallationCommand,
+                    currentSection = AwwalAppSection.SystemStatus,
                     onSectionChange = ::navigate,
                     onNavigateBack = navController::navigateUp,
                     onIntent = routedIntent,

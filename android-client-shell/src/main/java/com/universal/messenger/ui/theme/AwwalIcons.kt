@@ -155,4 +155,20 @@ object AwwalIcons {
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_star_filled)
     val Info: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_info)
+    val MonitorHeart: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_monitor_heart)
+    val Warning: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_warning)
+    val Dns: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_dns)
+    val Database: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_database)
+    val Hub: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_hub)
+    val Webhook: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_webhook)
+    val Extension: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_extension)
+    val Speed: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_speed)
 }

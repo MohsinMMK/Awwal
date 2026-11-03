@@ -124,7 +124,8 @@ internal class ChatGatewayInteractor(
     private val onCompleteOnboarding: () -> Unit,
     private val onShowOnboarding: () -> Unit,
     private val onShowConnectionSettings: () -> Unit,
-    private val onDismissOnboarding: () -> Unit
+    private val onDismissOnboarding: () -> Unit,
+    private val onRefreshSystemStatus: () -> Unit
 ) {
     fun handle(intent: ChatIntent.Gateway) {
         when (intent) {
@@ -144,6 +145,7 @@ internal class ChatGatewayInteractor(
             ChatIntent.ShowOnboarding -> onShowOnboarding()
             ChatIntent.ShowConnectionSettings -> onShowConnectionSettings()
             ChatIntent.DismissOnboarding -> onDismissOnboarding()
+            ChatIntent.RefreshSystemStatus -> onRefreshSystemStatus()
         }
     }
 }

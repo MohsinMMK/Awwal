@@ -94,6 +94,8 @@ sealed interface ChatIntent {
     data object ShowOnboarding : Gateway
     data object ShowConnectionSettings : Gateway
     data object DismissOnboarding : Gateway
+    /** T5-F5: `GET /api/system/status` for Settings > Advanced > System status. */
+    data object RefreshSystemStatus : Gateway
 
     data object UnlockVault : Vault
     data object LockVault : Vault

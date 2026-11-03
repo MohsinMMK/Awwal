@@ -91,6 +91,20 @@ data class AgentRemovalUiState(
     val completedSerial: Int = 0
 )
 
+/**
+ * T5-F5: in-memory system status (never persisted). [failureSerial] increments per failure so the
+ * UI shows each failure once; [retryNotBefore] (epoch millis) blocks retries until a 429/503
+ * `Retry-After` elapses.
+ */
+data class SystemStatusUiState(
+    val status: com.universal.messenger.network.SystemStatusDto? = null,
+    val loading: Boolean = false,
+    val failure: com.universal.messenger.network.SystemStatusFailure? = null,
+    val failureSerial: Int = 0,
+    val fetchedAt: Long? = null,
+    val retryNotBefore: Long? = null
+)
+
 data class SessionState(
     val activeSessionId: String = "default",
     val inboxSummaries: List<AgentInboxSummary> = emptyList(),
@@ -138,7 +152,8 @@ data class GatewayState(
     val auditLogError: String? = null,
     val devices: List<DeviceSummaryDto> = emptyList(),
     val devicesLoading: Boolean = false,
-    val devicesError: String? = null
+    val devicesError: String? = null,
+    val systemStatus: SystemStatusUiState = SystemStatusUiState()
 )
 
 data class ChatUiState(
@@ -210,7 +225,9 @@ data class ChatUiState(
     /** T5-F3: open agent details sheet data. */
     val agentDetails: AgentDetailsUiState? = null,
     /** T5-F3: agent removal progress. */
-    val agentRemoval: AgentRemovalUiState? = null
+    val agentRemoval: AgentRemovalUiState? = null,
+    /** T5-F5: Settings > Advanced > System status. */
+    val systemStatus: SystemStatusUiState = SystemStatusUiState()
 ) {
     /** T3-F2: which last-turn edit actions are available right now (derived, see [computeLastTurnEdit]). */
     val lastTurnEdit: LastTurnEditState?
@@ -283,7 +300,8 @@ data class ChatUiState(
             auditLogError = auditLogError,
             devices = devices,
             devicesLoading = devicesLoading,
-            devicesError = devicesError
+            devicesError = devicesError,
+            systemStatus = systemStatus
         )
 }
 

@@ -41,6 +41,7 @@ import com.universal.messenger.ui.states.ConnectionStatusBanner
 import com.universal.messenger.ui.onboarding.AwwalAccountSetupDialog
 import com.universal.messenger.ui.onboarding.OnboardingWizardDialog
 import com.universal.messenger.ui.settings.SettingsScreen
+import com.universal.messenger.ui.settings.SystemStatusScreen
 import com.universal.messenger.ui.theme.AwwalIcons
 import com.universal.messenger.ui.theme.AwwalPageHeader
 import com.universal.messenger.ui.theme.LocalAwwalTokens
@@ -55,6 +56,8 @@ enum class AwwalAppSection {
     Agents,
     Vault,
     Settings,
+    /** T5-F5: Settings > Advanced > System status. */
+    SystemStatus,
     Chat
 }
 
@@ -185,7 +188,21 @@ fun AwwalAppShell(
                 appearance = appearance,
                 dynamicColorSupported = dynamicColorSupported,
                 onThemeModeChange = onThemeModeChange,
-                onDynamicColorChange = onDynamicColorChange
+                onDynamicColorChange = onDynamicColorChange,
+                onOpenSystemStatus = { navigate(AwwalAppSection.SystemStatus) }
+            )
+            AwwalAppSection.SystemStatus -> SystemStatusScreen(
+                state = uiState.systemStatus,
+                gatewayConfigured = uiState.gatewayBaseUrl.isNotBlank() ||
+                    uiState.defaultGatewayBaseUrl.isNotBlank(),
+                onRefresh = { onIntent(ChatIntent.RefreshSystemStatus) },
+                onNavigateBack = onNavigateBack,
+                onReconnect = { onIntent(ChatIntent.ShowConnectionSettings) },
+                onOpenSetup = { onIntent(ChatIntent.ShowOnboarding) },
+                bottomPadding = bottomPadding,
+                includeStatusBarsPadding = true,
+                gatewayKey = uiState.gatewayBaseUrl,
+                modifier = Modifier.fillMaxSize()
             )
         }
     }
@@ -320,6 +337,7 @@ private fun AwwalNavigationItem(
 internal fun topLevelSectionFor(section: AwwalAppSection): AwwalAppSection = when (section) {
     AwwalAppSection.Chat -> AwwalAppSection.Home
     AwwalAppSection.Vault -> AwwalAppSection.Settings
+    AwwalAppSection.SystemStatus -> AwwalAppSection.Settings
     else -> section
 }
 

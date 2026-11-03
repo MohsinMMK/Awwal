@@ -21,4 +21,10 @@ class AwwalAppShellNavigationTest {
     fun chatDetailHidesNavigationSuite() {
         assertFalse(shouldShowNavigationSuite(AwwalAppSection.Chat))
     }
+
+    @Test
+    fun systemStatusKeepsNavigationSuiteAndSelectsSettings() {
+        assertTrue(shouldShowNavigationSuite(AwwalAppSection.SystemStatus))
+        org.junit.Assert.assertEquals(AwwalAppSection.Settings, topLevelSectionFor(AwwalAppSection.SystemStatus))
+    }
 }

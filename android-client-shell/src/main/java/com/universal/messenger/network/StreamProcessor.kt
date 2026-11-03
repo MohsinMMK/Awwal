@@ -374,6 +374,45 @@ class StreamProcessor(
         return client.get("$baseUrl/api/setup/discover").body()
     }
 
+    /**
+     * T5-F5: `GET /api/system/status` (scope `gateway:read`). Every failure is rethrown as
+     * [SystemStatusException]; cancellation is rethrown unchanged. The body is never logged.
+     * `Retry-After` uses T6's RFC 9110 parser (delay-seconds and all three HTTP-date forms).
+     */
+    suspend fun fetchSystemStatus(nowMillis: () -> Long = System::currentTimeMillis): SystemStatusDto {
+        val baseUrl = currentGatewayBaseUrl().trimEnd('/')
+        val text = try {
+            client.get("$baseUrl/api/system/status") {
+                header(io.ktor.http.HttpHeaders.Accept, ContentType.Application.Json.toString())
+            }.bodyAsText()
+        } catch (error: Throwable) {
+            error.rethrowIfCancellation()
+            throw SystemStatusException(systemStatusFailureOf(error, nowMillis()))
+        }
+        return try {
+            json.decodeFromString<SystemStatusDto>(text)
+        } catch (error: IllegalArgumentException) {
+            // kotlinx SerializationException extends IllegalArgumentException.
+            throw SystemStatusException(SystemStatusFailure.InvalidResponse)
+        }
+    }
+
+    private fun systemStatusFailureOf(error: Throwable, nowMillis: Long): SystemStatusFailure {
+        // No HTTP response: IOException and Ktor's socket/timeout exceptions (and anything else
+        // thrown before a response, such as UnresolvedAddressException) mean "no connection".
+        val response = (error as? io.ktor.client.plugins.ResponseException)?.response
+            ?: return SystemStatusFailure.Offline
+        val retryAfterSeconds = RetryAfter.fromResponse(response, nowMillis)?.let { (it + 999) / 1_000 }
+        return when (val status = response.status.value) {
+            401 -> SystemStatusFailure.Unauthenticated
+            403 -> SystemStatusFailure.Forbidden
+            404 -> SystemStatusFailure.NotSupported
+            429 -> SystemStatusFailure.RateLimited(retryAfterSeconds)
+            in 500..599 -> SystemStatusFailure.Unavailable(status, retryAfterSeconds)
+            else -> SystemStatusFailure.InvalidResponse
+        }
+    }
+
     suspend fun fetchDevices(): List<DeviceSummaryDto> {
         val baseUrl = currentGatewayBaseUrl().trimEnd('/')
         return client.get("$baseUrl/api/devices").body<DeviceListResponse>().devices

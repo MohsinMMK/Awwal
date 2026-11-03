@@ -114,6 +114,7 @@ class ChatViewModel(
     private var nativeSessionPreparationJob: kotlinx.coroutines.Job? = null
     private var inboxRefreshJob: kotlinx.coroutines.Job? = null
     private var agentDetailsJob: kotlinx.coroutines.Job? = null
+    private var systemStatusJob: kotlinx.coroutines.Job? = null
     /** T5-F3: set once the user opens a chat or switches agents; the default agent never overrides that. */
     private var conversationChosenByUser: Boolean = false
     private var agentPreferencesLoadedFor: String? = null
@@ -207,6 +208,7 @@ class ChatViewModel(
             onShowConnectionSettings = {
                 _uiState.update { it.copy(showOnboarding = true, setupEntryStep = 1) }
             },
+            onRefreshSystemStatus = { refreshSystemStatus() },
             onDismissOnboarding = {
                 invalidateSetupRedemption()
                 _uiState.update {
@@ -1196,6 +1198,7 @@ class ChatViewModel(
                         defaultAgentId = if (configurationChanged) null else state.defaultAgentId,
                         agentDetails = null,
                         agentRemoval = null,
+                        systemStatus = SystemStatusUiState(),
                         isLoading = if (ownsActivation) false else state.isLoading,
                         error = if (ownsActivation) null else state.error
                     )
@@ -1336,6 +1339,57 @@ class ChatViewModel(
             }
             if (result == GatewayProbeResult.ONLINE && revision == gatewayConfigRevision) {
                 refreshSetupDiscover(revision)
+            }
+        }
+    }
+
+    /** T5-F5: single flight, revision guarded, and never before a server-requested retry time. */
+    private fun refreshSystemStatus() {
+        val current = _uiState.value.systemStatus
+        if (systemStatusJob?.isActive == true || current.loading) return
+        val requestedAt = System.currentTimeMillis()
+        if (current.retryNotBefore != null && requestedAt < current.retryNotBefore) return
+        val revision = gatewayConfigRevision
+        systemStatusJob = launchConnectionScoped {
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            _uiState.update { it.copy(systemStatus = it.systemStatus.copy(loading = true)) }
+            try {
+                val status = streamProcessor.fetchSystemStatus()
+                _uiState.update {
+                    if (revision != gatewayConfigRevision) return@update it
+                    it.copy(
+                        systemStatus = it.systemStatus.copy(
+                            status = status,
+                            loading = false,
+                            failure = null,
+                            fetchedAt = System.currentTimeMillis(),
+                            retryNotBefore = null
+                        )
+                    )
+                }
+            } catch (error: CancellationException) {
+                _uiState.update { it.copy(systemStatus = it.systemStatus.copy(loading = false)) }
+                throw error
+            } catch (error: com.universal.messenger.network.SystemStatusException) {
+                val failure = error.failure
+                val waitSeconds = when (failure) {
+                    is com.universal.messenger.network.SystemStatusFailure.RateLimited -> failure.retryAfterSeconds
+                    is com.universal.messenger.network.SystemStatusFailure.Unavailable -> failure.retryAfterSeconds
+                    else -> null
+                }
+                _uiState.update {
+                    if (revision != gatewayConfigRevision) return@update it
+                    it.copy(
+                        systemStatus = it.systemStatus.copy(
+                            loading = false,
+                            failure = failure,
+                            failureSerial = it.systemStatus.failureSerial + 1,
+                            retryNotBefore = waitSeconds?.let { seconds ->
+                                System.currentTimeMillis() + seconds * 1_000
+                            }
+                        )
+                    )
+                }
             }
         }
     }

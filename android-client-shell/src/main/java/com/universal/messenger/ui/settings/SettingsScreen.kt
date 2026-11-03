@@ -92,7 +92,9 @@ fun SettingsScreen(
     appearance: AppearanceSettings = AppearanceSettings(),
     dynamicColorSupported: Boolean = false,
     onThemeModeChange: (ThemeMode) -> Unit = {},
-    onDynamicColorChange: (Boolean) -> Unit = {}
+    onDynamicColorChange: (Boolean) -> Unit = {},
+    /** T5-F5: opens Settings > Advanced > System status. */
+    onOpenSystemStatus: () -> Unit = {}
 ) {
     var showGatewayActivity by rememberSaveable { mutableStateOf(false) }
     var showDevices by rememberSaveable { mutableStateOf(false) }
@@ -241,6 +243,13 @@ fun SettingsScreen(
 
                 item {
                     SettingsSection(title = stringResource(R.string.settings_advanced_section)) {
+                        SettingsRow(
+                            icon = AwwalIcons.MonitorHeart,
+                            title = stringResource(R.string.settings_system_status_title),
+                            supporting = stringResource(R.string.settings_system_status_supporting),
+                            onClick = onOpenSystemStatus
+                        )
+                        SettingsDivider()
                         SettingsRow(
                             icon = AwwalIcons.BugReport,
                             title = stringResource(R.string.settings_export_diagnostics_title),

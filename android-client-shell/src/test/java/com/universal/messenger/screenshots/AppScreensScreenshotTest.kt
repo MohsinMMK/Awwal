@@ -206,4 +206,52 @@ class AppScreensScreenshotTest {
         rule.onNodeWithTag("agent-details").performScrollToNode(hasText("Remove agent"))
         rule.saveScreenshot("agent-details-dark")
     }
+
+    private fun showSystemStatus(dark: Boolean, systemStatus: com.universal.messenger.viewmodel.SystemStatusUiState) {
+        showApp(
+            dark = dark,
+            initial = ScreenshotSupport.seededState().copy(
+                gatewayBaseUrl = "https://gateway.example",
+                systemStatus = systemStatus
+            )
+        )
+        openTab("Settings")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasText("System status"))
+        rule.onNode(hasText("System status") and hasClickAction()).performClick()
+        rule.waitForIdle()
+    }
+
+    @Test fun systemStatusOkLight() {
+        showSystemStatus(
+            dark = false,
+            com.universal.messenger.viewmodel.SystemStatusUiState(
+                status = com.universal.messenger.ui.settings.SystemStatusFixtures.ok(),
+                fetchedAt = 1L
+            )
+        )
+        rule.saveScreenshot("system-status-ok-light")
+    }
+
+    @Test fun systemStatusDegradedDark() {
+        showSystemStatus(
+            dark = true,
+            com.universal.messenger.viewmodel.SystemStatusUiState(
+                status = com.universal.messenger.ui.settings.SystemStatusFixtures.degraded(),
+                fetchedAt = 1L
+            )
+        )
+        rule.onNodeWithTag("system-status-list").performScrollToNode(hasText("Health check timed out"))
+        rule.saveScreenshot("system-status-degraded-dark")
+    }
+
+    @Test fun systemStatusNotSupportedLight() {
+        showSystemStatus(
+            dark = false,
+            com.universal.messenger.viewmodel.SystemStatusUiState(
+                failure = com.universal.messenger.network.SystemStatusFailure.NotSupported,
+                failureSerial = 1
+            )
+        )
+        rule.saveScreenshot("system-status-not-supported-light")
+    }
 }

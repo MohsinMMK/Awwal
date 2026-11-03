@@ -1,0 +1,28 @@
+{
+  "status": "ok",
+  "checkedAt": "2026-11-03T10:30:00.000Z",
+  "gateway": { "gatewayId": "uuid-or-empty", "version": "1.2.0", "packageVersion": "1.0.0", "apiVersion": "2026-07-15",
+               "nodeVersion": "v26.13.0", "environment": "production", "startedAt": "2026-11-02T10:30:00.000Z", "uptimeSeconds": 86400,
+               "draining": false, "publicBaseUrl": "https://awwal.khanect.com" },
+  "store": { "kind": "file", "healthy": true, "latencyMs": 2 },
+  "bridges": [
+    { "id": "hermes", "type": "hermes", "enabled": true, "basePath": "/agents/hermes", "transport": "native-rpc",
+      "healthy": true, "latencyMs": 38, "checkedAt": "2026-11-03T10:29:00.000Z", "cached": false, "errorCode": null },
+    { "id": "openclaw", "type": "openclaw", "enabled": false, "basePath": "/agents/openclaw", "transport": "openai-compatible",
+      "healthy": null, "latencyMs": null, "checkedAt": null, "cached": false, "errorCode": null }
+  ],
+  "agents": [ { "agentId": "hermes", "name": "Hermes", "type": "hermes", "status": "connected",
+                "source": "bridge", "capabilities": ["chat","thoughts","tools","commands","sessions","approvals"] } ],
+  "streams": { "active": 1, "detached": 0, "retained": 4, "bufferedBytes": 18234,
+               "limits": { "retryMs": 3000, "maxFramesPerStream": 4000, "maxBytesPerStream": 1048576,
+                           "totalBytes": 33554432, "retentionSeconds": 300, "detachGraceSeconds": 120 } },
+  "webhooks": { "enabled": true, "endpoints": 2, "enabledEndpoints": 1, "pendingDeliveries": 0,
+                "failedDeliveries24h": 1, "lastDeliveryAt": "2026-11-03T07:30:00.000Z" },
+  "plugins": [ { "name": "secret-redaction", "version": "1.0.0", "hooks": ["beforeAgentRequest"], "status": "loaded",
+                 "stats": { "invocations": 12, "errors": 0, "lastErrorAt": null },
+                 "metrics": { "redactedMessages": 1, "redactedValues": 1, "byKind": { "github_token": 1 } } } ],
+  "rateLimits": [ { "name": "api", "limit": 120, "windowSeconds": 900, "partition": "ip" },
+                  { "name": "setup", "limit": 30, "windowSeconds": 900, "partition": "ip" },
+                  { "name": "chat-stream", "limit": 60, "windowSeconds": 60, "partition": "principal" } ],
+  "devices": { "active": 2 }
+}
