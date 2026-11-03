@@ -35,6 +35,14 @@ object AwwalIcons {
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_keyboard_arrow_up)
     val Mic: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_mic)
+    val FormatBold: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_format_bold)
+    val FormatItalic: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_format_italic)
+    val Code: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_code)
+    val FormatListBulleted: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_format_list_bulleted)
     val Stop: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_stop)
     val Terminal: ImageVector

@@ -8,6 +8,8 @@ import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.SendCooldownUi
 import com.universal.messenger.ui.input.HermesInputBar
 import com.universal.messenger.ui.input.ComposerActionsUiState
+import com.universal.messenger.ui.input.rememberComposerTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 
 @Composable
 fun ChatInputAnchor(
@@ -32,7 +34,8 @@ fun ChatInputAnchor(
     completions: List<CommandCompletionUi> = emptyList(),
     completionReplaceFrom: Int = 0,
     agentName: String = "connected agent",
-    sendCooldown: SendCooldownUi? = null
+    sendCooldown: SendCooldownUi? = null,
+    textFieldState: TextFieldState? = null
 ) {
     HermesInputBar(
         placeholder = placeholder,
@@ -51,6 +54,7 @@ fun ChatInputAnchor(
         onVoiceMockClick = onVoiceMockClick,
         agentName = agentName,
         sendCooldown = sendCooldown,
+        textFieldState = textFieldState ?: rememberComposerTextFieldState(draftKey, text, onTextChange),
         modifier = modifier
     )
 }

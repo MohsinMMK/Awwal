@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +107,8 @@ fun ChatShell(
     onDeleteMessage: ((Int) -> Unit)? = null,
     overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() },
-    sendCooldown: com.universal.messenger.model.SendCooldownUi? = null
+    sendCooldown: com.universal.messenger.model.SendCooldownUi? = null,
+    composerTextFieldState: TextFieldState? = null
 ) {
     val tokens = LocalAwwalTokens.current
     val inputStreaming = isStreaming || streamingState.isActive()
@@ -261,7 +263,8 @@ fun ChatShell(
                         completions = commandCompletions,
                         completionReplaceFrom = commandCompletionReplaceFrom,
                         agentName = activeAgentName,
-                        sendCooldown = sendCooldown
+                        sendCooldown = sendCooldown,
+                        textFieldState = composerTextFieldState
                     )
                 }
             },

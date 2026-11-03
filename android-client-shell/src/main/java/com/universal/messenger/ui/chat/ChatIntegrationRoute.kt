@@ -43,6 +43,7 @@ import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
 import com.universal.messenger.model.isActive
 import com.universal.messenger.model.sessionSourceLabel
+import com.universal.messenger.ui.input.rememberComposerTextFieldState
 import com.universal.messenger.ui.theme.AwwalActionRow
 import com.universal.messenger.ui.theme.AwwalGroupDivider
 import com.universal.messenger.ui.theme.AwwalSelectableRow
@@ -190,6 +191,12 @@ fun ChatIntegrationRoute(
             )
         }
     }
+    // Hoisted state-based composer buffer (T2-F3); dictation and rich content write into it too.
+    val composerState = rememberComposerTextFieldState(
+        draftKey = activeDraftKey,
+        text = uiState.composerDrafts[activeDraftKey].orEmpty(),
+        onTextChange = updateActiveDraft
+    )
     // The gateway advertises future attachment capabilities, but this client does not yet
     // implement the upload contract. Keep selection unavailable until delivery is end to end.
     val canPickPhoto = false
@@ -291,6 +298,7 @@ fun ChatIntegrationRoute(
         draftKey = activeDraftKey,
         composerText = uiState.composerDrafts[activeDraftKey].orEmpty(),
         onComposerTextChange = updateActiveDraft,
+        composerTextFieldState = composerState,
         onRetryMessage = { onIntent(ChatIntent.RetryMessage(it)) },
         onRetryRun = { onIntent(ChatIntent.RetryRun(it)) },
         onCheckRun = { onIntent(ChatIntent.CheckRun(it)) },

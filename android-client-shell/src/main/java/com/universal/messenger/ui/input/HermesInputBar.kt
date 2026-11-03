@@ -18,7 +18,23 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -116,7 +132,8 @@ fun HermesInputBar(
     completionReplaceFrom: Int = 0,
     onVoiceMockClick: (() -> Unit)? = null,
     agentName: String = "connected agent",
-    sendCooldown: SendCooldownUi? = null
+    sendCooldown: SendCooldownUi? = null,
+    textFieldState: TextFieldState = rememberComposerTextFieldState(draftKey, text, onTextChange)
 ) {
     val tokens = LocalAwwalTokens.current
     val chrome = messageComposerChrome()
@@ -133,7 +150,11 @@ fun HermesInputBar(
     var toolsOpen by rememberSaveable(draftKey) { mutableStateOf(false) }
     var composerFocused by remember { mutableStateOf(false) }
     var restoreComposerFocus by remember { mutableStateOf(false) }
+    var linkSelection by remember(textFieldState) { mutableStateOf<TextRange?>(null) }
+    var refocusAfterLink by remember { mutableStateOf(false) }
+    val text by remember(textFieldState) { derivedStateOf { textFieldState.text.toString() } }
     val commands = actions.commands
+    val currentCommands by rememberUpdatedState(commands)
     val visibleCommands = actions.visibleCommands
     val selectedCommand = commands.firstOrNull { it.id == selectedCommandId }
     val exactSlashCommand = resolveSlashCommand(text, commands)
@@ -142,7 +163,7 @@ fun HermesInputBar(
     val canSubmit = composerEnabled && !isStreaming && canSend && sendCooldown == null
     val coolingDown = sendCooldown != null && !isStreaming
 
-    fun updateDraft(next: String) = onTextChange(next.take(12_000))
+    fun setDraft(next: String) = textFieldState.setTextAndPlaceCursorAtEnd(next.take(ComposerMaxLength))
     fun tapHaptic() = hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     fun confirmHaptic() = hapticView.performHapticFeedback(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -165,7 +186,7 @@ fun HermesInputBar(
         if (!canSubmit) return
         confirmHaptic()
         onSend(text.trim(), attachments, selectedCommand ?: exactSlashCommand)
-        updateDraft("")
+        textFieldState.clearText()
         selectedCommandId = null
     }
 
@@ -176,6 +197,19 @@ fun HermesInputBar(
     LaunchedEffect(actions.hasActions) {
         if (!actions.hasActions) toolsOpen = false
     }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { value ->
+            selectedCommandId = resolveSlashCommand(value, currentCommands)?.id ?: selectedCommandId
+        }
+    }
+    LaunchedEffect(refocusAfterLink, linkSelection) {
+        // Restore composer focus once the link dialog window has gone (Cancel or Insert).
+        if (refocusAfterLink && linkSelection == null) {
+            refocusAfterLink = false
+            focusRequester.requestFocus()
+        }
+    }
+    val showFormattingToolbar = composerFocused && composerEnabled
 
     Column(
         modifier = modifier
@@ -207,7 +241,7 @@ fun HermesInputBar(
                             onClick = {
                                 tapHaptic()
                                 selectedCommandId = null
-                                if (text == command.prompt) updateDraft("")
+                                if (text == command.prompt) textFieldState.clearText()
                             },
                             enabled = composerEnabled,
                             modifier = Modifier.size(48.dp)
@@ -237,28 +271,52 @@ fun HermesInputBar(
             )
         }
 
+        AnimatedVisibility(
+            visible = showFormattingToolbar,
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                expandVertically(MaterialTheme.motionScheme.fastSpatialSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec())
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                ComposerFormattingToolbar(
+                    state = textFieldState,
+                    enabled = composerEnabled,
+                    onRequestLink = {
+                        tapHaptic()
+                        linkSelection = textFieldState.selection
+                    }
+                )
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 720.dp)
         ) {
             TextField(
-                value = text,
-                onValueChange = { next ->
-                    updateDraft(next)
-                    selectedCommandId = resolveSlashCommand(next, commands)?.id ?: selectedCommandId
-                },
+                state = textFieldState,
                 enabled = composerEnabled,
+                inputTransformation = InputTransformation.maxLength(ComposerMaxLength),
+                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 4),
                 placeholder = { Text(if (isStreaming) "Draft your next message…" else placeholder) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = chrome.textFieldMinHeightDp.dp)
                     .focusRequester(focusRequester)
-                    .onFocusChanged { composerFocused = it.isFocused },
+                    .onFocusChanged { composerFocused = it.isFocused }
+                    .testTag(ChatTestTags.ComposerField),
                 shape = MaterialTheme.shapes.extraLarge,
-                singleLine = false,
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Default
+                ),
                 leadingIcon = if (actions.hasActions) {
                 {
                     AwwalTooltip(label = "Open commands") {
@@ -376,7 +434,8 @@ fun HermesInputBar(
                         enabled = composerEnabled,
                         onClick = {
                             val replaceAt = completionReplaceFrom.coerceIn(0, text.length)
-                            updateDraft(text.take(replaceAt) + completion.text)
+                            val insertion = completion.text.take(ComposerMaxLength - replaceAt)
+                            textFieldState.edit { replace(replaceAt, length, insertion) }
                             focusRequester.requestFocus()
                         }
                     )
@@ -388,6 +447,26 @@ fun HermesInputBar(
             modifier = Modifier
                 .widthIn(max = 720.dp)
                 .padding(horizontal = tokens.spacing.md)
+        )
+    }
+
+    linkSelection?.let { selection ->
+        val initialLabel = remember(selection) {
+            text.substring(selection.min.coerceIn(0, text.length), selection.max.coerceIn(0, text.length))
+        }
+        InsertLinkDialog(
+            initialLabel = initialLabel,
+            onDismiss = {
+                linkSelection = null
+                refocusAfterLink = true
+            },
+            onInsert = { label, url ->
+                linkSelection = null
+                textFieldState.applyMarkdownEdit { current, _, _ ->
+                    insertLink(current, selection.min, selection.max, label, url)
+                }
+                refocusAfterLink = true
+            }
         )
     }
 
@@ -422,7 +501,7 @@ fun HermesInputBar(
                             onClick = {
                                 tapHaptic()
                                 selectedCommandId = command.id
-                                updateDraft(command.prompt)
+                                setDraft(command.prompt)
                                 closeTools()
                             },
                             enabled = composerEnabled,

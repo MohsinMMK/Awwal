@@ -8,4 +8,6 @@ object ChatTestTags {
     const val StreamingCursor = "chat_streaming_cursor"
     const val RecoverySurface = "chat_recovery_surface"
     const val ReturnToLatest = "chat_return_to_latest"
+    const val FormattingToolbar = "chat_formatting_toolbar"
+    const val ComposerField = "chat_composer_field"
 }
