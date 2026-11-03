@@ -104,6 +104,9 @@ test('contract sync: every README Android Phone Contract row exists in paths', a
   for (const path of ['/api/chat/streams/{streamId}', '/api/system/status', '/api/openapi.json', '/api/webhooks/endpoints', '/.well-known/awwal-gateway', '/healthz', '/readyz']) {
     assert.ok(doc.paths[path], path);
   }
+  // Called by the Android vault screen (StreamProcessor) with an owner:manage device token.
+  assert.ok(doc.paths['/api/vault/pairing-tokens/{tokenId}']?.patch, 'PATCH pairing token');
+  assert.ok(doc.paths['/api/vault/pairing-tokens/{tokenId}/regenerate']?.post, 'POST regenerate pairing token');
   for (const operatorOnly of ['/admin', '/setup', '/api/setup/local-codes', '/api/setup/codes', '/api/mock-agents/{agentId}/stream']) {
     assert.equal(doc.paths[operatorOnly], undefined, `${operatorOnly} is not part of the phone contract`);
   }

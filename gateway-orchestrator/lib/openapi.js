@@ -783,6 +783,18 @@ const paths = () => ({
       requestBody: jsonBody(looseObject('Token label, agent type and capabilities.'), false),
       responses: { 201: json(ref('PairingToken'), 'Created (secret shown once).'), 400: error('Invalid request.') } })
   },
+  // The Android vault screen edits and re-issues pairing tokens through these two routes.
+  '/api/vault/pairing-tokens/{tokenId}': {
+    patch: op({ id: 'updatePairingToken', summary: 'Update a pairing token label, agent type or capabilities', scope: 'owner:manage', tags: ['owner'],
+      parameters: [pathParam('tokenId', 'Pairing token id.')],
+      requestBody: jsonBody(looseObject('Optional label, agentType and capabilities.'), false),
+      responses: { 200: json({ type: 'object', properties: { success: { const: true }, token: ref('PairingToken') } }), 404: error('Pairing token not found.') } })
+  },
+  '/api/vault/pairing-tokens/{tokenId}/regenerate': {
+    post: op({ id: 'regeneratePairingToken', summary: 'Issue a new pairing secret (shown once) and reset the claim', scope: 'owner:manage', tags: ['owner'],
+      parameters: [pathParam('tokenId', 'Pairing token id.')],
+      responses: { 200: json({ type: 'object', properties: { success: { const: true }, token: ref('PairingToken') } }), 404: error('Pairing token not found.') } })
+  },
   '/api/audit/events': {
     get: op({ id: 'listAuditEvents', summary: 'Recent audit events', scope: 'owner:manage', tags: ['owner'],
       parameters: [queryParam('limit', 'Page size 1-250.', { type: 'integer', minimum: 1, maximum: 250 })],

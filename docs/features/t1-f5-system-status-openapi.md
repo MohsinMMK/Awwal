@@ -124,10 +124,16 @@ Paste the OpenAPI document into an OAS 3.2-aware viewer to inspect it.
   `Attachment`, `PairingToken`, `AuditEvent`, `WebhookEventType`, `WebhookEndpointWithSecret`, `WebhookRunData`, per-type webhook event schemas)
   are added for completeness. Webhook operations carry `x-awwal-scope: "receiver"`.
 - Proxied agent responses (sessions, history, commands, run status) are modeled as open objects because their shape is owned by the agent.
+- Final integration: `PATCH /api/vault/pairing-tokens/{tokenId}` and `POST /api/vault/pairing-tokens/{tokenId}/regenerate` are documented
+  too, although the README phone table does not list them, because the Android vault screen (`StreamProcessor`) calls both with an
+  `owner:manage` device token. `test/openapi.test.js` (contract sync) asserts they are present. `POST /api/vault/revoke`,
+  `POST /api/agents/connect` and `/.well-known/assetlinks.json` stay out: the phone never calls them through the device API.
 
 ## Shared docs to update
 
 - `gateway-orchestrator/README.md`: add `GET /api/system/status` and `GET /api/openapi.json` (`gateway:read`) and
   `GET /api/chat/streams/:streamId` (`chat:write`) to the phone contract table (the OpenAPI contract-sync test will then also enforce them).
+  Also add `PATCH /api/vault/pairing-tokens/:tokenId` and `POST /api/vault/pairing-tokens/:tokenId/regenerate` (`owner:manage` + vault access),
+  which the Android app already calls.
 - `agents.md` Gateway Invariants: add `/api/system` to the phone contract list.
 - `docs/OFFICIAL_DOCUMENTATION.md`: OpenAPI 3.2.0 (and 3.1.1 baseline), `node:process`.
