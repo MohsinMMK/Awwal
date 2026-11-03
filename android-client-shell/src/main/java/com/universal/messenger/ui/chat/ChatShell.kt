@@ -45,6 +45,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.universal.messenger.R
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.CommandCompletionUi
 import com.universal.messenger.model.InputCommandChip
@@ -146,6 +148,7 @@ fun ChatShell(
     var automaticScrollInProgress by remember(listState, draftKey) { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val linkOpenFailedText = stringResource(R.string.chat_link_open_failed)
     fun showChatFeedback(message: String) {
         coroutineScope.launch { snackbarHostState.showSnackbar(message) }
     }
@@ -342,6 +345,7 @@ fun ChatShell(
                         speakingMessageId = speakingMessageId,
                         onStopReading = onStopReading,
                         assistantDisplayName = activeAgentName,
+                        onLinkOpenFailed = { showChatFeedback(linkOpenFailedText) },
                         timelineItem = timelineItem
                     )
                     AnimatedVisibility(

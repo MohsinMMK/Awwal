@@ -3,34 +3,28 @@ package com.universal.messenger.ui.chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.universal.messenger.ui.streaming.StreamingCursor
 import com.universal.messenger.ui.theme.LocalAwwalTokens
 
@@ -103,7 +97,9 @@ fun ChatBubble(
     onCopied: (() -> Unit)? = null,
     onReadAloud: ((ChatMessageUi) -> Unit)? = null,
     speakingMessageId: String? = null,
-    onStopReading: (() -> Unit)? = null
+    onStopReading: (() -> Unit)? = null,
+    highlights: BlockHighlights? = null,
+    onLinkOpenFailed: () -> Unit = {}
 ) {
     val tokens = LocalAwwalTokens.current
     val isUser = message.author == ChatMessageAuthor.User
@@ -161,6 +157,7 @@ fun ChatBubble(
                 SelectionContainer {
                     MessageTextBody(
                         text = message.text,
+                        isUser = isUser,
                         isStreaming = message.isStreaming,
                         showStreamingCursor = message.showStreamingCursor,
                         contentColor = if (isUser) {
@@ -169,6 +166,8 @@ fun ChatBubble(
                             MaterialTheme.colorScheme.onSurface
                         },
                         textLayoutPolicy = textLayoutPolicy,
+                        highlights = highlights,
+                        onLinkOpenFailed = onLinkOpenFailed,
                         onCopyCode = { code ->
                             copyText(context, "Awwal code block", code)
                             onCopied?.invoke()
@@ -203,18 +202,28 @@ fun ChatBubble(
     }
 }
 
+/** Streaming text longer than this renders as plain `Text` until completion, to bound per-frame parsing. */
+internal const val STREAMING_MARKDOWN_MAX_CHARS = 20_000
+
+/** Agent replies parse as Markdown (T3-F1); user bubbles stay plain text with bare URLs linked. */
+internal fun parseMessageBlocks(text: String, isUser: Boolean): List<MdBlock> =
+    if (isUser) parsePlainWithAutolinks(text) else parseChatMarkdown(text)
+
 @Composable
 private fun MessageTextBody(
     text: String,
+    isUser: Boolean,
     isStreaming: Boolean,
     showStreamingCursor: Boolean,
     contentColor: Color,
     textLayoutPolicy: ChatBubbleTextLayoutPolicy,
+    highlights: BlockHighlights?,
     onCopyCode: (String) -> Unit,
+    onLinkOpenFailed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalAwwalTokens.current
-    if (isStreaming) {
+    if (isStreaming && text.length > STREAMING_MARKDOWN_MAX_CHARS) {
         Row(modifier = modifier, verticalAlignment = Alignment.Bottom) {
             Text(
                 text = text,
@@ -228,110 +237,18 @@ private fun MessageTextBody(
         }
         return
     }
-    val segments = splitFencedCodeBlocks(text)
-    if (segments.size == 1 && segments.first() is MessageTextSegment.Plain) {
-        Row(
-            modifier = modifier,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Text(
-                text = (segments.first() as MessageTextSegment.Plain).text,
-                color = contentColor,
-                style = MaterialTheme.typography.bodyLarge,
-                softWrap = true,
-                modifier = Modifier.weight(1f, fill = textLayoutPolicy.fillWeightedText)
-            )
-            if (showStreamingCursor) {
-                Spacer(modifier = Modifier.width(tokens.spacing.xs))
-                StreamingCursor()
-            }
-        }
-        return
-    }
-
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
-    ) {
-        segments.forEach { segment ->
-            when (segment) {
-                is MessageTextSegment.Plain -> Text(
-                    text = segment.text,
-                    color = contentColor,
-                    style = MaterialTheme.typography.bodyLarge,
-                    softWrap = true
-                )
-                is MessageTextSegment.Code -> CodeBlock(
-                    segment = segment,
-                    canCopy = segment.closed && !isStreaming,
-                    onCopyCode = onCopyCode
-                )
-            }
-        }
-        if (showStreamingCursor) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StreamingCursor()
-                Text(
-                    text = "Streaming…",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(start = tokens.spacing.xs)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CodeBlock(
-    segment: MessageTextSegment.Code,
-    canCopy: Boolean,
-    onCopyCode: (String) -> Unit
-) {
-    val tokens = LocalAwwalTokens.current
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(tokens.spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = segment.language?.uppercase() ?: "CODE",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (canCopy) {
-                    TextButton(onClick = { onCopyCode(segment.code) }) {
-                        Text("Copy code")
-                    }
-                } else if (!segment.closed) {
-                    Text(
-                        text = "Streaming code",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
-            Text(
-                text = segment.code,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, lineHeight = 20.sp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-            )
-        }
-    }
+    val blocks = remember(text, isUser) { parseMessageBlocks(text, isUser) }
+    MarkdownMessageBody(
+        blocks = blocks,
+        contentColor = contentColor,
+        isUser = isUser,
+        highlights = highlights,
+        onCopyCode = onCopyCode,
+        isStreaming = isStreaming,
+        showStreamingCursor = showStreamingCursor,
+        onLinkOpenFailed = onLinkOpenFailed,
+        modifier = modifier
+    )
 }
 
 private fun copyText(context: Context, label: String, text: String) {

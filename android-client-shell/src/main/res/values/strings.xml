@@ -170,4 +170,10 @@
     <string name="voice_setting_auto_send_supporting">Never sends slash commands. Off by default.</string>
     <string name="voice_tts_unavailable">Text-to-speech isn\'t available on this device</string>
     <string name="voice_tts_language_unavailable">Text-to-speech isn\'t available for %1$s; install voice data in system settings</string>
+    <!-- T3-F1: Markdown rendering in chat bubbles -->
+    <string name="chat_code_block_label">CODE</string>
+    <string name="chat_copy_code">Copy code</string>
+    <string name="chat_streaming_code">Streaming code</string>
+    <string name="chat_streaming">Streaming…</string>
+    <string name="chat_link_open_failed">Couldn\'t open link</string>
 </resources>

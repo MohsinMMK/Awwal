@@ -63,6 +63,7 @@ fun ChatTimeline(
     speakingMessageId: String? = null,
     onStopReading: (() -> Unit)? = null,
     assistantDisplayName: String = "Assistant",
+    onLinkOpenFailed: () -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
     val tokens = LocalAwwalTokens.current
@@ -152,7 +153,8 @@ fun ChatTimeline(
                                 onCopied = onCopied,
                                 onReadAloud = onReadAloud,
                                 speakingMessageId = speakingMessageId,
-                                onStopReading = onStopReading
+                                onStopReading = onStopReading,
+                                onLinkOpenFailed = onLinkOpenFailed
                             )
                             is ChatTimelineItem.CommandEvent -> CommandEventRow(text = item.text)
                             is ChatTimelineItem.RunActivity -> RunActivityRow(
@@ -191,7 +193,8 @@ fun ChatTimeline(
                         onCopied = onCopied,
                         onReadAloud = onReadAloud,
                         speakingMessageId = speakingMessageId,
-                        onStopReading = onStopReading
+                        onStopReading = onStopReading,
+                        onLinkOpenFailed = onLinkOpenFailed
                     )
                 }
             }
