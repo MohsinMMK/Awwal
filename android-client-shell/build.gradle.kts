@@ -137,6 +137,8 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Robolectric screenshot smoke tests render real Compose screens on the JVM.
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -203,6 +205,10 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.test.core.ktx)
@@ -210,4 +216,23 @@ dependencies {
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.navigation.testing)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+}
+
+// Robolectric (https://robolectric.org/) on JDK 17+: open the JDK internals its FileDescriptor
+// interceptor uses. `-Pawwal.robolectricDependencyDir=<dir>` runs it offline against a
+// pre-downloaded android-all jar (for sandboxes that cannot reach Maven Central at test time).
+tasks.withType<Test>().configureEach {
+    jvmArgs(
+        "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+        "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+        "--add-opens=java.base/java.io=ALL-UNNAMED"
+    )
+    providers.gradleProperty("awwal.robolectricDependencyDir").orNull?.let { dir ->
+        systemProperty("robolectric.offline", "true")
+        systemProperty("robolectric.dependency.dir", dir)
+    }
+    systemProperty(
+        "awwal.renderDir",
+        layout.buildDirectory.dir("outputs/renders").get().asFile.absolutePath
+    )
 }
