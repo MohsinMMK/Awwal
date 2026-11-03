@@ -45,8 +45,23 @@ function mockAgentForRequest(req, res) {
   };
 }
 
+// Dev-only request counters so tests can prove a resumed stream never re-submits a prompt.
+const mockStats = new Map();
+const countStreamRequest = (agentId, prompt) => {
+  const stats = mockStats.get(agentId) || { streamRequests: 0, lastPrompt: '' };
+  stats.streamRequests += 1;
+  stats.lastPrompt = String(prompt || '').slice(0, 2000);
+  mockStats.set(agentId, stats);
+};
+
 export function registerMockAgentRoutes(app) {
   if (!config.enableMockAgents) return;
+
+  app.get('/api/mock-agents/:agentId/_stats', (req, res) => {
+    const stats = mockStats.get(req.params.agentId) || { streamRequests: 0, lastPrompt: '' };
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ agentId: req.params.agentId, ...stats });
+  });
 
   app.get('/api/mock-agents/:agentId/manifest', (req, res) => {
     const profile = mockAgentForRequest(req, res);
@@ -82,8 +97,30 @@ export function registerMockAgentRoutes(app) {
     if (!profile) return;
     const prompt = String(req.query.prompt || '');
     const lowPrompt = prompt.toLowerCase();
+    countStreamRequest(profile.agentId, prompt);
 
     res.writeHead(200, sseHeaders());
+
+    if (lowPrompt.includes('slow stream')) {
+      // Deterministic multi-frame stream for disconnect/resume tests.
+      const runId = `mock_run_${Date.now().toString(36)}`;
+      for (let index = 1; index <= 6; index += 1) {
+        if (res.destroyed || res.writableEnded) return;
+        sendSSE(res, 'TEXT_FRAME', { text: `chunk-${index} `, runId });
+        await delay(300);
+      }
+      if (res.destroyed || res.writableEnded) return;
+      sendSSE(res, 'THOUGHT_FRAME', {
+        state: 'SUCCESS',
+        category: 'run',
+        activity: 'Run completed',
+        thought: `${profile.name} finished the slow stream for: "${prompt}".`,
+        connector: profile.type,
+        runId
+      });
+      res.end();
+      return;
+    }
 
     const agentName = profile.name;
     if (isGreetingPrompt(prompt)) {

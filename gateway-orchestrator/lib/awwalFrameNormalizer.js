@@ -1,4 +1,4 @@
-import { FRAME_TYPES, sendSSE } from '../adapters/awwalAgentContract.js';
+import { FRAME_TYPES, buildFrame, sendSSE } from '../adapters/awwalAgentContract.js';
 
 const FRAME_TYPE_SET = new Set(FRAME_TYPES);
 const SECRET_KEY_PATTERN = /secret|token|key|authorization|password|credential/i;
@@ -99,32 +99,52 @@ export function emitFrame(res, frame) {
   sendSSE(res, frame.type, frame.payload);
 }
 
-export function emitMalformedFrame(res, error, connector = 'agent_stream') {
+export function malformedFramePair(error, connector = 'agent_stream') {
   const detail = String(error?.message || error || 'Malformed agent stream frame.').slice(0, 280);
-  sendSSE(res, 'THOUGHT_FRAME', {
-    state: 'FAILED',
-    activity: 'Malformed agent stream frame',
-    thought: detail,
-    connector
-  });
-  sendSSE(res, 'TEXT_FRAME', {
-    text: 'The connected agent sent a malformed stream frame. Awwal blocked it instead of forwarding unsafe data.'
-  });
+  return [
+    buildFrame('THOUGHT_FRAME', {
+      state: 'FAILED',
+      activity: 'Malformed agent stream frame',
+      thought: detail,
+      connector
+    }),
+    buildFrame('TEXT_FRAME', {
+      text: 'The connected agent sent a malformed stream frame. Awwal blocked it instead of forwarding unsafe data.'
+    })
+  ];
 }
 
-export async function proxyNormalizedAwwalSse({ responseBody, res, connector = 'agent_stream' }) {
+export function emitMalformedFrame(res, error, connector = 'agent_stream') {
+  for (const frame of malformedFramePair(error, connector)) emitFrame(res, frame);
+}
+
+/**
+ * Normalizes an upstream Awwal SSE body. With `onFrame`, each normalized frame (and the
+ * malformed-frame pair) goes to `onFrame(frame)` and cancellation follows `signal`.
+ * With only `res`, frames are written to `res` and cancellation follows `res.close`.
+ */
+export async function proxyNormalizedAwwalSse({ responseBody, res, onFrame, signal, connector = 'agent_stream' }) {
   const reader = responseBody.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   let emittedMalformed = false;
-  let disconnected = Boolean(res.destroyed || res.writableEnded);
+  const deliver = typeof onFrame === 'function'
+    ? (frame) => onFrame(frame)
+    : (frame) => emitFrame(res, frame);
+  const deliverMalformed = (error) => {
+    for (const frame of malformedFramePair(error, connector)) deliver(frame);
+  };
+  let disconnected = typeof onFrame === 'function'
+    ? Boolean(signal?.aborted)
+    : Boolean(res.destroyed || res.writableEnded);
   const cancelReader = () => {
     disconnected = true;
     reader.cancel().catch((error) => {
       console.warn(`[stream] Reader cancellation failed error=${error?.name || 'Error'}`);
     });
   };
-  res.once?.('close', cancelReader);
+  if (typeof onFrame === 'function') signal?.addEventListener?.('abort', cancelReader, { once: true });
+  else res.once?.('close', cancelReader);
 
   async function processBuffer(final = false) {
     while (!disconnected) {
@@ -137,10 +157,10 @@ export async function proxyNormalizedAwwalSse({ responseBody, res, connector = '
       if (!data || data === '[DONE]') continue;
       try {
         const frame = normalizeAwwalFrameData(data, eventName);
-        if (frame) emitFrame(res, frame);
+        if (frame) deliver(frame);
       } catch (error) {
         if (!emittedMalformed) {
-          emitMalformedFrame(res, error, connector);
+          deliverMalformed(error);
           emittedMalformed = true;
         }
       }
@@ -149,9 +169,9 @@ export async function proxyNormalizedAwwalSse({ responseBody, res, connector = '
       try {
         const { eventName, data } = parseSseRecord(buffer);
         const frame = normalizeAwwalFrameData(data, eventName);
-        if (frame) emitFrame(res, frame);
+        if (frame) deliver(frame);
       } catch (error) {
-        if (!emittedMalformed) emitMalformedFrame(res, error, connector);
+        if (!emittedMalformed) deliverMalformed(error);
       }
       buffer = '';
     }
@@ -170,7 +190,8 @@ export async function proxyNormalizedAwwalSse({ responseBody, res, connector = '
       await processBuffer(true);
     }
   } finally {
-    res.off?.('close', cancelReader);
+    if (typeof onFrame === 'function') signal?.removeEventListener?.('abort', cancelReader);
+    else res.off?.('close', cancelReader);
     reader.releaseLock();
   }
 }

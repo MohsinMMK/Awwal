@@ -4,6 +4,13 @@ const nodeEnv = process.env.NODE_ENV || 'development';
 const isStagingOrProd = nodeEnv === 'staging' || nodeEnv === 'production';
 const mockAgentsFlag = process.env.ENABLE_MOCK_AGENTS;
 
+const intEnv = (input, fallback, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) => {
+  const raw = String(input ?? '').trim();
+  const parsed = raw === '' ? fallback : Number.parseInt(raw, 10);
+  const value = Number.isFinite(parsed) ? parsed : fallback;
+  return Math.min(Math.max(value, min), max);
+};
+
 const missingGatewayKeyValues = new Set(['', 'REPLACE_WITH_GATEWAY_API_KEY', 'your-local-or-vps-key']);
 const defaultAndroidAppCertSha256 =
   'AC:F3:CD:0D:4E:72:BA:43:28:45:FA:CE:61:9C:ED:EB:D2:CB:9F:87:AB:65:D0:23:30:CF:60:AC:CA:1A:BB:4C';
@@ -141,6 +148,16 @@ export const config = {
       .split(',')
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean)
+  },
+  // SSE stream resumption (memory-only replay buffers).
+  stream: {
+    retryMs: intEnv(process.env.AWWAL_STREAM_RETRY_MS, 3000, { min: 1000 }),
+    replayMaxFrames: intEnv(process.env.AWWAL_STREAM_REPLAY_MAX_FRAMES, 4000, { min: 1 }),
+    replayMaxBytes: intEnv(process.env.AWWAL_STREAM_REPLAY_MAX_BYTES, 1024 * 1024, { min: 1024 }),
+    replayTotalBytes: intEnv(process.env.AWWAL_STREAM_REPLAY_TOTAL_BYTES, 32 * 1024 * 1024, { min: 1024 }),
+    retentionMs: intEnv(process.env.AWWAL_STREAM_RETENTION_MS, 300_000, { min: 0 }),
+    detachGraceMs: intEnv(process.env.AWWAL_STREAM_DETACH_GRACE_MS, 120_000, { min: 0 }),
+    maxRuns: intEnv(process.env.AWWAL_STREAM_MAX_RUNS, 200, { min: 1 })
   },
   publicGatewayBaseUrl: String(process.env.PUBLIC_GATEWAY_BASE_URL || '').trim().replace(/\/+$/, ''),
   androidAppCertSha256: normalizeAndroidCertFingerprint(

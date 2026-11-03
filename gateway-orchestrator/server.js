@@ -40,6 +40,7 @@ import { registerDeviceRoutes } from './routes/devices.js';
 import { startGatewayHeartbeat } from './lib/heartbeat.js';
 import { attachmentStore } from './lib/attachmentStore.js';
 import { sendJsonStatus } from './lib/httpErrors.js';
+import { streamRuns } from './lib/streamRuns.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -263,6 +264,8 @@ const startGateway = async () => {
     forceClose.unref?.();
 
     try {
+      // Abort upstream agent streams and end SSE subscribers so server.close can finish.
+      streamRuns.closeAll();
       const serverClosed = new Promise((resolve, reject) => {
         server.close((error) => error ? reject(error) : resolve());
         server.closeIdleConnections?.();

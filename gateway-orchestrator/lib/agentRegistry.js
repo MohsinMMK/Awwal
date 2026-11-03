@@ -208,37 +208,35 @@ export const validateAgentManifest = async ({ endpoint, apiKey, displayName }) =
   };
 };
 
-export const proxyAgentStream = async ({ agent, prompt, sessionId, res }) => {
+/**
+ * Streams the agent's normalized frames into `onFrame`. The upstream fetch follows `signal`
+ * (owned by the stream run), not the phone connection, so a phone disconnect no longer
+ * aborts the agent run; the stream run decides when to give up (detach grace).
+ */
+export const proxyAgentStream = async ({ agent, prompt, sessionId, onFrame, signal }) => {
+  if (typeof onFrame !== 'function') throw new TypeError('proxyAgentStream requires onFrame.');
   const target = new URL(agent.streamUrl);
   target.searchParams.set('prompt', prompt);
   target.searchParams.set('agentId', agent.agentId);
   target.searchParams.set('sessionId', sessionId || 'default');
 
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  res.once('close', abort);
-  if (res.destroyed || res.writableEnded) controller.abort();
-  try {
-    const response = await fetchWithTimeout(target, {
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${agent.apiKey}`,
-        Accept: 'text/event-stream'
-      }
-    });
-    if (!response.ok || !response.body) {
-      throw new Error(`Agent stream failed with HTTP ${response.status}.`);
+  const response = await fetchWithTimeout(target, {
+    ...(signal ? { signal } : {}),
+    headers: {
+      Authorization: `Bearer ${agent.apiKey}`,
+      Accept: 'text/event-stream'
     }
-
-    await proxyNormalizedAwwalSse({
-      responseBody: response.body,
-      res,
-      connector: agent.agentId || 'agent_stream'
-    });
-    res.end();
-  } finally {
-    res.off('close', abort);
+  });
+  if (!response.ok || !response.body) {
+    throw new Error(`Agent stream failed with HTTP ${response.status}.`);
   }
+
+  await proxyNormalizedAwwalSse({
+    responseBody: response.body,
+    onFrame,
+    signal,
+    connector: agent.agentId || 'agent_stream'
+  });
 };
 
 export const fetchAgentRunStatus = async ({ agent, runId }) => {

@@ -9,13 +9,34 @@ export const sseHeaders = () => ({
   'X-Accel-Buffering': 'no'
 });
 
+/** `str_` + 22 base64url characters (16 random bytes). */
+export const STREAM_ID_PATTERN = /^str_[A-Za-z0-9_-]{22}$/;
+
+export const buildFrame = (type, data) => ({
+  type,
+  timestamp: new Date().toISOString(),
+  payload: data
+});
+
+// Internal loopback hops (bridges, mock agents) keep id-less frames.
 export const sendSSE = (res, type, data) => {
-  const frame = {
-    type,
-    timestamp: new Date().toISOString(),
-    payload: data
-  };
+  const frame = buildFrame(type, data);
   res.write(`data: ${JSON.stringify(frame)}\n\n`);
+};
+
+/**
+ * WHATWG SSE event with an `id:` field before `data:` (the last event ID buffer is set from
+ * `id`, and a blank line dispatches the event). `data` must already be a single-line string.
+ */
+export const formatSseFrame = ({ id, data }) => {
+  const idLine = id === undefined || id === null ? '' : `id: ${String(id).replace(/[\r\n\0]/g, '')}\n`;
+  return `${idLine}data: ${data}\n\n`;
+};
+
+/** `retry:` with no id and no data: sets the reconnection time and dispatches nothing. */
+export const writeSseRetry = (res, ms) => {
+  const value = Math.max(0, Math.trunc(Number(ms) || 0));
+  res.write(`retry: ${value}\n\n`);
 };
 
 export const startSseHeartbeat = (res, intervalMs = 5_000) => {
