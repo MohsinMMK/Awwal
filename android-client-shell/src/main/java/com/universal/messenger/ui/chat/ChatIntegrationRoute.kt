@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.universal.messenger.attachments.RichContentImporter
 import com.universal.messenger.attachments.buildInputAttachment
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.db.AgentSessionEntity
@@ -201,6 +203,17 @@ fun ChatIntegrationRoute(
     // implement the upload contract. Keep selection unavailable until delivery is end to end.
     val canPickPhoto = false
     val canPickDocument = false
+    // Keyboard/paste/drop images (T2-F4) share the photo-picker gate: one source of truth.
+    val acceptsRichContent = canPickPhoto
+    val richContentImporter = remember(context) { RichContentImporter(context.applicationContext) }
+    DisposableEffect(activeDraftKey) {
+        // Unsent rich-content files belong to this draft's in-memory attachment list.
+        val draftAttachments = localAttachments
+        onDispose { richContentImporter.deleteInBackground(draftAttachments.toList()) }
+    }
+    DisposableEffect(richContentImporter) {
+        onDispose { richContentImporter.clearAllInBackground() }
+    }
     val photoPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -306,7 +319,12 @@ fun ChatIntegrationRoute(
         onStopStreaming = { onIntent(ChatIntent.CancelStreaming) },
         onRemoveAttachment = { attachment ->
             localAttachments.removeAll { it.id == attachment.id }
+            richContentImporter.deleteInBackground(listOf(attachment))
             onRemoveAttachment(attachment)
+        },
+        acceptsRichContent = acceptsRichContent,
+        onRichContentAttachment = { attachment ->
+            if (localAttachments.none { it.id == attachment.id }) localAttachments.add(attachment)
         },
         onSend = { prompt: String, sentAttachments: List<InputAttachment>, command: InputCommandChip? ->
             if (prompt.trim().startsWith("/") && command?.slashName != null) {
@@ -322,6 +340,7 @@ fun ChatIntegrationRoute(
                 localAttachments.removeAll { sent ->
                     sentAttachments.any { it.id == sent.id }
                 }
+                richContentImporter.deleteInBackground(sentAttachments)
                 onClearAttachments()
             }
         },

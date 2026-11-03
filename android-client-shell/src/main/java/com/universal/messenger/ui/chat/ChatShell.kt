@@ -108,7 +108,9 @@ fun ChatShell(
     overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() },
     sendCooldown: com.universal.messenger.model.SendCooldownUi? = null,
-    composerTextFieldState: TextFieldState? = null
+    composerTextFieldState: TextFieldState? = null,
+    acceptsRichContent: Boolean = false,
+    onRichContentAttachment: (InputAttachment) -> Unit = {}
 ) {
     val tokens = LocalAwwalTokens.current
     val inputStreaming = isStreaming || streamingState.isActive()
@@ -264,7 +266,9 @@ fun ChatShell(
                         completionReplaceFrom = commandCompletionReplaceFrom,
                         agentName = activeAgentName,
                         sendCooldown = sendCooldown,
-                        textFieldState = composerTextFieldState
+                        textFieldState = composerTextFieldState,
+                        acceptsRichContent = acceptsRichContent,
+                        onRichContentAttachment = onRichContentAttachment
                     )
                 }
             },

@@ -112,4 +112,21 @@
     <string name="composer_link_url_error">Enter an http or https link</string>
     <string name="composer_link_insert">Insert</string>
     <string name="composer_link_cancel">Cancel</string>
+    <!-- T2-F4: rich content (keyboard images, paste, drag and drop) -->
+    <string name="rich_content_source_keyboard">Inserted from keyboard</string>
+    <string name="rich_content_source_clipboard">Pasted</string>
+    <string name="rich_content_source_drop">Dropped</string>
+    <string name="rich_content_default_name">keyboard-image</string>
+    <string name="composer_drop_placeholder">Drop image to attach</string>
+    <plurals name="rich_content_attached">
+        <item quantity="one">Image attached</item>
+        <item quantity="other">%1$d images attached</item>
+    </plurals>
+    <plurals name="rich_content_partial">
+        <item quantity="one">%1$d of %2$d image attached</item>
+        <item quantity="other">%1$d of %2$d images attached</item>
+    </plurals>
+    <string name="rich_content_error_too_large">Couldn\'t attach that image (larger than 10 MB)</string>
+    <string name="rich_content_error_unreadable">Couldn\'t attach that image (it couldn\'t be read)</string>
+    <string name="rich_content_error_not_image">Couldn\'t attach that (only images are supported)</string>
 </resources>

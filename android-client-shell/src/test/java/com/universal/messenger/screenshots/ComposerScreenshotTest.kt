@@ -84,4 +84,20 @@ class ComposerScreenshotTest {
         focusWithSelection()
         rule.saveScreenshot("composer-formatting-w320-font200")
     }
+
+    @Test fun dropHoverLight() {
+        show(dark = false) {
+            HermesInputBar(
+                placeholder = "Message Hermes…",
+                attachments = emptyList(),
+                onRemoveAttachment = {},
+                onSend = { _, _, _ -> },
+                agentName = "Hermes",
+                textFieldState = TextFieldState(),
+                acceptsRichContent = true,
+                dragHoverPreview = true
+            )
+        }
+        rule.saveScreenshot("composer-drop-hover-light")
+    }
 }

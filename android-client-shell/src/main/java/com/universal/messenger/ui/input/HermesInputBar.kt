@@ -82,7 +82,17 @@ import com.universal.messenger.R
 import com.universal.messenger.ui.chat.ChatTestTags
 import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.LocalAwwalTokens
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.platform.LocalResources
+import android.content.res.Resources
+import com.universal.messenger.attachments.RichContentImporter
+import com.universal.messenger.attachments.RichContentResult
 
 @Immutable
 data class ComposerActionsUiState(
@@ -113,7 +123,7 @@ internal fun messageComposerChrome(): MessageComposerChrome = MessageComposerChr
     sendUsesInkPrimary = false
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HermesInputBar(
     placeholder: String,
@@ -133,7 +143,10 @@ fun HermesInputBar(
     onVoiceMockClick: (() -> Unit)? = null,
     agentName: String = "connected agent",
     sendCooldown: SendCooldownUi? = null,
-    textFieldState: TextFieldState = rememberComposerTextFieldState(draftKey, text, onTextChange)
+    textFieldState: TextFieldState = rememberComposerTextFieldState(draftKey, text, onTextChange),
+    acceptsRichContent: Boolean = false,
+    onRichContentAttachment: (InputAttachment) -> Unit = {},
+    dragHoverPreview: Boolean = false
 ) {
     val tokens = LocalAwwalTokens.current
     val chrome = messageComposerChrome()
@@ -210,6 +223,28 @@ fun HermesInputBar(
         }
     }
     val showFormattingToolbar = composerFocused && composerEnabled
+
+    // T2-F4: rich content is only receivable while the attachment gate is on and the composer is
+    // enabled; otherwise no contentReceiver is attached and the IME is offered no MIME types.
+    val receivesRichContent = acceptsRichContent && composerEnabled
+    val appContext = LocalContext.current.applicationContext
+    val richContentImporter = remember(appContext) { RichContentImporter(appContext) }
+    var dragHover by remember { mutableStateOf(false) }
+    var richContentReport by remember { mutableStateOf<RichContentReport?>(null) }
+    val contentReceiver = rememberComposerContentReceiver(
+        importer = richContentImporter,
+        onAttachment = onRichContentAttachment,
+        onReport = { richContentReport = it },
+        onDragHover = { dragHover = it }
+    )
+    val showDropHover = (dragHover && receivesRichContent) || dragHoverPreview
+    LaunchedEffect(receivesRichContent) { if (!receivesRichContent) dragHover = false }
+    LaunchedEffect(richContentReport) {
+        if (richContentReport != null) {
+            delay(RichContentStatusMillis)
+            richContentReport = null
+        }
+    }
 
     Column(
         modifier = modifier
@@ -305,12 +340,28 @@ fun HermesInputBar(
                 enabled = composerEnabled,
                 inputTransformation = InputTransformation.maxLength(ComposerMaxLength),
                 lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 4),
-                placeholder = { Text(if (isStreaming) "Draft your next message…" else placeholder) },
+                placeholder = {
+                    Text(
+                        when {
+                            showDropHover -> stringResource(R.string.composer_drop_placeholder)
+                            isStreaming -> "Draft your next message…"
+                            else -> placeholder
+                        }
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = chrome.textFieldMinHeightDp.dp)
                     .focusRequester(focusRequester)
                     .onFocusChanged { composerFocused = it.isFocused }
+                    .semantics { this[RichContentEnabledKey] = receivesRichContent }
+                    .then(
+                        if (receivesRichContent) {
+                            Modifier.contentReceiver(contentReceiver)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .testTag(ChatTestTags.ComposerField),
                 shape = MaterialTheme.shapes.extraLarge,
                 keyboardOptions = KeyboardOptions(
@@ -403,8 +454,16 @@ fun HermesInputBar(
                 }
                 },
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = if (showDropHover) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    unfocusedContainerColor = if (showDropHover) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
@@ -441,6 +500,15 @@ fun HermesInputBar(
                     )
                 }
             }
+        }
+        richContentReport?.let { report ->
+            RichContentStatus(
+                report = report,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp)
+                    .padding(horizontal = tokens.spacing.md)
+            )
         }
         SendCooldownNotice(
             cooldown = sendCooldown,
@@ -535,3 +603,38 @@ internal fun resolveSlashCommand(
             command.aliases.any { it.equals(token, ignoreCase = true) }
     }
 }
+
+private const val RichContentStatusMillis = 8_000L
+
+/** Text for a [RichContentReport]: success count, partial count, or the first failure reason. */
+internal fun richContentReportMessage(report: RichContentReport, resources: Resources): String = when {
+    report.attached == report.total ->
+        resources.getQuantityString(R.plurals.rich_content_attached, report.attached, report.attached)
+    report.attached > 0 -> resources.getQuantityString(
+        R.plurals.rich_content_partial,
+        report.total,
+        report.attached,
+        report.total
+    )
+    else -> when (report.firstRejection) {
+        RichContentResult.Reason.TooLarge -> resources.getString(R.string.rich_content_error_too_large)
+        RichContentResult.Reason.NotImage -> resources.getString(R.string.rich_content_error_not_image)
+        else -> resources.getString(R.string.rich_content_error_unreadable)
+    }
+}
+
+/** Polite live-region line for rich-content results (not used for drag-hover changes). */
+@Composable
+private fun RichContentStatus(report: RichContentReport, modifier: Modifier = Modifier) {
+    val failed = report.attached == 0
+    Text(
+        text = richContentReportMessage(report, LocalResources.current),
+        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag(RichContentStatusTestTag)
+    )
+}
+
+internal const val RichContentStatusTestTag = "composer_rich_content_status"

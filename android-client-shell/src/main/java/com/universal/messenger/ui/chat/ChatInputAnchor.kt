@@ -35,7 +35,9 @@ fun ChatInputAnchor(
     completionReplaceFrom: Int = 0,
     agentName: String = "connected agent",
     sendCooldown: SendCooldownUi? = null,
-    textFieldState: TextFieldState? = null
+    textFieldState: TextFieldState? = null,
+    acceptsRichContent: Boolean = false,
+    onRichContentAttachment: (InputAttachment) -> Unit = {}
 ) {
     HermesInputBar(
         placeholder = placeholder,
@@ -55,6 +57,8 @@ fun ChatInputAnchor(
         agentName = agentName,
         sendCooldown = sendCooldown,
         textFieldState = textFieldState ?: rememberComposerTextFieldState(draftKey, text, onTextChange),
+        acceptsRichContent = acceptsRichContent,
+        onRichContentAttachment = onRichContentAttachment,
         modifier = modifier
     )
 }
