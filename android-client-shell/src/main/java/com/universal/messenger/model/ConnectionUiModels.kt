@@ -3,6 +3,15 @@ package com.universal.messenger.model
 import androidx.compose.runtime.Immutable
 import com.universal.messenger.prefs.GatewayCooldown
 
+/** Transient live-stream state while an accepted answer reconnects (T6-F1). */
+@Immutable
+sealed interface LiveStreamConnectionUi {
+    data class Reconnecting(val attempt: Int, val maxAttempts: Int) : LiveStreamConnectionUi
+    data object WaitingForNetwork : LiveStreamConnectionUi
+    /** Shown for at most 2 s after the first frame of a resumed connection, then cleared. */
+    data object Resumed : LiveStreamConnectionUi
+}
+
 /** Connection banner shown on Home and in Chat (T6-F3). */
 @Immutable
 sealed interface ConnectionBannerUi {

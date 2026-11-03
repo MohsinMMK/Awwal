@@ -264,6 +264,7 @@ fun ChatIntegrationRoute(
         sendCooldown = uiState.sendCooldown,
         chatError = uiState.error,
         connectionBanner = uiState.connectionBanner,
+        liveStreamConnection = uiState.liveStreamConnection,
         onConnectionRetry = { onIntent(ChatIntent.RefreshGatewayConnectionStatus) },
         onConnectionReconnect = { onIntent(ChatIntent.ShowConnectionSettings) },
         noAgentSelectedState = shellState.noAgentSelectedState,

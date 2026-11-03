@@ -26,7 +26,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -195,6 +197,18 @@ class ChatViewModel(
         store = cooldownStore,
         scope = viewModelScope
     ) { cooldown -> _uiState.update { it.copy(sendCooldown = cooldown) } }
+
+    /** T6-F1: transient live-stream reconnect state for the run activity row. */
+    private val streamConnection by lazy {
+        StreamConnectionCoordinator(
+            scope = viewModelScope,
+            publish = { live -> _uiState.update { it.copy(liveStreamConnection = live) } },
+            onConnected = { connected ->
+                // T6-F2 proactive pacing from the chat response's RateLimit field.
+                sendCooldown.onChatResponseHeaders(connected.rateLimit, null)
+            }
+        )
+    }
 
     /** Remaining server-requested wait for the installed gateway, for WorkManager initial delay. */
     internal fun sendCooldownRemainingMillis(): Long = sendCooldown.remainingMillis()
@@ -2003,6 +2017,7 @@ class ChatViewModel(
             var upstreamRunId: String? = null
             var remoteAssistantMessageId: String? = null
             var terminalRunPhase: String? = null
+            var streamClientRequestId: String? = null
             var lastUiFlushAt = 0L
             var lastPersistenceFlushAt = 0L
             if (attachments.isNotEmpty() && prompt.isBlank()) {
@@ -2069,6 +2084,7 @@ class ChatViewModel(
                     val persistedDeliveryMessageId = requireNotNull(deliveryMessageId)
                     val persistedMessage = chatDao.getMessageById(persistedDeliveryMessageId, gatewayConfigId)
                         ?: error("Outgoing message was not persisted.")
+                    streamClientRequestId = persistedMessage.clientRequestId.takeIf { it.isNotBlank() }
                     val existingRun = chatDao.getAgentRunForMessage(persistedDeliveryMessageId, gatewayConfigId)
                     if (existingRun == null) {
                         val stableRunId = persistedMessage.clientRequestId.ifBlank { java.util.UUID.randomUUID().toString() }
@@ -2256,7 +2272,24 @@ class ChatViewModel(
             }
 
             try {
-                streamProcessor.streamAgentEvents(prompt, currentAgentId, currentSessionId).collect { frame ->
+                streamProcessor.streamAgentEventsResumable(
+                    prompt,
+                    currentAgentId,
+                    currentSessionId,
+                    clientRequestId = streamClientRequestId,
+                    connectivity = connectivityObserver
+                )
+                    .onEach { event ->
+                        if (streamingRunId != runId) return@onEach
+                        if (event is com.universal.messenger.network.GatewayStreamEvent.Frame) {
+                            streamConnection.onFrame(runId)
+                        } else {
+                            streamConnection.onEvent(runId, event)
+                        }
+                    }
+                    .filterIsInstance<com.universal.messenger.network.GatewayStreamEvent.Frame>()
+                    .map { it.frame }
+                    .collect { frame ->
                     when (frame.type) {
                         FrameType.TEXT_FRAME -> {
                             val textPayload = Json.decodeFromJsonElement<TextFramePayload>(frame.payload)
@@ -2630,13 +2663,36 @@ class ChatViewModel(
                 // requeue below still runs, so the message stays queued, not lost.
                 val httpFailure = if (acknowledgedRunId == null) GatewayHttpFailure.from(e) else null
                 val cooldownWaitMillis = httpFailure?.let { sendCooldown.onChatFailure(it) }
+                // T6-F1: same clientRequestId with a different prompt is never retried.
+                val requestConflict = httpFailure is GatewayHttpFailure.Other &&
+                    httpFailure.status == 422 &&
+                    GatewayHttpFailure.errorCode(e) == GatewayHttpFailure.CLIENT_REQUEST_ID_CONFLICT
                 val failureMessage = when {
+                    requestConflict -> connectionMessages.clientRequestConflict()
                     cooldownWaitMillis == null -> "Network stream connection failed: ${e.message}"
                     httpFailure is GatewayHttpFailure.RateLimited ->
                         connectionMessages.sendRateLimited(cooldownWaitMillis)
                     else -> connectionMessages.sendUnavailable(cooldownWaitMillis)
                 }
-                if (acknowledgedRunId == null && messageId != null && claimUpdatedAt != null) {
+                if (requestConflict && messageId != null && claimUpdatedAt != null) {
+                    val failureTimestamp = System.currentTimeMillis()
+                    localRunId?.let { ledgerId ->
+                        chatDao.markAgentRunTerminal(
+                            localRunId = ledgerId,
+                            phase = "FAILED",
+                            partialResponse = streamBuffer.toString().trim(),
+                            terminalError = failureMessage,
+                            timestamp = failureTimestamp
+                        )
+                    }
+                    chatDao.updateMessageDeliveryStatus(
+                        messageId = messageId,
+                        gatewayConfigId = gatewayConfigId,
+                        status = "failed",
+                        timestamp = failureTimestamp
+                    )
+                    retryWorkCanceller?.invoke(messageId)
+                } else if (acknowledgedRunId == null && messageId != null && claimUpdatedAt != null) {
                     val failureTimestamp = System.currentTimeMillis()
                     val requeued = localRunId?.let { ledgerId ->
                         chatDao.failAgentRunAndRequeue(
@@ -2680,6 +2736,7 @@ class ChatViewModel(
                 if (acknowledgedRunId == null) return@launch
             } finally {
                 stopDeliveryHeartbeat()
+                streamConnection.clear(runId)
             }
 
             if (streamingRunId != runId) {
@@ -3059,6 +3116,7 @@ class ChatViewModel(
         val deliveryClaim = activeDeliveryClaim
         val runId = state.activeRunId
         val streamingJobToCancel = streamingJob
+        streamConnection.reset()
         streamingJobToCancel?.cancel()
         streamingJob = null
         val cancellationRunId = ++streamingRunId

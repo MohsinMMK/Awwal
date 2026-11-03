@@ -66,6 +66,17 @@ internal sealed interface GatewayHttpFailure {
             }
         }
 
+        /** Gateway JSON `code` of the error response attached to [error] (bounded read). */
+        suspend fun errorCode(error: Throwable): String? {
+            val response = responseOf(error) ?: return null
+            val body = runCatching { response.bodyAsText().take(MAX_BODY_CHARS) }.getOrNull() ?: return null
+            return runCatching {
+                (json.parseToJsonElement(body) as? JsonObject)?.get("code")?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+        }
+
+        const val CLIENT_REQUEST_ID_CONFLICT = "CLIENT_REQUEST_ID_CONFLICT"
+
         /** HTTP response attached to [error] or one of its causes, if any. */
         fun responseOf(error: Throwable): HttpResponse? {
             var current: Throwable? = error

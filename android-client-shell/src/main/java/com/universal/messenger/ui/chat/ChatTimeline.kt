@@ -49,6 +49,7 @@ fun ChatTimeline(
     connectionBanner: ConnectionBannerUi = ConnectionBannerUi.Hidden,
     onConnectionRetry: () -> Unit = {},
     onConnectionReconnect: () -> Unit = {},
+    liveStreamConnection: com.universal.messenger.model.LiveStreamConnectionUi? = null,
     noAgentSelectedState: NoAgentSelectedState? = null,
     onChooseAgent: () -> Unit = {},
     onSuggestionClick: (String) -> Unit = {},
@@ -157,7 +158,8 @@ fun ChatTimeline(
                                 },
                                 onCheckRun = onCheckRun?.let { check ->
                                     { check(item.activity.messageId) }
-                                }
+                                },
+                                liveConnection = liveStreamConnection
                             )
                             is ChatTimelineItem.SduiCard -> GenerativeUiRenderer(
                                 schema = item.schema,

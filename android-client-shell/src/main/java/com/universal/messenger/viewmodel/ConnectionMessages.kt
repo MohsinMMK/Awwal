@@ -21,6 +21,9 @@ interface ConnectionMessages {
     /** A background GET hit a limit longer than the automatic retry window. */
     fun backgroundRateLimited(waitMillis: Long?): String
 
+    /** T1 `422 CLIENT_REQUEST_ID_CONFLICT`: the stored message no longer matches its key. */
+    fun clientRequestConflict(): String
+
     object English : ConnectionMessages {
         override fun sendCooldownGate(remainingMillis: Long) =
             "Please wait ${formatCountdown(remainingMillis, "s")} before sending."
@@ -33,6 +36,7 @@ interface ConnectionMessages {
         } else {
             "Too many requests. Try again in ${formatApproximateWait(waitMillis, "s", "min")}."
         }
+        override fun clientRequestConflict() = "This message changed. Send it again."
     }
 }
 
@@ -55,6 +59,7 @@ class AndroidConnectionMessages(context: Context) : ConnectionMessages {
             formatApproximateWait(waitMillis, secondsUnit, minutesUnit)
         )
     }
+    override fun clientRequestConflict(): String = resources.getString(R.string.stream_client_request_conflict)
 }
 
 /** `m:ss` at or above one minute, otherwise `N s` (rounded up so 0.4 s still reads "1 s"). */

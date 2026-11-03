@@ -139,7 +139,9 @@ data class ChatUiState(
     val sendCooldown: com.universal.messenger.model.SendCooldownUi? = null,
     /** T6-F3: connection banner for Home and Chat. */
     val connectionBanner: com.universal.messenger.model.ConnectionBannerUi =
-        com.universal.messenger.model.ConnectionBannerUi.Hidden
+        com.universal.messenger.model.ConnectionBannerUi.Hidden,
+    /** T6-F1: transient live-stream reconnect state; null when connected normally. */
+    val liveStreamConnection: com.universal.messenger.model.LiveStreamConnectionUi? = null
 ) {
     val chatStreamState: ChatStreamState
         get() = ChatStreamState(

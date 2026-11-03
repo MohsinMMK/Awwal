@@ -19,6 +19,7 @@ import io.ktor.sse.ServerSentEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -292,15 +293,11 @@ class StreamProcessor(
         url: String,
         agentId: String,
         sessionId: String
-    ) -> StreamSource = { streamClient, streamJson, streamUrl, streamAgentId, streamSessionId ->
-        GatewaySseStreamSource(
-            client = streamClient,
-            json = streamJson,
-            url = streamUrl,
-            agentId = streamAgentId,
-            sessionId = streamSessionId
-        )
-    }
+    ) -> StreamSource = DEFAULT_STREAM_SOURCE_FACTORY,
+    /** T6-F1 test seam: one SSE connection per call. Default: [KtorSseConnector] on [streamClient]. */
+    private val resumableConnectorFactory: (
+        (url: String, configure: HttpRequestBuilder.() -> Unit) -> SseConnector
+    )? = null
 ) {
     private var gatewayUrl: String = gatewayUrl
     private var agentsUrl: String = agentsUrl
@@ -414,6 +411,36 @@ class StreamProcessor(
     /** Streams agent frames from the selected connected gateway agent. */
     fun streamAgentEvents(prompt: String, agentId: String = "hermes", sessionId: String = "default"): Flow<AgentFrame> {
         return streamSourceFactory(streamClient, json, gatewayUrl, agentId, sessionId).stream(prompt)
+    }
+
+    /**
+     * T6-F1 resumable stream: frames plus connection lifecycle. Resume (Last-Event-ID) is enabled
+     * only when the message carries a `clientRequestId`, so a reconnect can never submit twice.
+     * A custom legacy [streamSourceFactory] (tests) is wrapped without resume.
+     */
+    fun streamAgentEventsResumable(
+        prompt: String,
+        agentId: String = "hermes",
+        sessionId: String = "default",
+        clientRequestId: String?,
+        connectivity: ConnectivityObserver = ConnectivityObserver.AlwaysOnline
+    ): Flow<GatewayStreamEvent> {
+        if (resumableConnectorFactory == null && streamSourceFactory !== DEFAULT_STREAM_SOURCE_FACTORY) {
+            return streamAgentEvents(prompt, agentId, sessionId).map { GatewayStreamEvent.Frame(it, null) }
+        }
+        val wireId = ClientRequestIds.forWire(clientRequestId)
+        val url = gatewayUrl
+        val configure: HttpRequestBuilder.() -> Unit = {
+            applyChatStreamRequest(json, agentId, sessionId, prompt, wireId)
+        }
+        val connector = resumableConnectorFactory?.invoke(url, configure)
+            ?: KtorSseConnector(streamClient, url, configure = configure)
+        return ResumableGatewayStreamSource(
+            connector = connector,
+            json = json,
+            resumeEnabled = wireId != null,
+            connectivity = connectivity
+        ).events()
     }
 
     suspend fun getAgentRunStatus(runId: String, agentId: String = "hermes"): AgentRunStatusDto {
@@ -705,6 +732,16 @@ class StreamProcessor(
     }
 
     companion object {
+        private val DEFAULT_STREAM_SOURCE_FACTORY: (HttpClient, Json, String, String, String) -> StreamSource =
+            { streamClient, streamJson, streamUrl, streamAgentId, streamSessionId ->
+                GatewaySseStreamSource(
+                    client = streamClient,
+                    json = streamJson,
+                    url = streamUrl,
+                    agentId = streamAgentId,
+                    sessionId = streamSessionId
+                )
+            }
         private const val DEFAULT_GATEWAY_BASE_URL = "http://10.0.2.2:3000"
         private const val DEFAULT_GATEWAY_STREAM_URL = "$DEFAULT_GATEWAY_BASE_URL/api/chat/stream"
         private const val DEFAULT_GATEWAY_ACTION_URL = "$DEFAULT_GATEWAY_BASE_URL/api/chat/action"
@@ -759,7 +796,8 @@ internal fun HttpRequestBuilder.applyChatStreamRequest(
     json: Json,
     agentId: String,
     sessionId: String,
-    prompt: String
+    prompt: String,
+    clientRequestId: String? = null
 ) {
     method = HttpMethod.Post
     setBody(
@@ -770,6 +808,8 @@ internal fun HttpRequestBuilder.applyChatStreamRequest(
                     put("agentId", agentId)
                     put("sessionId", sessionId)
                     put("prompt", prompt)
+                    // T1 idempotency key; the resume body is byte-identical to the first one.
+                    clientRequestId?.let { put("clientRequestId", it) }
                 }
             ),
             contentType = ContentType.Application.Json

@@ -53,6 +53,17 @@ class GatewaySseStreamSourceTest {
     }
 
     @Test
+    fun chatStreamRequestCarriesClientRequestIdOnlyWhenGiven() {
+        fun bodyFor(clientRequestId: String?) = HttpRequestBuilder().apply {
+            url("https://gateway.example/api/chat/stream")
+            applyChatStreamRequest(json, "hermes", "session-1", "hi", clientRequestId)
+        }.let { json.parseToJsonElement((it.body as TextContent).text).jsonObject }
+
+        assertEquals("hermes_session-1_abc12345", bodyFor("hermes_session-1_abc12345")["clientRequestId"]?.jsonPrimitive?.content)
+        assertTrue(!bodyFor(null).containsKey("clientRequestId"))
+    }
+
+    @Test
     fun streamPropagatesGatewayFailureWithoutFabricatingFrames() = runTest {
         val client = HttpClient(MockEngine { error("gateway down") }) {
             install(SSE)

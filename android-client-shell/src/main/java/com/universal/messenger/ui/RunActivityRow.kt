@@ -39,6 +39,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.universal.messenger.R
+import com.universal.messenger.model.LiveStreamConnectionUi
 import com.universal.messenger.model.RunActivityUiState
 import com.universal.messenger.model.RunPhaseUi
 import com.universal.messenger.model.RunStepUi
@@ -48,8 +51,12 @@ import com.universal.messenger.ui.theme.AwwalConnectorPill
 import com.universal.messenger.ui.theme.LocalAwwalTokens
 import kotlinx.coroutines.delay
 
-internal fun runActivityA11yDescription(activity: RunActivityUiState, expanded: Boolean): String {
-    val phase = when (activity.phase) {
+internal fun runActivityA11yDescription(
+    activity: RunActivityUiState,
+    expanded: Boolean,
+    livePhaseLabel: String? = null
+): String {
+    val phase = livePhaseLabel ?: when (activity.phase) {
         RunPhaseUi.SUBMITTING -> "submitting"
         RunPhaseUi.RUNNING -> "running"
         RunPhaseUi.WAITING_APPROVAL -> "waiting for approval"
@@ -68,19 +75,30 @@ fun RunActivityRow(
     isPolling: Boolean,
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
-    onCheckRun: (() -> Unit)? = null
+    onCheckRun: (() -> Unit)? = null,
+    /** T6-F1 transient live-stream state; applies only while the run is in flight. */
+    liveConnection: LiveStreamConnectionUi? = null
 ) {
     var expanded by rememberSaveable(activity.stableId) { mutableStateOf(false) }
     LaunchedEffect(activity.phase) {
         if (activity.phase in TERMINAL_PHASES) expanded = false
     }
     val elapsed = rememberRunElapsed(activity)
+    val live = liveConnection?.takeIf { activity.phase in LIVE_PHASES }
     val headline = when {
+        live is LiveStreamConnectionUi.Reconnecting -> stringResource(R.string.run_live_reconnecting)
+        live == LiveStreamConnectionUi.WaitingForNetwork -> stringResource(R.string.run_live_waiting_network)
+        live == LiveStreamConnectionUi.Resumed -> stringResource(R.string.run_live_resumed)
         activity.phase == RunPhaseUi.COMPLETED -> "Completed in $elapsed"
         activity.phase == RunPhaseUi.RECONNECTING && !isPolling -> "Run still active on the VPS"
         else -> activity.headline
     }
-    val showLoader = runActivityShowsLoader(activity.phase, hasVisibleReply, isPolling)
+    val livePhaseLabel = when (live) {
+        is LiveStreamConnectionUi.Reconnecting -> stringResource(R.string.run_a11y_reconnecting_live)
+        LiveStreamConnectionUi.WaitingForNetwork -> stringResource(R.string.run_a11y_waiting_network)
+        else -> null
+    }
+    val showLoader = runActivityShowsLoader(activity.phase, hasVisibleReply, isPolling, live)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -90,14 +108,24 @@ fun RunActivityRow(
                 .testTag(ChatTestTags.ActivityRow)
                 .clickable(role = Role.Button) { expanded = !expanded }
                 .semantics(mergeDescendants = true) {
-                    stateDescription = runActivityA11yDescription(activity, expanded)
+                    stateDescription = runActivityA11yDescription(activity, expanded, livePhaseLabel)
                     if (activity.phase !in TERMINAL_PHASES) liveRegion = LiveRegionMode.Polite
                 }
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            RunStatusIndicator(activity.phase, showLoader)
+            if (live == LiveStreamConnectionUi.WaitingForNetwork) {
+                // Decorative: the headline carries the meaning.
+                Icon(
+                    imageVector = AwwalIcons.WifiOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                RunStatusIndicator(activity.phase, showLoader)
+            }
             Text(
                 text = headline,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -121,6 +149,29 @@ fun RunActivityRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
+        }
+        when (live) {
+            is LiveStreamConnectionUi.Reconnecting -> Text(
+                text = stringResource(R.string.run_live_reconnect_attempt, live.attempt, live.maxAttempts),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                // Announced once via stateDescription, not on every attempt.
+                modifier = Modifier
+                    .padding(start = 34.dp, end = 8.dp, bottom = 4.dp)
+                    .testTag(RunActivityTestTags.LiveAttempt)
+                    .clearAndSetSemantics { }
+            )
+            LiveStreamConnectionUi.WaitingForNetwork -> Text(
+                text = stringResource(R.string.run_live_waiting_network_detail),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 34.dp, end = 8.dp, bottom = 4.dp)
+            )
+            else -> Unit
         }
         if (activity.phase == RunPhaseUi.FAILED && onRetry != null) {
             Row(
@@ -266,9 +317,11 @@ internal fun formatElapsed(durationMillis: Long): String {
 internal fun runActivityShowsLoader(
     phase: RunPhaseUi,
     hasVisibleReply: Boolean,
-    isPolling: Boolean
+    isPolling: Boolean,
+    liveConnection: LiveStreamConnectionUi? = null
 ): Boolean =
-    (phase == RunPhaseUi.RECONNECTING && isPolling) ||
+    liveConnection is LiveStreamConnectionUi.Reconnecting ||
+        (phase == RunPhaseUi.RECONNECTING && isPolling) ||
         (phase in setOf(RunPhaseUi.SUBMITTING, RunPhaseUi.RUNNING) && !hasVisibleReply)
 
 private fun formatStepDuration(durationMillis: Long): String = when {
@@ -276,5 +329,11 @@ private fun formatStepDuration(durationMillis: Long): String = when {
     durationMillis >= 1_000 -> "${durationMillis / 1_000}.${(durationMillis % 1_000) / 100}s"
     else -> "${durationMillis}ms"
 }
+
+internal object RunActivityTestTags {
+    const val LiveAttempt = "run_activity_live_attempt"
+}
+
+private val LIVE_PHASES = setOf(RunPhaseUi.SUBMITTING, RunPhaseUi.RUNNING, RunPhaseUi.WAITING_APPROVAL)
 
 private val TERMINAL_PHASES = setOf(RunPhaseUi.COMPLETED, RunPhaseUi.FAILED, RunPhaseUi.STOPPED)

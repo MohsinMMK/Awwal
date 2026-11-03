@@ -89,4 +89,13 @@
     <string name="conn_needs_reconnect_detail">Sign in again or use local recovery to restore access to your gateway.</string>
     <string name="conn_action_retry">Retry</string>
     <string name="conn_action_reconnect">Reconnect</string>
+    <!-- T6-F1: resumable chat streaming -->
+    <string name="run_live_reconnecting">Reconnecting to live stream…</string>
+    <string name="run_live_reconnect_attempt">Attempt %1$d of %2$d</string>
+    <string name="run_live_waiting_network">Waiting for network…</string>
+    <string name="run_live_waiting_network_detail">Your answer will continue when you\'re back online.</string>
+    <string name="run_live_resumed">Back online, continuing</string>
+    <string name="run_a11y_reconnecting_live">reconnecting to live stream</string>
+    <string name="run_a11y_waiting_network">waiting for network</string>
+    <string name="stream_client_request_conflict">This message changed. Send it again.</string>
 </resources>

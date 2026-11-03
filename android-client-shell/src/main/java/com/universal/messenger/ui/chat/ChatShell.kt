@@ -81,6 +81,7 @@ fun ChatShell(
     connectionBanner: ConnectionBannerUi = ConnectionBannerUi.Hidden,
     onConnectionRetry: () -> Unit = {},
     onConnectionReconnect: () -> Unit = {},
+    liveStreamConnection: com.universal.messenger.model.LiveStreamConnectionUi? = null,
     noAgentSelectedState: NoAgentSelectedState? = null,
     onBackClick: () -> Unit = {},
     onAgentClick: () -> Unit = {},
@@ -287,6 +288,7 @@ fun ChatShell(
                         connectionBanner = connectionBanner,
                         onConnectionRetry = onConnectionRetry,
                         onConnectionReconnect = onConnectionReconnect,
+                        liveStreamConnection = liveStreamConnection,
                         noAgentSelectedState = noAgentSelectedState,
                         onChooseAgent = onAgentClick,
                         onSuggestionClick = { suggestion ->

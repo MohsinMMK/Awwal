@@ -10,6 +10,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.universal.messenger.model.ConnectionBannerUi
+import com.universal.messenger.model.LiveStreamConnectionUi
+import com.universal.messenger.model.RunActivityUiState
+import com.universal.messenger.model.RunPhaseUi
+import com.universal.messenger.ui.RunActivityRow
 import com.universal.messenger.ui.navigation.AwwalNavHost
 import com.universal.messenger.ui.states.ConnectionStatusBanner
 import com.universal.messenger.viewmodel.AwwalSetupState
@@ -116,5 +120,38 @@ class ConnectionStatesScreenshotTest {
         }
         rule.waitForIdle()
         rule.saveScreenshot("home-offline-light")
+    }
+
+    private val runningActivity = RunActivityUiState(
+        stableId = "run-1",
+        messageId = 1,
+        phase = RunPhaseUi.RUNNING,
+        headline = "Hermes is responding",
+        startedAt = System.currentTimeMillis() - 42_000L,
+        updatedAt = System.currentTimeMillis()
+    )
+
+    @Test fun runRowReconnectingLight() {
+        show(dark = false) {
+            RunActivityRow(
+                activity = runningActivity,
+                hasVisibleReply = true,
+                isPolling = false,
+                liveConnection = LiveStreamConnectionUi.Reconnecting(attempt = 2, maxAttempts = 6)
+            )
+        }
+        rule.saveScreenshot("run-row-reconnecting-light")
+    }
+
+    @Test fun runRowWaitingNetworkDark() {
+        show(dark = true) {
+            RunActivityRow(
+                activity = runningActivity,
+                hasVisibleReply = true,
+                isPolling = false,
+                liveConnection = LiveStreamConnectionUi.WaitingForNetwork
+            )
+        }
+        rule.saveScreenshot("run-row-waiting-network-dark")
     }
 }

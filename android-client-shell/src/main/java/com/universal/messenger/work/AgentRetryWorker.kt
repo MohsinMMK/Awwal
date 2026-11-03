@@ -25,7 +25,13 @@ import com.universal.messenger.model.upsertRunStep
 import com.universal.messenger.network.GatewayAuthProvider
 import com.universal.messenger.network.GatewayConnectionIdentity
 import com.universal.messenger.network.GatewayHttpClientFactory
+import com.universal.messenger.network.ConnectivityObserver
 import com.universal.messenger.network.GatewayHttpFailure
+import com.universal.messenger.network.GatewayStreamEvent
+import com.universal.messenger.R
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import com.universal.messenger.network.GatewayUrlPolicy
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.notifications.AwwalNotificationCenter
@@ -310,7 +316,35 @@ class AgentRetryWorker(
         }
         return try {
             if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimUpdatedAt)
-            streamProcessor.streamAgentEvents(prompt, message.agentId, message.sessionId).collect { frame ->
+            streamProcessor.streamAgentEventsResumable(
+                prompt,
+                message.agentId,
+                message.sessionId,
+                clientRequestId = message.clientRequestId,
+                connectivity = AwwalApplication.connectivityObserverOrNull(applicationContext)
+                    ?: ConnectivityObserver.AlwaysOnline
+            )
+                .onEach { event ->
+                    // T6-F1: surface live reconnects through the Room-backed run activity row.
+                    if (
+                        event is GatewayStreamEvent.Reconnecting ||
+                        event == GatewayStreamEvent.WaitingForNetwork
+                    ) {
+                        dao.updateAgentRunProgress(
+                            localRunId = localRunId,
+                            runId = upstreamRunId,
+                            phase = "RUNNING",
+                            currentActivity = applicationContext.getString(R.string.run_live_reconnecting),
+                            activityStepsJson = json.encodeToString(runSteps),
+                            partialResponse = streamBuffer.toString(),
+                            terminalError = null,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    }
+                }
+                .filterIsInstance<GatewayStreamEvent.Frame>()
+                .map { it.frame }
+                .collect { frame ->
                 when (frame.type) {
                     FrameType.TEXT_FRAME -> {
                         val payload = json.decodeFromJsonElement<TextFramePayload>(frame.payload)
@@ -532,6 +566,16 @@ class AgentRetryWorker(
                 )
             }
             val httpFailure = GatewayHttpFailure.from(error)
+            if (
+                httpFailure is GatewayHttpFailure.Other && httpFailure.status == 422 &&
+                GatewayHttpFailure.errorCode(error) == GatewayHttpFailure.CLIENT_REQUEST_ID_CONFLICT
+            ) {
+                // T1: same clientRequestId with a different prompt; never resend automatically.
+                val now = System.currentTimeMillis()
+                dao.markAgentRunTerminal(localRunId, "FAILED", streamBuffer.toString(), error.message, now)
+                dao.updateMessageDeliveryStatus(messageId, expectedConfigId, "failed", now)
+                return Result.success()
+            }
             val serverWaitMillis = when (httpFailure) {
                 is GatewayHttpFailure.RateLimited -> httpFailure.retryAfterMillis
                 is GatewayHttpFailure.Unavailable -> httpFailure.retryAfterMillis
