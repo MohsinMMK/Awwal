@@ -44,43 +44,74 @@ internal class ComposerEchoTracker(private val capacity: Int = 32) {
  * the official "Conforming approach" from
  * https://developer.android.com/develop/ui/compose/text/migrate-state-based :
  *
- * - **Outbound:** every buffer change is published through `snapshotFlow { state.text }` to
- *   [onTextChange] (→ `ChatIntent.UpdateComposerDraft`).
+ * - **Outbound:** every user/dictation buffer change is published through
+ *   `snapshotFlow { state.text }` to [onTextChange] (→ `ChatIntent.UpdateComposerDraft`).
  * - **Inbound:** an external [text] change (shared text, a draft restored from DataStore, a
  *   ViewModel clear) is applied with `setTextAndPlaceCursorAtEnd`, unless it is just the echo of
- *   a value this composer published (so typing never fights a lagging ViewModel value).
- *
- * The state is saved with `TextFieldState.Saver` per [draftKey], so text and selection survive
- * configuration changes and process death; DataStore stays the source of truth after restart.
+ *   a value this composer published (so typing never fights a lagging ViewModel value). Applied
+ *   inbound values are never published back: the ViewModel already holds them.
+ * - **Restore:** the state is saved with `TextFieldState.Saver` per [draftKey], so text and
+ *   selection survive configuration changes and process death. While [inboundReady] is false (the
+ *   ViewModel has not loaded its persisted drafts yet) inbound values are ignored; once it is
+ *   true, a restored non-empty buffer wins the first reconciliation and is published, instead of
+ *   being overwritten by an older or empty ViewModel value.
  */
 @Composable
 fun rememberComposerTextFieldState(
     draftKey: String,
     text: String,
-    onTextChange: (String) -> Unit
+    onTextChange: (String) -> Unit,
+    inboundReady: Boolean = true
 ): TextFieldState {
+    var createdNow = false
     val state = rememberSaveable(draftKey, saver = TextFieldState.Saver) {
+        createdNow = true
         TextFieldState(text.take(ComposerMaxLength))
     }
     val currentOnTextChange by rememberUpdatedState(onTextChange)
-    val echoes = remember(state) { ComposerEchoTracker() }
+    val sync = remember(state) {
+        ComposerSyncState(restoredBufferPending = !createdNow && state.text.isNotEmpty())
+    }
 
     LaunchedEffect(state, draftKey) {
         snapshotFlow { state.text.toString() }
             .drop(1)
             .collectLatest { value ->
-                echoes.recordPublished(value)
+                // The first emission after an inbound write is that write itself (or something
+                // newer, which clears the marker): never publish the ViewModel's own value back.
+                val inbound = sync.appliedInbound
+                sync.appliedInbound = null
+                if (value == inbound) return@collectLatest
+                sync.echoes.recordPublished(value)
                 currentOnTextChange(value)
             }
     }
-    LaunchedEffect(state, text) {
+    LaunchedEffect(state, text, inboundReady) {
+        if (!inboundReady) return@LaunchedEffect
         val current = state.text.toString()
         if (text == current) {
-            echoes.clear()
+            sync.echoes.clear()
+            sync.restoredBufferPending = false
             return@LaunchedEffect
         }
-        if (echoes.consumeEcho(text)) return@LaunchedEffect
-        state.setTextAndPlaceCursorAtEnd(text.take(ComposerMaxLength))
+        if (sync.restoredBufferPending) {
+            // Process death / recreation: the saved buffer is newer than the debounced DataStore
+            // copy (or the ViewModel has nothing), so publish it rather than overwrite it.
+            sync.restoredBufferPending = false
+            sync.echoes.recordPublished(current)
+            currentOnTextChange(current)
+            return@LaunchedEffect
+        }
+        if (sync.echoes.consumeEcho(text)) return@LaunchedEffect
+        val applied = text.take(ComposerMaxLength)
+        sync.appliedInbound = applied
+        state.setTextAndPlaceCursorAtEnd(applied)
     }
     return state
+}
+
+/** Per-[TextFieldState] bookkeeping for [rememberComposerTextFieldState]; main-thread only. */
+private class ComposerSyncState(var restoredBufferPending: Boolean) {
+    val echoes = ComposerEchoTracker()
+    var appliedInbound: String? = null
 }

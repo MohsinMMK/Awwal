@@ -111,10 +111,14 @@ only automatic path).
   formatting on SDK 36 and not on 32, Listening/level 0.5 for 4 dB/partial/Processing/Final, level
   throttling, error mapping + silent-mic hint, debounce, cancel + `isDestroyed`, on-device recogniser
   when preferred, default recogniser otherwise, blank final.
-- `src/test/java/com/universal/messenger/ui/voice/ComposerDictationTest.kt` (5, Robolectric Compose):
+- `src/test/java/com/universal/messenger/ui/voice/ComposerDictationTest.kt` (7, Robolectric Compose):
   granted tap streams partials into `TextFieldState` and commits the final at the caret;
   cancel-with-discard removes the partial; an error keeps the committed partial with the network
-  message; `startIfPermitted` needs an existing grant; recogniser destroyed on dispose.
+  message; `startIfPermitted` needs an existing grant; recogniser destroyed on dispose;
+  `deniedExplanationSurvivesRecreation` (`StateRestorationTester`: after a permission denial and
+  recreation, the mic is still "off" and the explanation text is still shown);
+  `draftSwitchRemovesPartialFromTheDraftBeingLeft` (a partial "there" is synced into draft A, the
+  draft key switches to B, and draft A is published back as "Hi" with no partial).
 - `src/test/java/com/universal/messenger/ui/input/HermesInputBarVoiceTest.kt` (6): mic hidden when
   unavailable; content and state descriptions; checked when listening; read-only field (no
   `SetText`); polite live region status; toolbar hidden while dictating.
@@ -146,6 +150,18 @@ only automatic path).
 - Server-side speech-to-text through Gateway/Hermes.
 
 ## Deviations from the spec
+
+- Review fix: session switch while listening. The partial was discarded from a buffer that was
+  already detached, because its `snapshotFlow` sync was cancelled when the draft key changed, so
+  the previous conversation's saved draft kept the partial. `DiscardDictationOnDraftSwitch`
+  (in `ComposerDictation.kt`) replaces the route's `LaunchedEffect(activeDraftKey)`. A
+  `DisposableEffect(draftKey, textFieldState)` captures the buffer and the `updateActiveDraft`
+  lambda of the draft being left. In `onDispose` it cancels with `discardPartial = true` and,
+  when the text changed, publishes the cleaned text for that draft, then stops speech. It also
+  runs when the chat leaves composition (navigating away while listening).
+- Review fix: the "microphone access is off" explanation is derived from the saveable
+  `permissionDenied` (`statusMessage ?: deniedText.takeIf { permissionDenied }`), so it survives
+  rotation and recreation together with the mic-off icon.
 
 - `DictationError` carries `@StringRes messageRes` instead of a literal `message`, so all copy
   lives in `strings.xml`. Codes outside 1–13 map to a separate `Unknown` entry with the generic

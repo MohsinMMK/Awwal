@@ -16,14 +16,23 @@ private val Context.awwalComposerDraftDataStore: DataStore<Preferences> by prefe
     name = "awwal_composer_drafts"
 )
 
-class ComposerDraftStore(private val context: Context) {
-    val drafts: Flow<Map<String, String>> = context.awwalComposerDraftDataStore.data.map { prefs ->
+/** Persistence seam for composer drafts (`ChatViewModel` depends on this, tests fake it). */
+interface ComposerDraftPersistence {
+    /** Every persisted draft keyed by `agentId:sessionId`; emits after the first read. */
+    val drafts: Flow<Map<String, String>>
+
+    /** Replaces the whole persisted map (an empty map removes it). */
+    suspend fun save(drafts: Map<String, String>)
+}
+
+class ComposerDraftStore(private val context: Context) : ComposerDraftPersistence {
+    override val drafts: Flow<Map<String, String>> = context.awwalComposerDraftDataStore.data.map { prefs ->
         prefs[DRAFTS_JSON]?.let { encoded ->
             runCatching { JSON.decodeFromString(SERIALIZER, encoded) }.getOrNull()
         }.orEmpty()
     }
 
-    suspend fun save(drafts: Map<String, String>) {
+    override suspend fun save(drafts: Map<String, String>) {
         val bounded = drafts.entries.toList().takeLast(MAX_DRAFTS).associate { (key, value) ->
             key.take(MAX_KEY_LENGTH) to value.take(MAX_DRAFT_LENGTH)
         }

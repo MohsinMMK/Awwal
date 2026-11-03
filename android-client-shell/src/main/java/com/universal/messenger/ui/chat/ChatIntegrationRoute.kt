@@ -44,6 +44,7 @@ import com.universal.messenger.db.AgentSessionEntity
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
+import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.isActive
 import com.universal.messenger.model.sessionSourceLabel
 import com.universal.messenger.ui.input.rememberComposerTextFieldState
@@ -57,6 +58,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.flow.drop
+import com.universal.messenger.ui.voice.DiscardDictationOnDraftSwitch
 import com.universal.messenger.ui.voice.rememberComposerDictation
 import com.universal.messenger.prefs.VoicePreferences
 import com.universal.messenger.prefs.VoiceSettings
@@ -235,7 +237,8 @@ fun ChatIntegrationRoute(
     val composerState = rememberComposerTextFieldState(
         draftKey = activeDraftKey,
         text = uiState.composerDrafts[activeDraftKey].orEmpty(),
-        onTextChange = updateActiveDraft
+        onTextChange = updateActiveDraft,
+        inboundReady = uiState.composerDraftsLoaded
     )
     val composerEnabled = shellState.noAgentSelectedState == null
     val localAttachmentsRef = rememberUpdatedState(localAttachments)
@@ -261,20 +264,27 @@ fun ChatIntegrationRoute(
         latestAgentIndex = uiState.messages.indexOfLast { it is ChatMessage.AgentText },
         dictation = dictation,
         composerState = composerState,
-        // Mirrors HermesInputBar's canSubmit (text is checked by the voice mode itself).
+        // Mirrors HermesInputBar's canSubmit plus the update gate (text is checked by voice mode).
         canSubmit = {
-            composerEnabled &&
-                !uiState.streamingState.isActive() &&
-                uiState.sendCooldown == null &&
-                localAttachmentsRef.value.isEmpty()
+            voiceAutoSendAllowed(
+                composerEnabled = composerEnabled,
+                streamingState = uiState.streamingState,
+                cooldownActive = uiState.sendCooldown != null,
+                hasAttachments = localAttachmentsRef.value.isNotEmpty(),
+                newRunsBlocked = newRunsBlocked
+            )
         },
         onAutoSend = { text -> autoSendRef.value(text) }
     )
-    LaunchedEffect(activeDraftKey) {
-        // Agent/session switch: stop listening, drop the uncommitted partial and stop speech.
-        dictation.cancel(discardPartial = true)
-        voiceMode.stop()
-    }
+    // Agent/session switch: stop listening, drop the uncommitted partial from the draft being left
+    // (republished for that draft) and stop speech.
+    DiscardDictationOnDraftSwitch(
+        draftKey = activeDraftKey,
+        dictation = dictation,
+        textFieldState = composerState,
+        publishDraft = updateActiveDraft,
+        onSwitch = voiceMode::stop
+    )
     LaunchedEffect(composerState) {
         // Typing in the composer stops speech (dictation never runs while speech plays).
         snapshotFlow { composerState.text.toString() }.drop(1).collect { voiceMode.stop() }
@@ -964,3 +974,20 @@ private fun AgentEntity.dynamicSubtitle(): String {
         }
     return capabilitySummary.ifBlank { "Connected through gateway" }
 }
+
+/**
+ * Whether hands-free dictation may be sent automatically (T2-F2). It mirrors the composer's own
+ * submit gate and also respects the update gate: when an update blocks new runs, `MainActivity`
+ * would drop the send, so the dictated text must stay in the composer instead of being cleared.
+ */
+internal fun voiceAutoSendAllowed(
+    composerEnabled: Boolean,
+    streamingState: StreamingState,
+    cooldownActive: Boolean,
+    hasAttachments: Boolean,
+    newRunsBlocked: Boolean
+): Boolean = composerEnabled &&
+    !streamingState.isActive() &&
+    !cooldownActive &&
+    !hasAttachments &&
+    !newRunsBlocked

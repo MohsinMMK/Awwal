@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -72,6 +73,14 @@ fun MessageContextMenuHost(
     fun toggleReadAloud() {
         if (isSpeaking) onStopReading?.invoke() else onReadAloud?.invoke(message)
     }
+    // Any touch stops speech (ChatShell observes touch-down in the Initial pass), so by the time a
+    // long-press opens the menu, this bubble is no longer speaking. Capture the state at press
+    // start (still the last composed value while the down event is dispatched) so the touch menu
+    // still offers "Stop reading" for the bubble that was speaking.
+    val currentIsSpeaking by rememberUpdatedState(isSpeaking)
+    var speakingAtPress by remember(message.id) { mutableStateOf(false) }
+    var menuForSpeaking by remember(message.id) { mutableStateOf(false) }
+    val menuReadAloudLabel = stringResource(if (menuForSpeaking) R.string.read_aloud_stop else R.string.read_aloud)
 
     if (confirmDelete && onDelete != null) {
         AlertDialog(
@@ -138,7 +147,13 @@ fun MessageContextMenuHost(
         modifier = modifier
             .semantics { customActions = accessibilityActions }
             .pointerInput(message.id) {
-                detectTapGestures(onLongPress = { menuOpen = true })
+                detectTapGestures(
+                    onPress = { speakingAtPress = currentIsSpeaking },
+                    onLongPress = {
+                        menuForSpeaking = speakingAtPress || currentIsSpeaking
+                        menuOpen = true
+                    }
+                )
             }
     ) {
         content()
@@ -154,11 +169,12 @@ fun MessageContextMenuHost(
             )
             if (canReadAloud) {
                 DropdownMenuItem(
-                    text = { Text(readAloudLabel) },
+                    text = { Text(menuReadAloudLabel) },
                     leadingIcon = { Icon(AwwalIcons.VolumeUp, contentDescription = null) },
                     onClick = {
                         menuOpen = false
-                        toggleReadAloud()
+                        // The press usually stopped speech already; Stop then stays stopped.
+                        if (menuForSpeaking) onStopReading?.invoke() else onReadAloud?.invoke(message)
                     }
                 )
             }

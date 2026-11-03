@@ -203,6 +203,12 @@ data class ChatUiState(
     /** T4-F2: Direct Share destination for the pending share; null opens a new Hermes chat. */
     val pendingShareTarget: ShareTarget? = null,
     val composerDrafts: Map<String, String> = emptyMap(),
+    /**
+     * T2-F3: false until the persisted drafts were read once from DataStore. The composer ignores
+     * inbound draft values until then, and draft persistence waits for it, so a restored buffer or
+     * an early save never overwrites drafts that have not loaded yet.
+     */
+    val composerDraftsLoaded: Boolean = true,
     val initialContentLoaded: Boolean = false,
     val inboxSearchQuery: String = "",
     val activeRunId: String? = null,

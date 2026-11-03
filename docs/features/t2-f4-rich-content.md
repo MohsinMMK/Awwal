@@ -43,8 +43,13 @@ Flow:
    early). Keyboard grants come from `InputContentInfo.requestPermission()` and drag grants from
    `DragAndDropPermissionsCompat`, both handled by Compose and the platform.
 4. `RichContentImporter.import(uri, mimeHint, source)` on `Dispatchers.IO`:
-   `ContentResolver.getType(uri)` (falling back to the clip MIME type) must be `image/*`, then it
-   streams into `cacheDir/composer-rich-content/<uuid>.<ext>`, counting bytes. Above
+   the URI must be `content://` and must not belong to one of this app's own providers
+   (`PackageManager.resolveContentProvider(authority, 0).packageName != packageName`); otherwise
+   it returns `Rejected(Unreadable)`. This blocks `file://` and other schemes, which this app would
+   otherwise open with its own UID (confused deputy: a clip from another app pointing at the Room
+   DB, DataStore or `shared_prefs`). `ContentResolver.getType(uri)` must then be non-null and
+   `image/*`, and the clip's MIME type, when present, must agree. The sender-controlled hint
+   alone is never trusted. Then it streams into `cacheDir/composer-rich-content/<uuid>.<ext>`, counting bytes. Above
    `MAX_BYTES = 10 MiB` it aborts and deletes the partial file. A `SecurityException` (grant
    revoked mid-copy) or `IOException` returns `Rejected(Unreadable)`.
 5. The result is `InputAttachment(id = "rich-<uuid>", displayName (OpenableColumns or
@@ -89,12 +94,18 @@ No user setting. The gate is `acceptsRichContent = canPickPhoto` in `ChatIntegra
 
 ## Tests
 
-- `src/test/java/com/universal/messenger/attachments/RichContentImporterTest.kt` (7, Robolectric):
+- `src/test/java/com/universal/messenger/attachments/RichContentImporterTest.kt` (10, Robolectric):
   PNG via `ShadowContentResolver.registerInputStreamSupplier` lands in
   `cacheDir/composer-rich-content` with the right `InputAttachment` fields; a 10 MiB + 1 byte
   stream returns `Rejected(TooLarge)` and leaves no file; `text/plain` returns `NotImage`; a
   revoked grant mid-copy returns `Unreadable` with no file left; `delete` refuses forged,
-  traversal and non-rich attachments; `clearAll`; extension fallback.
+  traversal and non-rich attachments; `clearAll`; extension fallback. Security cases:
+  `rejectsFileUriIntoPrivateStorage` (`file://…/files/secret.db` with hint `image/png` →
+  `Unreadable`, nothing copied); `rejectsThisAppsOwnProviderAuthority` (provider registered with
+  `ShadowPackageManager.addOrUpdateProvider` for this package → `Unreadable`);
+  `clipMimeHintAloneIsNotEnough` (no provider type → `NotImage`). The tests register small
+  `ContentProvider`s through `ShadowContentResolver.registerProviderInternal`, so `getType`
+  answers as a real provider would.
 - `src/test/java/com/universal/messenger/ui/input/ComposerContentReceiverTest.kt` (7, Robolectric):
   `selectImageUris` keeps only the image URI of a `image/png` + `text/plain` clip and ignores
   text-only clips; `RichContentEnabledKey` is false with the gate off or the composer disabled and
@@ -124,6 +135,13 @@ pure helpers plus the semantics flag. End-to-end delivery is device-only (below)
 - The `TransferableContent` listener path needs a real keyboard, clipboard and drag session (device only).
 
 ## Deviations from the spec
+
+- Review fix (security): only `content://` URIs of another app's provider are imported, and
+  `ContentResolver.getType` is required (no fallback to the clip MIME type). This is stricter than
+  the original implementation and matches the spec's "validate MIME from ClipDescription and from
+  ContentResolver.getType". A provider that does not implement `getType` cannot supply rich
+  content (`NotImage`). Keyboards, clipboards and file managers (FileProvider, MediaStore) do
+  implement it.
 
 - `RichContentSource` carries `@StringRes labelRes` (resolved by the importer) instead of a
   hard-coded `label` string, so the labels live in `strings.xml`.

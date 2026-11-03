@@ -154,4 +154,26 @@ class SpeechPlaybackControllerTest {
         assertTrue(ttsShadow().isShutdown)
         assertEquals(PlaybackState.Unavailable(PlaybackState.Unavailable.Reason.Engine), controller.state.value)
     }
+
+    @Test
+    fun midQueueChunkErrorFlushesQueueAndAbandonsFocus() = runTest(UnconfinedTestDispatcher()) {
+        init()
+        val completed = mutableListOf<String>()
+        val job = launch { controller.completed.toList(completed) }
+        val sentence = "This sentence is exactly long enough to need chunking soon. "
+        val text = sentence.repeat(TextToSpeech.getMaxSpeechInputLength() / sentence.length + 2).trim()
+        assertTrue(controller.speak("long", text))
+        assertTrue(ttsShadow().spokenTextList.size >= 2)
+        assertFalse(ttsShadow().isStopped)
+
+        // The engine reports a synthesis error on chunk 0 (first speak → generation 1).
+        ttsShadow().utteranceProgressListener.onError("long#1#0", TextToSpeech.ERROR_SYNTHESIS)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("remaining chunks are flushed", ttsShadow().isStopped)
+        assertSame(controller.focusRequest, shadowOf(audioManager).lastAbandonedAudioFocusRequest)
+        assertEquals(PlaybackState.Ready, controller.state.value)
+        assertTrue(completed.isEmpty())
+        job.cancel()
+    }
 }

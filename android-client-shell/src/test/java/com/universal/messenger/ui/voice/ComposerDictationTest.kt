@@ -11,9 +11,14 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.universal.messenger.R
+import com.universal.messenger.ui.input.rememberComposerTextFieldState
 import com.universal.messenger.voice.DictationAvailability
 import com.universal.messenger.voice.DictationPhase
 import org.junit.After
@@ -165,5 +170,62 @@ class ComposerDictationTest {
         show = false
         rule.waitForIdle()
         assertTrue(shadow.isDestroyed)
+    }
+
+    @Test
+    fun deniedExplanationSurvivesRecreation() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val tester = StateRestorationTester(rule)
+        var handle: ComposerDictationHandle? = null
+        val state = TextFieldState()
+        tester.setContent {
+            handle = rememberComposerDictation(textFieldState = state, preferOnDevice = false, enabled = true)
+        }
+        rule.runOnIdle { handle!!.onMicClick() }
+        rule.runOnIdle { latest().triggerOnError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) }
+        rule.waitForIdle()
+        val denied = app.getString(R.string.voice_permission_denied)
+        assertTrue(handle!!.uiState.permissionDenied)
+        assertEquals(denied, handle!!.uiState.statusMessage)
+
+        tester.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+
+        assertTrue(handle!!.uiState.permissionDenied)
+        assertEquals(denied, handle!!.uiState.statusMessage)
+    }
+
+    @Test
+    fun draftSwitchRemovesPartialFromTheDraftBeingLeft() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val drafts = mutableStateMapOf("hermes:a" to "Hi")
+        var key by mutableStateOf("hermes:a")
+        var stops = 0
+        lateinit var handle: ComposerDictationHandle
+        rule.setContent {
+            val publish = remember(key) {
+                val draftKey = key
+                { text: String -> drafts[draftKey] = text }
+            }
+            val state = rememberComposerTextFieldState(key, drafts[key].orEmpty(), publish)
+            handle = rememberComposerDictation(textFieldState = state, preferOnDevice = false, enabled = true)
+            DiscardDictationOnDraftSwitch(key, handle, state, publish, onSwitch = { stops++ })
+        }
+        rule.runOnIdle { handle.onMicClick() }
+        rule.runOnIdle {
+            latest().triggerOnReadyForSpeech(Bundle())
+            latest().triggerOnPartialResults(results("there"))
+        }
+        rule.waitForIdle()
+        // The partial is synced into the open conversation's draft while listening.
+        assertEquals("Hi there", drafts["hermes:a"])
+
+        key = "hermes:b"
+        rule.waitForIdle()
+
+        assertEquals("Hi", drafts["hermes:a"])
+        assertEquals(null, drafts["hermes:b"])
+        assertEquals(DictationPhase.Idle, handle.uiState.phase)
+        assertEquals(1, stops)
     }
 }

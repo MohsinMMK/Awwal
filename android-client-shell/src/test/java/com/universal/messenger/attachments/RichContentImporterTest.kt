@@ -1,6 +1,10 @@
 package com.universal.messenger.attachments
 
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
+import android.content.pm.ProviderInfo
+import android.database.Cursor
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36])
@@ -28,9 +33,21 @@ class RichContentImporterTest {
     private val directory = File(context.cacheDir, RichContentImporter.DIRECTORY_NAME)
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4)
 
+    /** Answers `getType` like a real provider; bytes come from registered stream suppliers. */
+    private class TypedProvider(private val type: String) : ContentProvider() {
+        override fun onCreate() = true
+        override fun getType(uri: Uri) = type
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+    }
+
     @Before
     fun clean() {
         directory.deleteRecursively()
+        ShadowContentResolver.registerProviderInternal("com.example.keyboard", TypedProvider("image/png"))
+        ShadowContentResolver.registerProviderInternal("com.example.notes", TypedProvider("text/plain"))
     }
 
     private fun register(uri: Uri, stream: () -> InputStream) {
@@ -77,6 +94,48 @@ class RichContentImporterTest {
         val result = importer.import(uri, "image/gif", RichContentSource.Clipboard)
 
         assertEquals(RichContentResult.Rejected(RichContentResult.Reason.TooLarge), result)
+        assertTrue(directory.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun rejectsFileUriIntoPrivateStorage() = runTest {
+        // A malicious clip pointing at this app's own private files must never be copied.
+        val secret = File(context.filesDir, "secret.db").apply { writeBytes(png) }
+        val result = importer.import(Uri.fromFile(secret), "image/png", RichContentSource.Clipboard)
+
+        assertEquals(RichContentResult.Rejected(RichContentResult.Reason.Unreadable), result)
+        assertTrue(directory.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun rejectsThisAppsOwnProviderAuthority() = runTest {
+        val authority = "${context.packageName}.files"
+        shadowOf(context.packageManager).addOrUpdateProvider(
+            ProviderInfo().apply {
+                this.authority = authority
+                packageName = context.packageName
+                name = "com.universal.messenger.InternalProvider"
+            }
+        )
+        ShadowContentResolver.registerProviderInternal(authority, TypedProvider("image/png"))
+        val uri = Uri.parse("content://$authority/private/avatar.png")
+        register(uri) { ByteArrayInputStream(png) }
+
+        val result = importer.import(uri, "image/png", RichContentSource.DragAndDrop)
+
+        assertEquals(RichContentResult.Rejected(RichContentResult.Reason.Unreadable), result)
+        assertTrue(directory.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun clipMimeHintAloneIsNotEnough() = runTest {
+        // No provider answers getType: the sender-controlled "image/png" hint must not be trusted.
+        val uri = Uri.parse("content://com.example.untyped/1")
+        register(uri) { ByteArrayInputStream(png) }
+
+        val result = importer.import(uri, "image/png", RichContentSource.Clipboard)
+
+        assertEquals(RichContentResult.Rejected(RichContentResult.Reason.NotImage), result)
         assertTrue(directory.listFiles().orEmpty().isEmpty())
     }
 

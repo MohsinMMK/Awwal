@@ -4,7 +4,10 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -72,8 +75,8 @@ class ComposerTextStateTest {
         owner.text = "Shared from another app"
         rule.waitForIdle()
         rule.onNodeWithText("Shared from another app").assertExists()
-        // The inbound write is published once (snapshotFlow) and not re-applied in a loop.
-        assertEquals(listOf("Shared from another app"), owner.published)
+        // The ViewModel already holds the inbound value: it is applied, never published back.
+        assertEquals(emptyList<String>(), owner.published)
     }
 
     @Test
@@ -131,5 +134,74 @@ class ComposerTextStateTest {
         rule.onNodeWithTag(ChatTestTags.ComposerField).performTextInput(" more")
         rule.waitForIdle()
         assertEquals("seeded more", state.text.toString())
+    }
+
+    /** Composes the hoisted state alone so restoration can be driven precisely. */
+    private fun setRestorableComposer(
+        tester: StateRestorationTester,
+        owner: FakeDraftOwner,
+        ready: () -> Boolean,
+        onState: (TextFieldState) -> Unit
+    ) {
+        tester.setContent {
+            onState(
+                rememberComposerTextFieldState(
+                    draftKey = "hermes:default",
+                    text = owner.text,
+                    onTextChange = owner::onTextChange,
+                    inboundReady = ready()
+                )
+            )
+        }
+    }
+
+    @Test
+    fun restoredBufferIsKeptAndNotPublishedUntilDraftsLoad() {
+        val tester = StateRestorationTester(rule)
+        val owner = FakeDraftOwner()
+        var ready by mutableStateOf(true)
+        lateinit var state: TextFieldState
+        setRestorableComposer(tester, owner, { ready }) { state = it }
+        rule.runOnIdle { state.setTextAndPlaceCursorAtEnd("hello") }
+        rule.waitForIdle()
+        assertEquals("hello", owner.text)
+
+        // Process death: the new ViewModel has not read DataStore yet, so its draft is "".
+        ready = false
+        rule.waitForIdle()
+        owner.text = ""
+        rule.waitForIdle()
+        owner.published.clear()
+        tester.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+
+        assertEquals("hello", state.text.toString())
+        assertEquals(TextRange(5), state.selection)
+        assertEquals(emptyList<String>(), owner.published)
+
+        // Drafts loaded with nothing for this conversation: the restored buffer wins and is saved.
+        ready = true
+        rule.waitForIdle()
+        assertEquals("hello", state.text.toString())
+        assertEquals(listOf("hello"), owner.published)
+        assertEquals("hello", owner.text)
+    }
+
+    @Test
+    fun freshBufferAppliesDraftOnceLoaded() {
+        val tester = StateRestorationTester(rule)
+        val owner = FakeDraftOwner()
+        var ready by mutableStateOf(false)
+        lateinit var state: TextFieldState
+        setRestorableComposer(tester, owner, { ready }) { state = it }
+        rule.waitForIdle()
+        owner.text = "persisted draft"
+        rule.waitForIdle()
+        assertEquals("", state.text.toString())
+
+        ready = true
+        rule.waitForIdle()
+        assertEquals("persisted draft", state.text.toString())
+        assertEquals(emptyList<String>(), owner.published)
     }
 }

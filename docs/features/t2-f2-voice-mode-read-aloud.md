@@ -60,8 +60,10 @@ Track: T2 composer and voice. Component: `android-client-shell/`.
   `GRANTED` → `FocusDenied`, nothing spoken) → `chunkForSpeech(text, getMaxSpeechInputLength())` →
   `speak(chunk, QUEUE_FLUSH | QUEUE_ADD, null, "$key#$generation#$i")`.
 - `UtteranceProgressListener` callbacks are posted to the main handler. `onDone` of the last
-  chunk abandons focus and emits `completed(key)`. `onError` / `onStop` abandon focus without
-  `completed`. Focus `LOSS`, `LOSS_TRANSIENT` or `LOSS_TRANSIENT_CAN_DUCK` → `stop()`, with no
+  chunk abandons focus and emits `completed(key)`. `onError` / `onStop` on *any* chunk first call
+  `tts.stop()`, which flushes the chunks still queued in the engine, and then abandon focus
+  without `completed`. A `tts.speak` that returns `ERROR` mid-queue does the same. No audio
+  keeps playing without focus or out of reach of Stop. Focus `LOSS`, `LOSS_TRANSIENT` or `LOSS_TRANSIENT_CAN_DUCK` → `stop()`, with no
   auto-resume.
 - `shutdown()` on dispose of the chat route. `stop()` on `ON_STOP`.
 
@@ -128,20 +130,29 @@ recognition. They are stored in `awwal_voice_settings.preferences_pb` and not ba
   (also code-only replies), link labels / bare URLs / autolinks, emphasis, inline code, heading,
   quote and list stripping, whitespace collapse, `chunkForSpeech` sentence / whitespace / hard
   splits and max-length invariants.
-- `src/test/java/com/universal/messenger/voice/SpeechPlaybackControllerTest.kt` (9, Robolectric
+- `src/test/java/com/universal/messenger/voice/SpeechPlaybackControllerTest.kt` (10, Robolectric
   `ShadowTextToSpeech` / `ShadowAudioManager`): unusable before init and `Unavailable` on
   failure; missing language; focus request (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`,
   `USAGE_ASSISTANT`, `CONTENT_TYPE_SPEECH`, pause-when-ducked, no delayed gain, same instance);
   spoken text and `QUEUE_FLUSH`; chunking with `QUEUE_ADD`; `FocusDenied` speaks nothing;
   `AUDIOFOCUS_LOSS_TRANSIENT` → stopped + same request abandoned; last `onDone` → abandon +
-  `completed`; stop emits nothing; `shutdown()` → `isShutdown`.
+  `completed`; stop emits nothing; `shutdown()` → `isShutdown`;
+  `midQueueChunkErrorFlushesQueueAndAbandonsFocus` (`onError` on chunk 0 of N → `isStopped`, same
+  request abandoned, `Ready`, nothing completed).
 - `src/test/java/com/universal/messenger/ui/voice/AutoReadTrackerTest.kt` (3): transition rules.
-- `src/test/java/com/universal/messenger/ui/voice/VoiceModeAutoReadTest.kt` (10, Robolectric
-  Compose): `Streaming → Done` spoken (sanitised); restore not spoken; session switch not spoken;
-  voice mode off not spoken; stop stops the engine; a touch on the timeline reports user
-  interaction; hands-free dictation auto-sent and cleared; **cooldown → nothing sent and text
-  kept** with "ready to send"; slash commands never auto-sent; auto-listen without permission
-  shows the hint.
+- `src/test/java/com/universal/messenger/ui/voice/VoiceModeAutoReadTest.kt` (14, Robolectric
+  Compose, NATIVE graphics): `Streaming → Done` spoken (sanitised); restore not spoken; session
+  switch not spoken; voice mode off not spoken; stop stops the engine. End to end with `ChatShell`
+  wired like the route (`onUserInteraction = voiceMode::stop`):
+  `touchOnTimelineStopsSpeechAndAbandonsFocus` (`readAloud` → speaking, then
+  `performTouchInput { down(center); up() }` → `isStopped`, the controller's own `focusRequest`
+  is abandoned, and `speakingKey == null`); `longPressOnSpeakingBubbleOffersStopReading`;
+  `longPressOnSilentBubbleOffersReadAloud`. Also: hands-free dictation auto-sent and cleared;
+  **cooldown → nothing sent and text kept** with "ready to send"; **update gate
+  (`newRunsBlocked`) → nothing sent and text kept**; `voiceAutoSendAllowed` gate table; slash
+  commands never auto-sent; auto-listen without permission shows the hint. To keep speech "in
+  progress", the tests detach the utterance listener after init, because Robolectric's TTS shadow
+  otherwise completes every utterance on the next looper idle.
 - `src/test/java/com/universal/messenger/ui/chat/MessageContextMenuReadAloudTest.kt` (4): assistant
   bubble exposes "Read aloud", speaking bubble "Stop reading", user bubble neither, and the action
   invokes the callback.
@@ -155,14 +166,16 @@ Run: `./gradlew testDebugUnitTest lintDebug assembleDebug compileDebugAndroidTes
 ## Manual verification (device)
 
 1. Long-press an agent reply → Read aloud: speech plays, music from another app pauses or
-   ducks, and the bar shows "Reading Hermes's reply". Stop ends it; long-press shows "Stop reading" while speaking.
+   ducks, and the bar shows "Reading Hermes's reply". Stop ends it. Long-pressing the bubble being
+   read stops speech (any touch does) and the menu offers "Stop reading".
 2. Chat options → Voice → Voice mode on; send a message: the reply is read when its stream
    completes. Reopening the chat does not read old replies.
 3. Touch the timeline, start typing, or press Home while speaking: speech stops immediately.
 4. Enable Listen after replies with the mic permission granted: dictation starts after the
    reply (status bar mic indicator on Android 12+). Without the permission, the hint appears once.
-5. Enable Send automatically: speak a sentence → it is sent. Say "slash reset" or dictate while a
-   T6 cooldown is active → the text stays in the composer.
+5. Enable Send automatically: speak a sentence → it is sent. Say "slash reset", or dictate while a
+   T6 cooldown is active or while a required app update blocks new runs → the text stays in the
+   composer.
 6. Receive a phone call while speaking: speech stops and does not resume.
 7. Remove TTS voice data for the device language: the Voice mode switch is disabled with the explanation.
 8. TalkBack: assistant bubbles list "Read aloud" in actions; the toggle rows read as one stop each.
@@ -196,9 +209,18 @@ Run: `./gradlew testDebugUnitTest lintDebug assembleDebug compileDebugAndroidTes
   container equals the bar's `secondaryContainer` and would be invisible.
 - Toggle rows add leading icons (`AwwalIconContainer`) and keep the same text colours when
   checked, so they match the other Chat options groups.
-- The "tap on timeline → stopped" test asserts that `ChatShell` reports the interaction, and a
-  separate test asserts that `stop()` stops the engine. Robolectric's TTS shadow completes speech
-  as soon as the looper idles, so one end-to-end tap test cannot catch speech in progress.
+- Long-press menu and "stop on any touch": `ChatShell` stops speech on the first touch-down, so a
+  long-press on the speaking bubble always stopped it before the menu opened, and the menu could
+  only say "Read aloud". `MessageContextMenuHost` now records the bubble's speaking state in
+  `detectTapGestures(onPress)`. While the down event is dispatched, that is still the last
+  composed value. The touch menu then shows "Stop reading" for the bubble that was speaking, and
+  choosing it keeps speech stopped. The touch has already stopped speech, as the
+  any-touch-stops rule requires. TalkBack custom actions still use the live `isSpeaking`.
+- Auto-send gate: `canSubmit` for voice mode is `voiceAutoSendAllowed(...)` in
+  `ChatIntegrationRoute`. Besides the composer gate (enabled, not streaming, no cooldown, no
+  attachments), it also requires `!newRunsBlocked`. When an update blocks new runs,
+  `MainActivity` drops `SendMessage`, so hands-free text now stays in the composer with "ready to
+  send" instead of being cleared and lost.
 - The "Listening…" text in the bar is not a live region (the composer status line already
   announces it), to avoid double announcements.
 

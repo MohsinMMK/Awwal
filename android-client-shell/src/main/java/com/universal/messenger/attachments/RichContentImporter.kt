@@ -1,5 +1,6 @@
 package com.universal.messenger.attachments
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -38,8 +39,10 @@ sealed interface RichContentResult {
  * drag-and-drop) into app-private cache files so the attachment outlives the temporary URI read
  * grant (https://developer.android.com/develop/ui/views/receive-rich-content).
  *
- * - Only `image/` content is accepted, checked against both `ContentResolver.getType` and the
- *   clip's MIME type; file names are never trusted.
+ * - Only `content://` URIs of another app's provider are read (never `file://`, other schemes or
+ *   this app's own authorities), and only `image/` content is accepted: `ContentResolver.getType`
+ *   must report `image/` and the clip's MIME type, when present, must agree; file names are
+ *   never trusted.
  * - Bytes are counted while streaming and the copy aborts above [MAX_BYTES]; the partial file is
  *   deleted (no reliance on `InputStream.available()`).
  * - Files live in `cacheDir/composer-rich-content/` (not backed up, evictable) and are deleted
@@ -57,6 +60,12 @@ class RichContentImporter(
         withContext(io) { importBlocking(uri, mimeHint, source) }
 
     private fun importBlocking(uri: Uri, mimeHint: String?, source: RichContentSource): RichContentResult {
+        // Confused-deputy guard: a pasted/dropped clip from another app may carry file:// or
+        // android.resource:// URIs, or content:// URIs of this app's own providers, which this app
+        // would open with its own UID. Only another app's content provider is accepted.
+        if (!isForeignContentUri(uri)) {
+            return RichContentResult.Rejected(RichContentResult.Reason.Unreadable)
+        }
         val resolver = appContext.contentResolver
         val resolvedType = try {
             resolver.getType(uri)
@@ -64,11 +73,14 @@ class RichContentImporter(
             return RichContentResult.Rejected(RichContentResult.Reason.Unreadable)
         } catch (_: IllegalArgumentException) {
             null
-        }
-        val mime = (resolvedType ?: mimeHint)?.lowercase(Locale.ROOT)
-        if (mime == null || !mime.startsWith("image/") || (resolvedType != null && !resolvedType.lowercase(Locale.ROOT).startsWith("image/"))) {
+        }?.lowercase(Locale.ROOT)
+        // Both the provider's type and the clip's MIME type must be image/*; the sender-controlled
+        // hint alone is never enough.
+        val hint = mimeHint?.lowercase(Locale.ROOT)
+        if (resolvedType == null || !resolvedType.startsWith("image/") || (hint != null && !hint.startsWith("image/"))) {
             return RichContentResult.Rejected(RichContentResult.Reason.NotImage)
         }
+        val mime = resolvedType
         val extension = extensionFor(mime)
         if (!directory.isDirectory && !directory.mkdirs()) {
             return RichContentResult.Rejected(RichContentResult.Reason.Unreadable)
@@ -126,6 +138,17 @@ class RichContentImporter(
                 mimeType = mime
             )
         )
+    }
+
+    private fun isForeignContentUri(uri: Uri): Boolean {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+        val authority = uri.authority?.takeIf { it.isNotBlank() } ?: return false
+        val owner = try {
+            appContext.packageManager.resolveContentProvider(authority, 0)?.packageName
+        } catch (_: RuntimeException) {
+            null
+        }
+        return owner != appContext.packageName
     }
 
     private fun queryDisplayName(uri: Uri): String? = try {

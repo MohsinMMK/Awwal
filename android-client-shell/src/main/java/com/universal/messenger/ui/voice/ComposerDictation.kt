@@ -316,7 +316,8 @@ fun rememberComposerDictation(
         phase = phase,
         level = level,
         permissionDenied = permissionDenied,
-        statusMessage = statusMessage
+        // statusMessage is not saveable; after recreation a restored denial still explains itself.
+        statusMessage = statusMessage ?: deniedText.takeIf { permissionDenied }
     )
 
     if (showRationale) {
@@ -338,4 +339,38 @@ fun rememberComposerDictation(
         )
     }
     return handle
+}
+
+/**
+ * Agent/session switch while listening (spec edge case "cancel, discard uncommitted partial").
+ * When [draftKey] changes, or the chat leaves composition, recognition is cancelled and the
+ * uncommitted partial is removed from the buffer being left. The cleaned text is then published
+ * explicitly through the [publishDraft] captured for that draft. By the time the switch is
+ * applied, that buffer's `snapshotFlow` sync has already been cancelled, so without this the
+ * partial would remain in the previous conversation's saved draft. [onSwitch] runs afterwards
+ * (it stops speech).
+ *
+ * Call it after [rememberComposerDictation] and `rememberVoiceMode`, so it is disposed before them.
+ */
+@Composable
+fun DiscardDictationOnDraftSwitch(
+    draftKey: String,
+    dictation: ComposerDictationHandle,
+    textFieldState: TextFieldState,
+    publishDraft: (String) -> Unit,
+    onSwitch: () -> Unit = {}
+) {
+    val currentOnSwitch by rememberUpdatedState(onSwitch)
+    DisposableEffect(draftKey, textFieldState) {
+        // Captured for this draft: after a switch these still point at the draft being left.
+        val buffer = textFieldState
+        val publish = publishDraft
+        onDispose {
+            val before = buffer.text.toString()
+            dictation.cancel(discardPartial = true)
+            val after = buffer.text.toString()
+            if (after != before) publish(after)
+            currentOnSwitch()
+        }
+    }
 }

@@ -17,13 +17,14 @@ import com.universal.messenger.network.HermesSessionDto
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.isStreamRequestAlreadyHandled
 import com.universal.messenger.prefs.GatewayPreferences
-import com.universal.messenger.prefs.ComposerDraftStore
+import com.universal.messenger.prefs.ComposerDraftPersistence
 import com.universal.messenger.prefs.GatewayCooldownSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -56,7 +57,7 @@ class ChatViewModel(
     private val retryWorkCanceller: (suspend (messageId: Int) -> Unit)? = null,
     private val onGatewayChanged: (suspend () -> Unit)? = null,
     private val deliveryNotifier: ((agentName: String, preview: String, queued: Boolean) -> Unit)? = null,
-    private val composerDraftStore: ComposerDraftStore? = null,
+    private val composerDraftStore: ComposerDraftPersistence? = null,
     private val newRunBlockReason: () -> String? = { null },
     private val closeNetworkClients: () -> Unit = {},
     cooldownStore: GatewayCooldownSource? = null,
@@ -313,12 +314,22 @@ class ChatViewModel(
             )
         }
         composerDraftStore?.let { store ->
+            _uiState.update { it.copy(composerDraftsLoaded = false) }
             viewModelScope.launch {
-                store.drafts.collectLatest { persisted ->
-                    _uiState.update { state ->
-                        state.copy(composerDrafts = persisted + state.composerDrafts)
+                store.drafts
+                    .catch { error ->
+                        // An unreadable store must not block drafts forever; start from memory.
+                        android.util.Log.w("ChatViewModel", "Composer drafts could not be read", error)
+                        _uiState.update { it.copy(composerDraftsLoaded = true) }
                     }
-                }
+                    .collectLatest { persisted ->
+                        _uiState.update { state ->
+                            state.copy(
+                                composerDrafts = persisted + state.composerDrafts,
+                                composerDraftsLoaded = true
+                            )
+                        }
+                    }
             }
         }
         gatewayPreferences?.let { preferences ->
@@ -2025,11 +2036,13 @@ class ChatViewModel(
             )
         }
         composerDraftStore?.let { store ->
-            val snapshot = _uiState.value.composerDrafts
             draftPersistenceJob?.cancel()
             draftPersistenceJob = viewModelScope.launch {
                 kotlinx.coroutines.delay(250)
-                store.save(snapshot)
+                // Never save before the persisted drafts were merged in: `save` replaces the whole
+                // map, so an early save would erase every other conversation's draft on disk.
+                _uiState.first { it.composerDraftsLoaded }
+                store.save(_uiState.value.composerDrafts)
             }
         }
         requestCommandCompletions(agentId, sessionId, text)

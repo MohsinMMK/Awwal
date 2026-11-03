@@ -159,6 +159,8 @@ class SpeechPlaybackController(
         chunks.forEachIndexed { index, chunk ->
             val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
             if (tts.speak(chunk, mode, null, prefix + index) == TextToSpeech.ERROR) {
+                // Earlier chunks are already queued: flush them so nothing plays without focus.
+                tts.stop()
                 finish(completedNormally = false)
                 return false
             }
@@ -186,6 +188,9 @@ class SpeechPlaybackController(
         val id = utteranceId ?: return
         if (!id.startsWith("$key#$generation#")) return
         if (completedNormally && id != lastUtteranceId) return
+        // An error/stop on any chunk ends the session: flush the chunks still queued in the
+        // engine before abandoning focus, so no audio keeps playing that Stop cannot reach.
+        if (!completedNormally) tts.stop()
         finish(completedNormally)
     }
 

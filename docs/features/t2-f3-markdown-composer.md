@@ -39,16 +39,28 @@ Track: T2 composer and voice. Component: `android-client-shell/`.
 ### Draft sync (Conforming approach)
 
 `ChatIntegrationRoute` creates
-`rememberComposerTextFieldState(activeDraftKey, uiState.composerDrafts[activeDraftKey], updateActiveDraft)`:
+`rememberComposerTextFieldState(activeDraftKey, uiState.composerDrafts[activeDraftKey], updateActiveDraft, inboundReady = uiState.composerDraftsLoaded)`:
 
 - `rememberSaveable(draftKey, saver = TextFieldState.Saver)` creates one buffer per
   agent/session draft (text + selection survive configuration change and process death).
-- **Outbound:** `snapshotFlow { state.text.toString() }.drop(1).collectLatest { onTextChange(it) }`
-  → `ChatIntent.UpdateComposerDraft` (ViewModel contract unchanged; `ComposerDraftStore` unchanged).
-- **Inbound:** when the `text` argument changes (shared text, draft restored from DataStore,
-  external clear), the field is updated with `setTextAndPlaceCursorAtEnd` unless the value is an
-  echo of something the composer published. Echoes are tracked in a small bounded FIFO
-  (`ComposerEchoTracker`) so a lagging ViewModel value never overwrites newer typing.
+- **Outbound:** `snapshotFlow { state.text.toString() }.drop(1).collectLatest { … }`
+  → `ChatIntent.UpdateComposerDraft`. The ViewModel contract is unchanged. A value the composer
+  just applied from the ViewModel (inbound) is skipped: the first emission after an inbound
+  `setTextAndPlaceCursorAtEnd` is compared with it and never published back.
+- **Inbound:** when the `text` argument changes (shared text, a draft restored from DataStore, an
+  external clear), the field is updated with `setTextAndPlaceCursorAtEnd`, unless the value echoes
+  something the composer published. Echoes are tracked in a small bounded FIFO
+  (`ComposerEchoTracker`), so a lagging ViewModel value never overwrites newer typing.
+- **Restore gate:** `ChatUiState.composerDraftsLoaded` is false from `ChatViewModel` init until
+  `ComposerDraftStore.drafts` first emits (or fails). While it is false, inbound values are
+  ignored. When a buffer was *restored* by the saver (not freshly created) and is non-empty, the
+  first reconciliation after the drafts load publishes the restored buffer instead of overwriting
+  it with the ViewModel value, which may be older or empty.
+- **Persistence gate:** `ChatViewModel.updateComposerDraft` debounces 250 ms, then waits for
+  `composerDraftsLoaded` and saves the *current* draft map. `ComposerDraftStore.save` replaces
+  the whole map, so an earlier save would erase every other conversation's persisted draft.
+  `ComposerDraftStore` now implements a small `ComposerDraftPersistence` interface, which is the
+  seam the ViewModel test fakes.
 
 `HermesInputBar` keeps its `text`/`onTextChange` parameters: when no `textFieldState` is passed it
 creates one with the same helper, so existing callers and tests keep working.
@@ -116,10 +128,16 @@ None. The toolbar is always available when the composer is focused and enabled.
   insert, wrap, unwrap, italic vs strong (`***x***`), code fence with embedded backtick, bullet
   toggle on/off with selection mapping, caret bullet, link `<>` destinations, label escaping,
   rejected schemes, no-op at max length, reversed selections.
-- `src/test/java/com/universal/messenger/ui/input/ComposerTextStateTest.kt` (6, Robolectric):
-  typing reaches `onTextChange`; external text updates the field without an echo loop; lagging
-  echoes do not overwrite newer typing; send clears and publishes `""`; `/help` auto-selects the
-  command chip; a hoisted state is used when provided.
+- `src/test/java/com/universal/messenger/ui/input/ComposerTextStateTest.kt` (8, Robolectric):
+  typing reaches `onTextChange`; external text updates the field and is *not* published back;
+  lagging echoes do not overwrite newer typing; send clears and publishes `""`; `/help`
+  auto-selects the command chip; a hoisted state is used when provided;
+  `restoredBufferIsKeptAndNotPublishedUntilDraftsLoad` (`StateRestorationTester`: "hello" is
+  restored while the ViewModel draft is `""` and not loaded. Text and selection are kept, nothing
+  is published, and once loaded "hello" is published); `freshBufferAppliesDraftOnceLoaded`.
+- `src/test/java/com/universal/messenger/viewmodel/ComposerDraftPersistenceViewModelTest.kt` (2):
+  a publish before DataStore emits saves nothing; once the drafts load, the merged map is saved,
+  and other conversations' drafts are never erased (including an early empty publish).
 - `src/test/java/com/universal/messenger/ui/input/HermesInputBarFormattingTest.kt` (5, Robolectric):
   toolbar hidden until focused and ordered above the field; hidden when disabled; Bold wraps
   `performTextInputSelection(TextRange(5,10))` and `stateDescription` flips; bullets; link dialog
@@ -169,6 +187,12 @@ Run: `./gradlew testDebugUnitTest lintDebug assembleDebug compileDebugAndroidTes
   `@Config(qualifiers = "w320dp-h640dp-xxhdpi")`.
 - Link destinations also use the `<…>` form when they contain parentheses, which CommonMark
   would otherwise treat as delimiters.
+- Review fix: process-death restore. The spec's "TextFieldState.Saver restores text+selection"
+  did not hold on its own: the new ViewModel's draft map is empty until DataStore emits, and the
+  inbound sync would overwrite the restored buffer with `""`, then persist an empty map.
+  `composerDraftsLoaded` and the restored-buffer rule above implement the spec's intent. Inbound
+  writes are no longer re-published, so the spec test "an inbound write must not re-invoke
+  onTextChange" now holds literally.
 
 ## Shared docs to update
 
