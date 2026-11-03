@@ -12,4 +12,5 @@ object ChatTestTags {
     const val ComposerField = "chat_composer_field"
     const val MicButton = "chat_mic_button"
     const val VoiceStatus = "chat_voice_status"
+    const val VoiceStatusBar = "chat_voice_status_bar"
 }

@@ -100,7 +100,10 @@ fun ChatBubble(
     modifier: Modifier = Modifier,
     onRetryMessage: ((Int) -> Unit)? = null,
     onDeleteMessage: ((Int) -> Unit)? = null,
-    onCopied: (() -> Unit)? = null
+    onCopied: (() -> Unit)? = null,
+    onReadAloud: ((ChatMessageUi) -> Unit)? = null,
+    speakingMessageId: String? = null,
+    onStopReading: (() -> Unit)? = null
 ) {
     val tokens = LocalAwwalTokens.current
     val isUser = message.author == ChatMessageAuthor.User
@@ -113,6 +116,9 @@ fun ChatBubble(
         onRetry = onRetryMessage,
         onDelete = onDeleteMessage,
         onCopied = onCopied,
+        onReadAloud = onReadAloud,
+        isSpeaking = speakingMessageId != null && speakingMessageId == message.id,
+        onStopReading = onStopReading,
         modifier = modifier.fillMaxWidth()
     ) {
     Row(

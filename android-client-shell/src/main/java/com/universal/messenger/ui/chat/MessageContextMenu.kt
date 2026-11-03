@@ -24,6 +24,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.stringResource
+import com.universal.messenger.R
+import com.universal.messenger.ui.theme.AwwalIcons
 
 @Composable
 fun MessageContextMenuHost(
@@ -32,6 +36,9 @@ fun MessageContextMenuHost(
     onDelete: ((Int) -> Unit)?,
     modifier: Modifier = Modifier,
     onCopied: (() -> Unit)? = null,
+    onReadAloud: ((ChatMessageUi) -> Unit)? = null,
+    isSpeaking: Boolean = false,
+    onStopReading: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     if (message.isStreaming) {
@@ -46,6 +53,11 @@ fun MessageContextMenuHost(
         message.messageId > 0 &&
         message.deliveryStatus in setOf("failed", "queued")
     val canDelete = message.messageId > 0
+    val canReadAloud = message.author == ChatMessageAuthor.Assistant && onReadAloud != null
+    val readAloudLabel = stringResource(if (isSpeaking) R.string.read_aloud_stop else R.string.read_aloud)
+    fun toggleReadAloud() {
+        if (isSpeaking) onStopReading?.invoke() else onReadAloud?.invoke(message)
+    }
 
     if (confirmDelete && onDelete != null) {
         AlertDialog(
@@ -76,6 +88,12 @@ fun MessageContextMenuHost(
             onCopied?.invoke()
             true
         })
+        if (canReadAloud) {
+            add(CustomAccessibilityAction(readAloudLabel) {
+                toggleReadAloud()
+                true
+            })
+        }
         if (canRetry && onRetry != null) {
             add(CustomAccessibilityAction("Retry send") {
                 onRetry(message.messageId)
@@ -107,6 +125,16 @@ fun MessageContextMenuHost(
                     menuOpen = false
                 }
             )
+            if (canReadAloud) {
+                DropdownMenuItem(
+                    text = { Text(readAloudLabel) },
+                    leadingIcon = { Icon(AwwalIcons.VolumeUp, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        toggleReadAloud()
+                    }
+                )
+            }
             if (canRetry && onRetry != null) {
                 DropdownMenuItem(
                     text = { Text("Retry send") },

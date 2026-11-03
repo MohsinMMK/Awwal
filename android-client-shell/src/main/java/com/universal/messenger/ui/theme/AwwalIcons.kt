@@ -37,6 +37,10 @@ object AwwalIcons {
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_mic)
     val MicOff: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_mic_off)
+    val VolumeUp: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_volume_up)
+    val RecordVoiceOver: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_record_voice_over)
     val FormatBold: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_format_bold)
     val FormatItalic: ImageVector

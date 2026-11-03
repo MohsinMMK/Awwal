@@ -47,6 +47,15 @@ import com.universal.messenger.model.isActive
 import com.universal.messenger.model.sessionSourceLabel
 import com.universal.messenger.ui.input.rememberComposerTextFieldState
 import com.universal.messenger.ui.voice.VoiceSettingsGroup
+import com.universal.messenger.ui.voice.VoiceStatusBar
+import com.universal.messenger.ui.voice.rememberVoiceMode
+import com.universal.messenger.voice.PlaybackState
+import com.universal.messenger.R
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.flow.drop
 import com.universal.messenger.ui.voice.rememberComposerDictation
 import com.universal.messenger.prefs.VoicePreferences
 import com.universal.messenger.prefs.VoiceSettings
@@ -206,6 +215,8 @@ fun ChatIntegrationRoute(
         onTextChange = updateActiveDraft
     )
     val composerEnabled = shellState.noAgentSelectedState == null
+    val localAttachmentsRef = rememberUpdatedState(localAttachments)
+    val autoSendRef = remember { mutableStateOf<(String) -> Unit>({}) }
     val voicePreferences = remember(context) { VoicePreferences(context.applicationContext) }
     val voiceSettings by voicePreferences.settings.collectAsStateWithLifecycle(initialValue = VoiceSettings())
     val voiceScope = rememberCoroutineScope()
@@ -218,9 +229,32 @@ fun ChatIntegrationRoute(
         preferOnDevice = voiceSettings.preferOnDeviceRecognition,
         enabled = composerEnabled
     )
+    // T2-F2 voice mode / read aloud. Auto-send goes through the same composer submit path.
+    val voiceMode = rememberVoiceMode(
+        settings = voiceSettings,
+        onUpdateSettings = updateVoiceSettings,
+        streamingState = uiState.streamingState,
+        sessionKey = activeDraftKey,
+        latestAgentIndex = uiState.messages.indexOfLast { it is ChatMessage.AgentText },
+        dictation = dictation,
+        composerState = composerState,
+        // Mirrors HermesInputBar's canSubmit (text is checked by the voice mode itself).
+        canSubmit = {
+            composerEnabled &&
+                !uiState.streamingState.isActive() &&
+                uiState.sendCooldown == null &&
+                localAttachmentsRef.value.isEmpty()
+        },
+        onAutoSend = { text -> autoSendRef.value(text) }
+    )
     LaunchedEffect(activeDraftKey) {
-        // Agent/session switch: stop listening and drop the uncommitted partial.
+        // Agent/session switch: stop listening, drop the uncommitted partial and stop speech.
         dictation.cancel(discardPartial = true)
+        voiceMode.stop()
+    }
+    LaunchedEffect(composerState) {
+        // Typing in the composer stops speech (dictation never runs while speech plays).
+        snapshotFlow { composerState.text.toString() }.drop(1).collect { voiceMode.stop() }
     }
     // The gateway advertises future attachment capabilities, but this client does not yet
     // implement the upload contract. Keep selection unavailable until delivery is end to end.
@@ -277,6 +311,34 @@ fun ChatIntegrationRoute(
         }
     }
 
+    val sendFromComposer: (String, List<InputAttachment>, InputCommandChip?) -> Unit =
+        { prompt, sentAttachments, command ->
+            dictation.cancel()
+            voiceMode.stop()
+            if (prompt.trim().startsWith("/") && command?.slashName != null) {
+                if (command.risk.equals("dangerous", ignoreCase = true)) {
+                    pendingDangerousCommand = PendingDangerousCommand(prompt.trim(), command)
+                } else {
+                    onIntent(ChatIntent.ExecuteSlashCommand(prompt.trim(), command))
+                }
+            } else {
+                onIntent(ChatIntent.SendMessage(prompt, sentAttachments))
+            }
+            if (sentAttachments.isNotEmpty()) {
+                localAttachments.removeAll { sent ->
+                    sentAttachments.any { it.id == sent.id }
+                }
+                richContentImporter.deleteInBackground(sentAttachments)
+                onClearAttachments()
+            }
+        }
+    autoSendRef.value = { text -> sendFromComposer(text, emptyList(), null) }
+    val speakingMessageId = voiceMode.speakingKey?.let { key ->
+        shellState.messages.firstOrNull { it.id == key }?.id
+            ?: shellState.messages.lastOrNull {
+                it.author == ChatMessageAuthor.Assistant && it.text == voiceMode.speakingText
+            }?.id
+    }
     val retryableCount = uiState.messages.count { message ->
         message is ChatMessage.User && message.deliveryStatus in setOf("queued", "failed")
     }
@@ -349,27 +411,26 @@ fun ChatIntegrationRoute(
         onRichContentAttachment = { attachment ->
             if (localAttachments.none { it.id == attachment.id }) localAttachments.add(attachment)
         },
-        onSend = { prompt: String, sentAttachments: List<InputAttachment>, command: InputCommandChip? ->
-            dictation.cancel()
-            if (prompt.trim().startsWith("/") && command?.slashName != null) {
-                if (command.risk.equals("dangerous", ignoreCase = true)) {
-                    pendingDangerousCommand = PendingDangerousCommand(prompt.trim(), command)
-                } else {
-                    onIntent(ChatIntent.ExecuteSlashCommand(prompt.trim(), command))
-                }
-            } else {
-                onIntent(ChatIntent.SendMessage(prompt, sentAttachments))
-            }
-            if (sentAttachments.isNotEmpty()) {
-                localAttachments.removeAll { sent ->
-                    sentAttachments.any { it.id == sent.id }
-                }
-                richContentImporter.deleteInBackground(sentAttachments)
-                onClearAttachments()
-            }
-        },
+        onSend = sendFromComposer,
         voiceInput = dictation.uiState,
         onMicClick = dictation::onMicClick,
+        voiceStatus = {
+            VoiceStatusBar(
+                status = voiceMode.status,
+                voiceModeOn = voiceSettings.voiceModeEnabled,
+                agentName = shellState.activeAgentName,
+                onStop = voiceMode::stopCycle,
+                onTurnOff = voiceMode::turnOff
+            )
+        },
+        onUserInteraction = voiceMode::stop,
+        onReadAloud = if (voiceMode.canReadAloud) {
+            { message: ChatMessageUi -> voiceMode.readAloud(message.id, message.text) }
+        } else {
+            null
+        },
+        speakingMessageId = speakingMessageId,
+        onStopReading = voiceMode::stop,
         onUiAction = { action, payload ->
             onIntent(ChatIntent.RequestActionApproval(action, payload))
         },
@@ -448,6 +509,7 @@ fun ChatIntegrationRoute(
                 VoiceSettingsGroup(
                     settings = voiceSettings,
                     onDeviceRecognitionAvailable = dictation.onDeviceRecognitionAvailable,
+                    ttsUnavailableMessage = ttsUnavailableMessage(voiceMode.playbackState),
                     onUpdate = updateVoiceSettings
                 )
             },
@@ -783,6 +845,18 @@ private fun RenameSessionDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun ttsUnavailableMessage(state: PlaybackState): String? {
+    val unavailable = state as? PlaybackState.Unavailable ?: return null
+    return when (unavailable.reason) {
+        PlaybackState.Unavailable.Reason.Language -> {
+            val locale = LocalLocale.current.platformLocale
+            stringResource(R.string.voice_tts_language_unavailable, locale.getDisplayLanguage(locale))
+        }
+        PlaybackState.Unavailable.Reason.Engine -> stringResource(R.string.voice_tts_unavailable)
+    }
 }
 
 private fun String.stableUiSuffix(): String =

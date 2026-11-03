@@ -39,6 +39,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.CommandCompletionUi
@@ -111,6 +116,11 @@ fun ChatShell(
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() },
     sendCooldown: com.universal.messenger.model.SendCooldownUi? = null,
     composerTextFieldState: TextFieldState? = null,
+    voiceStatus: (@Composable () -> Unit)? = null,
+    onUserInteraction: () -> Unit = {},
+    onReadAloud: ((ChatMessageUi) -> Unit)? = null,
+    speakingMessageId: String? = null,
+    onStopReading: (() -> Unit)? = null,
     acceptsRichContent: Boolean = false,
     onRichContentAttachment: (InputAttachment) -> Unit = {}
 ) {
@@ -229,7 +239,18 @@ fun ChatShell(
             }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    val currentOnUserInteraction by rememberUpdatedState(onUserInteraction)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            // Observes (never consumes) every touch-down so voice playback stops on interaction.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    currentOnUserInteraction()
+                }
+            }
+    ) {
         Scaffold(
             topBar = {
                 ChatHeader(
@@ -246,6 +267,8 @@ fun ChatShell(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Bottom bar order (agreed with T3): edit banner → voice status → composer.
+                    voiceStatus?.invoke()
                     ChatInputAnchor(
                         placeholder = inputPlaceholder,
                         attachments = attachments,
@@ -315,6 +338,9 @@ fun ChatShell(
                         onCheckRun = onCheckRun,
                         onDeleteMessage = onDeleteMessage,
                         onCopied = { showChatFeedback("Copied to clipboard") },
+                        onReadAloud = onReadAloud,
+                        speakingMessageId = speakingMessageId,
+                        onStopReading = onStopReading,
                         assistantDisplayName = activeAgentName,
                         timelineItem = timelineItem
                     )

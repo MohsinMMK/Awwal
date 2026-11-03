@@ -149,4 +149,25 @@
     <string name="voice_settings_title">Voice</string>
     <string name="voice_setting_on_device">Prefer on-device speech recognition</string>
     <string name="voice_setting_on_device_supporting">Keeps voice typing on this phone when the speech service supports it.</string>
+    <!-- T2-F2: voice mode and read aloud -->
+    <string name="read_aloud">Read aloud</string>
+    <string name="read_aloud_stop">Stop reading</string>
+    <string name="voice_code_block_omitted">Code block omitted.</string>
+    <string name="voice_link_placeholder">link</string>
+    <string name="voice_status_reading_reply">Reading %1$s\'s reply</string>
+    <string name="voice_status_mode_on">Voice mode on</string>
+    <string name="voice_status_speaking">Speaking…</string>
+    <string name="voice_status_focus_denied">Can\'t play audio right now</string>
+    <string name="voice_status_mic_unavailable">Microphone access is off, so voice mode can\'t listen after replies</string>
+    <string name="voice_status_dictation_ready">Dictated text is ready to send</string>
+    <string name="voice_stop">Stop voice</string>
+    <string name="voice_turn_off">Turn off voice mode</string>
+    <string name="voice_setting_mode">Voice mode</string>
+    <string name="voice_setting_mode_supporting">Replies are spoken with your device\'s text-to-speech voice. May overlap with TalkBack.</string>
+    <string name="voice_setting_listen">Listen after replies</string>
+    <string name="voice_setting_listen_supporting">Starts voice typing when a reply finishes, if microphone access is already allowed.</string>
+    <string name="voice_setting_auto_send">Send dictated messages automatically</string>
+    <string name="voice_setting_auto_send_supporting">Never sends slash commands. Off by default.</string>
+    <string name="voice_tts_unavailable">Text-to-speech isn\'t available on this device</string>
+    <string name="voice_tts_language_unavailable">Text-to-speech isn\'t available for %1$s; install voice data in system settings</string>
 </resources>

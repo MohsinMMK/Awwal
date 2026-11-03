@@ -22,6 +22,10 @@ import com.universal.messenger.ui.chat.ChatTestTags
 import com.universal.messenger.ui.input.HermesInputBar
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import com.universal.messenger.voice.DictationAvailability
+import com.universal.messenger.prefs.VoiceSettings
+import com.universal.messenger.ui.voice.VoiceBarStatus
+import com.universal.messenger.ui.voice.VoiceSettingsGroup
+import com.universal.messenger.ui.voice.VoiceStatusBar
 import com.universal.messenger.voice.DictationPhase
 import com.universal.messenger.voice.VoiceInputUiState
 import org.junit.Rule
@@ -147,5 +151,44 @@ class ComposerScreenshotTest {
             )
         }
         rule.saveScreenshot("composer-mic-denied-light")
+    }
+
+    @Test fun voiceStatusSpeakingLight() {
+        show(dark = false) {
+            VoiceStatusBar(
+                status = VoiceBarStatus.ReadingReply,
+                voiceModeOn = false,
+                agentName = "Hermes",
+                onStop = {},
+                onTurnOff = {}
+            )
+        }
+        rule.saveScreenshot("voice-status-speaking-light")
+    }
+
+    @Test fun voiceStatusListeningDark() {
+        show(dark = true) {
+            VoiceStatusBar(
+                status = VoiceBarStatus.Listening,
+                voiceModeOn = true,
+                agentName = "Hermes",
+                onStop = {},
+                onTurnOff = {}
+            )
+        }
+        rule.saveScreenshot("voice-status-listening-dark")
+    }
+
+    @Test fun chatOptionsVoiceLight() {
+        show(dark = false) {
+            VoiceSettingsGroup(
+                settings = VoiceSettings(voiceModeEnabled = true, autoListenAfterReply = true),
+                onDeviceRecognitionAvailable = true,
+                ttsUnavailableMessage = null,
+                onUpdate = {},
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+        rule.saveScreenshot("chat-options-voice-light")
     }
 }

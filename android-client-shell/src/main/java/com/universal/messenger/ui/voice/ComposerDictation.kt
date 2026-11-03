@@ -45,12 +45,18 @@ import com.universal.messenger.voice.VoiceInputUiState
 import com.universal.messenger.voice.applyDictation
 import com.universal.messenger.voice.micPermissionStep
 import java.util.Locale
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /**
  * State and actions for composer voice typing. Created by [rememberComposerDictation]; the chat
  * route passes [uiState] and [onMicClick] to the composer and uses [startIfPermitted] / [cancel]
  * for voice mode (T2-F2) and lifecycle events.
  */
+/** A committed dictation result. */
+data class DictationResult(val text: String, val autoStarted: Boolean)
+
 @Stable
 class ComposerDictationHandle internal constructor() {
     var uiState: VoiceInputUiState by mutableStateOf(VoiceInputUiState())
@@ -59,6 +65,11 @@ class ComposerDictationHandle internal constructor() {
     /** Whether an on-device recogniser exists (API 31+), for the privacy setting row. */
     var onDeviceRecognitionAvailable: Boolean by mutableStateOf(false)
         internal set
+
+    internal val finalResultsFlow = MutableSharedFlow<DictationResult>(extraBufferCapacity = 4)
+
+    /** Every committed dictation; [DictationResult.autoStarted] marks hands-free cycles. */
+    val finalResults: SharedFlow<DictationResult> = finalResultsFlow.asSharedFlow()
 
     internal var micClickAction: () -> Unit = {}
     internal var startIfPermittedAction: () -> Boolean = { false }
@@ -195,6 +206,7 @@ fun rememberComposerDictation(
         val edit = DictationInsertion(anchor = target.selection.max).applyFinal(target.text.toString(), recognized)
         target.applyDictation(edit)
         currentOnFinalText(recognized, false)
+        handle.finalResultsFlow.tryEmit(DictationResult(recognized, autoStarted = false))
     }
 
     LaunchedEffect(controller) {
@@ -226,6 +238,7 @@ fun rememberComposerDictation(
                     statusMessage = null
                     controller.acknowledge()
                     currentOnFinalText(state.text, wasAuto)
+                    handle.finalResultsFlow.tryEmit(DictationResult(state.text, wasAuto))
                 }
                 is DictationState.Error -> {
                     // Keep any committed partial text; stop tracking the span.

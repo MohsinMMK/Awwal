@@ -59,6 +59,9 @@ fun ChatTimeline(
     onCheckRun: ((Int) -> Unit)? = null,
     onDeleteMessage: ((Int) -> Unit)? = null,
     onCopied: (() -> Unit)? = null,
+    onReadAloud: ((ChatMessageUi) -> Unit)? = null,
+    speakingMessageId: String? = null,
+    onStopReading: (() -> Unit)? = null,
     assistantDisplayName: String = "Assistant",
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
@@ -146,7 +149,10 @@ fun ChatTimeline(
                                 message = item.message,
                                 onRetryMessage = onRetryMessage,
                                 onDeleteMessage = onDeleteMessage,
-                                onCopied = onCopied
+                                onCopied = onCopied,
+                                onReadAloud = onReadAloud,
+                                speakingMessageId = speakingMessageId,
+                                onStopReading = onStopReading
                             )
                             is ChatTimelineItem.CommandEvent -> CommandEventRow(text = item.text)
                             is ChatTimelineItem.RunActivity -> RunActivityRow(
@@ -182,7 +188,10 @@ fun ChatTimeline(
                         message = streamingBubble.message,
                         onRetryMessage = onRetryMessage,
                         onDeleteMessage = onDeleteMessage,
-                        onCopied = onCopied
+                        onCopied = onCopied,
+                        onReadAloud = onReadAloud,
+                        speakingMessageId = speakingMessageId,
+                        onStopReading = onStopReading
                     )
                 }
             }
