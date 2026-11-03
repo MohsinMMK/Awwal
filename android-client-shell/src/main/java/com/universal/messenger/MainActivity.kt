@@ -2,6 +2,7 @@ package com.universal.messenger
 
 import android.Manifest
 import android.app.Activity
+import android.app.UiModeManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -54,7 +55,9 @@ import com.universal.messenger.attachments.buildInputAttachment
 import com.universal.messenger.attachments.parseShareIntent
 import com.universal.messenger.diagnostics.buildDiagnosticsReport
 import com.universal.messenger.notifications.AwwalNotificationCenter
+import com.universal.messenger.prefs.AppearancePreferences
 import com.universal.messenger.prefs.GatewayPreferences
+import com.universal.messenger.prefs.ThemeMode
 import com.universal.messenger.prefs.CloudSessionStore
 import com.universal.messenger.prefs.ComposerDraftStore
 import com.universal.messenger.prefs.GatewayCooldownStore
@@ -67,6 +70,11 @@ import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.scanner.QrScannerActivity
 import com.universal.messenger.ui.navigation.AwwalNavHost
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
+import com.universal.messenger.ui.theme.applicationNightModeFor
+import com.universal.messenger.ui.theme.resolveDarkTheme
+import com.universal.messenger.ui.theme.supportsDynamicColor
+import com.universal.messenger.viewmodel.AppearanceViewModel
+import com.universal.messenger.viewmodel.AppearanceViewModelFactory
 import com.universal.messenger.ui.update.UpdateUiBindings
 import com.universal.messenger.updater.UpdateAction
 import com.universal.messenger.updater.UpdateEffect
@@ -102,6 +110,12 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         val viewModel = ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java]
         val updateViewModel = ViewModelProvider(this)[UpdateViewModel::class.java]
+        val appearanceViewModel = ViewModelProvider(
+            this,
+            AppearanceViewModelFactory(AppearancePreferences(applicationContext)) { mode ->
+                applyApplicationNightMode(mode)
+            }
+        )[AppearanceViewModel::class.java]
         setupViewModel = ViewModelProvider(
             this,
             AwwalSetupViewModelFactory(this, viewModel)
@@ -114,13 +128,17 @@ class MainActivity : FragmentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val setupState by setupViewModel.state.collectAsStateWithLifecycle()
             val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+            // T5-F4: wait for the first DataStore read (a few ms) so the first frame already uses
+            // the chosen theme; avoids a brand -> dynamic or light -> dark flash.
+            val appearance = appearanceViewModel.settings.collectAsStateWithLifecycle().value
+                ?: return@setContent
             androidx.compose.runtime.LaunchedEffect(setupState.stage) {
                 if (setupState.stage == AccountSetupStage.PAIRED) {
                     viewModel.handleIntent(ChatIntent.CompleteOnboarding)
                     viewModel.handleIntent(ChatIntent.DismissOnboarding)
                 }
             }
-            val darkTheme = isSystemInDarkTheme()
+            val darkTheme = resolveDarkTheme(appearance.themeMode, isSystemInDarkTheme())
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = !darkTheme
@@ -201,7 +219,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            UniversalMessengerTheme(darkTheme = darkTheme) {
+            UniversalMessengerTheme(darkTheme = darkTheme, dynamicColor = appearance.dynamicColor) {
                 AwwalNavHost(
                     uiState = uiState,
                     accountSetupState = setupState,
@@ -261,9 +279,25 @@ class MainActivity : FragmentActivity() {
                     updateBindings = UpdateUiBindings(
                         state = updateState,
                         onAction = updateViewModel::handle
-                    )
+                    ),
+                    appearance = appearance,
+                    dynamicColorSupported = supportsDynamicColor(Build.VERSION.SDK_INT),
+                    onThemeModeChange = appearanceViewModel::setThemeMode,
+                    onDynamicColorChange = appearanceViewModel::setDynamicColor
                 )
             }
+        }
+    }
+
+    /**
+     * T5-F4: tells the platform which theme the app runs (API 31+) so the launch window matches
+     * next time ("Change themes in-app", dark theme guide). Called only on a user change, because
+     * each call causes a `uiMode` configuration change and activity recreation.
+     */
+    private fun applyApplicationNightMode(mode: ThemeMode) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(UiModeManager::class.java)
+                ?.setApplicationNightMode(applicationNightModeFor(mode))
         }
     }
 

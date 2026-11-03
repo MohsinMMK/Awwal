@@ -16,6 +16,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.universal.messenger.prefs.AppearanceSettings
+import com.universal.messenger.prefs.ThemeMode
 import com.universal.messenger.ui.shell.AwwalAppSection
 import com.universal.messenger.ui.shell.AwwalAppShell
 import com.universal.messenger.ui.shell.AwwalNavigationSuite
@@ -101,7 +103,11 @@ internal fun AwwalNavHost(
     deliveryNotificationsEnabled: Boolean = true,
     onRequestDeliveryNotifications: () -> Unit = {},
     updateBindings: UpdateUiBindings = UpdateUiBindings(),
-    navController: NavHostController = rememberNavController()
+    navController: NavHostController = rememberNavController(),
+    appearance: AppearanceSettings = AppearanceSettings(),
+    dynamicColorSupported: Boolean = false,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    onDynamicColorChange: (Boolean) -> Unit = {}
 ) {
     fun navigate(section: AwwalAppSection) {
         when (section) {
@@ -159,7 +165,11 @@ internal fun AwwalNavHost(
                     deliveryNotificationsEnabled = deliveryNotificationsEnabled,
                     onRequestDeliveryNotifications = onRequestDeliveryNotifications,
                     updateBindings = updateBindings,
-                    contentBottomPadding = contentBottomPadding
+                    contentBottomPadding = contentBottomPadding,
+                    appearance = appearance,
+                    dynamicColorSupported = dynamicColorSupported,
+                    onThemeModeChange = onThemeModeChange,
+                    onDynamicColorChange = onDynamicColorChange
                 )
             }
             composable<AgentsDestination> {
@@ -181,7 +191,11 @@ internal fun AwwalNavHost(
                     deliveryNotificationsEnabled = deliveryNotificationsEnabled,
                     onRequestDeliveryNotifications = onRequestDeliveryNotifications,
                     updateBindings = updateBindings,
-                    contentBottomPadding = contentBottomPadding
+                    contentBottomPadding = contentBottomPadding,
+                    appearance = appearance,
+                    dynamicColorSupported = dynamicColorSupported,
+                    onThemeModeChange = onThemeModeChange,
+                    onDynamicColorChange = onDynamicColorChange
                 )
             }
             composable<SettingsDestination> {
@@ -203,7 +217,11 @@ internal fun AwwalNavHost(
                     deliveryNotificationsEnabled = deliveryNotificationsEnabled,
                     onRequestDeliveryNotifications = onRequestDeliveryNotifications,
                     updateBindings = updateBindings,
-                    contentBottomPadding = contentBottomPadding
+                    contentBottomPadding = contentBottomPadding,
+                    appearance = appearance,
+                    dynamicColorSupported = dynamicColorSupported,
+                    onThemeModeChange = onThemeModeChange,
+                    onDynamicColorChange = onDynamicColorChange
                 )
             }
             composable<VaultDestination> {
@@ -225,7 +243,11 @@ internal fun AwwalNavHost(
                     deliveryNotificationsEnabled = deliveryNotificationsEnabled,
                     onRequestDeliveryNotifications = onRequestDeliveryNotifications,
                     updateBindings = updateBindings,
-                    contentBottomPadding = contentBottomPadding
+                    contentBottomPadding = contentBottomPadding,
+                    appearance = appearance,
+                    dynamicColorSupported = dynamicColorSupported,
+                    onThemeModeChange = onThemeModeChange,
+                    onDynamicColorChange = onDynamicColorChange
                 )
             }
             composable<ChatDestination> { backStackEntry ->
@@ -284,7 +306,11 @@ internal fun AwwalNavHost(
                         destination.agentId == uiState.activeAgentId &&
                         destination.sessionId != null &&
                         destination.sessionId == uiState.activeSessionId,
-                    contentBottomPadding = contentBottomPadding
+                    contentBottomPadding = contentBottomPadding,
+                    appearance = appearance,
+                    dynamicColorSupported = dynamicColorSupported,
+                    onThemeModeChange = onThemeModeChange,
+                    onDynamicColorChange = onDynamicColorChange
                 )
             }
         }

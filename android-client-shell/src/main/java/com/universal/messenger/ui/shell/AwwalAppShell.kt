@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.filterInboxSummaries
+import com.universal.messenger.prefs.AppearanceSettings
+import com.universal.messenger.prefs.ThemeMode
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
 import com.universal.messenger.ui.states.ConnectionStatusBanner
@@ -77,7 +79,11 @@ fun AwwalAppShell(
     onRequestDeliveryNotifications: () -> Unit = {},
     updateBindings: UpdateUiBindings = UpdateUiBindings(),
     consumePendingShare: Boolean = true,
-    contentBottomPadding: Dp = LocalAwwalTokens.current.spacing.lg
+    contentBottomPadding: Dp = LocalAwwalTokens.current.spacing.lg,
+    appearance: AppearanceSettings = AppearanceSettings(),
+    dynamicColorSupported: Boolean = false,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    onDynamicColorChange: (Boolean) -> Unit = {}
 ) {
     val hapticView = LocalView.current
     // T6-F3: re-probe the gateway on app start / return to foreground (no periodic polling).
@@ -175,7 +181,11 @@ fun AwwalAppShell(
                 updateBindings = updateBindings,
                 bottomPadding = bottomPadding,
                 includeStatusBarsPadding = true,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                appearance = appearance,
+                dynamicColorSupported = dynamicColorSupported,
+                onThemeModeChange = onThemeModeChange,
+                onDynamicColorChange = onDynamicColorChange
             )
         }
     }

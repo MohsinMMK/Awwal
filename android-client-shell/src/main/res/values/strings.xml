@@ -225,4 +225,15 @@
     <string name="search_hit_description">%1$s, %2$s, %3$s, %4$s</string>
     <string name="search_author_you">You</string>
     <string name="search_author_assistant">Assistant</string>
+    <string name="settings_appearance_section">Appearance</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_system_cd">Theme: System default</string>
+    <string name="settings_theme_light_cd">Theme: Light</string>
+    <string name="settings_theme_dark_cd">Theme: Dark</string>
+    <string name="settings_dynamic_color_title">Dynamic color</string>
+    <string name="settings_dynamic_color_supporting">Use colors from your wallpaper (Android 12+)</string>
+    <string name="settings_dynamic_color_unsupported">Requires Android 12 or newer</string>
 </resources>

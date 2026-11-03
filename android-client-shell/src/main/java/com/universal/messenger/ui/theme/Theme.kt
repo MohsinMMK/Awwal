@@ -1,13 +1,20 @@
 package com.universal.messenger.ui.theme
 
+import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 
 internal val DarkColorScheme = darkColorScheme(
     primary = CoolSlateBlueAccent,
@@ -111,17 +118,49 @@ internal val LightColorScheme = lightColorScheme(
     onTertiaryFixedVariant = Color(0xFF71334D)
 )
 
+/** Holds the API 31+ calls so lint sees them behind an explicit SDK check (no `@SuppressLint`). */
+@RequiresApi(Build.VERSION_CODES.S)
+private object DynamicSchemes {
+    fun light(context: Context): ColorScheme = dynamicLightColorScheme(context)
+    fun dark(context: Context): ColorScheme = dynamicDarkColorScheme(context)
+}
+
+/**
+ * Root theme. [dynamicColor] (T5-F4, user opt-in) uses the Material You wallpaper scheme on
+ * Android 12+; otherwise, and on older releases, the branded light/dark schemes are used.
+ * Success and warning tokens ([LocalAwwalTokens]) stay branded in every mode.
+ */
 @Composable
 fun UniversalMessengerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
+    val sdkInt = Build.VERSION.SDK_INT
+    val colorScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        selectColorScheme(
+            darkTheme = darkTheme,
+            dynamicColor = dynamicColor,
+            sdkInt = sdkInt,
+            dynamicLight = { DynamicSchemes.light(context) },
+            dynamicDark = { DynamicSchemes.dark(context) }
+        )
+    } else {
+        selectColorScheme(
+            darkTheme = darkTheme,
+            dynamicColor = dynamicColor,
+            sdkInt = sdkInt,
+            dynamicLight = { error("Dynamic color requires Android 12") },
+            dynamicDark = { error("Dynamic color requires Android 12") }
+        )
+    }
     val tokens = if (darkTheme) AwwalDarkTokens else AwwalLightTokens
     CompositionLocalProvider(LocalAwwalTokens provides tokens) {
         // Typography and shapes use the Material 3 Expressive defaults: the baseline type scale
         // (with emphasized variants) and the expressive corner scale. Only color is branded.
         MaterialExpressiveTheme(
-            colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+            colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),
             content = content
         )

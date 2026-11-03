@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -47,6 +48,8 @@ import com.universal.messenger.R
 import com.universal.messenger.BuildConfig
 import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.network.DeviceSummaryDto
+import com.universal.messenger.prefs.AppearanceSettings
+import com.universal.messenger.prefs.ThemeMode
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.theme.AwwalActionRow
 import com.universal.messenger.ui.theme.AwwalGroupDivider
@@ -85,7 +88,11 @@ fun SettingsScreen(
     bottomPadding: Dp,
     includeStatusBarsPadding: Boolean,
     modifier: Modifier = Modifier,
-    updateBindings: UpdateUiBindings = UpdateUiBindings()
+    updateBindings: UpdateUiBindings = UpdateUiBindings(),
+    appearance: AppearanceSettings = AppearanceSettings(),
+    dynamicColorSupported: Boolean = false,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    onDynamicColorChange: (Boolean) -> Unit = {}
 ) {
     var showGatewayActivity by rememberSaveable { mutableStateOf(false) }
     var showDevices by rememberSaveable { mutableStateOf(false) }
@@ -119,7 +126,8 @@ fun SettingsScreen(
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = AwwalTabLayout.horizontalPadding),
+                    .padding(horizontal = AwwalTabLayout.horizontalPadding)
+                    .testTag("settings-list"),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     bottom = bottomPadding + LocalAwwalTokens.current.spacing.xxl
                 ),
@@ -216,6 +224,17 @@ fun SettingsScreen(
                                     }
                                 )
                             }
+                        )
+                    }
+                }
+
+                item {
+                    SettingsSection(title = stringResource(R.string.settings_appearance_section)) {
+                        AppearanceSettingsRows(
+                            appearance = appearance,
+                            dynamicColorSupported = dynamicColorSupported,
+                            onThemeModeChange = onThemeModeChange,
+                            onDynamicColorChange = onDynamicColorChange
                         )
                     }
                 }
