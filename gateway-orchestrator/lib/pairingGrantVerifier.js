@@ -20,13 +20,15 @@ export const createPairingGrantVerifier = ({
   gatewayId,
   ownerAccountId,
   fetchImpl = globalThis.fetch,
-  cacheTtlMs = 5 * 60 * 1000
+  cacheTtlMs = 5 * 60 * 1000,
+  unknownKidRefreshMs = 30 * 1000
 }) => {
   let cachedKeys = [];
   let cachedAt = 0;
+  let lastForcedRefreshAt = 0;
 
-  const loadKeys = async () => {
-    if (cachedKeys.length > 0 && Date.now() - cachedAt < cacheTtlMs) return cachedKeys;
+  const loadKeys = async ({ force = false } = {}) => {
+    if (!force && cachedKeys.length > 0 && Date.now() - cachedAt < cacheTtlMs) return cachedKeys;
     if (!jwksUrl) throw new Error('AWWAL_CONTROL_PLANE_JWKS_URL is not configured.');
     let payload = null;
     try {
@@ -62,8 +64,7 @@ export const createPairingGrantVerifier = ({
       throw new Error('Pairing grant uses an unsupported signing algorithm.');
     }
 
-    const keys = await loadKeys();
-    const jwk = keys.find((candidate) => (
+    const findKey = (keys) => keys.find((candidate) => (
       candidate?.kid === header.kid &&
       candidate?.kty === 'OKP' &&
       candidate?.crv === 'Ed25519' &&
@@ -71,6 +72,13 @@ export const createPairingGrantVerifier = ({
       candidate?.use === 'sig' &&
       !candidate?.d
     ));
+    let jwk = findKey(await loadKeys());
+    // After an Awwal Cloud key rotation the cached JWKS lacks the new kid; refetch at
+    // most once per refresh window instead of rejecting grants until the cache expires.
+    if (!jwk && Date.now() - Math.max(cachedAt, lastForcedRefreshAt) >= unknownKidRefreshMs) {
+      lastForcedRefreshAt = Date.now();
+      jwk = findKey(await loadKeys({ force: true }));
+    }
     if (!jwk) throw new Error('Pairing grant signing key is unknown.');
     const key = crypto.createPublicKey({ key: jwk, format: 'jwk' });
     const signed = Buffer.from(`${encodedHeader}.${encodedPayload}`);

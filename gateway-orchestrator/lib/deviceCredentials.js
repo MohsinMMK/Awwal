@@ -110,5 +110,3 @@ export const pruneEphemeralAuthState = ({ usedGrants, localSetupCodes, now = Dat
     if (!entry?.expiresAt || now > entry.expiresAt) localSetupCodes.delete(codeHash);
   }
 };
-
-export const deviceTokenPrefix = DEVICE_TOKEN_PREFIX;

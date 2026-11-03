@@ -63,16 +63,6 @@ export function requireOperatorAuth(req, res, next) {
   return next();
 }
 
-export const requireGatewayScope = (scope) => (req, res, next) => {
-  const authenticated = authenticateGatewayRequest(req);
-  if (!authenticated) return res.status(401).json({ error: 'Unauthorized' });
-  if (authenticated.type !== 'operator' && !authenticated.scopes.includes(scope)) {
-    return res.status(403).json({ error: `Missing required scope: ${scope}` });
-  }
-  req.awwalAuth = authenticated;
-  return next();
-};
-
 export const requireOwnerAuth = (req, res, next) => {
   const authenticated = authenticateGatewayRequest(req);
   if (!authenticated) return res.status(401).json({ error: 'Unauthorized' });

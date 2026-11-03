@@ -1,8 +1,31 @@
+// Node 26 runtime globals used by the services and tests (no browser globals).
+const nodeGlobals = Object.fromEntries([
+  'AbortController',
+  'AbortSignal',
+  'Buffer',
+  'ReadableStream',
+  'TextDecoder',
+  'TextEncoder',
+  'URL',
+  'URLSearchParams',
+  'clearImmediate',
+  'clearInterval',
+  'clearTimeout',
+  'console',
+  'fetch',
+  'process',
+  'queueMicrotask',
+  'setImmediate',
+  'setInterval',
+  'setTimeout',
+  'structuredClone'
+].map((name) => [name, 'readonly']));
+
 export default [
   { ignores: ['node_modules/**', 'data/**', 'test/fixtures/**'] },
   {
     files: ['**/*.js'],
-    languageOptions: { ecmaVersion: 2023, sourceType: 'module' },
+    languageOptions: { ecmaVersion: 2023, sourceType: 'module', globals: nodeGlobals },
     rules: {
       'constructor-super': 'error',
       'for-direction': 'error',
@@ -15,6 +38,7 @@ export default [
       'no-dupe-keys': 'error',
       'no-duplicate-case': 'error',
       'no-invalid-regexp': 'error',
+      'no-undef': 'error',
       'no-self-assign': 'error',
       'no-setter-return': 'error',
       'no-unreachable': 'error',

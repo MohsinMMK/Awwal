@@ -22,6 +22,9 @@ HTTPS, access-token and signing-key configuration.
 
 | Variable | Purpose |
 | --- | --- |
+| `NODE_ENV` | `production` enforces the complete configuration check at startup |
+| `PORT` | HTTP port, default `3010` |
+| `TRUST_PROXY` | `1`/`true` behind the reverse proxy so rate limits key on the client IP |
 | `AWWAL_CLOUD_PUBLIC_URL` | Exact HTTPS issuer, normally `https://cloud.awwal.khanect.com` |
 | `DATABASE_URL` | Dedicated Postgres database |
 | `AWWAL_ACCESS_TOKEN_SECRET` | 32+ byte access-token signing secret |
@@ -33,7 +36,9 @@ HTTPS, access-token and signing-key configuration.
 | `GOOGLE_ANDROID_CLIENT_ID` | Android OAuth client |
 | `GOOGLE_WEB_CLIENT_ID` | Web/server OAuth client used as Android token audience |
 | `GOOGLE_WEB_CLIENT_SECRET` | Web OAuth secret |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Replaceable SMTP adapter |
+| `GOOGLE_REDIRECT_URI` | Web OAuth callback, default `${AWWAL_CLOUD_PUBLIC_URL}/auth/google/callback` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Replaceable SMTP adapter |
+| `AWWAL_INSTALLER_PATH` / `AWWAL_INSTALLER_SHA256` | Served installer path and optional pinned digest (computed from the file when unset) |
 | `AWWAL_ANDROID_APP_CERT_SHA256` | Release signing SHA-256 fingerprint for verified magic-link app links; compact hex is normalized to uppercase colon-delimited Digital Asset Links form |
 
 ## Trust boundaries

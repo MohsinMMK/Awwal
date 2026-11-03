@@ -171,14 +171,31 @@ app.use((req, res) => {
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const isInvalidJson = error?.type === 'entity.parse.failed';
-  const status = isInvalidJson ? 400 : 500;
+  const isTooLarge = error?.type === 'entity.too.large';
+  // body-parser marks client faults (oversized, aborted, unsupported encoding) with a 4xx status.
+  const clientStatus = Number.isInteger(error?.status) && error.status >= 400 && error.status < 500
+    ? error.status
+    : 0;
+  const status = isInvalidJson ? 400 : clientStatus || 500;
   console.error(
-    `[Gateway] requestId=${req.awwalRequestId || 'unassigned'} request failed error=${error?.name || 'Error'}`
+    `[Gateway] requestId=${req.awwalRequestId || 'unassigned'} request failed error=${error?.name || 'Error'} status=${status}`
   );
+  let message = 'Internal gateway error.';
+  let code = 'INTERNAL_ERROR';
+  if (isInvalidJson) {
+    message = 'Request body must contain valid JSON.';
+    code = 'INVALID_JSON';
+  } else if (isTooLarge) {
+    message = 'Request body exceeds the gateway size limit.';
+    code = 'PAYLOAD_TOO_LARGE';
+  } else if (clientStatus) {
+    message = 'Request could not be processed.';
+    code = 'REQUEST_INVALID';
+  }
   return res.status(status).json({
     success: false,
-    error: isInvalidJson ? 'Request body must contain valid JSON.' : 'Internal gateway error.',
-    code: isInvalidJson ? 'INVALID_JSON' : 'INTERNAL_ERROR',
+    error: message,
+    code,
     requestId: req.awwalRequestId
   });
 });
@@ -216,7 +233,7 @@ const startGateway = async () => {
   };
 
   const server = tlsOptions ? https.createServer(tlsOptions, app) : http.createServer(app);
-  server.requestTimeout = REQUEST_TIMEOUT_MS;
+  server.requestTimeout = config.inboundRequestTimeoutMs;
   server.listen(PORT, '0.0.0.0', onReady);
 
   let shutdownStarted = false;

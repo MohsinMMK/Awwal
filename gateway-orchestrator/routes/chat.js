@@ -106,6 +106,9 @@ export function registerChatRoutes(app) {
       return;
     }
     touchSession({ agentId, sessionId, title: agent.name || agentId, summary: prompt });
+    console.log(
+      `[Gateway] requestId=${req.awwalRequestId} stream started agent=${agentId} session=${sessionId} promptBytes=${Buffer.byteLength(String(prompt))}`
+    );
     try {
       await proxyAgentStream({ agent, prompt, sessionId, res });
     } catch (error) {

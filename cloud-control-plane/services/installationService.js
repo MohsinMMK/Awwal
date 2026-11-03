@@ -153,5 +153,3 @@ export const createInstallationService = ({ store, publicUrl, installerSha256 })
     return { state: verifiedState, errorCode: verifiedError };
   }
 });
-
-export const installationStates = INSTALLATION_STATES;

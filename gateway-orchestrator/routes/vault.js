@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { requireVaultAccess } from '../middleware/requireVaultAccess.js';
-import { db, persistAuthState, recordAuditEvent, savePersistentStore } from '../lib/sharedState.js';
+import { db, persistAuthState, recordAuditEvent } from '../lib/sharedState.js';
 import { createPairingToken, publicPairingToken } from '../lib/agentRegistry.js';
 import { sanitizeCapabilities } from '../lib/helpers.js';
 
@@ -52,7 +52,6 @@ export function registerVaultRoutes(app) {
       agentType: token.agentType,
       capabilities: token.capabilities
     }, req);
-    savePersistentStore();
     await persistAuthState();
     res.json({ success: true, token: publicPairingToken(token) });
   });
@@ -71,7 +70,6 @@ export function registerVaultRoutes(app) {
       label: token.label,
       agentType: token.agentType
     }, req);
-    savePersistentStore();
     await persistAuthState();
     res.json({ success: true, token: publicPairingToken(token, { includeSecret: true }) });
   });
@@ -89,7 +87,6 @@ export function registerVaultRoutes(app) {
       label: token.label,
       agentType: token.agentType
     }, req);
-    savePersistentStore();
     await persistAuthState();
     res.json({ success: true });
   });

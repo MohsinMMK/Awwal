@@ -91,6 +91,9 @@ export const config = {
   nodeEnv,
   port: Number(process.env.PORT || 3000),
   requestTimeoutMs: Number(process.env.HERMES_REQUEST_TIMEOUT_MS || 15000),
+  // Node's server.requestTimeout bounds receiving the whole inbound request body, so it
+  // must allow a maximum-size attachment upload over a slow mobile link.
+  inboundRequestTimeoutMs: Math.max(Number(process.env.HERMES_REQUEST_TIMEOUT_MS || 15000) || 0, 120_000),
   gatewayDataFile: process.env.AWWAL_GATEWAY_DATA_FILE || join(process.cwd(), '.awwal-gateway-store.json'),
   gatewayApiKey: String(process.env.GATEWAY_API_KEY || '').trim(),
   gatewayId: String(process.env.AWWAL_GATEWAY_ID || '').trim(),

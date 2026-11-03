@@ -208,7 +208,7 @@ export function registerMobileSetupRoutes(app, deps) {
     });
   });
 
-  app.post('/api/setup/connect-hermes', requireOwnerAuth, async (_req, res) => {
+  app.post('/api/setup/connect-hermes', requireOwnerAuth, async (req, res) => {
     seedBridgeAgents();
     const existing = db.agents.get('hermes');
     if (existing) {

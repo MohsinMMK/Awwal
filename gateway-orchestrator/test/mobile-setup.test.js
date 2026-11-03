@@ -6,7 +6,7 @@ import { registerMobileSetupRoutes } from '../setup/mobileSetupRoutes.js';
 const GATEWAY_KEY = 'gateway-setup-test-key';
 const BRIDGE_KEY = 'bridge-setup-test-key';
 
-const createHarness = () => {
+const createHarness = (overrides = {}) => {
   const app = express();
   app.use(express.json());
   const db = {
@@ -86,7 +86,8 @@ const createHarness = () => {
     upsertDefaultSession: () => {},
     sanitizeAgent,
     fetchWithTimeout: async () => ({ ok: false }),
-    hermesRpcProbe: async () => true
+    hermesRpcProbe: async () => true,
+    ...overrides
   });
 
   return {
@@ -164,6 +165,29 @@ test('connect-hermes registers agent', async () => {
     assert.equal(payload.success, true);
     assert.equal(payload.agent.agentId, 'hermes');
     assert.ok(db.agents.has('hermes'));
+  } finally {
+    server.close();
+  }
+});
+
+test('connect-hermes reports a stable client error when manifest validation fails', async () => {
+  const { app, db } = createHarness({
+    validateAgentManifest: async () => {
+      throw new Error('manifest unavailable');
+    }
+  });
+  const server = app.listen(0);
+  const port = server.address().port;
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/setup/connect-hermes`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${GATEWAY_KEY}` }
+    });
+    assert.equal(response.status, 400);
+    const payload = await response.json();
+    assert.equal(payload.success, false);
+    assert.equal(payload.code, 'HERMES_CONNECTION_FAILED');
+    assert.equal(db.agents.has('hermes'), false);
   } finally {
     server.close();
   }

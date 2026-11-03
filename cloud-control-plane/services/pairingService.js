@@ -41,5 +41,3 @@ export const createPairingService = ({ store, issuer, privateKey, keyId }) => ({
     return { grant, expiresAt, gatewayUrl: gateway.publicBaseUrl, gatewayId: gateway.gatewayId };
   }
 });
-
-export const ownerDeviceScopes = OWNER_SCOPES;

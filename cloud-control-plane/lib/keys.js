@@ -7,7 +7,12 @@ const previousJwks = (path) => {
   if (!path) return [];
   const payload = readJson(path);
   const keys = Array.isArray(payload) ? payload : payload.keys;
-  return Array.isArray(keys) ? keys.filter((key) => key?.kty === 'OKP' && key?.crv === 'Ed25519') : [];
+  if (!Array.isArray(keys)) return [];
+  // Publish only public verification material: never echo a private `d` that an operator
+  // pasted by mistake, and default the fields the Gateway verifier requires.
+  return keys
+    .filter((key) => key?.kty === 'OKP' && key?.crv === 'Ed25519' && key?.x && key?.kid)
+    .map((key) => ({ kty: key.kty, crv: key.crv, x: key.x, kid: key.kid, alg: 'EdDSA', use: 'sig' }));
 };
 
 export const loadPairingKeys = ({
@@ -19,7 +24,8 @@ export const loadPairingKeys = ({
 }) => {
   if (privateKeyPath && publicJwkPath) {
     const privateKey = crypto.createPrivateKey(readFileSync(privateKeyPath, 'utf8'));
-    const publicJwk = { ...readJson(publicJwkPath), kid: keyId, alg: 'EdDSA', use: 'sig' };
+    const { d: _privateComponent, ...publicComponents } = readJson(publicJwkPath);
+    const publicJwk = { ...publicComponents, kid: keyId, alg: 'EdDSA', use: 'sig' };
     return { privateKey, publicJwk, publicJwks: [publicJwk, ...previousJwks(previousJwksPath)] };
   }
   if (!allowEphemeral) throw new Error('Pairing signing keys are not configured.');

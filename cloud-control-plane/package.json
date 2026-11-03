@@ -12,19 +12,19 @@
     "lint": "eslint ."
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=26"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
     "express": "^5.3.0",
-    "express-rate-limit": "^8.7.1",
-    "google-auth-library": "^11.2.0",
+    "express-rate-limit": "^8.7.3",
+    "google-auth-library": "^11.3.2",
     "helmet": "^8.3.0",
-    "jose": "^6.2.12",
-    "nodemailer": "^10.0.16",
+    "jose": "^6.2.15",
+    "nodemailer": "^10.3.1",
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "eslint": "^10.12.0"
+    "eslint": "^10.14.0"
   }
 }

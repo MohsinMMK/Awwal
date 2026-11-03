@@ -103,6 +103,50 @@ test('EdDSA pairing grants enforce issuer, audience, owner, lifetime, and signat
   await assert.rejects(() => verify(sign({ iat: now + 10, exp: now + 60 }), { now: now * 1000 }), /lifetime/);
 });
 
+test('pairing grant verifier refetches JWKS once when Awwal Cloud rotates its signing key', async () => {
+  const issuer = 'https://cloud.awwal.test';
+  const gatewayId = crypto.randomUUID();
+  const ownerId = crypto.randomUUID();
+  const oldKey = crypto.generateKeyPairSync('ed25519');
+  const newKey = crypto.generateKeyPairSync('ed25519');
+  const jwk = (pair, kid) => ({ ...pair.publicKey.export({ format: 'jwk' }), kid, alg: 'EdDSA', use: 'sig' });
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const sign = (pair, kid) => {
+    const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', kid, typ: 'awwal-pairing+jwt' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({
+      iss: issuer,
+      aud: gatewayId,
+      sub: ownerId,
+      jti: crypto.randomUUID(),
+      deviceId: crypto.randomUUID(),
+      iat: nowSeconds,
+      exp: nowSeconds + 60
+    })).toString('base64url');
+    const signed = `${header}.${payload}`;
+    return `${signed}.${crypto.sign(null, Buffer.from(signed), pair.privateKey).toString('base64url')}`;
+  };
+  let published = [jwk(oldKey, 'cloud-1')];
+  let fetches = 0;
+  const verify = createPairingGrantVerifier({
+    issuer,
+    gatewayId,
+    ownerAccountId: ownerId,
+    jwksUrl: `${issuer}/.well-known/jwks.json`,
+    unknownKidRefreshMs: 0,
+    fetchImpl: async () => {
+      fetches += 1;
+      return { ok: true, json: async () => ({ keys: published }) };
+    }
+  });
+
+  assert.equal((await verify(sign(oldKey, 'cloud-1'))).sub, ownerId);
+  assert.equal(fetches, 1);
+  published = [jwk(newKey, 'cloud-2'), jwk(oldKey, 'cloud-1')];
+  assert.equal((await verify(sign(newKey, 'cloud-2'))).sub, ownerId);
+  assert.equal(fetches, 2);
+  await assert.rejects(() => verify(sign(crypto.generateKeyPairSync('ed25519'), 'cloud-unknown')), /unknown/);
+});
+
 test('cloud grant exchange is single use and the issued token can manage devices', async () => {
   resetDeviceState();
   const gatewayId = crypto.randomUUID();

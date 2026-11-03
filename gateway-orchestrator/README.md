@@ -27,7 +27,7 @@ npm test
 npm audit --omit=dev
 ```
 
-Runtime: Node.js 22 or newer with Express 5.
+Runtime: Node.js 26 (Active LTS) or newer with Express 5. Docker images and CI use Node 26.
 
 Default local URL: `http://localhost:3000`.
 
@@ -50,10 +50,12 @@ Operator probes:
 | `GET` | `/api/setup/discover` | `gateway:read` | Gateway and agent health |
 | `POST` | `/api/setup/connect-hermes` | `owner:manage` | Register Hermes through Gateway |
 | `GET`/`POST` | `/api/chat/stream` | `chat:write` | SSE chat stream |
+| `GET` | `/api/chat/runs/:runId` | `chat:write` | Poll a run status after a dropped stream |
 | `POST` | `/api/chat/attachments` | `attachments:write` | Upload capability-gated attachment |
 | `DELETE` | `/api/chat/attachments/:attachmentId` | `attachments:write` | Delete upload reference |
 | `POST` | `/api/chat/action` | `chat:write` | Route SDUI/runtime action |
 | `GET` | `/api/agents` | `agents:read` | List connected agents |
+| `GET` | `/api/agents/:agentId/capabilities` | `agents:read` | Agent capabilities |
 | `GET` | `/api/agents/:agentId/sessions` | `agents:read` | List native stored sessions |
 | `POST` | `/api/agents/:agentId/sessions` | `agents:execute` | Create a native session |
 | `POST` | `/api/agents/:agentId/sessions/:sessionId/activate` | `agents:execute` | Activate a stored session |
@@ -75,9 +77,10 @@ Operator probes:
 | `GET` | `/admin` | Health/audit console |
 | `POST` | `/api/setup/local-codes` | Create a five-minute recovery code |
 | `POST` | `/api/setup/codes` | Create a legacy setup code during the compatibility window |
+| `GET` | `/api/setup/codes/:code` | Redeem a legacy setup code (Android fallback when `/api/setup/local-exchange` fails) |
+| `DELETE` | `/api/agents/:agentId` | Remove a connected agent (operator credential required) |
 | `GET` | `/api/setup/mobile-bundle` | Retired; returns `410` and never exposes the operator key |
 | `POST` | `/api/agents/claim` | Claim pre-registered agent |
-| `GET` | `/api/agents/:agentId/capabilities` | Agent capabilities |
 | `GET`/`POST` | `/api/mock-agents/:agentId/...` | Development mock surface |
 
 Do not add operator routes to Android phone contract without explicit product decision.
@@ -108,6 +111,8 @@ Do not add operator routes to Android phone contract without explicit product de
 | `AWWAL_CONTROL_PLANE_JWKS_PATH` | Installer-pinned JWKS fallback |
 | `AWWAL_GATEWAY_PRIVATE_KEY_PATH` | Gateway Ed25519 identity private key |
 | `AWWAL_HEARTBEAT_URL` | Minimal signed status endpoint |
+| `AWWAL_HEARTBEAT_INTERVAL_MS` | Heartbeat interval, default `300000` (minimum `60000`) |
+| `AWWAL_GATEWAY_VERSION` | Version string reported in heartbeats, default `unknown` |
 | `AWWAL_ENABLE_LEGACY_PHONE_AUTH` | Compatibility switch; operator use remains available when `false` |
 | `PUBLIC_GATEWAY_BASE_URL` | Canonical HTTPS base URL |
 | `AWWAL_ANDROID_APP_CERT_SHA256` | Awwal release signing SHA-256 fingerprint served from `/.well-known/assetlinks.json`; defaults to the current production signer and must change on signing-key rotation |
@@ -121,7 +126,7 @@ Do not add operator routes to Android phone contract without explicit product de
 | `HERMES_BRIDGE_BASE_PATH` | Public Hermes bridge path |
 | `HERMES_RPC_URL` | Native Hermes TUI gateway WebSocket, normally `ws://127.0.0.1:9119/api/ws` in the pinned netns anchor shared by Gateway and the single supervised Hermes container |
 | `HERMES_RPC_TOKEN` | Hermes dashboard session token used only as the WebSocket `token` query parameter |
-| `HERMES_REQUEST_TIMEOUT_MS` | Upstream timeout, default `15000` |
+| `HERMES_REQUEST_TIMEOUT_MS` | Upstream timeout, default `15000`; inbound request bodies get at least 120 seconds |
 | `AWWAL_ATTACHMENT_MAX_BYTES` | Upload cap, default `10485760` |
 | `AWWAL_ATTACHMENT_TTL_MS` | Upload reference TTL, default `900000` |
 | `AWWAL_ATTACHMENT_MIME_ALLOWLIST` | Accepted MIME types |

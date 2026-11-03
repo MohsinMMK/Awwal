@@ -1,3 +1,4 @@
+import express from 'express';
 import { requirePhoneScope } from '../middleware/requireGatewayAuth.js';
 import { config } from '../config.js';
 import { db, recordAuditEvent } from '../lib/sharedState.js';
@@ -81,21 +82,18 @@ export function attachmentPrincipalId(req) {
   return 'operator';
 }
 
+// body-parser rejects an oversized Content-Length before reading and stops buffering
+// once the streamed size passes the limit, so the 413 reaches the client intact.
+const rawAttachmentParser = express.raw({
+  type: () => true,
+  limit: config.attachmentUpload.maxBytes
+});
+
 function expressRawAttachmentBody(req, res, next) {
-  const chunks = [];
-  let size = 0;
-  req.on('data', (chunk) => {
-    size += chunk.length;
-    if (size > config.attachmentUpload.maxBytes + 1024) {
-      res.status(413).json({ success: false, error: 'Attachment exceeds gateway size limit.' });
-      req.destroy();
-      return;
+  rawAttachmentParser(req, res, (error) => {
+    if (error?.type === 'entity.too.large') {
+      return res.status(413).json({ success: false, error: 'Attachment exceeds gateway size limit.' });
     }
-    chunks.push(chunk);
+    return next(error);
   });
-  req.on('end', () => {
-    req.body = Buffer.concat(chunks);
-    next();
-  });
-  req.on('error', next);
 }

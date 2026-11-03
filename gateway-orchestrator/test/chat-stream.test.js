@@ -33,7 +33,8 @@ const startServer = async () => {
       ENABLE_MOCK_AGENTS: 'true',
       ENABLE_DEV_SEED: 'true',
       GATEWAY_API_KEY: API_KEY,
-      AWWAL_GATEWAY_DATA_FILE: '/tmp/awwal-chat-stream-test-store.json'
+      AWWAL_GATEWAY_DATA_FILE: '/tmp/awwal-chat-stream-test-store.json',
+      AWWAL_ATTACHMENT_MAX_BYTES: '2048'
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -156,6 +157,22 @@ test('attachment upload requires auth and rejects unsupported agent capabilities
   assert.match(body.error, /attachment support/i);
 });
 
+test('post chat stream streams text-only prompts sent as a JSON body (Android client path)', async () => {
+  const longPrompt = `hi ${'x'.repeat(20_000)}`;
+  const response = await fetch(`${BASE_URL}/api/chat/stream`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ agentId: 'hermes', sessionId: 'default', prompt: longPrompt })
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'text/event-stream');
+  const frames = await parseSseFrames(response);
+  assert.ok(frames.some((frame) => frame.type === 'TEXT_FRAME' && frame.payload.text));
+});
+
 test('post chat stream rejects expired attachment references without pretending success', async () => {
   const response = await fetch(`${BASE_URL}/api/chat/stream`, {
     method: 'POST',
@@ -244,4 +261,34 @@ test('malformed JSON returns a stable client error without parser details', asyn
   assert.equal(body.code, 'INVALID_JSON');
   assert.equal(body.requestId, response.headers.get('x-request-id'));
   assert.doesNotMatch(body.error, /syntax|position|token/i);
+});
+
+test('oversized JSON bodies return 413 instead of an internal error', async () => {
+  const response = await fetch(`${BASE_URL}/api/chat/action`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ action: 'mock_test_action', payload: { blob: 'x'.repeat(1024 * 1024 + 16) } })
+  });
+  assert.equal(response.status, 413);
+  const body = await response.json();
+  assert.equal(body.code, 'PAYLOAD_TOO_LARGE');
+  assert.equal(body.requestId, response.headers.get('x-request-id'));
+});
+
+test('oversized attachment uploads receive a readable 413 response', async () => {
+  const response = await fetch(`${BASE_URL}/api/chat/attachments?agentId=hermes&sessionId=default&clientAttachmentId=local-big&displayName=big.jpg`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${API_KEY}`,
+      'Content-Type': 'image/jpeg'
+    },
+    body: Buffer.alloc(4096, 1)
+  });
+  assert.equal(response.status, 413);
+  const body = await response.json();
+  assert.equal(body.success, false);
+  assert.match(body.error, /size limit/i);
 });

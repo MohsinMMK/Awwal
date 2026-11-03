@@ -78,7 +78,9 @@ export function registerDeviceRoutes(app, { verifyPairingGrant = null } = {}) {
         db.usedGrants.delete(claims.jti);
         if (previous) db.devices.set(claims.deviceId, previous);
         else db.devices.delete(claims.deviceId);
-        throw error;
+        // A storage fault is not a rejected grant; let the phone retry with a fresh grant.
+        console.error(`[devices] Unable to persist paired device error=${error?.name || 'Error'}`);
+        return res.status(500).json({ error: 'Unable to persist the paired device.' });
       }
       recordAuditEvent('device.paired', {
         deviceId: created.device.deviceId,
