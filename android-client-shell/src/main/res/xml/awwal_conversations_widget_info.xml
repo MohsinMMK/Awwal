@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- T4-F3 "Awwal chats" (https://developer.android.com/develop/ui/compose/glance/create-app-widget).
+     Default 3x2, resizable both ways with no maximum; hourly updates only refresh relative times
+     (in-app changes call updateAll). No configure activity (widget quality guide WS-4). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_conversations_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:previewImage="@drawable/widget_conversations_preview"
+    android:previewLayout="@layout/widget_conversations_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="3"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="3600000"
+    android:widgetCategory="home_screen" />

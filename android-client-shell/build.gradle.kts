@@ -172,6 +172,9 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.androidx.work.runtime.ktx)
+    // T4-F3 home-screen widget (Jetpack Glance).
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
 
     // Jetpack Compose: versions come from the BOM; Material 3 Expressive is pinned in the catalog.
     implementation(platform(libs.androidx.compose.bom))
@@ -211,6 +214,7 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.androidx.navigation.testing)
+    testImplementation(libs.androidx.glance.appwidget.testing)
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.test.core.ktx)

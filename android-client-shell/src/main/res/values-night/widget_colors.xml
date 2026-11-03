@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_static_background">#FF1B1A21</color>
+    <color name="widget_static_row">#FF25232A</color>
+    <color name="widget_static_row_unread">#FF3B4858</color>
+    <color name="widget_static_on_surface">#FFE7E1EA</color>
+    <color name="widget_static_on_surface_variant">#FFCAC4D0</color>
+    <color name="widget_static_primary">#FFC9BEFF</color>
+</resources>

@@ -3,6 +3,7 @@ package com.universal.messenger.conversations
 import android.content.Context
 import android.util.Log
 import com.universal.messenger.db.ChatDao
+import com.universal.messenger.prefs.SystemSurfacePreferences
 import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.notifications.ConversationNotificationContent
 import com.universal.messenger.notifications.ConversationNotificationKind
@@ -14,7 +15,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -65,8 +68,15 @@ class ConversationSurfaces(
     replySenderFactory: (ChatDao, ActiveGatewayResolver) -> ConversationReplySender = { dao, gatewayResolver ->
         ConversationReplySender.create(context, dao, gatewayResolver)
     },
-    val shortcuts: ConversationShortcutPublisher = ConversationShortcutPublisher(context)
+    val shortcuts: ConversationShortcutPublisher = ConversationShortcutPublisher(context),
+    private val widgetUpdater: WidgetUpdater = GlanceWidgetUpdater(context),
+    showWidgetPreviews: () -> Flow<Boolean> = { SystemSurfacePreferences(context).showWidgetPreviews }
 ) : ConversationSurfaceEvents {
+    /** T4-F3 widget data (read by `AwwalConversationsWidget.provideGlance`). */
+    val widgetRepository: ConversationSurfaceRepository by lazy {
+        ConversationSurfaceRepository(resolver, { dao }, showWidgetPreviews())
+    }
+
     private val syncStarted = AtomicBoolean(false)
     val dao: ChatDao by lazy(daoProvider)
 
@@ -151,8 +161,9 @@ class ConversationSurfaces(
         launchSafely { refreshNow() }
     }
 
-    /** One-shot refresh of the dynamic shortcut set for the active gateway. */
+    /** One-shot refresh of the widget and the dynamic shortcut set for the active gateway. */
     internal suspend fun refreshNow() {
+        if (widgetUpdater.hasWidgets()) widgetUpdater.updateAll()
         val active = resolver.current() ?: return
         shortcuts.publishRecent(active.configId, dao.getInboxSummaries(active.configId).first())
     }
@@ -160,7 +171,7 @@ class ConversationSurfaces(
     /**
      * Idempotent; called from `MainActivity.onCreate`. Re-publishes the recent shortcut set on
      * launch (dynamic shortcuts are not preserved across restore) and whenever the active
-     * gateway's inbox changes, debounced by 1 s.
+     * gateway's inbox changes, and refreshes placed widgets; both debounced by 1 s.
      */
     @OptIn(FlowPreview::class)
     fun ensureSyncStarted() {
@@ -178,6 +189,12 @@ class ConversationSurfaces(
                 .distinctUntilChanged()
                 .catch { error -> Log.w(TAG, "Surface sync stopped: ${error.javaClass.simpleName}") }
                 .collect { inbox -> inbox?.let { (configId, summaries) -> shortcuts.publishRecent(configId, summaries) } }
+        }
+        // T4-F3: refresh placed widgets within ~1 s of inbox, gateway or preview-setting changes.
+        scope.launch {
+            widgetSyncFlow(widgetRepository.widgetState(), widgetUpdater, SYNC_DEBOUNCE_MILLIS)
+                .catch { error -> Log.w(TAG, "Widget sync stopped: ${error.javaClass.simpleName}") }
+                .collect()
         }
     }
 

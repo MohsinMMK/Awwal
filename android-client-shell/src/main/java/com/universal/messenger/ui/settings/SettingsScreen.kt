@@ -20,6 +20,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.Switch
+import com.universal.messenger.ui.theme.AwwalIconContainer
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -94,7 +96,10 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onDynamicColorChange: (Boolean) -> Unit = {},
     /** T5-F5: opens Settings > Advanced > System status. */
-    onOpenSystemStatus: () -> Unit = {}
+    onOpenSystemStatus: () -> Unit = {},
+    /** T4-F3: message previews on the home-screen widget. */
+    showWidgetPreviews: Boolean = true,
+    onShowWidgetPreviewsChange: (Boolean) -> Unit = {}
 ) {
     var showGatewayActivity by rememberSaveable { mutableStateOf(false) }
     var showDevices by rememberSaveable { mutableStateOf(false) }
@@ -228,6 +233,11 @@ fun SettingsScreen(
                                     }
                                 )
                             }
+                        )
+                        SettingsDivider()
+                        WidgetPreviewsRow(
+                            checked = showWidgetPreviews,
+                            onCheckedChange = onShowWidgetPreviewsChange
                         )
                     }
                 }
@@ -500,6 +510,43 @@ private fun SettingsRow(
         enabled = enabled,
         trailingContent = trailing
     )
+}
+
+/**
+ * T4-F3: home-screen privacy toggle. A toggleable [ListItem] with a decorative [Switch] (one focus
+ * stop announcing On/Off), same pattern as the dynamic color row.
+ */
+@Composable
+private fun WidgetPreviewsRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    ListItem(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .testTag("widget-previews-toggle"),
+        leadingContent = { AwwalIconContainer(icon = AwwalIcons.Visibility) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        supportingContent = {
+            Text(
+                text = stringResource(R.string.settings_widget_previews_supporting),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        colors = ListItemDefaults.colors(
+            containerColor = Color.Transparent,
+            selectedContainerColor = Color.Transparent,
+            selectedContentColor = MaterialTheme.colorScheme.onSurface,
+            selectedLeadingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedSupportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    ) {
+        Text(
+            text = stringResource(R.string.settings_widget_previews_title),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium
+        )
+    }
 }
 
 @Composable

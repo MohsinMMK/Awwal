@@ -191,7 +191,9 @@ fun AwwalAppShell(
                 dynamicColorSupported = dynamicColorSupported,
                 onThemeModeChange = onThemeModeChange,
                 onDynamicColorChange = onDynamicColorChange,
-                onOpenSystemStatus = { navigate(AwwalAppSection.SystemStatus) }
+                onOpenSystemStatus = { navigate(AwwalAppSection.SystemStatus) },
+                showWidgetPreviews = systemSurfaces.showWidgetPreviews,
+                onShowWidgetPreviewsChange = systemSurfaces.onShowWidgetPreviewsChange
             )
             AwwalAppSection.SystemStatus -> SystemStatusScreen(
                 state = uiState.systemStatus,

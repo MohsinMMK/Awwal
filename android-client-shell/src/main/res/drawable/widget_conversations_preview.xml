@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- T4-F3 widget picker preview for Android 11 and lower (previewImage): a vector sketch of the
+     "Awwal chats" widget (header + three conversation rows). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="141dp"
+    android:viewportWidth="250"
+    android:viewportHeight="176">
+    <path android:fillColor="@color/widget_static_background" android:pathData="M16,0H234A16,16 0,0 1,250,16V160A16,16 0,0 1,234,176H16A16,16 0,0 1,0,160V16A16,16 0,0 1,16,0Z" />
+    <group android:translateX="12" android:translateY="12" android:scaleX="0.025" android:scaleY="0.025">
+        <path android:fillColor="@color/widget_static_primary" android:pathData="M280,720Q263,720 251.5,708.5Q240,697 240,680L240,600L760,600L760,600L760,240L840,240Q857,240 868.5,251.5Q880,263 880,280L880,783Q880,810 855.5,820.5Q831,831 812,812L720,720L280,720ZM240,520L148,612Q129,631 104.5,620.5Q80,610 80,583L80,120Q80,103 91.5,91.5Q103,80 120,80L640,80Q657,80 668.5,91.5Q680,103 680,120L680,480Q680,497 668.5,508.5Q657,520 640,520L240,520ZM600,440L600,160L160,160L160,440L160,440L600,440ZM160,440L160,440L160,440L160,160L160,160L160,440Z" />
+    </group>
+    <path android:fillColor="@color/widget_static_on_surface" android:pathData="M49,18H119A5,5 0,0 1,124,23V23A5,5 0,0 1,119,28H49A5,5 0,0 1,44,23V23A5,5 0,0 1,49,18Z" />
+    <group android:translateX="214" android:translateY="12" android:scaleX="0.025" android:scaleY="0.025">
+        <path android:fillColor="@color/widget_static_primary" android:pathData="M440,440L440,520Q440,537 451.5,548.5Q463,560 480,560Q497,560 508.5,548.5Q520,537 520,520L520,440L600,440Q617,440 628.5,428.5Q640,417 640,400Q640,383 628.5,371.5Q617,360 600,360L520,360L520,280Q520,263 508.5,251.5Q497,240 480,240Q463,240 451.5,251.5Q440,263 440,280L440,360L360,360Q343,360 331.5,371.5Q320,383 320,400Q320,417 331.5,428.5Q343,440 360,440L440,440ZM240,720L148,812Q129,831 104.5,820.5Q80,810 80,783L80,160Q80,127 103.5,103.5Q127,80 160,80L800,80Q833,80 856.5,103.5Q880,127 880,160L880,640Q880,673 856.5,696.5Q833,720 800,720L240,720ZM206,640L800,640Q800,640 800,640Q800,640 800,640L800,160Q800,160 800,160Q800,160 800,160L160,160Q160,160 160,160Q160,160 160,160L160,685L206,640ZM160,640L160,640L160,160Q160,160 160,160Q160,160 160,160L160,160Q160,160 160,160Q160,160 160,160L160,640Q160,640 160,640Q160,640 160,640L160,640Z" />
+    </group>
+    <path android:fillColor="@color/widget_static_row_unread" android:pathData="M24,48H226A12,12 0,0 1,238,60V72A12,12 0,0 1,226,84H24A12,12 0,0 1,12,72V60A12,12 0,0 1,24,48Z" />
+    <path android:fillColor="@color/widget_static_on_surface" android:pathData="M27.5,57H130.5A3.5,3.5 0,0 1,134,60.5V60.5A3.5,3.5 0,0 1,130.5,64H27.5A3.5,3.5 0,0 1,24,60.5V60.5A3.5,3.5 0,0 1,27.5,57Z" />
+    <path android:fillColor="@color/widget_static_on_surface_variant" android:pathData="M26.5,69H171.5A2.5,2.5 0,0 1,174,71.5V71.5A2.5,2.5 0,0 1,171.5,74H26.5A2.5,2.5 0,0 1,24,71.5V71.5A2.5,2.5 0,0 1,26.5,69Z" />
+    <path android:fillColor="@color/widget_static_row" android:pathData="M24,88H226A12,12 0,0 1,238,100V112A12,12 0,0 1,226,124H24A12,12 0,0 1,12,112V100A12,12 0,0 1,24,88Z" />
+    <path android:fillColor="@color/widget_static_on_surface" android:pathData="M27.5,97H110.5A3.5,3.5 0,0 1,114,100.5V100.5A3.5,3.5 0,0 1,110.5,104H27.5A3.5,3.5 0,0 1,24,100.5V100.5A3.5,3.5 0,0 1,27.5,97Z" />
+    <path android:fillColor="@color/widget_static_on_surface_variant" android:pathData="M26.5,109H151.5A2.5,2.5 0,0 1,154,111.5V111.5A2.5,2.5 0,0 1,151.5,114H26.5A2.5,2.5 0,0 1,24,111.5V111.5A2.5,2.5 0,0 1,26.5,109Z" />
+    <path android:fillColor="@color/widget_static_row" android:pathData="M24,128H226A12,12 0,0 1,238,140V152A12,12 0,0 1,226,164H24A12,12 0,0 1,12,152V140A12,12 0,0 1,24,128Z" />
+    <path android:fillColor="@color/widget_static_on_surface" android:pathData="M27.5,137H90.5A3.5,3.5 0,0 1,94,140.5V140.5A3.5,3.5 0,0 1,90.5,144H27.5A3.5,3.5 0,0 1,24,140.5V140.5A3.5,3.5 0,0 1,27.5,137Z" />
+    <path android:fillColor="@color/widget_static_on_surface_variant" android:pathData="M26.5,149H141.5A2.5,2.5 0,0 1,144,151.5V151.5A2.5,2.5 0,0 1,141.5,154H26.5A2.5,2.5 0,0 1,24,151.5V151.5A2.5,2.5 0,0 1,26.5,149Z" />
+</vector>

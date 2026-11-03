@@ -132,11 +132,16 @@ internal fun AwwalNavHost(
     launchValidator: suspend (ConversationKey) -> ConversationLaunchValidation = { ConversationLaunchValidation.VALID },
     /** T4-F2: Home row menu "Add to Home screen". */
     canPinShortcuts: Boolean = false,
-    onPinConversationShortcut: (AgentInboxSummary) -> Unit = {}
+    onPinConversationShortcut: (AgentInboxSummary) -> Unit = {},
+    /** T4-F3: widget message previews setting. */
+    showWidgetPreviews: Boolean = true,
+    onShowWidgetPreviewsChange: (Boolean) -> Unit = {}
 ) {
     val systemSurfaces = SystemSurfaceBindings(
         canPinShortcuts = canPinShortcuts,
-        onPinConversationShortcut = onPinConversationShortcut
+        onPinConversationShortcut = onPinConversationShortcut,
+        showWidgetPreviews = showWidgetPreviews,
+        onShowWidgetPreviewsChange = onShowWidgetPreviewsChange
     )
     fun navigate(section: AwwalAppSection) {
         when (section) {

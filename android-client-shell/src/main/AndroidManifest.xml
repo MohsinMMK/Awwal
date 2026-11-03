@@ -104,6 +104,19 @@
         <receiver
             android:name=".notifications.ConversationActionReceiver"
             android:exported="false" />
+        <!-- T4-F3 "Awwal chats" widget: exported so the AppWidget host can deliver APPWIDGET_UPDATE
+             (Glance create-app-widget guide); it handles only Glance's standard actions. -->
+        <receiver
+            android:name=".widget.AwwalConversationsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_conversations_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/awwal_conversations_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- T4-F3 colors for the static widget layouts (picker preview and the text-only error layout; the live
+     widget uses GlanceTheme roles). Light values mirror LightColorScheme. -->
+<resources>
+    <color name="widget_static_background">#FFFAF8FF</color>
+    <color name="widget_static_row">#FFF1ECF4</color>
+    <color name="widget_static_row_unread">#FFD7E9FF</color>
+    <color name="widget_static_on_surface">#FF1C1B20</color>
+    <color name="widget_static_on_surface_variant">#FF49454F</color>
+    <color name="widget_static_primary">#FF5846C8</color>
+</resources>

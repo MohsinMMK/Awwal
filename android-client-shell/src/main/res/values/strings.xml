@@ -481,4 +481,31 @@
     <string name="shortcut_disabled_deleted">This conversation was deleted</string>
     <string name="home_add_to_home_screen">Add to Home screen</string>
     <string name="share_target_unavailable">That conversation is no longer available. The shared content opens in a new Hermes chat.</string>
+
+    <!-- T4-F3 home-screen widget -->
+    <string name="widget_conversations_label">Awwal chats</string>
+    <string name="widget_conversations_description">Recent agent conversations with a quick New chat button.</string>
+    <string name="widget_new_chat">New chat</string>
+    <string name="widget_open_awwal">Open Awwal</string>
+    <string name="widget_not_connected">Connect Awwal to see your conversations</string>
+    <string name="widget_empty">No conversations yet</string>
+    <string name="widget_error">Can\'t load conversations</string>
+    <string name="widget_row_meta">%1$s · %2$s</string>
+    <string name="widget_row_description">%1$s, %2$s, %3$s</string>
+    <plurals name="widget_unread_count">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
+    <string name="widget_preview_row1_title">Deploy plan</string>
+    <string name="widget_preview_row1_meta">Hermes · 5 min. ago</string>
+    <string name="widget_preview_row1_preview">Deployment finished. 3 services healthy.</string>
+    <string name="widget_preview_row1_unread">2</string>
+    <string name="widget_preview_row2_title">Inbox summary</string>
+    <string name="widget_preview_row2_meta">Hermes · 1 hr. ago</string>
+    <string name="widget_preview_row2_preview">Summarised today\'s inbox for you.</string>
+    <string name="widget_preview_row3_title">Research</string>
+    <string name="widget_preview_row3_meta">OpenClaw · Yesterday</string>
+    <string name="widget_preview_row3_preview">I couldn\'t reach the browser tool.</string>
+    <string name="settings_widget_previews_title">Show message previews in widget</string>
+    <string name="settings_widget_previews_supporting">The latest message appears under each chat on the home screen</string>
 </resources>

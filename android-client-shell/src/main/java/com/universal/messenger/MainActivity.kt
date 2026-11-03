@@ -69,6 +69,7 @@ import com.universal.messenger.prefs.AgentPreferencesStore
 import com.universal.messenger.prefs.AppearancePreferences
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.prefs.ThemeMode
+import com.universal.messenger.prefs.SystemSurfacePreferences
 import com.universal.messenger.prefs.CloudSessionStore
 import com.universal.messenger.prefs.ComposerDraftStore
 import com.universal.messenger.prefs.GatewayCooldownStore
@@ -143,6 +144,7 @@ class MainActivity : FragmentActivity() {
         // T4-F2: re-check and re-publish dynamic shortcuts on launch (best-practices guide).
         (application as AwwalApplication).conversationSurfaces.ensureSyncStarted()
         val canPinShortcuts = (application as AwwalApplication).conversationSurfaces.shortcuts.isPinSupported()
+        val systemSurfacePreferences = SystemSurfacePreferences(applicationContext)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -240,6 +242,8 @@ class MainActivity : FragmentActivity() {
             }
 
             val pendingLaunch by launchState.pending.collectAsStateWithLifecycle()
+            val showWidgetPreviews by systemSurfacePreferences.showWidgetPreviews
+                .collectAsStateWithLifecycle(initialValue = true)
             // T4-F1: the conversation on screen counts only while the activity is RESUMED.
             var navVisibleConversation by remember { mutableStateOf<Pair<String, String>?>(null) }
             val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
@@ -335,7 +339,12 @@ class MainActivity : FragmentActivity() {
                     },
                     launchValidator = ::validateLaunch,
                     canPinShortcuts = canPinShortcuts,
-                    onPinConversationShortcut = { summary -> pinConversationShortcut(viewModel, summary) }
+                    onPinConversationShortcut = { summary -> pinConversationShortcut(viewModel, summary) },
+                    showWidgetPreviews = showWidgetPreviews,
+                    onShowWidgetPreviewsChange = { show ->
+                        // The widget refreshes through ConversationSurfaces' sync (debounced 1 s).
+                        lifecycleScope.launch { systemSurfacePreferences.setShowWidgetPreviews(show) }
+                    }
                 )
             }
         }

@@ -9,5 +9,8 @@ import com.universal.messenger.db.AgentInboxSummary
 data class SystemSurfaceBindings(
     /** T4-F2: the launcher supports `requestPinShortcut`. */
     val canPinShortcuts: Boolean = false,
-    val onPinConversationShortcut: (AgentInboxSummary) -> Unit = {}
+    val onPinConversationShortcut: (AgentInboxSummary) -> Unit = {},
+    /** T4-F3: Settings → "Show message previews in widget". */
+    val showWidgetPreviews: Boolean = true,
+    val onShowWidgetPreviewsChange: (Boolean) -> Unit = {}
 )

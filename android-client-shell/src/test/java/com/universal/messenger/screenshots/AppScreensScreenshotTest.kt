@@ -115,6 +115,14 @@ class AppScreensScreenshotTest {
         rule.saveScreenshot("settings-appearance-light")
     }
 
+    /** T4-F3: Settings → Chat → "Show message previews in widget". */
+    @Test fun settingsWidgetPreviewsDark() {
+        showApp(dark = true)
+        openTab("Settings")
+        rule.onNodeWithTag("settings-list").performScrollToNode(hasText("Show message previews in widget"))
+        rule.saveScreenshot("settings-widget-previews-dark")
+    }
+
     @Test fun homeDynamicColorLight() {
         showApp(dark = false, dynamicColor = true)
         rule.saveScreenshot("home-dynamic-color-light")
