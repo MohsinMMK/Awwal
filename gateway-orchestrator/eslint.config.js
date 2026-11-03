@@ -3,6 +3,7 @@ const nodeGlobals = Object.fromEntries([
   'AbortController',
   'AbortSignal',
   'Buffer',
+  'Headers',
   'ReadableStream',
   'TextDecoder',
   'TextEncoder',
@@ -45,6 +46,16 @@ export default [
       'no-unsafe-finally': 'error',
       'use-isnan': 'error',
       'valid-typeof': 'error'
+    }
+  },
+  {
+    // Plugins load only from the static registry: no dynamic import() anywhere in the host or plugins.
+    files: ['plugins/**/*.js', 'lib/pluginHost.js'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'ImportExpression',
+        message: 'Plugins must be registered statically in plugins/index.js.'
+      }]
     }
   }
 ];

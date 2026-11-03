@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { createDeviceCredential } from '../lib/deviceCredentials.js';
 import { probeHermesRpcReady } from '../lib/hermesRpcHealth.js';
 import { renderSetupPage } from './renderSetupPage.js';
+import { sendServiceUnavailable } from '../lib/httpErrors.js';
 
 const CODE_TTL_MS = 15 * 60 * 1000;
 const hashCode = (value) => crypto.createHash('sha256').update(String(value || '')).digest('hex');
@@ -121,7 +122,14 @@ export function registerMobileSetupRoutes(app, deps) {
     });
   });
 
-  app.post('/api/setup/codes', setupCodeRateLimiter, requireOperatorAuth, async (_req, res) => {
+  const sendNotEnrolled = (req, res) => sendServiceUnavailable(res, {
+    error: 'Gateway identity is not enrolled yet.',
+    code: 'GATEWAY_NOT_ENROLLED',
+    retryAfterSeconds: 60,
+    requestId: req.awwalRequestId
+  });
+
+  app.post('/api/setup/codes', setupCodeRateLimiter, requireOperatorAuth, async (req, res) => {
     if (config.enableLegacyPhoneAuth === false) {
       return res.status(410).json({
         error: 'Legacy setup codes are disabled. Use /api/setup/local-codes.'
@@ -129,7 +137,7 @@ export function registerMobileSetupRoutes(app, deps) {
     }
     const gatewayId = db.gatewayIdentity?.gatewayId || config.gatewayId;
     if (!gatewayId) {
-      return res.status(503).json({ error: 'Gateway identity is not enrolled yet.' });
+      return sendNotEnrolled(req, res);
     }
     const code = crypto.randomBytes(12).toString('hex');
     const codeHash = hashCode(code);
@@ -175,7 +183,7 @@ export function registerMobileSetupRoutes(app, deps) {
       return res.status(404).json({ error: 'Setup code is invalid or expired.' });
     }
     const gatewayId = db.gatewayIdentity?.gatewayId || config.gatewayId;
-    if (!gatewayId) return res.status(503).json({ error: 'Gateway identity is not enrolled yet.' });
+    if (!gatewayId) return sendNotEnrolled(req, res);
     const deviceId = crypto.randomUUID();
     setupCodes.delete(codeHash);
     const created = createDeviceCredential({
@@ -227,9 +235,11 @@ export function registerMobileSetupRoutes(app, deps) {
       });
     }
     if (!await hermesRpcProbe(bridge)) {
-      return res.status(503).json({
-        success: false,
-        error: 'Native Hermes RPC is unavailable.'
+      return sendServiceUnavailable(res, {
+        error: 'Native Hermes RPC is unavailable.',
+        code: 'HERMES_RPC_UNAVAILABLE',
+        retryAfterSeconds: 15,
+        requestId: req.awwalRequestId
       });
     }
 
@@ -242,6 +252,9 @@ export function registerMobileSetupRoutes(app, deps) {
       });
       const stored = upsertAgent(agent);
       upsertDefaultSession(stored);
+      if (typeof recordAuditEvent === 'function') {
+        recordAuditEvent('agent.connected', { agentId: stored.agentId || 'hermes', source: 'setup' }, req);
+      }
       res.status(201).json({ success: true, agent: stored });
     } catch (error) {
       console.warn(`[setup] Hermes connection failed error=${error?.name || 'Error'}`);

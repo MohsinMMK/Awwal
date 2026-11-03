@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import express from 'express';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { WebSocketServer } from 'ws';
 import { createHermesBridge } from '../adapters/hermesBridge.js';
+import { HermesNativeRuntime } from '../adapters/hermesNativeRuntime.js';
 import { db } from '../lib/sharedState.js';
 
 const BRIDGE_KEY = 'native-bridge-key';
@@ -31,7 +33,11 @@ const startHermesRpcMock = () => new Promise((resolve) => {
     liveToStored: new Map(),
     nextSession: 1,
     approvalChoices: [],
-    interrupted: []
+    interrupted: [],
+    undoCalls: 0,
+    undoError: null,
+    undoResult: null,
+    held: []
   };
 
   const response = (ws, id, result) => ws.send(JSON.stringify({ jsonrpc: '2.0', id, result }));
@@ -41,6 +47,25 @@ const startHermesRpcMock = () => new Promise((resolve) => {
     method: 'event',
     params: { type, session_id: sessionId, payload }
   }));
+
+  // Mirrors Hermes methods_tools.py `undo`: soft-delete from the newest user turn
+  // onward (rewind_to_message) and return {type:'prefill', message, notice}.
+  const undo = (ws, id, params) => {
+    state.undoCalls += 1;
+    if (state.undoError) return error(ws, id, state.undoError, `mock undo error ${state.undoError}`);
+    if (state.undoResult) return response(ws, id, state.undoResult);
+    const stored = state.liveToStored.get(params.session_id);
+    if (!stored) return error(ws, id, 4001, 'no active session to undo');
+    const messages = state.sessions.get(stored).messages;
+    const index = messages.map((message) => message.role).lastIndexOf('user');
+    if (index < 0) return error(ws, id, 4018, 'no user messages to undo');
+    const removed = messages.splice(index);
+    return response(ws, id, {
+      ...stableFixture.undoDispatchResult,
+      message: removed[0].text,
+      notice: `↶ Undid 1 turn (${removed.length} message(s)). Edit and resubmit, or send a new message.`
+    });
+  };
 
   wss.on('connection', (ws, req) => {
     state.connections += 1;
@@ -136,6 +161,8 @@ const startHermesRpcMock = () => new Promise((resolve) => {
         return;
       }
       if (request.method === 'slash.exec') {
+        // Hermes routes _PENDING_INPUT_COMMANDS (including undo) to command.dispatch.
+        if (params.command.split(/\s+/)[0] === 'undo') return undo(ws, request.id, params);
         if (params.command.startsWith('debug-skill')) {
           error(ws, request.id, 4018, 'skill command: use command.dispatch for /debug-skill');
         } else {
@@ -144,6 +171,7 @@ const startHermesRpcMock = () => new Promise((resolve) => {
         return;
       }
       if (request.method === 'command.dispatch') {
+        if (params.name === 'undo') return undo(ws, request.id, params);
         response(ws, request.id, {
           ...stableFixture.skillDispatchResult,
           name: params.name,
@@ -159,6 +187,16 @@ const startHermesRpcMock = () => new Promise((resolve) => {
         response(ws, request.id, stableFixture.promptSubmitResult);
         if (params.text === 'disconnect once') {
           setImmediate(() => ws.close());
+          return;
+        }
+        if (params.text === 'hold open') {
+          // The run stays non-terminal until the test calls state.held[n].finish().
+          state.held.push({
+            finish: () => {
+              session.messages.push({ role: 'assistant', text: 'Held reply' });
+              event(ws, 'message.complete', params.session_id, { text: 'Held reply' });
+            }
+          });
           return;
         }
         setImmediate(() => {
@@ -363,4 +401,288 @@ test('disconnect after prompt submission reconnects without resubmitting', async
   await new Promise((resolve) => setTimeout(resolve, 600));
   assert.equal(rpcMock.state.promptSubmissions, before + 1);
   assert.ok(rpcMock.state.connections >= 2);
+});
+
+// --- T3-F2: Hermes-native rewind (edit last message / regenerate) ---------------------
+
+const jsonHeaders = { ...auth, 'Content-Type': 'application/json' };
+const newRequestId = () => `rw_${crypto.randomUUID()}`;
+
+const seededSession = async (title, messages) => {
+  const response = await fetch(`${bridgeApp.baseUrl}/sessions`, {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ title })
+  });
+  const sessionId = (await response.json()).session.sessionId;
+  rpcMock.state.sessions.get(sessionId).messages.push(...messages.map((message) => ({ ...message })));
+  return sessionId;
+};
+
+const lastUserMessageId = async (sessionId) => {
+  const response = await fetch(`${bridgeApp.baseUrl}/sessions/${sessionId}/messages?offset=0&limit=200`, { headers: auth });
+  return (await response.json()).messages.filter((message) => message.role === 'user').at(-1)?.id;
+};
+
+const rewind = (sessionId, body) => fetch(`${bridgeApp.baseUrl}/sessions/${encodeURIComponent(sessionId)}/rewind`, {
+  method: 'POST',
+  headers: jsonHeaders,
+  body: JSON.stringify(body)
+});
+
+const captureConsole = async (task) => {
+  const lines = [];
+  const originals = {};
+  for (const level of ['log', 'info', 'warn', 'error']) {
+    originals[level] = console[level];
+    console[level] = (...args) => { lines.push(args.map(String).join(' ')); };
+  }
+  try {
+    return { result: await task(), lines };
+  } finally {
+    Object.assign(console, originals);
+  }
+};
+
+const twoTurns = (secondPrompt = 'second prompt text') => [
+  { role: 'user', text: 'first prompt text' },
+  { role: 'assistant', text: 'first reply text' },
+  { role: 'user', text: secondPrompt },
+  { role: 'assistant', text: 'second reply text' }
+];
+
+test('rewind removes the last exchange through one command.dispatch undo and never logs text', async () => {
+  const sessionId = await seededSession('Rewind success', twoTurns('private second prompt'));
+  const expected = await lastUserMessageId(sessionId);
+  assert.match(expected, /^hermes_/);
+  const before = rpcMock.state.undoCalls;
+  const clientRequestId = newRequestId();
+
+  const { result: response, lines } = await captureConsole(() => rewind(sessionId, {
+    turns: 1,
+    expectedLastUserMessageId: expected,
+    clientRequestId
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body, {
+    success: true,
+    sessionId,
+    rewoundTurns: 1,
+    prefill: 'private second prompt',
+    notice: '↶ Undid 1 turn (2 message(s)). Edit and resubmit, or send a new message.'
+  });
+  assert.equal(rpcMock.state.undoCalls, before + 1);
+  assert.deepEqual(rpcMock.state.sessions.get(sessionId).messages.map((message) => message.text), [
+    'first prompt text',
+    'first reply text'
+  ]);
+  const logged = lines.join('\n');
+  assert.equal(logged.includes('private second prompt'), false);
+  assert.equal(logged.includes('second reply text'), false);
+  assert.match(logged, /rewind code=REWOUND status=200/);
+
+  // Same idempotency key again (for example a retry on a second gateway URL): the
+  // cached body is replayed and Hermes is not asked to undo a second turn.
+  const replay = await rewind(sessionId, { turns: 1, expectedLastUserMessageId: expected, clientRequestId });
+  assert.equal(replay.status, 200);
+  assert.deepEqual(await replay.json(), body);
+  assert.equal(rpcMock.state.undoCalls, before + 1);
+  assert.equal(rpcMock.state.sessions.get(sessionId).messages.length, 2);
+});
+
+test('concurrent rewinds are serialized per session and never remove two turns', async () => {
+  const sessionId = await seededSession('Rewind race', twoTurns());
+  const expected = await lastUserMessageId(sessionId);
+  const before = rpcMock.state.undoCalls;
+  // `turns` omitted: kotlinx.serialization drops default values, so 1 is implied.
+  const responses = await Promise.all([
+    rewind(sessionId, { expectedLastUserMessageId: expected, clientRequestId: newRequestId() }),
+    rewind(sessionId, { expectedLastUserMessageId: expected, clientRequestId: newRequestId() })
+  ]);
+  const statuses = responses.map((response) => response.status).sort();
+  assert.deepEqual(statuses, [200, 409]);
+  const conflict = await responses.find((response) => response.status === 409).json();
+  assert.equal(conflict.code, 'TRANSCRIPT_DIVERGED');
+  assert.equal(conflict.success, false);
+  assert.equal(rpcMock.state.undoCalls, before + 1);
+  assert.equal(rpcMock.state.sessions.get(sessionId).messages.length, 2);
+
+  const duplicateSession = await seededSession('Rewind duplicate', twoTurns());
+  const duplicateExpected = await lastUserMessageId(duplicateSession);
+  const sharedKey = newRequestId();
+  const duplicates = await Promise.all([1, 2].map(() => rewind(duplicateSession, {
+    turns: 1,
+    expectedLastUserMessageId: duplicateExpected,
+    clientRequestId: sharedKey
+  })));
+  assert.deepEqual(duplicates.map((response) => response.status), [200, 200]);
+  const [first, second] = await Promise.all(duplicates.map((response) => response.json()));
+  assert.deepEqual(first, second);
+  assert.equal(rpcMock.state.undoCalls, before + 2);
+  assert.equal(rpcMock.state.sessions.get(duplicateSession).messages.length, 2);
+});
+
+test('rewind precondition rejects a diverged transcript or an empty one without dispatching', async () => {
+  const sessionId = await seededSession('Rewind diverged', twoTurns());
+  const before = rpcMock.state.undoCalls;
+  const diverged = await rewind(sessionId, {
+    turns: 1,
+    expectedLastUserMessageId: 'hermes_not_the_last_user_message',
+    clientRequestId: newRequestId()
+  });
+  assert.equal(diverged.status, 409);
+  assert.equal((await diverged.json()).code, 'TRANSCRIPT_DIVERGED');
+
+  const emptySession = await seededSession('Rewind empty', []);
+  const empty = await rewind(emptySession, {
+    turns: 1,
+    expectedLastUserMessageId: 'hermes_anything',
+    clientRequestId: newRequestId()
+  });
+  assert.equal(empty.status, 409);
+  assert.equal((await empty.json()).code, 'NOTHING_TO_UNDO');
+  assert.equal(rpcMock.state.undoCalls, before);
+  assert.equal(rpcMock.state.sessions.get(sessionId).messages.length, 4);
+
+  const missing = await rewind('stored-does-not-exist', {
+    turns: 1,
+    expectedLastUserMessageId: 'hermes_anything',
+    clientRequestId: newRequestId()
+  });
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).code, 'SESSION_NOT_FOUND');
+});
+
+test('rewind answers 409 SESSION_BUSY while the gateway has a non-terminal run for the session', async () => {
+  const sessionId = await seededSession('Rewind busy', twoTurns());
+  const expected = await lastUserMessageId(sessionId);
+  const heldBefore = rpcMock.state.held.length;
+  const stream = await fetch(`${bridgeApp.baseUrl}/stream?prompt=${encodeURIComponent('hold open')}&sessionId=${sessionId}`, { headers: auth });
+  assert.equal(stream.status, 200);
+  const deadline = Date.now() + 2_000;
+  while (rpcMock.state.held.length === heldBefore && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(rpcMock.state.held.length, heldBefore + 1);
+
+  const before = rpcMock.state.undoCalls;
+  const busy = await rewind(sessionId, { turns: 1, expectedLastUserMessageId: expected, clientRequestId: newRequestId() });
+  assert.equal(busy.status, 409);
+  assert.equal((await busy.json()).code, 'SESSION_BUSY');
+  assert.equal(rpcMock.state.undoCalls, before);
+
+  rpcMock.state.held.at(-1).finish();
+  const frames = await collectSseFrames(stream);
+  assert.ok(frames.some((frame) => frame.type === 'THOUGHT_FRAME' && frame.payload.state === 'SUCCESS'));
+});
+
+test('Hermes undo errors map to the phone contract codes', async () => {
+  const cases = [
+    { hermes: 4009, status: 409, code: 'SESSION_BUSY' },
+    { hermes: 4018, status: 409, code: 'NOTHING_TO_UNDO' },
+    { hermes: 5008, status: 503, code: 'HISTORY_UNAVAILABLE' },
+    { hermes: 4001, status: 404, code: 'SESSION_NOT_FOUND' },
+    { hermes: 4004, status: 502, code: 'REWIND_FAILED' }
+  ];
+  const sessionId = await seededSession('Rewind errors', twoTurns());
+  const expected = await lastUserMessageId(sessionId);
+  try {
+    for (const item of cases) {
+      rpcMock.state.undoError = item.hermes;
+      const response = await rewind(sessionId, { turns: 1, expectedLastUserMessageId: expected, clientRequestId: newRequestId() });
+      assert.equal(response.status, item.status, `Hermes ${item.hermes}`);
+      const body = await response.json();
+      assert.equal(body.code, item.code, `Hermes ${item.hermes}`);
+      assert.equal(body.success, false);
+      assert.equal(String(body.error).includes('mock undo error'), false, 'Hermes error text is not exposed');
+      if (item.status === 503) {
+        assert.equal(response.headers.get('retry-after'), '15');
+        assert.equal(body.retryAfterSeconds, 15);
+      }
+    }
+    rpcMock.state.undoError = null;
+    rpcMock.state.undoResult = { type: 'send', message: 'unexpected' };
+    const unexpected = await rewind(sessionId, { turns: 1, expectedLastUserMessageId: expected, clientRequestId: newRequestId() });
+    assert.equal(unexpected.status, 502);
+    const unexpectedBody = await unexpected.json();
+    assert.equal(unexpectedBody.code, 'REWIND_FAILED');
+    assert.equal(unexpectedBody.error, 'Hermes returned an unexpected undo result');
+  } finally {
+    rpcMock.state.undoError = null;
+    rpcMock.state.undoResult = null;
+  }
+  assert.equal(rpcMock.state.sessions.get(sessionId).messages.length, 4);
+});
+
+test('rewind validates turns, the precondition id and the idempotency key', async () => {
+  const sessionId = await seededSession('Rewind validation', twoTurns());
+  const expected = await lastUserMessageId(sessionId);
+  const before = rpcMock.state.undoCalls;
+  const invalid = [
+    [{ turns: 2, expectedLastUserMessageId: expected, clientRequestId: newRequestId() }, 'INVALID_TURNS'],
+    [{ turns: '1', expectedLastUserMessageId: expected, clientRequestId: newRequestId() }, 'INVALID_TURNS'],
+    [{ turns: 1, expectedLastUserMessageId: expected, clientRequestId: 'short' }, 'INVALID_REQUEST'],
+    [{ turns: 1, expectedLastUserMessageId: expected, clientRequestId: 'rw_has spaces_in_it' }, 'INVALID_REQUEST'],
+    [{ turns: 1, expectedLastUserMessageId: expected }, 'INVALID_REQUEST'],
+    [{ turns: 1, expectedLastUserMessageId: '', clientRequestId: newRequestId() }, 'INVALID_REQUEST'],
+    [{ turns: 1, expectedLastUserMessageId: 'x'.repeat(201), clientRequestId: newRequestId() }, 'INVALID_REQUEST']
+  ];
+  for (const [body, code] of invalid) {
+    const response = await rewind(sessionId, body);
+    assert.equal(response.status, 400, JSON.stringify(body).slice(0, 80));
+    assert.equal((await response.json()).code, code);
+  }
+  assert.equal(rpcMock.state.undoCalls, before);
+});
+
+test('typed /undo is a dangerous command whose prefill result fills the composer instead of sending', async () => {
+  const catalog = await (await fetch(`${bridgeApp.baseUrl}/commands`, { headers: auth })).json();
+  assert.equal(catalog.commands.find((command) => command.name === 'undo').risk, 'dangerous');
+
+  const sessionId = await seededSession('Typed undo', twoTurns('typed undo prompt'));
+  const response = await fetch(`${bridgeApp.baseUrl}/commands/execute`, {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ sessionId, command: 'undo', rawText: '/undo' })
+  });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.type, 'prefill');
+  assert.equal(payload.prompt, 'typed undo prompt');
+  assert.equal(payload.message, 'typed undo prompt');
+  assert.match(payload.text, /^↶ Undid 1 turn \(2 message\(s\)\)/);
+  assert.equal(rpcMock.state.sessions.get(sessionId).messages.length, 2);
+});
+
+test('the native manifest advertises runtimeCapabilities.rewind', async () => {
+  const manifest = await (await fetch(`${bridgeApp.baseUrl}/manifest`, { headers: auth })).json();
+  assert.equal(manifest.runtimeCapabilities.rewind, true);
+});
+
+test('commandResult keeps prefill separate from send and skill', () => {
+  const runtime = new HermesNativeRuntime({ rpc: { on() {} }, bindings: new Map() });
+  assert.deepEqual(runtime.commandResult({ type: 'prefill', message: 'draft', notice: 'Undid' }, 'undo'), {
+    success: true, type: 'prefill', prompt: 'draft', message: 'draft', text: 'Undid'
+  });
+  assert.equal(
+    runtime.commandResult({ type: 'prefill', message: 'draft' }, 'undo').text,
+    'Hermes moved your last message back to the composer.'
+  );
+  assert.equal(runtime.commandResult({ type: 'send', message: 'goal' }, 'goal').type, 'send');
+  assert.equal(runtime.commandResult({ type: 'skill', message: 'skill' }, 'debug-skill').type, 'send');
+});
+
+test('the rewind idempotency cache is bounded to 200 entries and 10 minutes', () => {
+  let now = 1_000_000;
+  const runtime = new HermesNativeRuntime({ rpc: { on() {} }, bindings: new Map(), now: () => now });
+  for (let index = 0; index < 201; index += 1) {
+    runtime.rememberRewindResult(`s\0rw_key_${index}`, { success: true, prefill: '' });
+  }
+  assert.equal(runtime.rewindResults.size, 200);
+  assert.equal(runtime.cachedRewindResult('s\0rw_key_0'), null);
+  assert.ok(runtime.cachedRewindResult('s\0rw_key_200'));
+  now += 10 * 60 * 1000;
+  assert.equal(runtime.cachedRewindResult('s\0rw_key_200'), null);
+  assert.equal(runtime.rewindResults.size, 0);
 });

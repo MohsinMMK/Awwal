@@ -14,11 +14,62 @@ const TERMINAL_COMMANDS = new Set([
   'sessions', 'set-home', 'sethome', 'shell', 'skin', 'snap', 'snapshot',
   'statusbar', 'terminal', 'timestamps', 'toolsets', 'update', 'verbose', 'voice'
 ]);
-const DANGEROUS_COMMANDS = new Set(['delete', 'snap', 'snapshot', 'uninstall', 'yolo']);
+// Hermes lists /undo under "Confirmation prompts for destructive commands", so the
+// phone confirms a typed /undo before it runs.
+const DANGEROUS_COMMANDS = new Set(['delete', 'snap', 'snapshot', 'undo', 'uninstall', 'yolo']);
 const CAUTION_COMMANDS = new Set([
   'auth', 'config', 'cron', 'gateway', 'model', 'personality', 'reload-mcp',
   'setup', 'update'
 ]);
+
+const REWIND_RESULT_TTL_MS = 10 * 60 * 1000;
+const MAX_REWIND_RESULTS = 200;
+const REWIND_HISTORY_RETRY_AFTER_SECONDS = 15;
+
+// Error codes from Hermes tui_gateway/methods_tools.py `command.dispatch` name == "undo" (v2026.8.3).
+const HERMES_NO_SESSION = 4001;
+const HERMES_SESSION_NOT_FOUND = 4007;
+const HERMES_SESSION_BUSY = 4009;
+const HERMES_NOTHING_TO_UNDO = 4018;
+const HERMES_DB_UNAVAILABLE = 5008;
+
+const REWIND_ERRORS = {
+  INVALID_REQUEST: { status: 400, message: 'The rewind request is missing required fields.' },
+  INVALID_TURNS: { status: 400, message: 'Only the last turn can be rewound.' },
+  SESSION_NOT_FOUND: { status: 404, message: 'Session not found.' },
+  SESSION_BUSY: { status: 409, message: 'Hermes is still working on this conversation. Stop the reply or wait, then try again.' },
+  TRANSCRIPT_DIVERGED: { status: 409, message: 'This conversation changed on another device. Refresh it and try again.' },
+  NOTHING_TO_UNDO: { status: 409, message: 'There is no message to replace in this conversation.' },
+  REWIND_FAILED: { status: 502, message: 'Hermes could not update this conversation. Nothing is known to have changed.' },
+  HISTORY_UNAVAILABLE: { status: 503, message: 'Hermes conversation history is temporarily unavailable.' }
+};
+
+/**
+ * A user-safe rewind failure. `status` is the HTTP status and `code` the stable
+ * machine-readable reason the phone maps to its UX (see docs/features/t3-f2-*).
+ */
+export class HermesRewindError extends Error {
+  constructor(code, { message, status, retryAfterSeconds } = {}) {
+    const known = REWIND_ERRORS[code] || REWIND_ERRORS.REWIND_FAILED;
+    super(message || known.message);
+    this.name = 'HermesRewindError';
+    this.code = REWIND_ERRORS[code] ? code : 'REWIND_FAILED';
+    this.status = status || known.status;
+    if (this.status === 503) {
+      this.retryAfterSeconds = retryAfterSeconds ?? REWIND_HISTORY_RETRY_AFTER_SECONDS;
+    }
+  }
+}
+
+const rewindErrorFromRpc = (error) => {
+  if (error instanceof HermesRewindError) return error;
+  const code = error instanceof HermesRpcError ? Number(error.code) : NaN;
+  if (code === HERMES_SESSION_BUSY) return new HermesRewindError('SESSION_BUSY');
+  if (code === HERMES_NOTHING_TO_UNDO) return new HermesRewindError('NOTHING_TO_UNDO');
+  if (code === HERMES_DB_UNAVAILABLE) return new HermesRewindError('HISTORY_UNAVAILABLE');
+  if (code === HERMES_NO_SESSION || code === HERMES_SESSION_NOT_FOUND) return new HermesRewindError('SESSION_NOT_FOUND');
+  return new HermesRewindError('REWIND_FAILED');
+};
 
 const textValue = (...values) => values.find((value) => typeof value === 'string' && value.trim()) || '';
 const toIso = (value) => {
@@ -78,6 +129,11 @@ export class HermesNativeRuntime {
     this.persist = persist;
     this.now = now;
     this.runs = new Map();
+    // Rewind idempotency: `${storedSessionId}\0${clientRequestId}` -> { body, expiresAt }.
+    this.rewindResults = new Map();
+    // Per stored session promise tails so a rewind never interleaves with another
+    // rewind or with a prompt being bound and registered as a run.
+    this.sessionLocks = new Map();
     this.catalogCache = null;
     this.catalogCachedAt = 0;
     this.rpc.on('event', (event) => this.handleEvent(event));
@@ -492,7 +548,18 @@ export class HermesNativeRuntime {
 
   commandResult(result, command) {
     const type = String(result?.type || '');
-    if (type === 'send' || type === 'skill' || type === 'prefill') {
+    if (type === 'prefill') {
+      // Hermes /undo: put the undone user turn back into the composer; never auto-send it.
+      const message = String(result?.message || '');
+      return {
+        success: true,
+        type: 'prefill',
+        prompt: message,
+        message,
+        text: String(result?.notice || '') || 'Hermes moved your last message back to the composer.'
+      };
+    }
+    if (type === 'send' || type === 'skill') {
       const message = String(result?.message || '');
       const text = String(result?.notice || message || `Hermes prepared /${command}.`);
       return { success: true, type: 'send', message, prompt: message, text };
@@ -501,7 +568,125 @@ export class HermesNativeRuntime {
     return { success: true, type: 'output', message: output, text: output };
   }
 
-  async streamPrompt({ prompt, sessionId, emit, res }) {
+  async withSessionLock(key, task) {
+    const lockKey = String(key || '');
+    const previous = this.sessionLocks.get(lockKey) || Promise.resolve();
+    let release;
+    const current = new Promise((resolve) => { release = resolve; });
+    const tail = previous.then(() => current);
+    this.sessionLocks.set(lockKey, tail);
+    await previous;
+    try {
+      return await task();
+    } finally {
+      release();
+      if (this.sessionLocks.get(lockKey) === tail) this.sessionLocks.delete(lockKey);
+    }
+  }
+
+  cachedRewindResult(cacheKey) {
+    const now = this.now();
+    for (const [key, entry] of this.rewindResults) {
+      if (entry.expiresAt <= now) this.rewindResults.delete(key);
+    }
+    const hit = this.rewindResults.get(cacheKey);
+    return hit ? { ...hit.body } : null;
+  }
+
+  rememberRewindResult(cacheKey, body) {
+    this.rewindResults.delete(cacheKey);
+    this.rewindResults.set(cacheKey, { body: { ...body }, expiresAt: this.now() + REWIND_RESULT_TTL_MS });
+    while (this.rewindResults.size > MAX_REWIND_RESULTS) {
+      this.rewindResults.delete(this.rewindResults.keys().next().value);
+    }
+  }
+
+  hasActiveRun(...storedSessionIds) {
+    const ids = new Set(storedSessionIds.filter(Boolean));
+    return Array.from(this.runs.values()).some((run) => ids.has(run.storedSessionId) && !run.terminal);
+  }
+
+  /**
+   * Hermes-native rewind of the newest user turn (and everything after it) for
+   * "edit last message" and "regenerate". Uses the disk-consistent
+   * `command.dispatch` name "undo" (rewind_to_message soft-delete), never the
+   * in-memory-only `/retry` or `session.undo`.
+   */
+  async rewindLastTurn(storedSessionId, { expectedLastUserMessageId, clientRequestId, requestId = '' } = {}) {
+    const requestedId = String(storedSessionId || '').trim();
+    const expectedId = String(expectedLastUserMessageId || '');
+    const lockKey = this.bindingFor(requestedId)?.storedSessionId || requestedId;
+    const cacheKey = `${requestedId}\0${String(clientRequestId || '')}`;
+    const logResult = (status, code) => {
+      // Never log prompt, prefill or notice text: only correlation id, code and status.
+      const line = `[Bridge:hermes] requestId=${requestId || 'unknown'} rewind code=${code} status=${status}`;
+      if (status >= 400) console.warn(line); else console.info(line);
+    };
+
+    const cached = this.cachedRewindResult(cacheKey);
+    if (cached) {
+      logResult(200, 'REPLAYED');
+      return cached;
+    }
+    try {
+      return await this.withSessionLock(lockKey, async () => {
+        // A duplicate that waited behind the first request replays its result.
+        const replay = this.cachedRewindResult(cacheKey);
+        if (replay) {
+          logResult(200, 'REPLAYED');
+          return replay;
+        }
+        if (this.hasActiveRun(requestedId, lockKey)) throw new HermesRewindError('SESSION_BUSY');
+
+        let binding;
+        let history;
+        try {
+          ({ binding } = await this.activateStoredSession(requestedId));
+          history = await this.rpc.request('session.history', { session_id: binding.liveSessionId });
+        } catch (error) {
+          throw rewindErrorFromRpc(error);
+        }
+        if (this.hasActiveRun(binding.storedSessionId)) throw new HermesRewindError('SESSION_BUSY');
+        const messages = normalizeHistoryMessages(
+          binding.storedSessionId,
+          Array.isArray(history?.messages) ? history.messages : []
+        );
+        const lastUser = [...messages].reverse().find((message) => message.role === 'user');
+        if (!lastUser) throw new HermesRewindError('NOTHING_TO_UNDO');
+        if (lastUser.id !== expectedId) throw new HermesRewindError('TRANSCRIPT_DIVERGED');
+
+        let result;
+        try {
+          result = await this.rpc.request('command.dispatch', {
+            name: 'undo',
+            arg: '',
+            session_id: binding.liveSessionId
+          });
+        } catch (error) {
+          throw rewindErrorFromRpc(error);
+        }
+        if (result?.type !== 'prefill') {
+          throw new HermesRewindError('REWIND_FAILED', { message: 'Hermes returned an unexpected undo result' });
+        }
+        const body = {
+          success: true,
+          sessionId: binding.storedSessionId,
+          rewoundTurns: 1,
+          prefill: String(result.message || ''),
+          notice: String(result.notice || '')
+        };
+        this.rememberRewindResult(cacheKey, body);
+        logResult(200, 'REWOUND');
+        return { ...body };
+      });
+    } catch (error) {
+      const rewindError = rewindErrorFromRpc(error);
+      logResult(rewindError.status, rewindError.code);
+      throw rewindError;
+    }
+  }
+
+  async registerPromptRun({ prompt, sessionId }) {
     const binding = await this.ensureBinding(sessionId, { title: String(prompt || '').slice(0, 80) });
     let baselineCount = 0;
     let baselineMessages = [];
@@ -542,6 +727,15 @@ export class HermesNativeRuntime {
     };
     this.pruneTerminalRuns();
     this.runs.set(runId, run);
+    return { binding, run, runId };
+  }
+
+  async streamPrompt({ prompt, sessionId, emit, res }) {
+    const lockKey = this.bindingFor(sessionId)?.storedSessionId || '';
+    const register = () => this.registerPromptRun({ prompt, sessionId });
+    const { binding, run, runId } = lockKey
+      ? await this.withSessionLock(lockKey, register)
+      : await register();
 
     let finishStream;
     const finished = new Promise((resolve) => { finishStream = resolve; });

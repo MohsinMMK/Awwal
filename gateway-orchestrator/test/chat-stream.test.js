@@ -292,3 +292,20 @@ test('oversized attachment uploads receive a readable 413 response', async () =>
   assert.equal(body.success, false);
   assert.match(body.error, /size limit/i);
 });
+
+test('mock agents report rewind as unsupported through the phone route', async () => {
+  const response = await fetch(`${BASE_URL}/api/agents/hermes/sessions/default/rewind`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ turns: 1, expectedLastUserMessageId: 'hermes_abc', clientRequestId: 'rw_0123456789' })
+  });
+  assert.equal(response.status, 501);
+  const body = await response.json();
+  assert.equal(body.success, false);
+  assert.equal(body.code, 'REWIND_UNSUPPORTED');
+
+  const capabilities = await fetch(`${BASE_URL}/api/agents/hermes/capabilities`, {
+    headers: { Authorization: `Bearer ${API_KEY}` }
+  });
+  assert.equal((await capabilities.json()).runtimeCapabilities.rewind, false);
+});

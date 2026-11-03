@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { restoreWebhookDelivery, restoreWebhookEndpoint, serializeWebhookDelivery } from './webhookRecords.js';
 
 const rowToAuditEvent = (row) => ({
   id: row.event_id,
@@ -136,6 +137,38 @@ export function createPostgresStore(databaseUrl) {
       await pool.query("ALTER TABLE hermes_session_bindings ADD COLUMN IF NOT EXISTS connection_state TEXT NOT NULL DEFAULT 'disconnected'");
       await pool.query("ALTER TABLE hermes_session_bindings ADD COLUMN IF NOT EXISTS parent_session_id TEXT NOT NULL DEFAULT ''");
       await pool.query('CREATE INDEX IF NOT EXISTS hermes_session_bindings_stored_idx ON hermes_session_bindings (stored_session_id)');
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS webhook_endpoints (
+          endpoint_id TEXT PRIMARY KEY,
+          url TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          events JSONB NOT NULL,
+          enabled BOOLEAN NOT NULL,
+          disabled_reason TEXT,
+          secret TEXT NOT NULL,
+          previous_secret TEXT,
+          previous_secret_expires_at BIGINT,
+          created_at BIGINT,
+          updated_at BIGINT,
+          secret_rotated_at BIGINT,
+          stats JSONB NOT NULL DEFAULT '{}'
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS webhook_deliveries (
+          delivery_id TEXT PRIMARY KEY,
+          endpoint_id TEXT NOT NULL,
+          message_id TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          status TEXT NOT NULL,
+          attempt_count INT NOT NULL,
+          attempts JSONB NOT NULL,
+          next_attempt_at BIGINT,
+          created_at BIGINT NOT NULL,
+          body TEXT
+        )
+      `);
+      await pool.query('CREATE INDEX IF NOT EXISTS webhook_deliveries_endpoint_created_idx ON webhook_deliveries (endpoint_id, created_at DESC)');
     },
     async load({
       pairingTokens,
@@ -146,6 +179,8 @@ export function createPostgresStore(databaseUrl) {
       usedGrants,
       localSetupCodes,
       hermesSessionBindings,
+      webhookEndpoints,
+      webhookDeliveries,
       gatewayIdentity
     }, { sanitizeCapabilities }) {
       const { rows } = await pool.query(
@@ -228,6 +263,44 @@ export function createPostgresStore(databaseUrl) {
           });
         });
       }
+      if (webhookEndpoints) {
+        const endpointRows = await pool.query('SELECT * FROM webhook_endpoints ORDER BY created_at ASC');
+        webhookEndpoints.clear();
+        endpointRows.rows.forEach((row) => {
+          const endpoint = restoreWebhookEndpoint({
+            endpointId: row.endpoint_id,
+            url: row.url,
+            description: row.description,
+            events: row.events,
+            enabled: row.enabled,
+            disabledReason: row.disabled_reason,
+            secret: row.secret,
+            previousSecret: row.previous_secret,
+            previousSecretExpiresAt: row.previous_secret_expires_at,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+            secretRotatedAt: row.secret_rotated_at,
+            stats: row.stats || {}
+          });
+          if (endpoint) webhookEndpoints.set(endpoint.endpointId, endpoint);
+        });
+      }
+      if (webhookDeliveries) {
+        const deliveryRows = await pool.query('SELECT * FROM webhook_deliveries ORDER BY created_at ASC LIMIT 500');
+        webhookDeliveries.splice(0, webhookDeliveries.length, ...deliveryRows.rows.map((row) => restoreWebhookDelivery({
+          deliveryId: row.delivery_id,
+          endpointId: row.endpoint_id,
+          messageId: row.message_id,
+          eventType: row.event_type,
+          status: row.status,
+          attemptCount: row.attempt_count,
+          attempts: row.attempts,
+          nextAttemptAt: row.next_attempt_at,
+          createdAt: row.created_at,
+          body: row.body,
+          payloadBytes: row.body ? Buffer.byteLength(row.body) : 0
+        })).filter(Boolean));
+      }
       if (gatewayIdentity) {
         const identityResult = await pool.query('SELECT * FROM gateway_identity WHERE singleton = TRUE LIMIT 1');
         const row = identityResult.rows[0];
@@ -269,6 +342,8 @@ export function createPostgresStore(databaseUrl) {
       usedGrants,
       localSetupCodes,
       hermesSessionBindings,
+      webhookEndpoints,
+      webhookDeliveries,
       gatewayIdentity
     }) {
       const client = await pool.connect();
@@ -507,6 +582,89 @@ export function createPostgresStore(databaseUrl) {
                 binding.parentSessionId || '',
                 Number(binding.createdAt) || Date.now(),
                 Number(binding.updatedAt) || Date.now()
+              ]
+            );
+          }
+        }
+        if (webhookEndpoints) {
+          const activeEndpointIds = Array.from(webhookEndpoints.keys());
+          if (activeEndpointIds.length === 0) {
+            await client.query('DELETE FROM webhook_endpoints');
+          } else {
+            await client.query('DELETE FROM webhook_endpoints WHERE endpoint_id <> ALL($1::text[])', [activeEndpointIds]);
+          }
+          for (const endpoint of webhookEndpoints.values()) {
+            await client.query(
+              `INSERT INTO webhook_endpoints (
+                endpoint_id, url, description, events, enabled, disabled_reason, secret, previous_secret,
+                previous_secret_expires_at, created_at, updated_at, secret_rotated_at, stats
+              ) VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb)
+              ON CONFLICT (endpoint_id) DO UPDATE SET
+                url = EXCLUDED.url,
+                description = EXCLUDED.description,
+                events = EXCLUDED.events,
+                enabled = EXCLUDED.enabled,
+                disabled_reason = EXCLUDED.disabled_reason,
+                secret = EXCLUDED.secret,
+                previous_secret = EXCLUDED.previous_secret,
+                previous_secret_expires_at = EXCLUDED.previous_secret_expires_at,
+                created_at = EXCLUDED.created_at,
+                updated_at = EXCLUDED.updated_at,
+                secret_rotated_at = EXCLUDED.secret_rotated_at,
+                stats = EXCLUDED.stats`,
+              [
+                endpoint.endpointId,
+                endpoint.url,
+                endpoint.description || '',
+                JSON.stringify(endpoint.events || []),
+                Boolean(endpoint.enabled),
+                endpoint.disabledReason || null,
+                endpoint.secret,
+                endpoint.previousSecret || null,
+                endpoint.previousSecretExpiresAt ?? null,
+                endpoint.createdAt ?? null,
+                endpoint.updatedAt ?? null,
+                endpoint.secretRotatedAt ?? null,
+                JSON.stringify(endpoint.stats || {})
+              ]
+            );
+          }
+        }
+        if (Array.isArray(webhookDeliveries)) {
+          const retained = webhookDeliveries.slice(-500).map(serializeWebhookDelivery);
+          const activeDeliveryIds = retained.map((delivery) => delivery.deliveryId);
+          if (activeDeliveryIds.length === 0) {
+            await client.query('DELETE FROM webhook_deliveries');
+          } else {
+            await client.query('DELETE FROM webhook_deliveries WHERE delivery_id <> ALL($1::text[])', [activeDeliveryIds]);
+          }
+          for (const delivery of retained) {
+            await client.query(
+              `INSERT INTO webhook_deliveries (
+                delivery_id, endpoint_id, message_id, event_type, status, attempt_count, attempts,
+                next_attempt_at, created_at, body
+              ) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10)
+              ON CONFLICT (delivery_id) DO UPDATE SET
+                endpoint_id = EXCLUDED.endpoint_id,
+                message_id = EXCLUDED.message_id,
+                event_type = EXCLUDED.event_type,
+                status = EXCLUDED.status,
+                attempt_count = EXCLUDED.attempt_count,
+                attempts = EXCLUDED.attempts,
+                next_attempt_at = EXCLUDED.next_attempt_at,
+                created_at = EXCLUDED.created_at,
+                body = EXCLUDED.body`,
+              [
+                delivery.deliveryId,
+                delivery.endpointId,
+                delivery.messageId,
+                delivery.eventType,
+                delivery.status,
+                delivery.attemptCount,
+                JSON.stringify(delivery.attempts),
+                delivery.nextAttemptAt,
+                delivery.createdAt,
+                delivery.body
               ]
             );
           }

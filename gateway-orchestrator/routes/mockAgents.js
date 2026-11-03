@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { sendSSE, sseHeaders, isGreetingPrompt } from '../adapters/awwalAgentContract.js';
 import { delay, defaultCommandsForAgent } from '../lib/helpers.js';
 import { executeLocalCommand } from '../lib/agentRegistry.js';
+import { sendJsonStatus } from '../lib/httpErrors.js';
 
 const AGENT_PROFILES = {
   hermes: {
@@ -44,8 +45,22 @@ function mockAgentForRequest(req, res) {
   };
 }
 
+// Dev-only request counters so tests can prove a resumed stream never re-submits a prompt.
+// Counts only: prompt text is never stored or exposed here.
+const mockStats = new Map();
+const countStreamRequest = (agentId) => {
+  mockStats.set(agentId, (mockStats.get(agentId) || 0) + 1);
+};
+
 export function registerMockAgentRoutes(app) {
   if (!config.enableMockAgents) return;
+
+  app.get('/api/mock-agents/:agentId/_stats', (req, res) => {
+    const profile = mockAgentForRequest(req, res);
+    if (!profile) return;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ agentId: profile.agentId, streamRequests: mockStats.get(profile.agentId) || 0 });
+  });
 
   app.get('/api/mock-agents/:agentId/manifest', (req, res) => {
     const profile = mockAgentForRequest(req, res);
@@ -67,7 +82,7 @@ export function registerMockAgentRoutes(app) {
       command: req.body?.command,
       rawText: req.body?.rawText
     });
-    res.status(local.status).json(local.body);
+    sendJsonStatus(res, local.status, local.body);
   });
 
   app.get('/api/mock-agents/:agentId/commands', (req, res) => {
@@ -76,13 +91,47 @@ export function registerMockAgentRoutes(app) {
     res.json({ agentId: profile.agentId, commands: defaultCommandsForAgent(profile) });
   });
 
+  // Mock agents have no authoritative history to rewind, so edit/regenerate is
+  // honestly unsupported (Android falls back to "Edit as new message").
+  app.post('/api/mock-agents/:agentId/sessions/:sessionId/rewind', (req, res) => {
+    const profile = mockAgentForRequest(req, res);
+    if (!profile) return;
+    res.status(501).json({
+      success: false,
+      error: `${profile.name} can't replace messages in this conversation.`,
+      code: 'REWIND_UNSUPPORTED'
+    });
+  });
+
   app.get('/api/mock-agents/:agentId/stream', async (req, res) => {
     const profile = mockAgentForRequest(req, res);
     if (!profile) return;
     const prompt = String(req.query.prompt || '');
     const lowPrompt = prompt.toLowerCase();
+    countStreamRequest(profile.agentId);
 
     res.writeHead(200, sseHeaders());
+
+    if (lowPrompt.includes('slow stream')) {
+      // Deterministic multi-frame stream for disconnect/resume tests.
+      const runId = `mock_run_${Date.now().toString(36)}`;
+      for (let index = 1; index <= 6; index += 1) {
+        if (res.destroyed || res.writableEnded) return;
+        sendSSE(res, 'TEXT_FRAME', { text: `chunk-${index} `, runId });
+        await delay(300);
+      }
+      if (res.destroyed || res.writableEnded) return;
+      sendSSE(res, 'THOUGHT_FRAME', {
+        state: 'SUCCESS',
+        category: 'run',
+        activity: 'Run completed',
+        thought: `${profile.name} finished the slow stream for: "${prompt}".`,
+        connector: profile.type,
+        runId
+      });
+      res.end();
+      return;
+    }
 
     const agentName = profile.name;
     if (isGreetingPrompt(prompt)) {

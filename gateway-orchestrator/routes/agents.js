@@ -3,6 +3,8 @@ import { requireOperatorAuth, requireOwnerAuth, requirePhoneScope } from '../mid
 import { requireTrustedOrigin } from '../middleware/requireTrustedOrigin.js';
 import { db, recordAuditEvent, savePersistentStore } from '../lib/sharedState.js';
 import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
+import { proxyStatus, sendJsonStatus, sendProxiedJson } from '../lib/httpErrors.js';
+import { PluginRejectedError, getPluginHost } from '../lib/pluginHost.js';
 import {
   seedDevAgents,
   validateAgentManifest,
@@ -30,6 +32,7 @@ export function registerAgentRoutes(app) {
       headers: {
         Authorization: `Bearer ${agent.apiKey}`,
         Accept: 'application/json',
+        ...(options.requestId ? { 'X-Request-Id': options.requestId } : {}),
         ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {})
       },
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
@@ -140,7 +143,7 @@ export function registerAgentRoutes(app) {
         method: 'POST',
         body: { title: String(req.body?.title || '') }
       });
-      return res.status(response.status).json(payload);
+      return sendProxiedJson(res, response, payload);
     } catch (error) {
       return res.status(502).json({ success: false, error: `${agent.name} session creation is unavailable.` });
     }
@@ -153,9 +156,53 @@ export function registerAgentRoutes(app) {
     try {
       const path = `/sessions/${encodeURIComponent(String(req.params.sessionId || ''))}/activate`;
       const { response, payload } = await proxyAgentJson(agent, path, { method: 'POST', body: {} });
-      return res.status(response.status).json(payload);
+      return sendProxiedJson(res, response, payload);
     } catch (_) {
       return res.status(502).json({ success: false, error: `${agent.name} session activation is unavailable.` });
+    }
+  });
+
+  // Hermes-native rewind of the last turn (edit last message / regenerate). Carries no
+  // message text: only the opaque remote id precondition and an idempotency key.
+  app.post('/api/agents/:agentId/sessions/:sessionId/rewind', requireTrustedOrigin, requireAgentsExecute, async (req, res) => {
+    seedDevAgents();
+    const agent = db.agents.get(req.params.agentId);
+    if (!agent?.endpoint || !agent?.apiKey) {
+      return res.status(404).json({ success: false, error: 'Agent not found.', code: 'AGENT_NOT_FOUND' });
+    }
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const sessionId = String(req.params.sessionId || '');
+    try {
+      const path = `/sessions/${encodeURIComponent(sessionId)}/rewind`;
+      const { response, payload } = await proxyAgentJson(agent, path, {
+        method: 'POST',
+        requestId: req.awwalRequestId,
+        body: {
+          turns: body.turns,
+          expectedLastUserMessageId: body.expectedLastUserMessageId,
+          clientRequestId: body.clientRequestId
+        }
+      });
+      if ([404, 405].includes(response.status) && !payload?.code) {
+        // An agent endpoint that predates the route answers a bare 404/405.
+        return res.status(501).json({
+          success: false,
+          error: `${agent.name} can't replace messages in this conversation.`,
+          code: 'REWIND_UNSUPPORTED',
+          requestId: req.awwalRequestId
+        });
+      }
+      if (response.ok) {
+        recordAuditEvent('agent.session.rewound', { agentId: agent.agentId, sessionId, rewoundTurns: 1 }, req);
+      }
+      return sendProxiedJson(res, response, payload);
+    } catch (_) {
+      return res.status(502).json({
+        success: false,
+        error: `${agent.name} conversation update is unavailable.`,
+        code: 'REWIND_FAILED',
+        requestId: req.awwalRequestId
+      });
     }
   });
 
@@ -170,7 +217,7 @@ export function registerAgentRoutes(app) {
     try {
       const path = `/sessions/${encodeURIComponent(String(req.params.sessionId || ''))}/messages?${query}`;
       const { response, payload } = await proxyAgentJson(agent, path);
-      return res.status(response.status).json(payload);
+      return sendProxiedJson(res, response, payload);
     } catch (_) {
       return res.status(502).json({ success: false, error: `${agent.name} session history is unavailable.` });
     }
@@ -203,7 +250,7 @@ export function registerAgentRoutes(app) {
         if (response.ok && Array.isArray(payload?.commands)) {
           return res.json({ agentId: agent.agentId, commands: payload.commands, ...(payload.warning ? { warning: payload.warning } : {}) });
         }
-        return res.status(response.status >= 400 ? response.status : 502).json({
+        return sendJsonStatus(res, response.status >= 400 ? response.status : 502, {
           success: false,
           error: `${agent.name} command catalog is unavailable.`,
           code: 'COMMAND_CATALOG_UNAVAILABLE',
@@ -239,7 +286,7 @@ export function registerAgentRoutes(app) {
     });
     try {
       const { response, payload } = await proxyAgentJson(agent, `/commands/complete?${query}`);
-      return res.status(response.status).json(payload);
+      return sendProxiedJson(res, response, payload);
     } catch (_) {
       return res.status(502).json({ success: false, error: `${agent.name} command completion is unavailable.` });
     }
@@ -264,7 +311,29 @@ export function registerAgentRoutes(app) {
     }
 
     const sessionId = String(req.body?.sessionId || 'default');
-    const rawText = String(req.body?.rawText || `/${command}`);
+    let rawText = String(req.body?.rawText || `/${command}`);
+    try {
+      const filtered = await getPluginHost().beforeAgentRequest({
+        kind: 'command',
+        agentId: agent.agentId,
+        agentName: agent.name || agent.agentId,
+        sessionId,
+        prompt: rawText,
+        requestId: req.awwalRequestId,
+        streamId: null,
+        principalType: req.awwalAuth?.type === 'device' ? 'device' : 'operator'
+      });
+      rawText = filtered.prompt;
+    } catch (error) {
+      if (!(error instanceof PluginRejectedError)) throw error;
+      console.warn(`[Gateway] requestId=${req.awwalRequestId} plugin rejected command plugin=${error.plugin} reason=${error.reason}`);
+      return res.status(422).json({
+        success: false,
+        error: 'A gateway plugin could not process this command, so it was not sent.',
+        code: 'PLUGIN_REJECTED',
+        requestId: req.awwalRequestId
+      });
+    }
     touchSession({
       agentId: agent.agentId,
       sessionId,
@@ -289,7 +358,7 @@ export function registerAgentRoutes(app) {
           })
         });
         const text = await response.text();
-        res.status(response.status).type(response.headers.get('content-type') || 'application/json').send(text);
+        proxyStatus(res, response).type(response.headers.get('content-type') || 'application/json').send(text);
         return;
       } catch (error) {
         console.warn(`[Gateway] Agent command proxy failed error=${error?.name || 'Error'}`);

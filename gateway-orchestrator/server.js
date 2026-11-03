@@ -12,7 +12,7 @@ import {
   requireOwnerAuth,
   requirePhoneScope
 } from './middleware/requireGatewayAuth.js';
-import { authRateLimiter, setupCodeRateLimiter } from './middleware/rateLimit.js';
+import { authRateLimiter, rateLimitPolicies, setupCodeRateLimiter } from './middleware/rateLimit.js';
 import { requireOperatorPageAccess } from './middleware/requireOperatorPageAccess.js';
 import { isTrustedOrigin } from './middleware/requireTrustedOrigin.js';
 import { mountAgentBridges } from './adapters/index.js';
@@ -34,12 +34,21 @@ import { registerAttachmentRoutes } from './routes/attachments.js';
 import { registerVaultRoutes } from './routes/vault.js';
 import { registerMockAgentRoutes } from './routes/mockAgents.js';
 import { registerWebConsoleRoute } from './routes/webConsole.js';
-import { registerHealthRoutes } from './lib/healthRoutes.js';
+import { probeBridgeDetail, registerHealthRoutes } from './lib/healthRoutes.js';
 import { createPairingGrantVerifier } from './lib/pairingGrantVerifier.js';
 import { registerDeviceRoutes } from './routes/devices.js';
 import { startGatewayHeartbeat } from './lib/heartbeat.js';
 import { attachmentStore } from './lib/attachmentStore.js';
+import { sendJsonStatus } from './lib/httpErrors.js';
+import { streamRuns } from './lib/streamRuns.js';
+import { createPluginHost, getPluginHost, setPluginHost } from './lib/pluginHost.js';
+import { getBridgeStatus } from './lib/bridgeStatus.js';
+import { registerSystemRoutes } from './routes/system.js';
+import { createWebhookDispatcher } from './lib/webhooks/dispatcher.js';
+import { connectWebhookSources } from './lib/webhooks/sources.js';
+import { registerWebhookRoutes } from './routes/webhooks.js';
 
+const startedAt = Date.now();
 const app = express();
 app.disable('x-powered-by');
 const PORT = config.port;
@@ -54,10 +63,20 @@ app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false
 }));
+// Browser clients may read these response headers (Access-Control-Expose-Headers).
+const EXPOSED_RESPONSE_HEADERS = Object.freeze([
+  'Retry-After',
+  'RateLimit',
+  'RateLimit-Policy',
+  'X-Request-Id',
+  'Awwal-Stream-Id',
+  'Awwal-Resume-Status'
+]);
 app.use(cors({
   origin(origin, callback) {
     callback(null, isTrustedOrigin(origin));
-  }
+  },
+  exposedHeaders: [...EXPOSED_RESPONSE_HEADERS]
 }));
 app.use((req, res, next) => {
   const providedRequestId = String(req.get('x-request-id') || '').trim();
@@ -144,6 +163,33 @@ registerMobileSetupRoutes(app, {
   fetchWithTimeout
 });
 
+// Owner automation: outbound Standard Webhooks (state lives in db, loaded at startup).
+const webhookDispatcher = createWebhookDispatcher({
+  db,
+  persist: () => persistAuthState(),
+  config: config.webhooks,
+  gatewayId: () => db.gatewayIdentity.gatewayId || config.gatewayId,
+  recordAudit: (type, details) => recordAuditEvent(type, details)
+});
+registerWebhookRoutes(app, { dispatcher: webhookDispatcher, config: config.webhooks });
+
+// Diagnostics read model + OpenAPI 3.2 document (scope gateway:read).
+registerSystemRoutes(app, {
+  config,
+  getStore: () => pairingStore,
+  isDraining: () => draining,
+  startedAt,
+  probes: {
+    bridge: (name, bridge, options) => probeBridgeDetail(name, bridge, { fetchWithTimeout, ...options })
+  },
+  streamRuns,
+  webhooks: webhookDispatcher,
+  getPluginHost,
+  rateLimitPolicies,
+  db,
+  bridgeStatus: getBridgeStatus
+});
+
 // Core API routes (paths + response shapes frozen for Android client contract)
 registerAgentRoutes(app);
 registerAttachmentRoutes(app);
@@ -192,7 +238,7 @@ app.use((error, req, res, next) => {
     message = 'Request could not be processed.';
     code = 'REQUEST_INVALID';
   }
-  return res.status(status).json({
+  return sendJsonStatus(res, status, {
     success: false,
     error: message,
     code,
@@ -202,7 +248,16 @@ app.use((error, req, res, next) => {
 
 const startGateway = async () => {
   validateRuntimeConfig();
+  // An enabled plugin that fails setup aborts startup: a silently missing policy is unsafe.
+  const pluginHost = setPluginHost(createPluginHost({
+    names: config.plugins.enabled,
+    gatewayVersion: config.gatewayVersion,
+    environment: config.nodeEnv
+  }));
+  await pluginHost.start();
   await loadPersistentStore();
+  const disconnectWebhookSources = config.webhooks.enabled ? connectWebhookSources(webhookDispatcher) : () => {};
+  if (config.webhooks.enabled) webhookDispatcher.start();
   seedDevAgents();
   seedBridgeAgents();
   const heartbeat = startGatewayHeartbeat({
@@ -225,6 +280,7 @@ const startGateway = async () => {
     console.log(`Store: ${pairingStore?.kind || 'uninitialized'}`);
     console.log(`Mock agents: ${config.enableMockAgents ? 'enabled' : 'disabled'}`);
     console.log(`Agent bridges: ${mountedBridges.map((item) => item.type).join(', ') || 'none'}`);
+    console.log(`Gateway plugins: ${pluginHost.names.join(', ') || 'none'}`);
     console.log(`Gateway auth: ${config.gatewayApiKey ? 'required' : 'open (dev)'}`);
     console.log(`Agent Registry Endpoint: ${scheme}://localhost:${PORT}/api/agents`);
     console.log(`SSE Stream Endpoint: ${scheme}://localhost:${PORT}/api/chat/stream`);
@@ -252,11 +308,16 @@ const startGateway = async () => {
     forceClose.unref?.();
 
     try {
+      // Abort upstream agent streams and end SSE subscribers so server.close can finish.
+      streamRuns.closeAll();
       const serverClosed = new Promise((resolve, reject) => {
         server.close((error) => error ? reject(error) : resolve());
         server.closeIdleConnections?.();
       });
       await Promise.allSettled(mountedBridges.map((bridge) => bridge.close?.()));
+      await pluginHost.close();
+      disconnectWebhookSources();
+      await webhookDispatcher.stop();
       await persistAuthState();
       await pairingStore?.close?.();
       await serverClosed;

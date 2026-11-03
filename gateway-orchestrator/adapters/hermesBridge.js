@@ -2,6 +2,7 @@ import { createOpenAICompatibleBridge } from './createOpenAICompatibleBridge.js'
 import { db, savePersistentStore } from '../lib/sharedState.js';
 import { HermesRpcClient } from './hermesRpcClient.js';
 import { HermesNativeRuntime } from './hermesNativeRuntime.js';
+import { setBridgeStatus } from '../lib/bridgeStatus.js';
 
 const NATIVE_CAPABILITIES = ['chat', 'thoughts', 'tools', 'commands', 'sessions', 'approvals'];
 const NATIVE_RUNTIME_CAPABILITIES = {
@@ -20,6 +21,8 @@ const NATIVE_RUNTIME_CAPABILITIES = {
   skills: true,
   toolsets: true,
   memory: true,
+  // Hermes-native rewind of the last turn (POST /sessions/:sessionId/rewind) for edit/regenerate.
+  rewind: true,
   sdui: false,
   attachments: { files: false, images: false, vision: false },
   source: 'native-hermes-rpc'
@@ -39,6 +42,11 @@ export function createHermesBridge({
     token: normalizedRpcToken,
     requestTimeoutMs
   }) : null;
+  if (rpc) {
+    // Transitions only: the RPC client reconnects on its own after a close.
+    rpc.on('connected', () => setBridgeStatus('hermes', 'connected'));
+    rpc.on('disconnected', () => setBridgeStatus('hermes', rpc.closed ? 'disconnected' : 'reconnecting'));
+  }
   const nativeRuntime = rpc ? new HermesNativeRuntime({
     rpc,
     bindings: db.hermesSessionBindings,
@@ -110,6 +118,9 @@ export function createHermesBridge({
     async activateSession({ sessionId }) {
       return requireNative().activateSession(sessionId);
     },
+    async rewindSession({ sessionId, body, requestId }) {
+      return requireNative().rewindLastTurn(sessionId, { ...body, requestId });
+    },
     async sessionMessages({ sessionId, query }) {
       return requireNative().sessionMessages(sessionId, {
         offset: query?.offset,
@@ -117,6 +128,10 @@ export function createHermesBridge({
       });
     }
   });
-  router.closeNativeRpc = () => rpc?.close();
+  router.closeNativeRpc = () => {
+    const closing = rpc?.close();
+    if (rpc) setBridgeStatus('hermes', 'disconnected');
+    return closing;
+  };
   return router;
 }

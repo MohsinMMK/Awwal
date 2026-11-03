@@ -58,7 +58,10 @@ const booleanCapabilityKeys = [
   'skills',
   'toolsets',
   'memory',
-  'sdui'
+  'sdui',
+  // Native last-turn rewind (edit/regenerate). Only bridges that implement
+  // POST /sessions/:sessionId/rewind advertise it; legacy manifests default to false.
+  'rewind'
 ];
 
 export const runtimeCapabilitiesForAgent = (agent = {}) => {
@@ -81,6 +84,7 @@ export const runtimeCapabilitiesForAgent = (agent = {}) => {
     toolsets: has('toolsets') || has('tools'),
     memory: has('memory'),
     sdui: has('genui') || has('sdui'),
+    rewind: false,
     attachments: {
       files: has('files'),
       images: has('images') || has('vision'),

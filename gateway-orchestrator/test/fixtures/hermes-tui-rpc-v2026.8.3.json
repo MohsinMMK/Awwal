@@ -44,13 +44,14 @@
       ["/model", "Select a model"],
       ["/branch", "Branch this session"],
       ["/compress", "Compress this session"],
+      ["/undo", "Back up N user turns and re-prompt (default 1)"],
       ["/debug-skill", "Run debug skill"],
       ["/yolo", "Disable safeguards"],
       ["/logs", "Terminal logs"]
     ],
     "canon": { "/h": "/help" },
     "categories": [
-      { "name": "Session", "pairs": [["/new", "New session"], ["/resume", "Resume session"]] },
+      { "name": "Session", "pairs": [["/new", "New session"], ["/resume", "Resume session"], ["/undo", "Back up N user turns and re-prompt (default 1)"]] },
       { "name": "Skills", "pairs": [["/debug-skill", "Run debug skill"]] }
     ],
     "skill_count": 1,
@@ -68,6 +69,11 @@
       { "text": "openai/gpt-5.5", "display": "openai/gpt-5.5", "meta": "OpenAI" }
     ],
     "replace_from": 7
+  },
+  "undoDispatchResult": {
+    "type": "prefill",
+    "message": "<text of the undone user turn>",
+    "notice": "↶ Undid 1 turn (2 message(s)). Edit and resubmit, or send a new message."
   },
   "skillDispatchResult": {
     "type": "skill",

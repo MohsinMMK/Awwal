@@ -11,6 +11,7 @@ import {
 import { db, persistAuthState, recordAuditEvent } from '../lib/sharedState.js';
 import { requireOperatorAuth, requireOwnerAuth } from '../middleware/requireGatewayAuth.js';
 import { setupCodeRateLimiter } from '../middleware/rateLimit.js';
+import { sendServiceUnavailable } from '../lib/httpErrors.js';
 
 const gatewayBaseUrl = () => config.publicGatewayBaseUrl || `http://localhost:${config.port}`;
 
@@ -51,7 +52,12 @@ export function registerDeviceRoutes(app, { verifyPairingGrant = null } = {}) {
 
   app.post('/api/setup/exchange', setupCodeRateLimiter, async (req, res) => {
     if (!verifyPairingGrant) {
-      return res.status(503).json({ error: 'Cloud pairing is not configured on this gateway.' });
+      return sendServiceUnavailable(res, {
+        error: 'Cloud pairing is not configured on this gateway.',
+        code: 'CLOUD_PAIRING_NOT_CONFIGURED',
+        retryAfterSeconds: 300,
+        requestId: req.awwalRequestId
+      });
     }
     try {
       pruneEphemeralAuthState(db);

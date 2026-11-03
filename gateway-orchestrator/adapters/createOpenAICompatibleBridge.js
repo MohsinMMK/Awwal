@@ -10,6 +10,12 @@ import {
 } from './awwalAgentContract.js';
 import { getOrCreateSessionKey } from './sessionStore.js';
 import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
+import { sendJsonStatus, sendServiceUnavailable } from '../lib/httpErrors.js';
+
+// Same idempotency-key grammar as the T1 chat clientRequestId.
+const REWIND_CLIENT_REQUEST_ID = /^[A-Za-z0-9._:-]{8,128}$/;
+const MAX_EXPECTED_MESSAGE_ID_LENGTH = 200;
+const REWIND_RETRY_AFTER_SECONDS = 15;
 
 /**
  * Unified factory for OpenAI-compatible agent bridges (Hermes, OpenClaw, future agents).
@@ -22,6 +28,8 @@ import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
  *  - executeAction(ctx): optional hook for bridge /action.
  *  - listSessions(ctx): optional hook for bridge /sessions.
  *  - getLiveManifest(ctx): optional hook for capability-probed manifest fields.
+ *  - rewindSession(ctx): optional hook for POST /sessions/:sessionId/rewind (Hermes-native
+ *    edit/regenerate). Without it the route answers 501 REWIND_UNSUPPORTED.
  *  - sessionHeaderName / sessionValuePrefix: per-agent session header.
  *  - includeSessionUser: whether to add `user` to the upstream request body.
  *
@@ -58,6 +66,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     createSession = null,
     activateSession = null,
     sessionMessages = null,
+    rewindSession = null,
     isConfigured = null,
     runningThought = { activity: `${name} is working`, thought: `Streaming from the ${name} API server.` },
     successThought = { activity: `${name} finished`, thought: `Response streamed from the VPS ${name} agent.` },
@@ -265,13 +274,13 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
         : Number.isInteger(result?.status) && result?.body
           ? result.status
           : 200;
-      return res.status(httpStatus).json(result.body || result);
+      return sendJsonStatus(res, httpStatus, result.body || result, { retryAfterSeconds: result?.retryAfterSeconds });
     } catch (error) {
       const status = Number(error.status) || 502;
-      return res.status(status).json({
+      return sendJsonStatus(res, status, {
         success: false,
         error: status === 404 ? 'Run not found.' : `${name} run status is unavailable.`
-      });
+      }, { retryAfterSeconds: error?.retryAfterSeconds });
     }
   });
 
@@ -280,7 +289,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     if (executeAction) {
       try {
         const result = await executeAction({ action, payload, sessionId, body: req.body || {} });
-        return res.status(result.status || 200).json(result.body || result);
+        return sendJsonStatus(res, result.status || 200, result.body || result, { retryAfterSeconds: result?.retryAfterSeconds });
       } catch (error) {
         console.error(
           `[Bridge] requestId=${req.awwalRequestId || 'unknown'} action failed agent=${agentId} action=${action || 'unknown'} error=${error?.name || 'Error'}`
@@ -322,7 +331,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     if (executeCommand) {
       try {
         const result = await executeCommand({ command, rawText, body: req.body || {} });
-        return res.status(result.status || 200).json(result.body || result);
+        return sendJsonStatus(res, result.status || 200, result.body || result, { retryAfterSeconds: result?.retryAfterSeconds });
       } catch (error) {
         console.warn(`[Bridge:${agentId}] command failed error=${error?.name || 'Error'}`);
         return res.status(502).json({ success: false, error: `${name} command execution failed.`, code: 'COMMAND_FAILED' });
@@ -388,7 +397,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       return res.json(await activateSession({ sessionId: String(req.params.sessionId || ''), body: req.body || {} }));
     } catch (error) {
       const status = Number(error.status) === 404 || Number(error.code) === 4007 ? 404 : 502;
-      return res.status(status).json({ success: false, error: status === 404 ? 'Session not found.' : `${name} session activation failed.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_ACTIVATION_FAILED' });
+      return sendJsonStatus(res, status, { success: false, error: status === 404 ? 'Session not found.' : `${name} session activation failed.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_ACTIVATION_FAILED' });
     }
   });
 
@@ -398,7 +407,65 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
       return res.json(await sessionMessages({ sessionId: String(req.params.sessionId || ''), query: req.query || {} }));
     } catch (error) {
       const status = Number(error.status) === 404 || Number(error.code) === 4007 ? 404 : 502;
-      return res.status(status).json({ success: false, error: status === 404 ? 'Session not found.' : `${name} session history is unavailable.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_HISTORY_UNAVAILABLE' });
+      return sendJsonStatus(res, status, { success: false, error: status === 404 ? 'Session not found.' : `${name} session history is unavailable.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_HISTORY_UNAVAILABLE' });
+    }
+  });
+
+  router.post('/sessions/:sessionId/rewind', async (req, res) => {
+    const requestId = req.awwalRequestId;
+    const fail = (status, code, error) => sendJsonStatus(res, status, {
+      success: false,
+      error,
+      code,
+      ...(requestId ? { requestId } : {})
+    });
+    if (!rewindSession) {
+      return fail(501, 'REWIND_UNSUPPORTED', `${name} can't replace messages in this conversation.`);
+    }
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null;
+    const sessionId = String(req.params.sessionId || '').trim();
+    if (!body || !sessionId) {
+      return fail(400, 'INVALID_REQUEST', 'The rewind request is missing required fields.');
+    }
+    // `turns` defaults to 1 when omitted (kotlinx.serialization drops default values);
+    // anything other than exactly 1 is rejected: only the last turn can be rewound.
+    if (body.turns !== undefined && body.turns !== 1) {
+      return fail(400, 'INVALID_TURNS', 'Only the last turn can be rewound.');
+    }
+    const expectedLastUserMessageId = body.expectedLastUserMessageId;
+    const clientRequestId = body.clientRequestId;
+    if (
+      typeof expectedLastUserMessageId !== 'string' ||
+      !expectedLastUserMessageId.trim() ||
+      expectedLastUserMessageId.length > MAX_EXPECTED_MESSAGE_ID_LENGTH ||
+      typeof clientRequestId !== 'string' ||
+      !REWIND_CLIENT_REQUEST_ID.test(clientRequestId)
+    ) {
+      return fail(400, 'INVALID_REQUEST', 'The rewind request is missing required fields.');
+    }
+    try {
+      const result = await rewindSession({
+        sessionId,
+        body: { turns: 1, expectedLastUserMessageId, clientRequestId },
+        requestId
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      const status = Number(error?.status);
+      const code = typeof error?.code === 'string' && /^[A-Z_]+$/.test(error.code) ? error.code : '';
+      if (!code || !Number.isInteger(status) || status < 400 || status > 599) {
+        console.warn(`[Bridge:${agentId}] requestId=${requestId || 'unknown'} rewind failed error=${error?.name || 'Error'}`);
+        return fail(502, 'REWIND_FAILED', `${name} could not update this conversation. Nothing is known to have changed.`);
+      }
+      if (status === 503) {
+        return sendServiceUnavailable(res, {
+          error: String(error.message || `${name} conversation history is temporarily unavailable.`),
+          code,
+          retryAfterSeconds: error.retryAfterSeconds ?? REWIND_RETRY_AFTER_SECONDS,
+          requestId
+        });
+      }
+      return fail(status, code, String(error.message || `${name} could not update this conversation.`));
     }
   });
 

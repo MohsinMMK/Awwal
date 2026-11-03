@@ -40,3 +40,19 @@ test('inbound request timeout is independent of the shorter upstream timeout', (
   assert.ok(config.inboundRequestTimeoutMs >= 120_000);
   assert.ok(config.inboundRequestTimeoutMs >= config.requestTimeoutMs);
 });
+
+test('webhook egress over plain http is refused in production', async () => {
+  const { validateRuntimeConfig } = await import('../config.js');
+  const base = {
+    nodeEnv: 'production',
+    gatewayApiKey: 'production-test-key',
+    androidAppCertSha256: config.androidAppCertSha256,
+    hermesBridge: {},
+    plugins: { enabled: [] }
+  };
+  assert.throws(() => validateRuntimeConfig({ ...base, webhooks: { allowHttp: true } }), /AWWAL_WEBHOOK_ALLOW_HTTP/);
+  assert.doesNotThrow(() => validateRuntimeConfig({ ...base, webhooks: { allowHttp: false } }));
+  assert.doesNotThrow(() => validateRuntimeConfig({ ...base, nodeEnv: 'development', webhooks: { allowHttp: true } }));
+  assert.equal(config.webhooks.allowPrivateNetworks, false);
+  assert.ok(config.webhooks.timeoutMs >= 1000 && config.webhooks.timeoutMs <= 30_000);
+});
