@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.onboarding
 
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,12 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -96,7 +91,7 @@ fun AwwalAccountSetupDialog(
                 AccountSetupStage.EMAIL_SENT -> {
                     if (state.stage == AccountSetupStage.EMAIL_SENT) {
                         StatusMessage(
-                            icon = Icons.Filled.Email,
+                            icon = AwwalIcons.Email,
                             title = "Check your email",
                             body = "Open the Awwal link on this phone. It expires in ten minutes and works once."
                         )
@@ -130,7 +125,7 @@ fun AwwalAccountSetupDialog(
                 AccountSetupStage.ACCOUNT_READY -> {
                     state.account?.let {
                         StatusMessage(
-                            icon = Icons.Filled.Security,
+                            icon = AwwalIcons.Security,
                             title = "Signed in as ${it.email}",
                             body = "Awwal Cloud approves setup. Messages and Hermes traffic still go directly to your VPS."
                         )
@@ -182,7 +177,7 @@ fun AwwalAccountSetupDialog(
                 AccountSetupStage.INSTALLING -> {
                     state.installation?.let { installation ->
                         StatusMessage(
-                            icon = Icons.Filled.CloudDone,
+                            icon = AwwalIcons.CloudDone,
                             title = installation.domain,
                             body = installationStageLabel(installation.state, installation.errorCode)
                         )
@@ -202,7 +197,7 @@ fun AwwalAccountSetupDialog(
                                 onClick = { onCopyCommand(installation.command) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                                Icon(AwwalIcons.ContentCopy, contentDescription = null)
                                 Text("Copy command", modifier = Modifier.padding(start = 8.dp))
                             }
                         }
@@ -219,7 +214,7 @@ fun AwwalAccountSetupDialog(
                 AccountSetupStage.CONNECTING -> LoadingStep("Gateway and Hermes are ready. Approving this phone…")
 
                 AccountSetupStage.PAIRED -> StatusMessage(
-                    icon = Icons.Filled.CheckCircle,
+                    icon = AwwalIcons.CheckCircle,
                     title = "Connected",
                     body = "This phone now has its own revocable device credential. No master key or QR was used."
                 )

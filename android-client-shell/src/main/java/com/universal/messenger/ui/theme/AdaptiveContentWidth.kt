@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AdaptiveContentWidth(
     modifier: Modifier = Modifier,
-    phoneMaxWidth: Dp = HermesAppTokens.spacing.xxl * 32,
+    phoneMaxWidth: Dp = AwwalSpacing.xxl * 32,
     tabletMaxWidth: Dp = 720.dp,
     content: @Composable () -> Unit
 ) {

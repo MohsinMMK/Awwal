@@ -1,6 +1,5 @@
 package com.universal.messenger.ui.states
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,33 +11,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.OfflineModeState
-import com.universal.messenger.ui.theme.LocalHermesTokens
-import com.universal.messenger.ui.theme.HermesSectionHeader
-import com.universal.messenger.ui.theme.HermesStatusPill
+import com.universal.messenger.ui.theme.LocalAwwalTokens
+import com.universal.messenger.ui.theme.AwwalSectionHeader
+import com.universal.messenger.ui.theme.AwwalStatusPill
 
 @Composable
 fun OfflineModeBanner(
-    state: OfflineModeState = OfflineModeState(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    state: OfflineModeState = OfflineModeState()
 ) {
     if (!state.enabled) return
 
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = tokens.semantic.warningContainer,
-        shape = tokens.radius.largeShape
+        shape = MaterialTheme.shapes.large
     ) {
         Column(
             modifier = Modifier.padding(tokens.spacing.lg),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
         ) {
-            HermesStatusPill(
+            AwwalStatusPill(
                 text = state.label,
                 accent = tokens.semantic.warning,
-                containerColor = tokens.surfaces.panelRaised
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             )
-            HermesSectionHeader(
+            AwwalSectionHeader(
                 eyebrow = "Offline-first",
                 title = "Local mock mode is active",
                 subtitle = state.detail

@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.settings
 
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -7,24 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SystemUpdateAlt
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,8 +23,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -56,7 +41,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.R
@@ -71,10 +55,10 @@ import com.universal.messenger.ui.theme.AwwalLoadingState
 import com.universal.messenger.ui.theme.AwwalSectionTitle
 import com.universal.messenger.ui.theme.AwwalTonalGroup
 import com.universal.messenger.ui.theme.AwwalTooltip
-import com.universal.messenger.ui.theme.HermesFormError
-import com.universal.messenger.ui.theme.HermesStatusPill
-import com.universal.messenger.ui.theme.HermesTabLayout
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.AwwalFormError
+import com.universal.messenger.ui.theme.AwwalStatusPill
+import com.universal.messenger.ui.theme.AwwalTabLayout
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.ui.update.UpdateUiBindings
 import com.universal.messenger.ui.update.updateStatusText
 import com.universal.messenger.updater.UpdateAction
@@ -135,27 +119,27 @@ fun SettingsScreen(
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = HermesTabLayout.horizontalPadding),
+                    .padding(horizontal = AwwalTabLayout.horizontalPadding),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    bottom = bottomPadding + LocalHermesTokens.current.spacing.xxl
+                    bottom = bottomPadding + LocalAwwalTokens.current.spacing.xxl
                 ),
-                verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xl)
+                verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xl)
             ) {
                 item {
                     SettingsSection(title = stringResource(R.string.settings_connection_section)) {
                         SettingsRow(
-                            icon = Icons.Filled.Cloud,
+                            icon = AwwalIcons.Cloud,
                             title = stringResource(R.string.settings_gateway_title),
                             supporting = gatewaySupportingText(uiState),
                             onClick = onOpenOnboarding,
                             trailing = {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(
-                                        LocalHermesTokens.current.spacing.xs
+                                        LocalAwwalTokens.current.spacing.xs
                                     ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    HermesStatusPill(
+                                    AwwalStatusPill(
                                         text = gatewayStatusShortLabel(uiState.gatewayConnectionStatus),
                                         accent = gatewayStatusAccent(uiState.gatewayConnectionStatus),
                                         containerColor = gatewayStatusContainer(uiState.gatewayConnectionStatus),
@@ -173,7 +157,7 @@ fun SettingsScreen(
                         if (uiState.gatewayUsesDeviceCredential) {
                             SettingsDivider()
                             SettingsRow(
-                                icon = Icons.Filled.Devices,
+                                icon = AwwalIcons.Devices,
                                 title = "Connected phones",
                                 supporting = "Review and revoke device access",
                                 onClick = { showDevices = true },
@@ -182,7 +166,7 @@ fun SettingsScreen(
                         }
                         SettingsDivider()
                         SettingsRow(
-                            icon = Icons.Filled.Refresh,
+                            icon = AwwalIcons.Refresh,
                             title = if (uiState.gatewayConnectionStatus == GatewayConnectionStatus.Checking) {
                                 stringResource(R.string.settings_checking_connection)
                             } else {
@@ -198,7 +182,7 @@ fun SettingsScreen(
                 item {
                     SettingsSection(title = stringResource(R.string.settings_chat_section)) {
                         SettingsRow(
-                            icon = Icons.Filled.Notifications,
+                            icon = AwwalIcons.Notifications,
                             title = stringResource(R.string.settings_delivery_notifications_title),
                             supporting = if (deliveryNotificationsEnabled) {
                                 stringResource(R.string.settings_delivery_notifications_enabled)
@@ -207,19 +191,19 @@ fun SettingsScreen(
                             },
                             onClick = onRequestDeliveryNotifications,
                             trailing = {
-                                HermesStatusPill(
+                                AwwalStatusPill(
                                     text = if (deliveryNotificationsEnabled) {
                                         stringResource(R.string.settings_status_on)
                                     } else {
                                         stringResource(R.string.settings_status_off)
                                     },
                                     accent = if (deliveryNotificationsEnabled) {
-                                        LocalHermesTokens.current.semantic.success
+                                        LocalAwwalTokens.current.semantic.success
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                     containerColor = if (deliveryNotificationsEnabled) {
-                                        LocalHermesTokens.current.semantic.successContainer
+                                        LocalAwwalTokens.current.semantic.successContainer
                                     } else {
                                         MaterialTheme.colorScheme.surfaceContainerHighest
                                     },
@@ -239,21 +223,21 @@ fun SettingsScreen(
                 item {
                     SettingsSection(title = stringResource(R.string.settings_advanced_section)) {
                         SettingsRow(
-                            icon = Icons.Filled.BugReport,
+                            icon = AwwalIcons.BugReport,
                             title = stringResource(R.string.settings_export_diagnostics_title),
                             supporting = stringResource(R.string.settings_export_diagnostics_supporting),
                             onClick = onExportDiagnostics
                         )
                         SettingsDivider()
                         SettingsRow(
-                            icon = Icons.Filled.History,
+                            icon = AwwalIcons.History,
                             title = stringResource(R.string.settings_gateway_activity_title),
                             supporting = stringResource(R.string.settings_gateway_activity_supporting),
                             onClick = { showGatewayActivity = true }
                         )
                         SettingsDivider()
                         SettingsRow(
-                            icon = Icons.Filled.VpnKey,
+                            icon = AwwalIcons.VpnKey,
                             title = stringResource(R.string.settings_vault_pairing_title),
                             supporting = stringResource(R.string.settings_vault_pairing_supporting),
                             onClick = onOpenVault
@@ -264,7 +248,7 @@ fun SettingsScreen(
                 item {
                     SettingsSection(title = "About") {
                         SettingsRow(
-                            icon = Icons.Filled.SystemUpdateAlt,
+                            icon = AwwalIcons.SystemUpdateAlt,
                             title = when (updateBindings.state.phase) {
                                 UpdatePhase.CHECKING -> "Checking for updates…"
                                 UpdatePhase.AVAILABLE,
@@ -285,7 +269,7 @@ fun SettingsScreen(
                                 }
                             },
                             trailing = {
-                                HermesStatusPill(
+                                AwwalStatusPill(
                                     text = updateSettingsStatus(updateBindings.state.phase),
                                     accent = if (updateBindings.state.phase == UpdatePhase.FAILED) {
                                         MaterialTheme.colorScheme.error
@@ -383,12 +367,12 @@ private fun DeviceManagementSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = LocalHermesTokens.current.spacing.xl)
+                .padding(bottom = LocalAwwalTokens.current.spacing.xl)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalHermesTokens.current.spacing.lg),
+                    .padding(horizontal = LocalAwwalTokens.current.spacing.lg),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -403,25 +387,25 @@ private fun DeviceManagementSheet(
                 val refreshDevicesLabel = stringResource(R.string.settings_refresh_devices)
                 AwwalTooltip(label = refreshDevicesLabel) {
                     IconButton(onClick = onRefresh, enabled = !loading) {
-                        Icon(Icons.Filled.Refresh, contentDescription = refreshDevicesLabel)
+                        Icon(AwwalIcons.Refresh, contentDescription = refreshDevicesLabel)
                     }
                 }
             }
             error?.let {
-                HermesFormError(
+                AwwalFormError(
                     message = it,
-                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                    modifier = Modifier.padding(LocalAwwalTokens.current.spacing.lg)
                 )
             }
             when {
                 loading && devices.isEmpty() -> AwwalLoadingState(
                     label = stringResource(R.string.settings_loading_devices),
                     supporting = stringResource(R.string.settings_loading_devices_supporting),
-                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                    modifier = Modifier.padding(LocalAwwalTokens.current.spacing.lg)
                 )
                 devices.isEmpty() -> Text(
                     "No active device records were returned.",
-                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                    modifier = Modifier.padding(LocalAwwalTokens.current.spacing.lg)
                 )
                 else -> LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
                     items(devices, key = { it.deviceId }) { device ->
@@ -433,7 +417,7 @@ private fun DeviceManagementSheet(
                                 val revokeLabel = "Revoke ${device.label}"
                                 AwwalTooltip(label = revokeLabel) {
                                     IconButton(onClick = { onRevoke(device) }) {
-                                        Icon(Icons.Filled.DeleteOutline, contentDescription = revokeLabel)
+                                        Icon(AwwalIcons.DeleteOutline, contentDescription = revokeLabel)
                                     }
                                 }
                             },
@@ -504,12 +488,12 @@ private fun GatewayActivitySheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = LocalHermesTokens.current.spacing.xl)
+                .padding(bottom = LocalAwwalTokens.current.spacing.xl)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalHermesTokens.current.spacing.lg),
+                    .padding(horizontal = LocalAwwalTokens.current.spacing.lg),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -532,7 +516,7 @@ private fun GatewayActivitySheet(
                         enabled = !uiState.auditLogLoading
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = AwwalIcons.Refresh,
                             contentDescription = refreshLabel
                         )
                     }
@@ -540,9 +524,9 @@ private fun GatewayActivitySheet(
             }
 
             uiState.auditLogError?.let { error ->
-                HermesFormError(
+                AwwalFormError(
                     message = stringResource(R.string.settings_gateway_activity_error, error),
-                    modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                    modifier = Modifier.padding(LocalAwwalTokens.current.spacing.lg)
                 )
             }
 
@@ -551,14 +535,14 @@ private fun GatewayActivitySheet(
                     AwwalLoadingState(
                         label = stringResource(R.string.settings_gateway_activity_loading),
                         supporting = stringResource(R.string.settings_loading_activity_supporting),
-                        modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                        modifier = Modifier.padding(LocalAwwalTokens.current.spacing.lg)
                     )
                 }
                 uiState.auditEvents.isEmpty() && uiState.auditLogError == null -> {
                     Text(
                         text = stringResource(R.string.settings_gateway_activity_empty),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(LocalHermesTokens.current.spacing.lg)
+                        modifier = Modifier.padding(LocalAwwalTokens.current.spacing.lg)
                     )
                 }
                 else -> {
@@ -567,8 +551,8 @@ private fun GatewayActivitySheet(
                             AuditEventRow(
                                 event = event,
                                 modifier = Modifier.padding(
-                                    horizontal = LocalHermesTokens.current.spacing.lg,
-                                    vertical = LocalHermesTokens.current.spacing.sm
+                                    horizontal = LocalAwwalTokens.current.spacing.lg,
+                                    vertical = LocalAwwalTokens.current.spacing.sm
                                 )
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -590,7 +574,7 @@ internal fun gatewayStatusShortLabel(status: GatewayConnectionStatus): String = 
 
 @Composable
 private fun gatewayStatusAccent(status: GatewayConnectionStatus): Color = when (status) {
-    GatewayConnectionStatus.Online -> LocalHermesTokens.current.semantic.success
+    GatewayConnectionStatus.Online -> LocalAwwalTokens.current.semantic.success
     GatewayConnectionStatus.Offline,
     GatewayConnectionStatus.NeedsReconnect -> MaterialTheme.colorScheme.error
     GatewayConnectionStatus.Checking,
@@ -599,7 +583,7 @@ private fun gatewayStatusAccent(status: GatewayConnectionStatus): Color = when (
 
 @Composable
 private fun gatewayStatusContainer(status: GatewayConnectionStatus): Color = when (status) {
-    GatewayConnectionStatus.Online -> LocalHermesTokens.current.semantic.successContainer
+    GatewayConnectionStatus.Online -> LocalAwwalTokens.current.semantic.successContainer
     GatewayConnectionStatus.Offline,
     GatewayConnectionStatus.NeedsReconnect -> MaterialTheme.colorScheme.errorContainer
     GatewayConnectionStatus.Checking,
@@ -623,7 +607,7 @@ private fun AuditEventRow(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xxs)
+        verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xxs)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

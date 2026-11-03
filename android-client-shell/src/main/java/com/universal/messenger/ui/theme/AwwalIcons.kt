@@ -1,0 +1,124 @@
+package com.universal.messenger.ui.theme
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.universal.messenger.R
+
+/**
+ * Material Symbols (Rounded, weight 400, grade 0, 24dp optical size) bundled as vector drawables.
+ *
+ * Android recommends Material Symbols over the unmaintained `material-icons-extended` artifact:
+ * https://developer.android.com/develop/ui/compose/graphics/images/material
+ * Add a symbol by downloading its Android XML from https://fonts.google.com/icons into
+ * `res/drawable/ic_<symbol_name>.xml`, then expose it here. Unselected states use outlined
+ * symbols; selected navigation destinations use the `_filled` variants per Material 3 guidance.
+ */
+object AwwalIcons {
+    val ArrowBack: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_arrow_back)
+    val Send: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_send)
+    val Add: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_add)
+    val Close: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_close)
+    val KeyboardArrowDown: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_keyboard_arrow_down)
+    val KeyboardArrowUp: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_keyboard_arrow_up)
+    val Mic: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_mic)
+    val Stop: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_stop)
+    val Terminal: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_terminal)
+    val AddComment: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_add_comment)
+    val Archive: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_archive)
+    val AutoAwesome: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_auto_awesome)
+    val BugReport: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_bug_report)
+    val Check: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_check)
+    val CheckCircle: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_check_circle)
+    val ChevronRight: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_chevron_right)
+    val Cloud: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_cloud)
+    val CloudDone: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_cloud_done)
+    val ContentCopy: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_content_copy)
+    val Delete: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_delete)
+    val DeleteOutline: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_delete)
+    val Devices: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_devices)
+    val Download: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_download)
+    val Edit: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_edit)
+    val Email: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_mail)
+    val ErrorOutline: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_error)
+    val History: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_history)
+    val Home: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_home)
+    val Key: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_key)
+    val Link: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_link)
+    val Lock: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_lock)
+    val MoreHoriz: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_more_horiz)
+    val MoreVert: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_more_vert)
+    val NorthEast: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_north_east)
+    val Notifications: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_notifications)
+    val OpenInBrowser: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_open_in_browser)
+    val People: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_group)
+    val PushPin: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_keep)
+    val QrCodeScanner: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_qr_code_scanner)
+    val Refresh: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_refresh)
+    val Search: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_search)
+    val Security: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_security)
+    val Settings: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_settings)
+    val Share: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_share)
+    val Shield: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_shield)
+    val SmartToy: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_smart_toy)
+    val SystemUpdateAlt: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_system_update_alt)
+    val Visibility: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_visibility)
+    val VisibilityOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_visibility_off)
+    val VpnKey: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_vpn_key)
+    val HomeFilled: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_home_filled)
+    val PeopleFilled: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_group_filled)
+    val SettingsFilled: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_settings_filled)
+}

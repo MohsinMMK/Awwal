@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.chat
 
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -14,17 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddComment
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,14 +48,13 @@ import com.universal.messenger.ui.theme.AwwalActionRow
 import com.universal.messenger.ui.theme.AwwalGroupDivider
 import com.universal.messenger.ui.theme.AwwalSelectableRow
 import com.universal.messenger.ui.theme.AwwalTonalGroup
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatMessage
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.conversationDraftKey
 import java.text.DateFormat
 import java.util.Date
-import kotlinx.serialization.json.JsonObject
 
 data class ChatShellState(
     val activeAgentName: String,
@@ -155,8 +144,8 @@ fun ChatUiState.toChatShellState(
 fun ChatIntegrationRoute(
     uiState: ChatUiState,
     onIntent: (ChatIntent) -> Unit,
-    onBackClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onBackClick: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     attachments: List<InputAttachment> = emptyList(),
     onAttachClick: () -> Unit = {},
@@ -510,11 +499,11 @@ private fun ChatOptionsSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    start = LocalHermesTokens.current.spacing.lg,
-                    end = LocalHermesTokens.current.spacing.lg,
-                    bottom = LocalHermesTokens.current.spacing.xl
+                    start = LocalAwwalTokens.current.spacing.lg,
+                    end = LocalAwwalTokens.current.spacing.lg,
+                    bottom = LocalAwwalTokens.current.spacing.xl
                 ),
-            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
+            verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.md)
         ) {
             Text(
                 text = "Chat options",
@@ -523,7 +512,7 @@ private fun ChatOptionsSheet(
             )
             AwwalTonalGroup {
                 AwwalActionRow(
-                    icon = Icons.Filled.AddComment,
+                    icon = AwwalIcons.AddComment,
                     headline = "New conversation",
                     supporting = "Start a clean session with this agent.",
                     onClick = onNewChat
@@ -531,7 +520,7 @@ private fun ChatOptionsSheet(
                 AwwalGroupDivider()
                 if (canSwitchConversation) {
                     AwwalActionRow(
-                        icon = Icons.Filled.History,
+                        icon = AwwalIcons.History,
                         headline = "Switch conversation",
                         supporting = "Resume any Hermes session, including external conversations.",
                         onClick = onSwitchConversation
@@ -539,7 +528,7 @@ private fun ChatOptionsSheet(
                     AwwalGroupDivider()
                 }
                 AwwalActionRow(
-                    icon = Icons.Filled.Share,
+                    icon = AwwalIcons.Share,
                     headline = "Share conversation",
                     supporting = "Share a plain-text copy using Android.",
                     enabled = hasMessages,
@@ -548,7 +537,7 @@ private fun ChatOptionsSheet(
                 if (retryableCount > 0) {
                     AwwalGroupDivider()
                     AwwalActionRow(
-                        icon = Icons.Filled.Refresh,
+                        icon = AwwalIcons.Refresh,
                         headline = "Retry next message",
                         supporting = "$retryableCount queued or failed in this conversation.",
                         onClick = onRetryNext
@@ -564,21 +553,21 @@ private fun ChatOptionsSheet(
                 )
                 AwwalTonalGroup {
                     AwwalActionRow(
-                        icon = Icons.Filled.Edit,
+                        icon = AwwalIcons.Edit,
                         headline = "Rename",
                         supporting = session.title,
                         onClick = { onRename(session) }
                     )
                     AwwalGroupDivider()
                     AwwalActionRow(
-                        icon = Icons.Filled.PushPin,
+                        icon = AwwalIcons.PushPin,
                         headline = if (session.pinned) "Unpin" else "Pin",
                         supporting = "Control where this conversation appears on Home.",
                         onClick = { onTogglePin(session) }
                     )
                     AwwalGroupDivider()
                     AwwalActionRow(
-                        icon = Icons.Filled.Archive,
+                        icon = AwwalIcons.Archive,
                         headline = if (session.archived) "Unarchive" else "Archive",
                         supporting = "Move this conversation without deleting it.",
                         onClick = { onToggleArchive(session) }
@@ -586,7 +575,7 @@ private fun ChatOptionsSheet(
                     if (session.canDelete) {
                         AwwalGroupDivider()
                         AwwalActionRow(
-                            icon = Icons.Filled.Delete,
+                            icon = AwwalIcons.Delete,
                             headline = "Delete conversation",
                             supporting = "Remove its local messages and activity.",
                             onClick = { onDelete(session) }
@@ -613,11 +602,11 @@ private fun SessionPickerSheet(
                 .fillMaxHeight(0.72f)
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    start = LocalHermesTokens.current.spacing.lg,
-                    end = LocalHermesTokens.current.spacing.lg,
-                    bottom = LocalHermesTokens.current.spacing.xl
+                    start = LocalAwwalTokens.current.spacing.lg,
+                    end = LocalAwwalTokens.current.spacing.lg,
+                    bottom = LocalAwwalTokens.current.spacing.xl
                 ),
-            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
+            verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.md)
         ) {
             Text("Hermes conversations", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
@@ -631,7 +620,7 @@ private fun SessionPickerSheet(
                 AwwalTonalGroup {
                     sessions.forEachIndexed { index, session ->
                         AwwalSelectableRow(
-                            icon = Icons.Filled.History,
+                            icon = AwwalIcons.History,
                             headline = session.title.ifBlank { "Hermes conversation" },
                             supporting = listOfNotNull(
                                 sessionSourceLabel(session.source),
@@ -663,11 +652,11 @@ private fun AgentPickerSheet(
                 .fillMaxHeight(0.72f)
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    start = LocalHermesTokens.current.spacing.lg,
-                    end = LocalHermesTokens.current.spacing.lg,
-                    bottom = LocalHermesTokens.current.spacing.xl
+                    start = LocalAwwalTokens.current.spacing.lg,
+                    end = LocalAwwalTokens.current.spacing.lg,
+                    bottom = LocalAwwalTokens.current.spacing.xl
                 ),
-            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
+            verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.md)
         ) {
             Text(
                 text = "Choose agent",
@@ -691,7 +680,7 @@ private fun AgentPickerSheet(
                     agents.forEachIndexed { index, agent ->
                         val selected = agent.agentId == selectedAgentId
                         AwwalSelectableRow(
-                            icon = Icons.Filled.SmartToy,
+                            icon = AwwalIcons.SmartToy,
                             headline = agent.name,
                             supporting = agent.dynamicSubtitle(),
                             selected = selected,
@@ -699,7 +688,7 @@ private fun AgentPickerSheet(
                             trailingContent = {
                                 if (selected) {
                                     Icon(
-                                        imageVector = Icons.Filled.Check,
+                                        imageVector = AwwalIcons.Check,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer
                                     )

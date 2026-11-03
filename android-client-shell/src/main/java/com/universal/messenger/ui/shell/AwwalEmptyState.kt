@@ -17,7 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 
 @Composable
 internal fun AwwalNetworkMotif(modifier: Modifier = Modifier) {
@@ -67,7 +67,7 @@ internal fun AwwalStatusLine(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)
+        horizontalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xs)
     ) {
         Box(
             modifier = Modifier

@@ -1,5 +1,8 @@
 package com.universal.messenger.ui.navigation
 
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,9 +112,9 @@ class AwwalNavigationInstrumentedTest {
         composeRule.onNodeWithText("All").assertIsDisplayed()
         composeRule.onNodeWithText("Pinned").assertIsDisplayed()
         composeRule.onNodeWithText("Archived").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Home").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Agents").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        composeRule.onNode(navigationItem("Home")).assertIsDisplayed()
+        composeRule.onNode(navigationItem("Agents")).assertIsDisplayed()
+        composeRule.onNode(navigationItem("Settings")).assertIsDisplayed()
     }
 
     @Test
@@ -183,11 +186,11 @@ class AwwalNavigationInstrumentedTest {
         composeRule.waitForIdle()
 
         assertCurrentDestination<ChatDestination>()
-        composeRule.onNodeWithContentDescription("Home").assertIsNotDisplayed()
+        composeRule.onNode(navigationItem("Home")).assertIsNotDisplayed()
         composeRule.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
 
         assertCurrentDestination<AgentsDestination>()
-        composeRule.onNodeWithContentDescription("Agents").assertIsDisplayed()
+        composeRule.onNode(navigationItem("Agents")).assertIsDisplayed()
     }
 
     @Test
@@ -202,7 +205,7 @@ class AwwalNavigationInstrumentedTest {
         composeRule.waitForIdle()
 
         assertCurrentDestination<AgentsDestination>()
-        composeRule.onNodeWithContentDescription("Agents").assertIsDisplayed()
+        composeRule.onNode(navigationItem("Agents")).assertIsDisplayed()
     }
 
     @Test
@@ -275,4 +278,7 @@ class AwwalNavigationInstrumentedTest {
             assertTrue(navController.currentBackStackEntry?.destination?.hasRoute<T>() == true)
         }
     }
+
+    /** Navigation suite items merge their label text and expose selectable (tab) semantics. */
+    private fun navigationItem(label: String): SemanticsMatcher = hasText(label) and isSelectable()
 }

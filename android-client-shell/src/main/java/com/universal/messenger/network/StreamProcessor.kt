@@ -11,6 +11,8 @@ import io.ktor.client.plugins.sse.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
+import io.ktor.http.content.TextContent
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.sse.ServerSentEvent
@@ -749,6 +751,32 @@ internal fun decodeAgentFrameEvent(json: Json, eventName: String?, eventData: St
 
 private fun ServerSentEvent.toAgentFrame(json: Json): AgentFrame? = decodeAgentFrameEvent(json, event, data)
 
+/**
+ * POST keeps the prompt out of the URL: query strings are logged by proxies and are capped by
+ * Node's ~16 KB request-header limit, which long prompts would exceed.
+ */
+internal fun HttpRequestBuilder.applyChatStreamRequest(
+    json: Json,
+    agentId: String,
+    sessionId: String,
+    prompt: String
+) {
+    method = HttpMethod.Post
+    setBody(
+        TextContent(
+            text = json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("agentId", agentId)
+                    put("sessionId", sessionId)
+                    put("prompt", prompt)
+                }
+            ),
+            contentType = ContentType.Application.Json
+        )
+    )
+}
+
 internal class GatewaySseStreamSource(
     private val client: HttpClient,
     private val json: Json,
@@ -760,11 +788,7 @@ internal class GatewaySseStreamSource(
         return flow {
             client.sse(
                 urlString = url,
-                request = {
-                    parameter("agentId", agentId)
-                    parameter("sessionId", sessionId)
-                    parameter("prompt", prompt)
-                }
+                request = { applyChatStreamRequest(json, agentId, sessionId, prompt) }
             ) {
                 incoming.collect { sseEvent: ServerSentEvent ->
                     val frame = sseEvent.toAgentFrame(json)

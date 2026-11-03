@@ -1,12 +1,10 @@
 package com.universal.messenger.ui.states
 
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -19,15 +17,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.EmptyTimelineState
 import com.universal.messenger.ui.theme.AwwalIconContainer
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 
 @Composable
 fun EmptyTimelineStateCard(
-    state: EmptyTimelineState = EmptyTimelineState(),
     modifier: Modifier = Modifier,
+    state: EmptyTimelineState = EmptyTimelineState(),
     onSuggestionClick: (String) -> Unit = {}
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -36,7 +34,7 @@ fun EmptyTimelineStateCard(
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.md)
     ) {
         AwwalIconContainer(
-            icon = Icons.Filled.AutoAwesome,
+            icon = AwwalIcons.AutoAwesome,
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             size = 64.dp
@@ -71,7 +69,7 @@ fun EmptyTimelineStateCard(
                         textAlign = TextAlign.Start
                     )
                     Icon(
-                        imageVector = Icons.Filled.NorthEast,
+                        imageVector = AwwalIcons.NorthEast,
                         contentDescription = null
                     )
                 }

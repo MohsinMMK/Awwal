@@ -1,5 +1,7 @@
 package com.universal.messenger.ui.chat
 
+import androidx.compose.material3.MaterialTheme
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,10 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,8 +35,7 @@ import com.universal.messenger.ui.RunActivityRow
 import com.universal.messenger.ui.GenerativeUiRenderer
 import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
 import com.universal.messenger.ui.states.OfflineModeBanner
-import com.universal.messenger.ui.motion.HermesTimelineMotionItem
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 
 @Composable
 fun ChatTimeline(
@@ -61,7 +59,7 @@ fun ChatTimeline(
     assistantDisplayName: String = "Assistant",
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     val restoredPartialResponse = runActivity
         ?.takeIf { it.phase in setOf(RunPhaseUi.RECONNECTING, RunPhaseUi.FAILED, RunPhaseUi.STOPPED) }
         ?.partialResponse
@@ -227,10 +225,10 @@ internal fun List<ChatTimelineItem>.withRunActivity(
 
 @Composable
 private fun CommandEventRow(text: String) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     Surface(
-        color = tokens.surfaces.panelRaised,
-        shape = tokens.radius.pillShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = CircleShape,
         tonalElevation = 0.dp
     ) {
         androidx.compose.foundation.layout.Row(
@@ -243,7 +241,7 @@ private fun CommandEventRow(text: String) {
                 shape = CircleShape
             ) {
                 Icon(
-                    imageVector = Icons.Default.Terminal,
+                    imageVector = AwwalIcons.Terminal,
                     contentDescription = null,
                     tint = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(tokens.spacing.xxs)

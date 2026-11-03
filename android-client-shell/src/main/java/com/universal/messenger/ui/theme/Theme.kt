@@ -1,18 +1,15 @@
 package com.universal.messenger.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme = darkColorScheme(
+internal val DarkColorScheme = darkColorScheme(
     primary = CoolSlateBlueAccent,
     onPrimary = Color(0xFF2C176E),
     primaryContainer = Color(0xFF41308F),
@@ -63,7 +60,7 @@ private val DarkColorScheme = darkColorScheme(
     onTertiaryFixedVariant = Color(0xFF71334D)
 )
 
-private val LightColorScheme = lightColorScheme(
+internal val LightColorScheme = lightColorScheme(
     primary = AwwalPrimary,
     onPrimary = Color.White,
     primaryContainer = AwwalPrimaryContainer,
@@ -114,29 +111,18 @@ private val LightColorScheme = lightColorScheme(
     onTertiaryFixedVariant = Color(0xFF71334D)
 )
 
-val HermesShapes = Shapes(
-    extraSmall = HermesRadius.smallShape,
-    small = HermesRadius.smallShape,
-    medium = HermesRadius.mediumShape,
-    large = HermesRadius.largeShape,
-    extraLarge = HermesRadius.extraLargeShape,
-    largeIncreased = RoundedCornerShape(24.dp),
-    extraLargeIncreased = RoundedCornerShape(28.dp),
-    extraExtraLarge = RoundedCornerShape(32.dp)
-)
-
 @Composable
 fun UniversalMessengerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val tokens = if (darkTheme) HermesDarkAppTokens else HermesAppTokens
-    CompositionLocalProvider(LocalHermesTokens provides tokens) {
+    val tokens = if (darkTheme) AwwalDarkTokens else AwwalLightTokens
+    CompositionLocalProvider(LocalAwwalTokens provides tokens) {
+        // Typography and shapes use the Material 3 Expressive defaults: the baseline type scale
+        // (with emphasized variants) and the expressive corner scale. Only color is branded.
         MaterialExpressiveTheme(
             colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
             motionScheme = MotionScheme.expressive(),
-            typography = Typography,
-            shapes = HermesShapes,
             content = content
         )
     }

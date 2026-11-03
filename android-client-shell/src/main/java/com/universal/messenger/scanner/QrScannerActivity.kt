@@ -1,5 +1,6 @@
 package com.universal.messenger.scanner
 
+import com.universal.messenger.ui.theme.AwwalIcons
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -34,10 +35,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -291,7 +288,7 @@ private fun QrScannerScreen(
         ) {
             IconButton(onClick = onClose) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = AwwalIcons.Close,
                     contentDescription = "Close scanner",
                     tint = Color.White
                 )
@@ -331,9 +328,9 @@ private fun QrScannerScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (permissionDenied) {
-                                    Icons.Filled.Settings
+                                    AwwalIcons.Settings
                                 } else {
-                                    Icons.Filled.QrCodeScanner
+                                    AwwalIcons.QrCodeScanner
                                 },
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer

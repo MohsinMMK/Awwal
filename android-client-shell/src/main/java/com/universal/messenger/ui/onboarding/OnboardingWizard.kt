@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.onboarding
 
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -23,17 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,8 +70,8 @@ import com.universal.messenger.ui.theme.AwwalGroupDivider
 import com.universal.messenger.ui.theme.AwwalIconContainer
 import com.universal.messenger.ui.theme.AwwalSelectableRow
 import com.universal.messenger.ui.theme.AwwalTonalGroup
-import com.universal.messenger.ui.theme.HermesFormError
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.AwwalFormError
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
@@ -216,7 +206,7 @@ fun OnboardingWizardDialog(
                         else -> ReadyToChatStep(agentName = selectedAgentName)
                     }
 
-                    HermesFormError(
+                    AwwalFormError(
                         message = uiState.error,
                         modifier = Modifier.semantics {
                             liveRegion = LiveRegionMode.Polite
@@ -340,7 +330,7 @@ private fun AgentChoiceStep(
     AwwalTonalGroup {
         choices.forEachIndexed { index, choice ->
             AwwalSelectableRow(
-                icon = Icons.Filled.SmartToy,
+                icon = AwwalIcons.SmartToy,
                 headline = choice.name,
                 supporting = choice.supporting,
                 selected = choice.id == selectedAgentId,
@@ -348,7 +338,7 @@ private fun AgentChoiceStep(
                 trailingContent = {
                     if (choice.id == selectedAgentId) {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = AwwalIcons.Check,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -386,7 +376,7 @@ private fun GatewayPairingStep(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             AwwalIconContainer(
-                icon = Icons.Filled.QrCodeScanner,
+                icon = AwwalIcons.QrCodeScanner,
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.primary,
                 size = 48.dp
@@ -411,14 +401,14 @@ private fun GatewayPairingStep(
                     enabled = !isLoading,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+                    Icon(AwwalIcons.QrCodeScanner, contentDescription = null)
                     Text("Scan QR", modifier = Modifier.padding(start = 8.dp))
                 }
                 OutlinedButton(
                     onClick = { uriHandler.openUri(setupPage) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Filled.OpenInBrowser, contentDescription = null)
+                    Icon(AwwalIcons.OpenInBrowser, contentDescription = null)
                     Text("Setup page", modifier = Modifier.padding(start = 8.dp))
                 }
             }
@@ -433,7 +423,7 @@ private fun GatewayPairingStep(
         minLines = 2,
         maxLines = 4,
         modifier = Modifier.fillMaxWidth(),
-        leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) }
+        leadingIcon = { Icon(AwwalIcons.Link, contentDescription = null) }
     )
 
     TextButton(
@@ -478,7 +468,7 @@ private fun ManualGatewayFields(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                AwwalIconContainer(icon = Icons.Filled.Key)
+                AwwalIconContainer(icon = AwwalIcons.Key)
                 Column {
                     Text(
                         text = "Manual gateway",
@@ -558,7 +548,7 @@ private fun VerifyGatewayStep(
 
     AwwalTonalGroup {
         DiscoverHealthLine(
-            icon = Icons.Filled.CloudDone,
+            icon = AwwalIcons.CloudDone,
             label = "Gateway",
             detail = when {
                 !isGatewayOnline -> "Connection required"
@@ -571,14 +561,14 @@ private fun VerifyGatewayStep(
         )
         AwwalGroupDivider()
         DiscoverHealthLine(
-            icon = Icons.Filled.Link,
+            icon = AwwalIcons.Link,
             label = "Server bridge",
             detail = bridgeDetail(uiState.setupDiscover?.hermes, gatewayAccessVerified),
             ok = gatewayAccessVerified && uiState.setupDiscover?.hermes?.bridgeReady == true
         )
         AwwalGroupDivider()
         DiscoverHealthLine(
-            icon = Icons.Filled.SmartToy,
+            icon = AwwalIcons.SmartToy,
             label = "Hermes",
             detail = hermesDetail(uiState.setupDiscover?.hermes, gatewayAccessVerified),
             ok = uiState.setupDiscover?.hermes?.registered == true ||
@@ -587,7 +577,7 @@ private fun VerifyGatewayStep(
     }
 
     uiState.setupDiscoverError?.let { error ->
-        HermesFormError(
+        AwwalFormError(
             message = "Gateway discovery is unavailable: $error",
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
@@ -598,7 +588,7 @@ private fun VerifyGatewayStep(
         enabled = !uiState.isLoading,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Icon(Icons.Filled.Refresh, contentDescription = null)
+        Icon(AwwalIcons.Refresh, contentDescription = null)
         Text("Check again", modifier = Modifier.padding(start = 8.dp))
     }
 }
@@ -610,7 +600,7 @@ private fun DiscoverHealthLine(
     detail: String,
     ok: Boolean
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     ListItem(
         leadingContent = {
             AwwalIconContainer(
@@ -658,14 +648,14 @@ private fun ReadyToChatStep(agentName: String) {
         Surface(
             modifier = Modifier.size(104.dp),
             shape = CircleShape,
-            color = LocalHermesTokens.current.semantic.successContainer
+            color = LocalAwwalTokens.current.semantic.successContainer
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = AwwalIcons.CheckCircle,
                     contentDescription = null,
                     modifier = Modifier.size(56.dp),
-                    tint = LocalHermesTokens.current.semantic.success
+                    tint = LocalAwwalTokens.current.semantic.success
                 )
             }
         }
@@ -704,7 +694,7 @@ private fun SetupFooter(
                 onClick = onBack,
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                Icon(AwwalIcons.ArrowBack, contentDescription = null)
                 Text("Back", modifier = Modifier.padding(start = 6.dp))
             }
         } else {

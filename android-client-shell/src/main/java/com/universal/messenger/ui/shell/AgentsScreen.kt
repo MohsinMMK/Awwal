@@ -1,123 +1,55 @@
 package com.universal.messenger.ui.shell
 
-import android.content.ClipData
-import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VpnKey
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.layout.AnimatedPane
-import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
-import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
-import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.universal.messenger.BuildConfig
 import com.universal.messenger.R
 import com.universal.messenger.db.AgentEntity
-import com.universal.messenger.db.AgentInboxSummary
-import com.universal.messenger.model.InboxFilter
-import com.universal.messenger.model.filterInboxSummaries
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.theme.AwwalExpressiveLoadingIndicator
 import com.universal.messenger.ui.theme.AwwalStatusBadge
-import com.universal.messenger.ui.agents.AgentProfileSelector
-import com.universal.messenger.ui.agents.toAgentPickerModel
-import com.universal.messenger.ui.chat.ChatIntegrationRoute
-import com.universal.messenger.ui.onboarding.OnboardingWizardDialog
-import com.universal.messenger.ui.settings.SettingsScreen
-import com.universal.messenger.ui.theme.LocalHermesTokens
-import com.universal.messenger.ui.theme.HermesFormError
-import com.universal.messenger.ui.theme.HermesGroupCard
-import com.universal.messenger.ui.theme.HermesInsetDivider
-import com.universal.messenger.ui.theme.HermesPageHeader
-import com.universal.messenger.ui.theme.HermesPrimaryAction
-import com.universal.messenger.ui.theme.HermesRevealChip
-import com.universal.messenger.ui.theme.HermesSectionLabel
-import com.universal.messenger.ui.theme.HermesStatusPill
-import com.universal.messenger.ui.theme.HermesTabLayout
-import com.universal.messenger.ui.theme.HermesTabListPadding
-import com.universal.messenger.ui.theme.HermesTertiaryAction
-import com.universal.messenger.ui.theme.hermesOutlinedFieldColors
-import com.universal.messenger.ui.theme.hermesTabScreen
+import com.universal.messenger.ui.theme.LocalAwwalTokens
+import com.universal.messenger.ui.theme.AwwalGroupCard
+import com.universal.messenger.ui.theme.AwwalPageHeader
+import com.universal.messenger.ui.theme.AwwalSectionLabel
+import com.universal.messenger.ui.theme.AwwalStatusPill
+import com.universal.messenger.ui.theme.AwwalTabLayout
+import com.universal.messenger.ui.theme.AwwalTabListPadding
+import com.universal.messenger.ui.theme.awwalTabScreen
 import com.universal.messenger.ui.theme.themedAgentVisualIdentityFor
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.GatewayConnectionStatus
-import com.universal.messenger.viewmodel.VaultPairingTokenUi
-import java.text.DateFormat
-import java.util.Date
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun AgentsScreen(
@@ -132,12 +64,12 @@ internal fun AgentsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .hermesTabScreen(includeStatusBarsPadding, bottomPadding),
-            contentPadding = HermesTabListPadding,
-            verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
+                .awwalTabScreen(includeStatusBarsPadding, bottomPadding),
+            contentPadding = AwwalTabListPadding,
+            verticalArrangement = Arrangement.spacedBy(AwwalTabLayout.sectionSpacing)
         ) {
             item {
-                HermesPageHeader(
+                AwwalPageHeader(
                     title = stringResource(R.string.agents_title),
                     subtitle = stringResource(R.string.agents_subtitle)
                 )
@@ -151,7 +83,7 @@ internal fun AgentsScreen(
                     )
                 }
             } else {
-                item { HermesSectionLabel(text = "Connected agents") }
+                item { AwwalSectionLabel(text = "Connected agents") }
                 items(uiState.availableAgents, key = { it.agentId }) { agent ->
                     AgentHealthCard(
                         agent = agent,
@@ -177,7 +109,7 @@ private fun AgentsEmptyState(
     gatewayStatus: GatewayConnectionStatus,
     modifier: Modifier = Modifier
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     val statusLabel = when (gatewayStatus) {
         GatewayConnectionStatus.Online -> stringResource(R.string.agents_gateway_online_empty)
         GatewayConnectionStatus.Checking -> stringResource(R.string.agents_gateway_checking)
@@ -186,7 +118,7 @@ private fun AgentsEmptyState(
         GatewayConnectionStatus.Unknown -> stringResource(R.string.agents_gateway_unknown)
     }
     val statusColor = when (gatewayStatus) {
-        GatewayConnectionStatus.Online -> LocalHermesTokens.current.semantic.success
+        GatewayConnectionStatus.Online -> LocalAwwalTokens.current.semantic.success
         GatewayConnectionStatus.Offline,
         GatewayConnectionStatus.NeedsReconnect -> MaterialTheme.colorScheme.error
         GatewayConnectionStatus.Checking,
@@ -239,14 +171,14 @@ internal fun AgentHealthCard(
     val normalizedStatus = agent.status.trim().lowercase()
     val statusLabel = agent.status.ifBlank { "Unknown" }.replaceFirstChar { it.uppercase() }
     val statusAccent = when (normalizedStatus) {
-        "connected", "online", "ready" -> LocalHermesTokens.current.semantic.success
-        "offline", "error", "failed" -> LocalHermesTokens.current.semantic.danger
-        else -> LocalHermesTokens.current.semantic.warning
+        "connected", "online", "ready" -> LocalAwwalTokens.current.semantic.success
+        "offline", "error", "failed" -> MaterialTheme.colorScheme.error
+        else -> LocalAwwalTokens.current.semantic.warning
     }
     val statusContainer = when (normalizedStatus) {
-        "connected", "online", "ready" -> LocalHermesTokens.current.semantic.successContainer
-        "offline", "error", "failed" -> LocalHermesTokens.current.semantic.dangerContainer
-        else -> LocalHermesTokens.current.semantic.warningContainer
+        "connected", "online", "ready" -> LocalAwwalTokens.current.semantic.successContainer
+        "offline", "error", "failed" -> MaterialTheme.colorScheme.errorContainer
+        else -> LocalAwwalTokens.current.semantic.warningContainer
     }
     val identity = themedAgentVisualIdentityFor(agent.agentId, agent.name)
     var confirmRemoval by rememberSaveable(agent.agentId) { mutableStateOf(false) }
@@ -276,15 +208,15 @@ internal fun AgentHealthCard(
         )
     }
 
-    HermesGroupCard {
+    AwwalGroupCard {
         Column(
-            modifier = Modifier.padding(LocalHermesTokens.current.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
+            modifier = Modifier.padding(LocalAwwalTokens.current.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.sm)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
+                horizontalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.sm)
             ) {
                 AwwalStatusBadge(
                     containerColor = statusAccent,
@@ -318,14 +250,14 @@ internal fun AgentHealthCard(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                HermesStatusPill(
+                AwwalStatusPill(
                     text = statusLabel,
                     accent = statusAccent,
                     containerColor = statusContainer
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xxs)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xxs)) {
                 Text(
                     text = "Last checked ${formatAgentCheckedAt(agent.validatedAt)}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -342,9 +274,9 @@ internal fun AgentHealthCard(
             }
 
             if (capabilities.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xs)) {
                     items(capabilities) { capability ->
-                        HermesStatusPill(
+                        AwwalStatusPill(
                             text = capability,
                             accent = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -372,7 +304,7 @@ internal fun AgentHealthCard(
             ) { Text("Open chat") }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
+                horizontalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.sm)
             ) {
                 OutlinedButton(
                     onClick = onRefresh,
@@ -385,7 +317,7 @@ internal fun AgentHealthCard(
                             size = 22.dp,
                             announce = false
                         )
-                        Spacer(modifier = Modifier.size(LocalHermesTokens.current.spacing.xs))
+                        Spacer(modifier = Modifier.size(LocalAwwalTokens.current.spacing.xs))
                     }
                     Text(if (isLoading) "Checking…" else "Refresh")
                 }

@@ -34,4 +34,4 @@ Emulator runs may suppress `EMULATOR` only for workflow smoke checks. Do not use
   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 ```
 
-Journeys avoid live gateway dependencies: startup, Home/Agents/Settings navigation, explicit shared-text Chat launch, and system Back to dock.
+Journeys avoid live gateway dependencies: startup, Home/Agents/Settings navigation, explicit shared-text Chat launch, and system Back to the navigation bar.

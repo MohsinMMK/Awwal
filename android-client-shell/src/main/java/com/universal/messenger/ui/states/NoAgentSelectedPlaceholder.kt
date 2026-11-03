@@ -13,29 +13,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.universal.messenger.model.NoAgentSelectedState
-import com.universal.messenger.ui.theme.LocalHermesTokens
-import com.universal.messenger.ui.theme.HermesSectionHeader
-import com.universal.messenger.ui.theme.HermesStatusPill
+import com.universal.messenger.ui.theme.LocalAwwalTokens
+import com.universal.messenger.ui.theme.AwwalSectionHeader
+import com.universal.messenger.ui.theme.AwwalStatusPill
 
 @Composable
 fun NoAgentSelectedPlaceholder(
-    state: NoAgentSelectedState = NoAgentSelectedState(),
     modifier: Modifier = Modifier,
+    state: NoAgentSelectedState = NoAgentSelectedState(),
     onChooseAgent: (() -> Unit)? = null
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = tokens.surfaces.panel,
-        border = BorderStroke(tokens.spacing.xxs / 2, tokens.borders.default),
-        shape = tokens.radius.largeShape
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(tokens.spacing.xxs / 2, MaterialTheme.colorScheme.outline),
+        shape = MaterialTheme.shapes.large
     ) {
         Column(
             modifier = Modifier.padding(tokens.spacing.xl),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.md)
         ) {
-            HermesStatusPill(text = "Agent required", accent = MaterialTheme.colorScheme.primary)
-            HermesSectionHeader(
+            AwwalStatusPill(text = "Agent required", accent = MaterialTheme.colorScheme.primary)
+            AwwalSectionHeader(
                 eyebrow = "Workspace routing",
                 title = state.title,
                 subtitle = state.message

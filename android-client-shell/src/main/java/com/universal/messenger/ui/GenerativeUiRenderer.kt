@@ -1,5 +1,6 @@
 package com.universal.messenger.ui
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -15,11 +16,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.SduiWidgetType
-import com.universal.messenger.ui.theme.LocalHermesTokens
-import com.universal.messenger.ui.theme.HermesSectionHeader
-import com.universal.messenger.ui.theme.HermesStatusPill
-import com.universal.messenger.ui.theme.HermesDocumentCard
-import com.universal.messenger.ui.theme.HermesSurfaceCard
+import com.universal.messenger.ui.theme.LocalAwwalTokens
+import com.universal.messenger.ui.theme.AwwalSectionHeader
+import com.universal.messenger.ui.theme.AwwalStatusPill
+import com.universal.messenger.ui.theme.AwwalDocumentCard
 import kotlinx.serialization.json.*
 
 private const val MAX_SDUI_DEPTH = 4
@@ -48,7 +48,7 @@ val SlateTextSecondary: Color
 val AccentSuccess: Color
     @Composable
     @ReadOnlyComposable
-    get() = LocalHermesTokens.current.semantic.success
+    get() = LocalAwwalTokens.current.semantic.success
 
 @Composable
 fun GenerativeUiRenderer(
@@ -120,11 +120,11 @@ private fun RenderUnknownWidget(
     modifier: Modifier = Modifier
 ) {
     val knownKeys = schema.keys.sorted().joinToString(", ")
-    HermesDocumentCard(
+    AwwalDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = LocalHermesTokens.current.borders.subtle
+        borderColor = MaterialTheme.colorScheme.outlineVariant
     ) {
-        HermesSectionHeader(
+        AwwalSectionHeader(
             eyebrow = "Unsupported widget",
             title = type?.let { "Type: $it" } ?: "Missing widget type",
             subtitle = if (knownKeys.isNotBlank()) "Fields: $knownKeys" else "This payload is not recognized by the current client."
@@ -142,12 +142,12 @@ private fun RenderCard(
     val title = schema["title"]?.jsonPrimitive?.contentOrNull.orEmpty().take(160)
     val children = (schema["children"] as? JsonArray).orEmpty().take(MAX_SDUI_CHILDREN)
 
-    HermesDocumentCard(
+    AwwalDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = LocalHermesTokens.current.borders.default
+        borderColor = MaterialTheme.colorScheme.outline
     ) {
         if (title.isNotEmpty()) {
-            HermesSectionHeader(
+            AwwalSectionHeader(
                 eyebrow = "GenUI card",
                 title = title,
                 subtitle = "Nested widget tree"
@@ -269,9 +269,9 @@ private fun RenderFlightOption(schema: JsonObject, modifier: Modifier = Modifier
     val departure = schema.safeString("departure", 80)
     val arrival = schema.safeString("arrival", 80)
 
-    HermesDocumentCard(
+    AwwalDocumentCard(
         modifier = modifier,
-        borderColor = LocalHermesTokens.current.borders.default
+        borderColor = MaterialTheme.colorScheme.outline
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -288,7 +288,7 @@ private fun RenderFlightOption(schema: JsonObject, modifier: Modifier = Modifier
                 Text("$departure → $arrival", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Text(duration, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
-            HermesStatusPill(text = price.ifBlank { "Price unavailable" }, accent = AccentSuccess)
+            AwwalStatusPill(text = price.ifBlank { "Price unavailable" }, accent = AccentSuccess)
         }
     }
 }
@@ -298,11 +298,11 @@ private fun RenderStatusBanner(schema: JsonObject, modifier: Modifier = Modifier
     val title = schema.safeString("title", 120)
     val subtitle = schema.safeString("subtitle", 500)
 
-    HermesDocumentCard(
+    AwwalDocumentCard(
         modifier = modifier,
         borderColor = AccentSuccess
     ) {
-        HermesStatusPill(text = title.ifBlank { "Status" }, accent = AccentSuccess)
+        AwwalStatusPill(text = title.ifBlank { "Status" }, accent = AccentSuccess)
         if (subtitle.isNotEmpty()) {
             Text(
                 subtitle,
@@ -326,7 +326,7 @@ private fun RenderIntegrationBadge(schema: JsonObject, modifier: Modifier = Modi
             if (item is JsonObject) {
                 val name = item.safeString("name", 80)
                 val status = item.safeString("status", 80)
-                HermesStatusPill(
+                AwwalStatusPill(
                     text = if (status.isBlank()) name else "$name • $status",
                     accent = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -344,11 +344,11 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
     val destinationColor = MaterialTheme.colorScheme.onSurface
     val successColor = MaterialTheme.colorScheme.tertiary
 
-    HermesDocumentCard(
+    AwwalDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = LocalHermesTokens.current.borders.default
+        borderColor = MaterialTheme.colorScheme.outline
     ) {
-        HermesSectionHeader(
+        AwwalSectionHeader(
             eyebrow = "Route map",
             title = "Flight itinerary",
             subtitle = "$origin → $destination"
@@ -456,7 +456,7 @@ private fun RenderMapItinerary(schema: JsonObject, modifier: Modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 16.dp)
             ) {
-                HermesStatusPill(text = "Direct • $duration", accent = AccentSuccess)
+                AwwalStatusPill(text = "Direct • $duration", accent = AccentSuccess)
             }
         }
     }
@@ -470,11 +470,11 @@ private fun RenderExpenseChart(
 ) {
     val total = schema.safeString("total", 80).ifBlank { "Total unavailable" }
     val categories = schema.safeArray("categories").take(20)
-    HermesDocumentCard(
+    AwwalDocumentCard(
         modifier = modifier.padding(vertical = 8.dp),
-        borderColor = LocalHermesTokens.current.borders.default
+        borderColor = MaterialTheme.colorScheme.outline
     ) {
-        HermesSectionHeader(
+        AwwalSectionHeader(
             eyebrow = "Budget tracker",
             title = "Expense visualizer",
             subtitle = "Category totals and budget fit"
@@ -491,14 +491,14 @@ private fun RenderExpenseChart(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
             )
-            HermesStatusPill(text = total, accent = AccentSuccess)
+            AwwalStatusPill(text = total, accent = AccentSuccess)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
+            verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.md)
         ) {
             categories.forEachIndexed { index, catItem ->
                 if (catItem is JsonObject) {
@@ -511,7 +511,7 @@ private fun RenderExpenseChart(
                         else -> MaterialTheme.colorScheme.tertiary
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xs)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xs)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween

@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.chat
 
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,7 +11,6 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -50,8 +47,7 @@ import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.model.RunActivityUiState
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.isActive
-import com.universal.messenger.ui.theme.LocalHermesTokens
-import com.universal.messenger.ui.theme.HermesScreenBackdrop
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -68,11 +64,11 @@ private data class TimelineLayoutSnapshot(
 @Composable
 fun ChatShell(
     activeAgentName: String,
+    modifier: Modifier = Modifier,
     activeAgentSubtitle: String = "Connected agent",
     messages: List<ChatMessageUi>,
     listState: LazyListState,
     timelineItems: List<ChatTimelineItem> = messages.toBubbleTimelineItems(),
-    modifier: Modifier = Modifier,
     inputPlaceholder: String = "Message Agent...",
     runActivity: RunActivityUiState? = null,
     attachments: List<InputAttachment> = emptyList(),
@@ -108,7 +104,7 @@ fun ChatShell(
     overlay: @Composable BoxScope.(PaddingValues) -> Unit = {},
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     val inputStreaming = isStreaming || streamingState.isActive()
     val isScrolled by remember(listState) {
         derivedStateOf {
@@ -223,12 +219,7 @@ fun ChatShell(
             }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(tokens.surfaces.app)
-    ) {
-        HermesScreenBackdrop()
+    Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
                 ChatHeader(
@@ -270,7 +261,7 @@ fun ChatShell(
                 }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            containerColor = Color.Transparent,
+            containerColor = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxSize()
         ) { innerPadding ->
             Box(
@@ -338,7 +329,7 @@ fun ChatShell(
                             contentColor = MaterialTheme.colorScheme.onSurface
                         ) {
                             Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
+                                imageVector = AwwalIcons.KeyboardArrowDown,
                                 contentDescription = "Return to latest message"
                             )
                         }

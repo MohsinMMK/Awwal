@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,8 +72,8 @@ fun AwwalSectionTitle(
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onBackground,
         modifier = modifier.padding(
-            start = LocalHermesTokens.current.spacing.xs,
-            bottom = LocalHermesTokens.current.spacing.sm
+            start = LocalAwwalTokens.current.spacing.xs,
+            bottom = LocalAwwalTokens.current.spacing.sm
         )
     )
 }
@@ -207,7 +205,7 @@ fun AwwalListChevron(modifier: Modifier = Modifier) {
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = Icons.Filled.ChevronRight,
+                imageVector = AwwalIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -309,7 +307,7 @@ fun AwwalLoadingState(
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AwwalExpressiveLoadingIndicator(
@@ -319,7 +317,7 @@ fun AwwalLoadingState(
         )
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.xxs)
+            verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xxs)
         ) {
             Text(
                 text = label,

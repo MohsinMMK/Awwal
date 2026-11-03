@@ -1,12 +1,9 @@
 package com.universal.messenger.ui.theme
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,24 +21,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun HermesScreenBackdrop(
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    )
-}
-
-@Composable
-fun HermesSurfaceCard(
+fun AwwalSurfaceCard(
     modifier: Modifier = Modifier,
     shape: Shape = MaterialTheme.shapes.extraLarge,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     borderColor: Color = Color.Transparent,
     borderAlpha: Float = 1f,
-    contentPadding: PaddingValues = PaddingValues(LocalHermesTokens.current.spacing.lg),
+    contentPadding: PaddingValues = PaddingValues(LocalAwwalTokens.current.spacing.lg),
     tonalElevation: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -50,7 +36,11 @@ fun HermesSurfaceCard(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = containerColor),
         elevation = CardDefaults.cardElevation(defaultElevation = tonalElevation),
-        border = BorderStroke(1.dp, borderColor.copy(alpha = borderAlpha))
+        border = if (borderColor.alpha > 0f && borderAlpha > 0f) {
+            BorderStroke(1.dp, borderColor.copy(alpha = borderAlpha))
+        } else {
+            null
+        }
     ) {
         androidx.compose.foundation.layout.Column(
             modifier = Modifier.padding(contentPadding),
@@ -60,11 +50,11 @@ fun HermesSurfaceCard(
 }
 
 @Composable
-fun HermesSectionHeader(
+fun AwwalSectionHeader(
     title: String,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
-    eyebrow: String? = null,
-    modifier: Modifier = Modifier
+    eyebrow: String? = null
 ) {
     androidx.compose.foundation.layout.Column(
         modifier = modifier.fillMaxWidth()
@@ -83,25 +73,25 @@ fun HermesSectionHeader(
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = if (eyebrow.isNullOrBlank()) 0.dp else LocalHermesTokens.current.spacing.xs)
+            modifier = Modifier.padding(top = if (eyebrow.isNullOrBlank()) 0.dp else LocalAwwalTokens.current.spacing.xs)
         )
         if (!subtitle.isNullOrBlank()) {
             Text(
                 text = subtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = LocalHermesTokens.current.spacing.xxs)
+                modifier = Modifier.padding(top = LocalAwwalTokens.current.spacing.xxs)
             )
         }
     }
 }
 
 @Composable
-fun HermesStatusPill(
+fun AwwalStatusPill(
     text: String,
+    modifier: Modifier = Modifier,
     accent: Color = MaterialTheme.colorScheme.primary,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    modifier: Modifier = Modifier
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest
 ) {
     Surface(
         modifier = modifier,
@@ -114,28 +104,28 @@ fun HermesStatusPill(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(
-                horizontal = LocalHermesTokens.current.spacing.md,
-                vertical = LocalHermesTokens.current.spacing.xs
+                horizontal = LocalAwwalTokens.current.spacing.md,
+                vertical = LocalAwwalTokens.current.spacing.xs
             )
         )
     }
 }
 
 @Composable
-fun HermesDocumentCard(
+fun AwwalDocumentCard(
     modifier: Modifier = Modifier,
     eyebrow: String = "AI Assistant",
-    borderColor: Color = LocalHermesTokens.current.borders.default,
+    borderColor: Color = MaterialTheme.colorScheme.outline,
     borderAlpha: Float = 1f,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    HermesSurfaceCard(
+    AwwalSurfaceCard(
         modifier = modifier,
-        containerColor = LocalHermesTokens.current.surfaces.panel,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         borderColor = borderColor,
         borderAlpha = borderAlpha,
         tonalElevation = 1.dp,
-        contentPadding = PaddingValues(LocalHermesTokens.current.spacing.lg)
+        contentPadding = PaddingValues(LocalAwwalTokens.current.spacing.lg)
     ) {
         if (eyebrow.isNotBlank()) {
             Text(
@@ -144,18 +134,18 @@ fun HermesDocumentCard(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            Spacer(modifier = Modifier.height(LocalHermesTokens.current.spacing.sm))
+            Spacer(modifier = Modifier.height(LocalAwwalTokens.current.spacing.sm))
         }
         content()
     }
 }
 
 @Composable
-fun HermesConnectorPill(
+fun AwwalConnectorPill(
     text: String,
     modifier: Modifier = Modifier
 ) {
-    HermesStatusPill(
+    AwwalStatusPill(
         text = text,
         accent = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier

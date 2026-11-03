@@ -1,5 +1,6 @@
 package com.universal.messenger.ui
 
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,9 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,8 +44,8 @@ import com.universal.messenger.model.RunPhaseUi
 import com.universal.messenger.model.RunStepUi
 import com.universal.messenger.ui.chat.ChatTestTags
 import com.universal.messenger.ui.theme.AwwalExpressiveLoadingIndicator
-import com.universal.messenger.ui.theme.HermesConnectorPill
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.AwwalConnectorPill
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 import kotlinx.coroutines.delay
 
 internal fun runActivityA11yDescription(activity: RunActivityUiState, expanded: Boolean): String {
@@ -118,7 +116,7 @@ fun RunActivityRow(
                 )
             }
             Icon(
-                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                imageVector = if (expanded) AwwalIcons.KeyboardArrowUp else AwwalIcons.KeyboardArrowDown,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
@@ -187,9 +185,9 @@ private fun RunStatusIndicator(phase: RunPhaseUi, showLoader: Boolean) {
         return
     }
     val color = when (phase) {
-        RunPhaseUi.COMPLETED -> LocalHermesTokens.current.semantic.success
+        RunPhaseUi.COMPLETED -> LocalAwwalTokens.current.semantic.success
         RunPhaseUi.FAILED -> MaterialTheme.colorScheme.error
-        RunPhaseUi.WAITING_APPROVAL -> LocalHermesTokens.current.semantic.warning
+        RunPhaseUi.WAITING_APPROVAL -> LocalAwwalTokens.current.semantic.warning
         RunPhaseUi.STOPPED -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.primary
     }
@@ -211,9 +209,9 @@ private fun RunStepRow(step: RunStepUi) {
             modifier = Modifier.padding(top = 5.dp).size(7.dp),
             shape = CircleShape,
             color = when (step.state) {
-                "SUCCESS" -> LocalHermesTokens.current.semantic.success
+                "SUCCESS" -> LocalAwwalTokens.current.semantic.success
                 "FAILED" -> MaterialTheme.colorScheme.error
-                "WAITING_APPROVAL" -> LocalHermesTokens.current.semantic.warning
+                "WAITING_APPROVAL" -> LocalAwwalTokens.current.semantic.warning
                 "CANCELLED" -> MaterialTheme.colorScheme.onSurfaceVariant
                 else -> MaterialTheme.colorScheme.primary
             }
@@ -235,7 +233,7 @@ private fun RunStepRow(step: RunStepUi) {
                 Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                step.connector?.let { HermesConnectorPill(text = it.take(32)) }
+                step.connector?.let { AwwalConnectorPill(text = it.take(32)) }
                 step.durationMs?.takeIf { it >= 0 }?.let {
                     Text(formatStepDuration(it), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }

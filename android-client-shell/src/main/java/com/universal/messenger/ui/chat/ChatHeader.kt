@@ -1,9 +1,10 @@
 package com.universal.messenger.ui.chat
 
+import androidx.compose.material3.Surface
+import com.universal.messenger.ui.theme.AwwalIcons
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,51 +79,55 @@ fun ChatHeader(
                     }
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = AwwalIcons.ArrowBack,
                         contentDescription = "Back"
                     )
                 }
             }
         },
         title = {
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clickable {
-                        hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onAgentClick()
-                    },
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                onClick = {
+                    hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onAgentClick()
+                },
+                shape = MaterialTheme.shapes.large,
+                color = Color.Transparent
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(identity.container, CircleShape),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = identity.initials,
-                        color = identity.accent,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = activeAgentName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = agentSubtitle.ifBlank { "Connected agent" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(identity.container, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = identity.initials,
+                            color = identity.accent,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activeAgentName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = agentSubtitle.ifBlank { "Connected agent" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         },
@@ -138,7 +140,7 @@ fun ChatHeader(
                     }
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.MoreVert,
+                        imageVector = AwwalIcons.MoreVert,
                         contentDescription = "Chat options"
                     )
                 }

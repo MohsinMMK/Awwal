@@ -1,14 +1,12 @@
 package com.universal.messenger.ui.input
 
-import androidx.compose.foundation.BorderStroke
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
@@ -18,7 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.universal.messenger.model.InputAttachment
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 
 @Composable
 fun AttachmentPreviewStrip(
@@ -29,7 +27,7 @@ fun AttachmentPreviewStrip(
 ) {
     if (attachments.isEmpty()) return
 
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.sm),
@@ -52,7 +50,7 @@ private fun AttachmentChip(
     enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     InputChip(
         modifier = modifier,
         selected = false,
@@ -82,19 +80,19 @@ private fun AttachmentChip(
         },
         trailingIcon = {
             Icon(
-                imageVector = Icons.Default.Close,
+                imageVector = AwwalIcons.Close,
                 contentDescription = "Remove ${attachment.displayName}",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         colors = InputChipDefaults.inputChipColors(
-            containerColor = tokens.surfaces.panelRaised,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             labelColor = MaterialTheme.colorScheme.onSurface
         ),
         border = InputChipDefaults.inputChipBorder(
             enabled = enabled,
             selected = false,
-            borderColor = tokens.borders.default
+            borderColor = MaterialTheme.colorScheme.outline
         )
     )
 }

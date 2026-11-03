@@ -12,18 +12,18 @@ class AwwalSemanticContrastTest {
     fun lightSemanticPairsMeetNormalTextContrast() {
         assertContrast(
             "light success",
-            HermesAppTokens.semantic.success,
-            HermesAppTokens.semantic.successContainer
+            AwwalLightTokens.semantic.success,
+            AwwalLightTokens.semantic.successContainer
         )
         assertContrast(
             "light warning",
-            HermesAppTokens.semantic.warning,
-            HermesAppTokens.semantic.warningContainer
+            AwwalLightTokens.semantic.warning,
+            AwwalLightTokens.semantic.warningContainer
         )
         assertContrast(
-            "light danger",
-            HermesAppTokens.semantic.danger,
-            HermesAppTokens.semantic.dangerContainer
+            "light error",
+            LightColorScheme.onErrorContainer,
+            LightColorScheme.errorContainer
         )
     }
 
@@ -31,18 +31,18 @@ class AwwalSemanticContrastTest {
     fun darkSemanticPairsMeetNormalTextContrast() {
         assertContrast(
             "dark success",
-            HermesDarkAppTokens.semantic.success,
-            HermesDarkAppTokens.semantic.successContainer
+            AwwalDarkTokens.semantic.success,
+            AwwalDarkTokens.semantic.successContainer
         )
         assertContrast(
             "dark warning",
-            HermesDarkAppTokens.semantic.warning,
-            HermesDarkAppTokens.semantic.warningContainer
+            AwwalDarkTokens.semantic.warning,
+            AwwalDarkTokens.semantic.warningContainer
         )
         assertContrast(
-            "dark danger",
-            HermesDarkAppTokens.semantic.danger,
-            HermesDarkAppTokens.semantic.dangerContainer
+            "dark error",
+            DarkColorScheme.onErrorContainer,
+            DarkColorScheme.errorContainer
         )
     }
 

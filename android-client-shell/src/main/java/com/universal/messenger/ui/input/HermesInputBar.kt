@@ -1,9 +1,12 @@
 package com.universal.messenger.ui.input
 
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.foundation.shape.CircleShape
+import com.universal.messenger.ui.theme.AwwalIcons
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.DropdownMenu
@@ -29,7 +26,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -64,7 +60,7 @@ import com.universal.messenger.model.CommandCompletionUi
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.ui.chat.ChatTestTags
 import com.universal.messenger.ui.theme.AwwalTooltip
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 import kotlinx.coroutines.launch
 
 @Immutable
@@ -101,13 +97,13 @@ internal fun messageComposerChrome(): MessageComposerChrome = MessageComposerChr
 fun HermesInputBar(
     placeholder: String,
     attachments: List<InputAttachment>,
+    modifier: Modifier = Modifier,
     composerEnabled: Boolean = true,
     draftKey: String = "default",
     text: String = "",
     onTextChange: (String) -> Unit = {},
     onRemoveAttachment: (InputAttachment) -> Unit,
     onSend: (text: String, attachments: List<InputAttachment>, command: InputCommandChip?) -> Unit,
-    modifier: Modifier = Modifier,
     isStreaming: Boolean = false,
     onStop: () -> Unit = {},
     actions: ComposerActionsUiState = ComposerActionsUiState(),
@@ -116,7 +112,7 @@ fun HermesInputBar(
     onVoiceMockClick: (() -> Unit)? = null,
     agentName: String = "connected agent"
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     val chrome = messageComposerChrome()
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -193,7 +189,7 @@ fun HermesInputBar(
             ) {
                 Row(
                     modifier = Modifier
-                        .background(tokens.surfaces.panelRaised, tokens.radius.pillShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
                         .padding(start = tokens.spacing.md, end = tokens.spacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(tokens.spacing.xs)
@@ -209,7 +205,7 @@ fun HermesInputBar(
                             enabled = composerEnabled,
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear selected action")
+                            Icon(AwwalIcons.Close, contentDescription = "Clear selected action")
                         }
                     }
                 }
@@ -269,7 +265,7 @@ fun HermesInputBar(
                             enabled = composerEnabled,
                             modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "Open commands")
+                            Icon(AwwalIcons.Add, contentDescription = "Open commands")
                         }
                     }
                 }
@@ -288,7 +284,7 @@ fun HermesInputBar(
                                 enabled = composerEnabled,
                                 modifier = Modifier.size(chrome.actionButtonSizeDp.dp)
                             ) {
-                                Icon(Icons.Default.Mic, contentDescription = "Voice input")
+                                Icon(AwwalIcons.Mic, contentDescription = "Voice input")
                             }
                         }
                     }
@@ -308,12 +304,12 @@ fun HermesInputBar(
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                                disabledContainerColor = tokens.surfaces.panelRaised,
+                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         ) {
                             Icon(
-                                imageVector = if (isStreaming) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                                imageVector = if (isStreaming) AwwalIcons.Stop else AwwalIcons.Send,
                                 contentDescription = submitLabel
                             )
                         }
@@ -365,7 +361,7 @@ fun HermesInputBar(
         ModalBottomSheet(
             onDismissRequest = ::closeTools,
             sheetState = sheetState,
-            containerColor = tokens.surfaces.panel,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { paneTitle = "Chat commands" }
         ) {
@@ -376,31 +372,35 @@ fun HermesInputBar(
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
             ) {
                 Text("$agentLabel commands", style = MaterialTheme.typography.titleMedium)
-                visibleCommands.forEach { command ->
-                    ListItem(
-                        supportingContent = {
-                            Text(
-                                listOfNotNull(
-                                    command.category.takeIf { it.isNotBlank() },
-                                    command.description.takeIf { it.isNotBlank() },
-                                    "Requires confirmation".takeIf { command.risk.equals("dangerous", true) },
-                                    "Unavailable on mobile".takeIf { command.surface.equals("unavailable", true) }
-                                ).joinToString(" · ")
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = composerEnabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.xxs)) {
+                    visibleCommands.forEachIndexed { index, command ->
+                        SegmentedListItem(
+                            supportingContent = {
+                                Text(
+                                    listOfNotNull(
+                                        command.category.takeIf { it.isNotBlank() },
+                                        command.description.takeIf { it.isNotBlank() },
+                                        "Requires confirmation".takeIf { command.risk.equals("dangerous", true) },
+                                        "Unavailable on mobile".takeIf { command.surface.equals("unavailable", true) }
+                                    ).joinToString(" · ")
+                                )
+                            },
+                            onClick = {
                                 tapHaptic()
                                 selectedCommandId = command.id
                                 updateDraft(command.prompt)
                                 closeTools()
-                        },
-                        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent)
-                    ) {
-                        Text(command.label)
+                            },
+                            enabled = composerEnabled,
+                            shapes = ListItemDefaults.segmentedShapes(index = index, count = visibleCommands.size),
+                            colors = ListItemDefaults.segmentedColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(command.label)
+                        }
                     }
-                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }

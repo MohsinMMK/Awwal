@@ -25,20 +25,8 @@ internal fun defaultAgentEndpoint(
     }
 }
 
-internal fun defaultAgentApiKey(agentType: String): String {
-    return if (isLocalGateway()) "dev-$agentType-key" else ""
-}
-
 internal fun effectiveGatewayBaseUrl(uiState: ChatUiState): String =
     uiState.gatewayBaseUrl.ifBlank { BuildConfig.AWWAL_GATEWAY_URL }
-
-internal fun buildClaimCommand(
-    token: VaultPairingTokenUi,
-    gatewayUrl: String = BuildConfig.AWWAL_GATEWAY_URL
-): String {
-    val endpoint = defaultAgentEndpoint(token.agentType, gatewayUrl)
-    return "node scripts/claim-agent.js connection.json # endpoint=$endpoint"
-}
 
 internal fun buildAwwalConnectionJson(
     token: VaultPairingTokenUi,

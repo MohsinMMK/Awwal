@@ -5,9 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.universal.messenger.db.*
 import com.universal.messenger.model.*
-import com.universal.messenger.network.AgentCommandDto
 import com.universal.messenger.network.AgentRunStatusDto
-import com.universal.messenger.network.AuditEventDto
 import com.universal.messenger.network.ConnectedAgentDto
 import com.universal.messenger.network.ConnectionBundleParser
 import com.universal.messenger.network.GatewayUrlPolicy
@@ -15,9 +13,6 @@ import com.universal.messenger.network.GatewayConnectionIdentity
 import com.universal.messenger.network.GatewayCredentialBundle
 import com.universal.messenger.network.GatewayProbeResult
 import com.universal.messenger.network.HermesSessionDto
-import com.universal.messenger.network.HermesSessionMessageDto
-import com.universal.messenger.network.SlashCommandResponse
-import com.universal.messenger.network.SetupDiscoverResponse
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.prefs.ComposerDraftStore
@@ -3919,8 +3914,6 @@ private const val RUN_PERSISTENCE_FLUSH_MILLIS = 250L
 private const val RUN_RECOVERY_INITIAL_POLL_MILLIS = 2_000L
 private const val RUN_RECOVERY_BACKOFF_POLL_MILLIS = 5_000L
 private const val RUN_RECOVERY_WINDOW_MILLIS = 5 * 60 * 1_000L
-
-private fun JsonObject.stringValue(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 
 private fun JsonObject.toStringMap(): Map<String, String> = entries.associate { (key, value) ->
     key to value.safeStringValue()

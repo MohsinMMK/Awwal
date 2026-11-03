@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.streaming
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.DurationBasedAnimationSpec
 import androidx.compose.animation.core.animateFloat
@@ -16,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.universal.messenger.ui.theme.LocalHermesTokens
 
 @Composable
 fun StreamingCursor(
@@ -45,6 +45,6 @@ fun StreamingCursor(
             .height(18.dp)
             .alpha(alpha)
             .testTag(com.universal.messenger.ui.chat.ChatTestTags.StreamingCursor)
-            .background(MaterialTheme.colorScheme.primary, LocalHermesTokens.current.radius.pillShape)
+            .background(MaterialTheme.colorScheme.primary, CircleShape)
     )
 }

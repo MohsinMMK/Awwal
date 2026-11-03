@@ -5,16 +5,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -26,7 +23,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.stateDescription
@@ -36,7 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universal.messenger.ui.streaming.StreamingCursor
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 
 internal data class ChatBubbleTextLayoutPolicy(
     val fillWeightedText: Boolean
@@ -106,7 +102,7 @@ fun ChatBubble(
     onDeleteMessage: ((Int) -> Unit)? = null,
     onCopied: (() -> Unit)? = null
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     val isUser = message.author == ChatMessageAuthor.User
     val bubbleWidth = if (isUser) 0.82f else 1f
     val textLayoutPolicy = chatBubbleTextLayoutPolicy()
@@ -146,7 +142,7 @@ fun ChatBubble(
 
             Surface(
                 color = if (isUser) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                shape = bubbleShape(isUser, tokens),
+                shape = bubbleShape(isUser),
                 modifier = Modifier
                     .semantics {
                         stateDescription = if (message.isStreaming) {
@@ -211,7 +207,7 @@ private fun MessageTextBody(
     onCopyCode: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     if (isStreaming) {
         Row(modifier = modifier, verticalAlignment = Alignment.Bottom) {
             Text(
@@ -286,11 +282,11 @@ private fun CodeBlock(
     canCopy: Boolean,
     onCopyCode: (String) -> Unit
 ) {
-    val tokens = LocalHermesTokens.current
+    val tokens = LocalAwwalTokens.current
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = tokens.radius.mediumShape,
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -348,22 +344,21 @@ private fun deliveryFooter(message: ChatMessageUi, isUser: Boolean): String {
     }
 }
 
-private fun bubbleShape(isUser: Boolean, tokens: com.universal.messenger.ui.theme.HermesDesignTokens): RoundedCornerShape {
-    val radius = tokens.radius.lg
-    val tail = tokens.radius.xs
-    return if (isUser) {
-        RoundedCornerShape(
-            topStart = radius,
-            topEnd = radius,
-            bottomStart = radius,
-            bottomEnd = tail
-        )
-    } else {
-        RoundedCornerShape(
-            topStart = radius,
-            topEnd = radius,
-            bottomStart = tail,
-            bottomEnd = radius
-        )
-    }
-}
+// Material 3 shape scale: large (16dp) corners with an extra-small (4dp) tail corner.
+private val BubbleCornerRadius = 16.dp
+private val BubbleTailRadius = 4.dp
+private val UserBubbleShape = RoundedCornerShape(
+    topStart = BubbleCornerRadius,
+    topEnd = BubbleCornerRadius,
+    bottomStart = BubbleCornerRadius,
+    bottomEnd = BubbleTailRadius
+)
+private val AgentBubbleShape = RoundedCornerShape(
+    topStart = BubbleCornerRadius,
+    topEnd = BubbleCornerRadius,
+    bottomStart = BubbleTailRadius,
+    bottomEnd = BubbleCornerRadius
+)
+
+private fun bubbleShape(isUser: Boolean): RoundedCornerShape =
+    if (isUser) UserBubbleShape else AgentBubbleShape

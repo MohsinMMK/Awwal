@@ -2,6 +2,7 @@ package com.universal.messenger.benchmark
 
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Until
 
@@ -17,15 +18,15 @@ internal fun MacrobenchmarkScope.startAwwalFromHome() {
     device.wait(Until.findObject(By.desc("Close sheet")), 2_000)?.click()
     device.wait(Until.findObject(By.text("Later")), 500)?.click()
     device.waitForIdle()
-    requireNotNull(device.wait(Until.findObject(By.desc("Home")), UI_TIMEOUT_MS)) {
-        "Awwal Home dock did not appear"
+    requireNotNull(device.wait(Until.findObject(navigationItem("Home")), UI_TIMEOUT_MS)) {
+        "Awwal Home navigation item did not appear"
     }
 }
 
 internal fun MacrobenchmarkScope.navigateCoreJourney() {
-    clickDockItem("Agents")
-    clickDockItem("Settings")
-    clickDockItem("Home")
+    clickNavigationItem("Agents")
+    clickNavigationItem("Settings")
+    clickNavigationItem("Home")
 }
 
 internal fun MacrobenchmarkScope.openSharedChat() {
@@ -42,19 +43,22 @@ internal fun MacrobenchmarkScope.openSharedChat() {
 
 internal fun MacrobenchmarkScope.returnFromChat() {
     device.pressBack()
-    requireNotNull(device.wait(Until.findObject(By.desc("Home")), UI_TIMEOUT_MS)) {
-        "Home dock did not return after Chat Back"
+    requireNotNull(device.wait(Until.findObject(navigationItem("Home")), UI_TIMEOUT_MS)) {
+        "Home navigation item did not return after Chat Back"
     }
     device.waitForIdle()
 }
 
-private fun MacrobenchmarkScope.clickDockItem(contentDescription: String) {
+/** Navigation suite items are clickable nodes whose merged text is the destination label. */
+private fun navigationItem(label: String): BySelector = By.text(label).clickable(true)
+
+private fun MacrobenchmarkScope.clickNavigationItem(label: String) {
     repeat(5) {
         device.waitForIdle()
         val item = requireNotNull(
-            device.wait(Until.findObject(By.desc(contentDescription)), UI_TIMEOUT_MS)
+            device.wait(Until.findObject(navigationItem(label)), UI_TIMEOUT_MS)
         ) {
-            "$contentDescription dock item did not appear"
+            "$label navigation item did not appear"
         }
         try {
             item.click()
@@ -64,5 +68,5 @@ private fun MacrobenchmarkScope.clickDockItem(contentDescription: String) {
             // Compose may replace semantics nodes while gateway state settles.
         }
     }
-    error("$contentDescription dock item remained stale")
+    error("$label navigation item remained stale")
 }

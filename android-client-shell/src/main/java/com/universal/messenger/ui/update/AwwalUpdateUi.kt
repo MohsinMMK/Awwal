@@ -1,6 +1,6 @@
 package com.universal.messenger.ui.update
 
-import androidx.compose.foundation.clickable
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,12 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -39,7 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.BuildConfig
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.updater.UpdateAction
 import com.universal.messenger.updater.UpdatePhase
 import com.universal.messenger.updater.UpdateUiState
@@ -63,9 +57,9 @@ fun AwwalUpdateBanner(
         color = if (required) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
         contentColor = if (required) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
         shape = MaterialTheme.shapes.large,
+        onClick = { bindings.onAction(UpdateAction.ShowDetails) },
         modifier = modifier
             .fillMaxWidth()
-            .clickable { bindings.onAction(UpdateAction.ShowDetails) }
             .semantics {
                 contentDescription = if (required) {
                     "Required Awwal ${release.versionName} update"
@@ -125,7 +119,7 @@ fun AwwalUpdateDetailsSheet(bindings: UpdateUiBindings) {
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 8.dp)
-                .padding(bottom = LocalHermesTokens.current.spacing.xl),
+                .padding(bottom = LocalAwwalTokens.current.spacing.xl),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
@@ -216,7 +210,7 @@ fun AwwalUpdateDetailsSheet(bindings: UpdateUiBindings) {
                     onClick = { bindings.onAction(UpdateAction.StartUpdate) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Filled.Download, contentDescription = null)
+                    Icon(AwwalIcons.Download, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
                     Text(if (state.phase == UpdatePhase.PERMISSION_REQUIRED) "Allow and continue" else "Update now")
                 }
@@ -267,14 +261,15 @@ internal fun updateStatusText(state: UpdateUiState): String = when (state.phase)
     UpdatePhase.FAILED -> "Update paused — tap to retry"
 }
 
+@Composable
 private fun updateIcon(phase: UpdatePhase): ImageVector = when (phase) {
     UpdatePhase.UP_TO_DATE,
-    UpdatePhase.COMPLETED -> Icons.Filled.CheckCircle
-    UpdatePhase.FAILED -> Icons.Filled.ErrorOutline
+    UpdatePhase.COMPLETED -> AwwalIcons.CheckCircle
+    UpdatePhase.FAILED -> AwwalIcons.ErrorOutline
     UpdatePhase.PERMISSION_REQUIRED,
-    UpdatePhase.VERIFYING -> Icons.Filled.Security
-    UpdatePhase.DOWNLOADING -> Icons.Filled.Download
-    else -> Icons.Filled.SystemUpdateAlt
+    UpdatePhase.VERIFYING -> AwwalIcons.Security
+    UpdatePhase.DOWNLOADING -> AwwalIcons.Download
+    else -> AwwalIcons.SystemUpdateAlt
 }
 
 private fun formatBytes(bytes: Long): String = when {

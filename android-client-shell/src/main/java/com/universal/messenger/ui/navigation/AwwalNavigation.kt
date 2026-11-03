@@ -7,15 +7,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.universal.messenger.ui.shell.AwwalAppSection
 import com.universal.messenger.ui.shell.AwwalAppShell
+import com.universal.messenger.ui.shell.AwwalNavigationSuite
 import com.universal.messenger.ui.update.AwwalUpdateDetailsSheet
 import com.universal.messenger.ui.update.UpdateUiBindings
 import com.universal.messenger.viewmodel.ChatIntent
@@ -41,6 +44,15 @@ internal data class ChatDestination(
     val agentId: String,
     val sessionId: String? = null
 )
+
+internal fun NavDestination?.toAwwalSection(): AwwalAppSection = when {
+    this == null -> AwwalAppSection.Home
+    hasRoute<AgentsDestination>() -> AwwalAppSection.Agents
+    hasRoute<SettingsDestination>() -> AwwalAppSection.Settings
+    hasRoute<VaultDestination>() -> AwwalAppSection.Vault
+    hasRoute<ChatDestination>() -> AwwalAppSection.Chat
+    else -> AwwalAppSection.Home
+}
 
 internal fun NavHostController.navigateToTopLevel(section: AwwalAppSection) {
     val destination = when (section) {
@@ -82,13 +94,13 @@ internal fun AwwalNavHost(
     onCopyInstallationCommand: (String) -> Unit,
     onIntent: (ChatIntent) -> Unit,
     onUnlockVault: () -> Unit,
+    modifier: Modifier = Modifier,
     onScanSetupQr: () -> Unit = {},
     onExportDiagnostics: () -> Unit = {},
     onShareConversation: (String) -> Unit = {},
     deliveryNotificationsEnabled: Boolean = true,
     onRequestDeliveryNotifications: () -> Unit = {},
     updateBindings: UpdateUiBindings = UpdateUiBindings(),
-    modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
     fun navigate(section: AwwalAppSection) {
@@ -115,152 +127,166 @@ internal fun AwwalNavHost(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = HomeDestination,
+    val currentEntry by navController.currentBackStackEntryAsState()
+    val currentSection = currentEntry?.destination.toAwwalSection()
+
+    AwwalNavigationSuite(
+        currentSection = currentSection,
+        onSectionChange = ::navigate,
+        onPrimaryAction = { onIntent(ChatIntent.ShowOnboarding) },
         modifier = modifier
-    ) {
-        composable<HomeDestination> {
-            AwwalAppShell(
-                uiState = uiState,
-                accountSetupState = accountSetupState,
-                googleSignInConfigured = googleSignInConfigured,
-                onAccountSetupIntent = onAccountSetupIntent,
-                onGoogleSignIn = onGoogleSignIn,
-                onCopyInstallationCommand = onCopyInstallationCommand,
-                currentSection = AwwalAppSection.Home,
-                onSectionChange = ::navigate,
-                onNavigateBack = navController::navigateUp,
-                onIntent = routedIntent,
-                onUnlockVault = onUnlockVault,
-                onScanSetupQr = onScanSetupQr,
-                onExportDiagnostics = onExportDiagnostics,
-                onShareConversation = onShareConversation,
-                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
-                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
-                updateBindings = updateBindings
-            )
-        }
-        composable<AgentsDestination> {
-            AwwalAppShell(
-                uiState = uiState,
-                accountSetupState = accountSetupState,
-                googleSignInConfigured = googleSignInConfigured,
-                onAccountSetupIntent = onAccountSetupIntent,
-                onGoogleSignIn = onGoogleSignIn,
-                onCopyInstallationCommand = onCopyInstallationCommand,
-                currentSection = AwwalAppSection.Agents,
-                onSectionChange = ::navigate,
-                onNavigateBack = navController::navigateUp,
-                onIntent = routedIntent,
-                onUnlockVault = onUnlockVault,
-                onScanSetupQr = onScanSetupQr,
-                onExportDiagnostics = onExportDiagnostics,
-                onShareConversation = onShareConversation,
-                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
-                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
-                updateBindings = updateBindings
-            )
-        }
-        composable<SettingsDestination> {
-            AwwalAppShell(
-                uiState = uiState,
-                accountSetupState = accountSetupState,
-                googleSignInConfigured = googleSignInConfigured,
-                onAccountSetupIntent = onAccountSetupIntent,
-                onGoogleSignIn = onGoogleSignIn,
-                onCopyInstallationCommand = onCopyInstallationCommand,
-                currentSection = AwwalAppSection.Settings,
-                onSectionChange = ::navigate,
-                onNavigateBack = navController::navigateUp,
-                onIntent = routedIntent,
-                onUnlockVault = onUnlockVault,
-                onScanSetupQr = onScanSetupQr,
-                onExportDiagnostics = onExportDiagnostics,
-                onShareConversation = onShareConversation,
-                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
-                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
-                updateBindings = updateBindings
-            )
-        }
-        composable<VaultDestination> {
-            AwwalAppShell(
-                uiState = uiState,
-                accountSetupState = accountSetupState,
-                googleSignInConfigured = googleSignInConfigured,
-                onAccountSetupIntent = onAccountSetupIntent,
-                onGoogleSignIn = onGoogleSignIn,
-                onCopyInstallationCommand = onCopyInstallationCommand,
-                currentSection = AwwalAppSection.Vault,
-                onSectionChange = ::navigate,
-                onNavigateBack = navController::navigateUp,
-                onIntent = routedIntent,
-                onUnlockVault = onUnlockVault,
-                onScanSetupQr = onScanSetupQr,
-                onExportDiagnostics = onExportDiagnostics,
-                onShareConversation = onShareConversation,
-                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
-                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
-                updateBindings = updateBindings
-            )
-        }
-        composable<ChatDestination> { backStackEntry ->
-            val destination = backStackEntry.toRoute<ChatDestination>()
-            var destinationApplied by remember(backStackEntry.id) { mutableStateOf(false) }
-            LaunchedEffect(destination) {
-                onIntent(
-                    ChatIntent.OpenChat(
-                        agentId = destination.agentId,
-                        sessionId = destination.sessionId
-                    )
+    ) { contentBottomPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = HomeDestination
+        ) {
+            composable<HomeDestination> {
+                AwwalAppShell(
+                    uiState = uiState,
+                    accountSetupState = accountSetupState,
+                    googleSignInConfigured = googleSignInConfigured,
+                    onAccountSetupIntent = onAccountSetupIntent,
+                    onGoogleSignIn = onGoogleSignIn,
+                    onCopyInstallationCommand = onCopyInstallationCommand,
+                    currentSection = AwwalAppSection.Home,
+                    onSectionChange = ::navigate,
+                    onNavigateBack = navController::navigateUp,
+                    onIntent = routedIntent,
+                    onUnlockVault = onUnlockVault,
+                    onScanSetupQr = onScanSetupQr,
+                    onExportDiagnostics = onExportDiagnostics,
+                    onShareConversation = onShareConversation,
+                    deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                    onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                    updateBindings = updateBindings,
+                    contentBottomPadding = contentBottomPadding
                 )
             }
-            LaunchedEffect(
-                destination,
-                uiState.activeAgentId,
-                uiState.activeSessionId,
-                destinationApplied
-            ) {
-                val destinationMatchesState =
-                    uiState.activeAgentId == destination.agentId &&
-                        (destination.sessionId == null || uiState.activeSessionId == destination.sessionId)
-                if (!destinationApplied && destinationMatchesState) {
-                    destinationApplied = true
-                } else if (
-                    destinationApplied &&
-                    (uiState.activeAgentId != destination.agentId ||
-                        uiState.activeSessionId != destination.sessionId)
-                ) {
-                    navController.navigateToChat(
-                        agentId = uiState.activeAgentId,
-                        sessionId = uiState.activeSessionId
+            composable<AgentsDestination> {
+                AwwalAppShell(
+                    uiState = uiState,
+                    accountSetupState = accountSetupState,
+                    googleSignInConfigured = googleSignInConfigured,
+                    onAccountSetupIntent = onAccountSetupIntent,
+                    onGoogleSignIn = onGoogleSignIn,
+                    onCopyInstallationCommand = onCopyInstallationCommand,
+                    currentSection = AwwalAppSection.Agents,
+                    onSectionChange = ::navigate,
+                    onNavigateBack = navController::navigateUp,
+                    onIntent = routedIntent,
+                    onUnlockVault = onUnlockVault,
+                    onScanSetupQr = onScanSetupQr,
+                    onExportDiagnostics = onExportDiagnostics,
+                    onShareConversation = onShareConversation,
+                    deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                    onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                    updateBindings = updateBindings,
+                    contentBottomPadding = contentBottomPadding
+                )
+            }
+            composable<SettingsDestination> {
+                AwwalAppShell(
+                    uiState = uiState,
+                    accountSetupState = accountSetupState,
+                    googleSignInConfigured = googleSignInConfigured,
+                    onAccountSetupIntent = onAccountSetupIntent,
+                    onGoogleSignIn = onGoogleSignIn,
+                    onCopyInstallationCommand = onCopyInstallationCommand,
+                    currentSection = AwwalAppSection.Settings,
+                    onSectionChange = ::navigate,
+                    onNavigateBack = navController::navigateUp,
+                    onIntent = routedIntent,
+                    onUnlockVault = onUnlockVault,
+                    onScanSetupQr = onScanSetupQr,
+                    onExportDiagnostics = onExportDiagnostics,
+                    onShareConversation = onShareConversation,
+                    deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                    onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                    updateBindings = updateBindings,
+                    contentBottomPadding = contentBottomPadding
+                )
+            }
+            composable<VaultDestination> {
+                AwwalAppShell(
+                    uiState = uiState,
+                    accountSetupState = accountSetupState,
+                    googleSignInConfigured = googleSignInConfigured,
+                    onAccountSetupIntent = onAccountSetupIntent,
+                    onGoogleSignIn = onGoogleSignIn,
+                    onCopyInstallationCommand = onCopyInstallationCommand,
+                    currentSection = AwwalAppSection.Vault,
+                    onSectionChange = ::navigate,
+                    onNavigateBack = navController::navigateUp,
+                    onIntent = routedIntent,
+                    onUnlockVault = onUnlockVault,
+                    onScanSetupQr = onScanSetupQr,
+                    onExportDiagnostics = onExportDiagnostics,
+                    onShareConversation = onShareConversation,
+                    deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                    onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                    updateBindings = updateBindings,
+                    contentBottomPadding = contentBottomPadding
+                )
+            }
+            composable<ChatDestination> { backStackEntry ->
+                val destination = backStackEntry.toRoute<ChatDestination>()
+                var destinationApplied by remember(backStackEntry.id) { mutableStateOf(false) }
+                LaunchedEffect(destination) {
+                    onIntent(
+                        ChatIntent.OpenChat(
+                            agentId = destination.agentId,
+                            sessionId = destination.sessionId
+                        )
                     )
                 }
+                LaunchedEffect(
+                    destination,
+                    uiState.activeAgentId,
+                    uiState.activeSessionId,
+                    destinationApplied
+                ) {
+                    val destinationMatchesState =
+                        uiState.activeAgentId == destination.agentId &&
+                            (destination.sessionId == null || uiState.activeSessionId == destination.sessionId)
+                    if (!destinationApplied && destinationMatchesState) {
+                        destinationApplied = true
+                    } else if (
+                        destinationApplied &&
+                        (uiState.activeAgentId != destination.agentId ||
+                            uiState.activeSessionId != destination.sessionId)
+                    ) {
+                        navController.navigateToChat(
+                            agentId = uiState.activeAgentId,
+                            sessionId = uiState.activeSessionId
+                        )
+                    }
+                }
+                AwwalAppShell(
+                    uiState = uiState,
+                    accountSetupState = accountSetupState,
+                    googleSignInConfigured = googleSignInConfigured,
+                    onAccountSetupIntent = onAccountSetupIntent,
+                    onGoogleSignIn = onGoogleSignIn,
+                    onCopyInstallationCommand = onCopyInstallationCommand,
+                    currentSection = AwwalAppSection.Chat,
+                    onSectionChange = ::navigate,
+                    onNavigateBack = navController::navigateUp,
+                    onIntent = routedIntent,
+                    onUnlockVault = onUnlockVault,
+                    onScanSetupQr = onScanSetupQr,
+                    onExportDiagnostics = onExportDiagnostics,
+                    onShareConversation = onShareConversation,
+                    deliveryNotificationsEnabled = deliveryNotificationsEnabled,
+                    onRequestDeliveryNotifications = onRequestDeliveryNotifications,
+                    updateBindings = updateBindings,
+                    consumePendingShare = destinationApplied &&
+                        destination.agentId == "hermes" &&
+                        destination.agentId == uiState.activeAgentId &&
+                        destination.sessionId != null &&
+                        destination.sessionId == uiState.activeSessionId,
+                    contentBottomPadding = contentBottomPadding
+                )
             }
-            AwwalAppShell(
-                uiState = uiState,
-                accountSetupState = accountSetupState,
-                googleSignInConfigured = googleSignInConfigured,
-                onAccountSetupIntent = onAccountSetupIntent,
-                onGoogleSignIn = onGoogleSignIn,
-                onCopyInstallationCommand = onCopyInstallationCommand,
-                currentSection = AwwalAppSection.Chat,
-                onSectionChange = ::navigate,
-                onNavigateBack = navController::navigateUp,
-                onIntent = routedIntent,
-                onUnlockVault = onUnlockVault,
-                onScanSetupQr = onScanSetupQr,
-                onExportDiagnostics = onExportDiagnostics,
-                onShareConversation = onShareConversation,
-                deliveryNotificationsEnabled = deliveryNotificationsEnabled,
-                onRequestDeliveryNotifications = onRequestDeliveryNotifications,
-                updateBindings = updateBindings,
-                consumePendingShare = destinationApplied &&
-                    destination.agentId == "hermes" &&
-                    destination.agentId == uiState.activeAgentId &&
-                    destination.sessionId != null &&
-                    destination.sessionId == uiState.activeSessionId
-            )
         }
     }
 

@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.shell
 
+import com.universal.messenger.ui.theme.AwwalIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,25 +9,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,10 +52,10 @@ import com.universal.messenger.ui.theme.AwwalActionRow
 import com.universal.messenger.ui.theme.AwwalIconContainer
 import com.universal.messenger.ui.theme.AwwalSectionTitle
 import com.universal.messenger.ui.theme.AwwalTonalGroup
-import com.universal.messenger.ui.theme.HermesStatusPill
-import com.universal.messenger.ui.theme.HermesTabLayout
-import com.universal.messenger.ui.theme.HermesTabListPadding
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.AwwalStatusPill
+import com.universal.messenger.ui.theme.AwwalTabLayout
+import com.universal.messenger.ui.theme.AwwalTabListPadding
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.VaultPairingTokenUi
 import kotlinx.coroutines.launch
@@ -120,7 +107,7 @@ internal fun VaultScreen(
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = AwwalIcons.ArrowBack,
                                 contentDescription = "Back"
                             )
                         }
@@ -129,7 +116,7 @@ internal fun VaultScreen(
                         if (uiState.vaultUnlocked) {
                             IconButton(onClick = onLockVault) {
                                 Icon(
-                                    imageVector = Icons.Filled.Lock,
+                                    imageVector = AwwalIcons.Lock,
                                     contentDescription = "Lock vault"
                                 )
                             }
@@ -150,12 +137,12 @@ internal fun VaultScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
-                            start = HermesTabLayout.horizontalPadding,
-                            end = HermesTabLayout.horizontalPadding,
+                            start = AwwalTabLayout.horizontalPadding,
+                            end = AwwalTabLayout.horizontalPadding,
                             bottom = bottomPadding
                         ),
-                    contentPadding = HermesTabListPadding,
-                    verticalArrangement = Arrangement.spacedBy(HermesTabLayout.sectionSpacing)
+                    contentPadding = AwwalTabListPadding,
+                    verticalArrangement = Arrangement.spacedBy(AwwalTabLayout.sectionSpacing)
                 ) {
                     item {
                         Text(
@@ -177,7 +164,7 @@ internal fun VaultScreen(
                             AwwalSectionTitle(text = "Pairing access")
                             AwwalTonalGroup {
                                 AwwalActionRow(
-                                    icon = Icons.Filled.Add,
+                                    icon = AwwalIcons.Add,
                                     headline = "Create pairing key",
                                     supporting = "Generate a one-time server-side agent credential.",
                                     onClick = { createSheetOpen = true }
@@ -229,22 +216,22 @@ internal fun VaultScreen(
                             ) { token ->
                                 AwwalTonalGroup {
                                     AwwalActionRow(
-                                        icon = Icons.Filled.VpnKey,
+                                        icon = AwwalIcons.VpnKey,
                                         headline = token.label,
                                         supporting = tokenSummary(token),
                                         onClick = { selectedTokenId = token.tokenId },
                                         trailingContent = {
-                                            HermesStatusPill(
+                                            AwwalStatusPill(
                                                 text = if (token.claimedAt == null) "Active" else "Claimed",
                                                 accent = if (token.claimedAt == null) {
-                                                    LocalHermesTokens.current.semantic.success
+                                                    LocalAwwalTokens.current.semantic.success
                                                 } else {
-                                                    LocalHermesTokens.current.semantic.warning
+                                                    LocalAwwalTokens.current.semantic.warning
                                                 },
                                                 containerColor = if (token.claimedAt == null) {
-                                                    LocalHermesTokens.current.semantic.successContainer
+                                                    LocalAwwalTokens.current.semantic.successContainer
                                                 } else {
-                                                    LocalHermesTokens.current.semantic.warningContainer
+                                                    LocalAwwalTokens.current.semantic.warningContainer
                                                 }
                                             )
                                         }
@@ -328,7 +315,7 @@ private fun VaultLockedState(
         verticalArrangement = Arrangement.Center
     ) {
         AwwalIconContainer(
-            icon = Icons.Filled.Shield,
+            icon = AwwalIcons.Shield,
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             size = 72.dp
@@ -376,7 +363,7 @@ private fun GeneratedSecretCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = AwwalIcons.CheckCircle,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer
                 )
@@ -390,7 +377,7 @@ private fun GeneratedSecretCard(
                         .padding(start = 10.dp)
                 )
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = "Dismiss")
+                    Icon(AwwalIcons.Close, contentDescription = "Dismiss")
                 }
             }
             Text(
@@ -405,7 +392,7 @@ private fun GeneratedSecretCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    imageVector = if (revealed) AwwalIcons.VisibilityOff else AwwalIcons.Visibility,
                     contentDescription = null
                 )
                 Text(
@@ -417,7 +404,7 @@ private fun GeneratedSecretCard(
                 onClick = onCopy,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                Icon(AwwalIcons.ContentCopy, contentDescription = null)
                 Text("Copy key", modifier = Modifier.padding(start = 8.dp))
             }
         }
@@ -440,11 +427,11 @@ private fun CreatePairingKeySheet(
                 .fillMaxHeight(0.72f)
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    start = LocalHermesTokens.current.spacing.lg,
-                    end = LocalHermesTokens.current.spacing.lg,
-                    bottom = LocalHermesTokens.current.spacing.xl
+                    start = LocalAwwalTokens.current.spacing.lg,
+                    end = LocalAwwalTokens.current.spacing.lg,
+                    bottom = LocalAwwalTokens.current.spacing.xl
                 ),
-            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
+            verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.md)
         ) {
             Text(
                 text = "Create pairing key",
@@ -550,11 +537,11 @@ private fun TokenDetailSheet(
                 .fillMaxHeight(0.86f)
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    start = LocalHermesTokens.current.spacing.lg,
-                    end = LocalHermesTokens.current.spacing.lg,
-                    bottom = LocalHermesTokens.current.spacing.xl
+                    start = LocalAwwalTokens.current.spacing.lg,
+                    end = LocalAwwalTokens.current.spacing.lg,
+                    bottom = LocalAwwalTokens.current.spacing.xl
                 ),
-            verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.md)
+            verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.md)
         ) {
             Text(
                 text = token.label,
@@ -591,7 +578,7 @@ private fun TokenDetailSheet(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            imageVector = if (revealSecret) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            imageVector = if (revealSecret) AwwalIcons.VisibilityOff else AwwalIcons.Visibility,
                             contentDescription = null
                         )
                         Text(
@@ -603,7 +590,7 @@ private fun TokenDetailSheet(
                         onClick = onCopyKey,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                        Icon(AwwalIcons.ContentCopy, contentDescription = null)
                         Text("Copy key", modifier = Modifier.padding(start = 8.dp))
                     }
                 }
@@ -665,7 +652,7 @@ private fun TokenDetailSheet(
                 onClick = { confirmRegenerate = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = null)
+                Icon(AwwalIcons.Refresh, contentDescription = null)
                 Text("Regenerate key", modifier = Modifier.padding(start = 8.dp))
             }
             OutlinedButton(

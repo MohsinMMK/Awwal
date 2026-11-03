@@ -14,7 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import com.universal.messenger.ui.theme.LocalHermesTokens
+import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.viewmodel.PendingActionApproval
 
 @Composable
@@ -31,7 +31,7 @@ internal fun PendingActionApprovalDialog(
                 modifier = Modifier
                     .heightIn(max = 360.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(LocalHermesTokens.current.spacing.sm)
+                verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.sm)
             ) {
                 Text(pending.description)
                 Text(

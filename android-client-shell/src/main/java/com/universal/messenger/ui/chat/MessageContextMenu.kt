@@ -30,8 +30,8 @@ fun MessageContextMenuHost(
     message: ChatMessageUi,
     onRetry: ((Int) -> Unit)?,
     onDelete: ((Int) -> Unit)?,
-    onCopied: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onCopied: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     if (message.isStreaming) {

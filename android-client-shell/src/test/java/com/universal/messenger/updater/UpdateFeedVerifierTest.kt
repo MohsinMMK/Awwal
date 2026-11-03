@@ -1,6 +1,5 @@
 package com.universal.messenger.updater
 
-import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
