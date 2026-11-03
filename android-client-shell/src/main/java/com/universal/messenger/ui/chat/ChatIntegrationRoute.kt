@@ -41,7 +41,6 @@ import com.universal.messenger.db.AgentSessionEntity
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
-import com.universal.messenger.model.OfflineModeState
 import com.universal.messenger.model.isActive
 import com.universal.messenger.model.sessionSourceLabel
 import com.universal.messenger.ui.theme.AwwalActionRow
@@ -61,7 +60,6 @@ data class ChatShellState(
     val activeAgentSubtitle: String,
     val messages: List<ChatMessageUi>,
     val timelineItems: List<ChatTimelineItem>,
-    val offlineModeState: OfflineModeState,
     val noAgentSelectedState: NoAgentSelectedState?
 )
 
@@ -70,13 +68,7 @@ private data class PendingDangerousCommand(
     val command: InputCommandChip
 )
 
-fun ChatUiState.toChatShellState(
-    offlineModeState: OfflineModeState = OfflineModeState(
-        enabled = false,
-        label = "Agent gateway",
-        detail = "Connected agents stream through the Awwal gateway."
-    )
-): ChatShellState {
+fun ChatUiState.toChatShellState(): ChatShellState {
     val activeAgent = availableAgents.firstOrNull { it.agentId == activeAgentId }
     var previousBubbleAuthor: ChatMessageAuthor? = null
     val timelineItems = messages.mapIndexed { index, message ->
@@ -135,7 +127,6 @@ fun ChatUiState.toChatShellState(
             ?: "Connect an agent to start chatting",
         messages = orderedItems.mapNotNull { (it as? ChatTimelineItem.Bubble)?.message },
         timelineItems = orderedItems,
-        offlineModeState = offlineModeState,
         noAgentSelectedState = if (activeAgent == null) NoAgentSelectedState() else null
     )
 }
@@ -154,12 +145,7 @@ fun ChatIntegrationRoute(
     onVoiceMockClick: (() -> Unit)? = null,
     onShareConversation: (String) -> Unit = {},
     consumePendingShare: Boolean = true,
-    newRunsBlocked: Boolean = false,
-    offlineModeState: OfflineModeState = OfflineModeState(
-        enabled = false,
-        label = "Agent gateway",
-        detail = "Messages and actions route through the selected gateway agent."
-    )
+    newRunsBlocked: Boolean = false
 ) {
     var agentPickerOpen by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
@@ -184,10 +170,9 @@ fun ChatIntegrationRoute(
         uiState.messages,
         uiState.activeGenerativeUi,
         uiState.availableAgents,
-        uiState.activeAgentId,
-        offlineModeState
+        uiState.activeAgentId
     ) {
-        uiState.toChatShellState(offlineModeState)
+        uiState.toChatShellState()
     }
     val context = LocalContext.current
     val localAttachments = remember(uiState.activeAgentId, uiState.activeSessionId) {
@@ -278,7 +263,9 @@ fun ChatIntegrationRoute(
         streamingState = uiState.streamingState,
         sendCooldown = uiState.sendCooldown,
         chatError = uiState.error,
-        offlineModeState = shellState.offlineModeState,
+        connectionBanner = uiState.connectionBanner,
+        onConnectionRetry = { onIntent(ChatIntent.RefreshGatewayConnectionStatus) },
+        onConnectionReconnect = { onIntent(ChatIntent.ShowConnectionSettings) },
         noAgentSelectedState = shellState.noAgentSelectedState,
         onBackClick = onBackClick,
         onAgentClick = { agentPickerOpen = true },

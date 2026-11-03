@@ -6,6 +6,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.universal.messenger.model.ConnectionBannerUi
+import com.universal.messenger.ui.navigation.AwwalNavHost
+import com.universal.messenger.ui.states.ConnectionStatusBanner
+import com.universal.messenger.viewmodel.AwwalSetupState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -29,15 +36,25 @@ class ConnectionStatesScreenshotTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private fun show(dark: Boolean, content: @Composable () -> Unit) {
+    private fun show(dark: Boolean, fontScale: Float? = null, content: @Composable () -> Unit) {
         rule.setContent {
-            UniversalMessengerTheme(darkTheme = dark) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 16.dp)) { content() }
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale ?: density.fontScale)
+            ) {
+                UniversalMessengerTheme(darkTheme = dark) {
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        Box(Modifier.fillMaxWidth().padding(16.dp)) { content() }
+                    }
                 }
             }
         }
         rule.waitForIdle()
+    }
+
+    @Composable
+    private fun Banner(state: ConnectionBannerUi) {
+        ConnectionStatusBanner(state = state, onRetry = {}, onReconnect = {})
     }
 
     @Composable
@@ -55,4 +72,49 @@ class ConnectionStatesScreenshotTest {
     @Test fun composerCooldownLight() { show(dark = false) { CooldownComposer() }; rule.saveScreenshot("composer-cooldown-light") }
 
     @Test fun composerCooldownDark() { show(dark = true) { CooldownComposer() }; rule.saveScreenshot("composer-cooldown-dark") }
+
+    @Test fun bannerOfflineLight() {
+        show(dark = false) { Banner(ConnectionBannerUi.Offline) }
+        rule.saveScreenshot("banner-offline-light")
+    }
+
+    @Test fun bannerCaptiveDark() {
+        show(dark = true) { Banner(ConnectionBannerUi.NoInternet(captivePortal = true)) }
+        rule.saveScreenshot("banner-captive-dark")
+    }
+
+    @Test fun bannerGatewayUnreachableLight() {
+        show(dark = false) { Banner(ConnectionBannerUi.GatewayUnreachable("gateway.example.com")) }
+        rule.saveScreenshot("banner-gateway-unreachable-light")
+    }
+
+    @Test fun bannerGatewayUnreachableDarkFontScale2() {
+        show(dark = true, fontScale = 2f) { Banner(ConnectionBannerUi.GatewayUnreachable("gateway.example.com")) }
+        rule.saveScreenshot("banner-gateway-unreachable-dark-fontscale2")
+    }
+
+    @Test fun bannerNeedsReconnectLight() {
+        show(dark = false) { Banner(ConnectionBannerUi.NeedsReconnect) }
+        rule.saveScreenshot("banner-needs-reconnect-light")
+    }
+
+    @Test fun homeOfflineLight() {
+        val state = ScreenshotSupport.seededState().copy(connectionBanner = ConnectionBannerUi.Offline)
+        rule.setContent {
+            UniversalMessengerTheme(darkTheme = false) {
+                AwwalNavHost(
+                    uiState = state,
+                    accountSetupState = AwwalSetupState(),
+                    googleSignInConfigured = false,
+                    onAccountSetupIntent = {},
+                    onGoogleSignIn = {},
+                    onCopyInstallationCommand = {},
+                    onIntent = {},
+                    onUnlockVault = {}
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.saveScreenshot("home-offline-light")
+    }
 }

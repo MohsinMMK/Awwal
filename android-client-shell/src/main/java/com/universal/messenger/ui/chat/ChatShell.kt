@@ -43,7 +43,7 @@ import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.CommandCompletionUi
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.NoAgentSelectedState
-import com.universal.messenger.model.OfflineModeState
+import com.universal.messenger.model.ConnectionBannerUi
 import com.universal.messenger.model.RunActivityUiState
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.isActive
@@ -78,7 +78,9 @@ fun ChatShell(
     isStreaming: Boolean = false,
     streamingState: StreamingState = StreamingState.Idle,
     chatError: String? = null,
-    offlineModeState: OfflineModeState = OfflineModeState(),
+    connectionBanner: ConnectionBannerUi = ConnectionBannerUi.Hidden,
+    onConnectionRetry: () -> Unit = {},
+    onConnectionReconnect: () -> Unit = {},
     noAgentSelectedState: NoAgentSelectedState? = null,
     onBackClick: () -> Unit = {},
     onAgentClick: () -> Unit = {},
@@ -282,7 +284,9 @@ fun ChatShell(
                         isRunPolling = runActivity?.phase == com.universal.messenger.model.RunPhaseUi.RECONNECTING &&
                             streamingState.isActive(),
                         streamingState = streamingState,
-                        offlineModeState = offlineModeState,
+                        connectionBanner = connectionBanner,
+                        onConnectionRetry = onConnectionRetry,
+                        onConnectionReconnect = onConnectionReconnect,
                         noAgentSelectedState = noAgentSelectedState,
                         onChooseAgent = onAgentClick,
                         onSuggestionClick = { suggestion ->

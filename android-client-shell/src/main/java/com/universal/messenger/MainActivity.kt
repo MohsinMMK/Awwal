@@ -610,7 +610,8 @@ private class ChatViewModelFactory(
                     setupClient.close()
                 },
                 cooldownStore = GatewayCooldownStore(applicationContext),
-                connectionMessages = AndroidConnectionMessages(applicationContext)
+                connectionMessages = AndroidConnectionMessages(applicationContext),
+                connectivityObserver = (applicationContext as AwwalApplication).connectivityObserver
             )
             createdViewModel = viewModel
             return viewModel as T

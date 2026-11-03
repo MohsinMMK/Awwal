@@ -15,6 +15,12 @@ import com.universal.messenger.R
  * symbols; selected navigation destinations use the `_filled` variants per Material 3 guidance.
  */
 object AwwalIcons {
+    val WifiOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_wifi_off)
+    val CloudOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_cloud_off)
+    val SignalWifiBad: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_signal_wifi_bad)
     val ArrowBack: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_arrow_back)
     val Send: ImageVector

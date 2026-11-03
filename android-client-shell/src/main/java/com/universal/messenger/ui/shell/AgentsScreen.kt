@@ -113,7 +113,7 @@ private fun AgentsEmptyState(
     val statusLabel = when (gatewayStatus) {
         GatewayConnectionStatus.Online -> stringResource(R.string.agents_gateway_online_empty)
         GatewayConnectionStatus.Checking -> stringResource(R.string.agents_gateway_checking)
-        GatewayConnectionStatus.NeedsReconnect -> "This phone needs to reconnect"
+        GatewayConnectionStatus.NeedsReconnect -> stringResource(R.string.conn_needs_reconnect_title)
         GatewayConnectionStatus.Offline -> stringResource(R.string.agents_gateway_offline)
         GatewayConnectionStatus.Unknown -> stringResource(R.string.agents_gateway_unknown)
     }

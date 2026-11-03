@@ -25,7 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.NoAgentSelectedState
-import com.universal.messenger.model.OfflineModeState
+import com.universal.messenger.model.ConnectionBannerUi
 import com.universal.messenger.model.StreamingState
 import com.universal.messenger.model.RunActivityUiState
 import com.universal.messenger.model.RunPhaseUi
@@ -34,7 +34,7 @@ import com.universal.messenger.model.visibleText
 import com.universal.messenger.ui.RunActivityRow
 import com.universal.messenger.ui.GenerativeUiRenderer
 import com.universal.messenger.ui.states.NoAgentSelectedPlaceholder
-import com.universal.messenger.ui.states.OfflineModeBanner
+import com.universal.messenger.ui.states.ConnectionStatusBanner
 import com.universal.messenger.ui.theme.LocalAwwalTokens
 
 @Composable
@@ -46,7 +46,9 @@ fun ChatTimeline(
     runActivity: RunActivityUiState? = null,
     isRunPolling: Boolean = false,
     streamingState: StreamingState = StreamingState.Idle,
-    offlineModeState: OfflineModeState = OfflineModeState(),
+    connectionBanner: ConnectionBannerUi = ConnectionBannerUi.Hidden,
+    onConnectionRetry: () -> Unit = {},
+    onConnectionReconnect: () -> Unit = {},
     noAgentSelectedState: NoAgentSelectedState? = null,
     onChooseAgent: () -> Unit = {},
     onSuggestionClick: (String) -> Unit = {},
@@ -110,8 +112,15 @@ fun ChatTimeline(
                 bottom = tokens.spacing.xxl
             )
         ) {
-            item(key = "offline-mode") {
-                timelineItem { OfflineModeBanner(state = offlineModeState) }
+            // Stable slot (index 0): the banner collapses to zero height when hidden.
+            item(key = "connection-banner") {
+                timelineItem {
+                    ConnectionStatusBanner(
+                        state = connectionBanner,
+                        onRetry = onConnectionRetry,
+                        onReconnect = onConnectionReconnect
+                    )
+                }
             }
 
             if (noAgentSelectedState != null) {

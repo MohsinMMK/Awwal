@@ -33,7 +33,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.filterInboxSummaries
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.universal.messenger.ui.chat.ChatIntegrationRoute
+import com.universal.messenger.ui.states.ConnectionStatusBanner
 import com.universal.messenger.ui.onboarding.AwwalAccountSetupDialog
 import com.universal.messenger.ui.onboarding.OnboardingWizardDialog
 import com.universal.messenger.ui.settings.SettingsScreen
@@ -78,6 +80,11 @@ fun AwwalAppShell(
     contentBottomPadding: Dp = LocalAwwalTokens.current.spacing.lg
 ) {
     val hapticView = LocalView.current
+    // T6-F3: re-probe the gateway on app start / return to foreground (no periodic polling).
+    LifecycleStartEffect(Unit) {
+        onIntent(ChatIntent.RefreshGatewayConnectionStatus)
+        onStopOrDispose { }
+    }
     fun navigate(section: AwwalAppSection) {
         if (section != currentSection) {
             hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -341,7 +348,8 @@ private fun HomeAdaptiveScaffold(
             bottomPadding = bottomPadding,
             includeStatusBarsPadding = true,
             updateBindings = updateBindings,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            connectionBanner = { HomeConnectionBanner(uiState, onIntent) }
         )
         return
     }
@@ -371,7 +379,8 @@ private fun HomeAdaptiveScaffold(
                     bottomPadding = bottomPadding,
                     includeStatusBarsPadding = true,
                     updateBindings = updateBindings,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    connectionBanner = { HomeConnectionBanner(uiState, onIntent) }
                 )
             }
         },
@@ -401,6 +410,16 @@ private fun HomeAdaptiveScaffold(
 
 
 
+
+@Composable
+private fun HomeConnectionBanner(uiState: ChatUiState, onIntent: (ChatIntent) -> Unit) {
+    ConnectionStatusBanner(
+        state = uiState.connectionBanner,
+        onRetry = { onIntent(ChatIntent.RefreshGatewayConnectionStatus) },
+        onReconnect = { onIntent(ChatIntent.ShowConnectionSettings) },
+        modifier = Modifier.padding(vertical = LocalAwwalTokens.current.spacing.xs)
+    )
+}
 
 @Composable
 private fun HomeChatPlaceholder() {

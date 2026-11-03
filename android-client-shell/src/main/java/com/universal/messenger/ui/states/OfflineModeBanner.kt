@@ -1,53 +1,155 @@
 package com.universal.messenger.ui.states
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import com.universal.messenger.model.OfflineModeState
-import com.universal.messenger.ui.theme.LocalAwwalTokens
-import com.universal.messenger.ui.theme.AwwalSectionHeader
-import com.universal.messenger.ui.theme.AwwalStatusPill
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.universal.messenger.R
+import com.universal.messenger.model.ConnectionBannerUi
+import com.universal.messenger.ui.theme.AwwalIcons
+
+object ConnectionBannerTestTags {
+    const val Banner = "connection_status_banner"
+}
+
+/**
+ * Persistent connection banner (Home and Chat). Material 3 Compose 1.5.0-beta02 has no `Banner`
+ * composable, so it is composed from official `Surface` + content-slot `ListItem` + `TextButton`.
+ * Persistent state uses an inline surface rather than a snackbar, which "appear temporarily".
+ *
+ * Hidden collapses to zero height (the Chat timeline keeps a stable item slot for it).
+ */
+@Composable
+fun ConnectionStatusBanner(
+    state: ConnectionBannerUi,
+    onRetry: () -> Unit,
+    onReconnect: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var lastShown by remember { mutableStateOf<ConnectionBannerUi>(ConnectionBannerUi.Hidden) }
+    SideEffect { if (state != ConnectionBannerUi.Hidden) lastShown = state }
+    val content = if (state != ConnectionBannerUi.Hidden) state else lastShown
+    val motion = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = state != ConnectionBannerUi.Hidden,
+        enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
+        exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.defaultEffectsSpec()),
+        modifier = modifier
+    ) {
+        if (content != ConnectionBannerUi.Hidden) {
+            ConnectionBannerSurface(content, onRetry, onReconnect)
+        }
+    }
+}
+
+private data class BannerSpec(
+    val icon: ImageVector,
+    val headline: String,
+    val detail: String,
+    val actionLabel: String?,
+    val onAction: (() -> Unit)?,
+    val error: Boolean
+)
 
 @Composable
-fun OfflineModeBanner(
-    modifier: Modifier = Modifier,
-    state: OfflineModeState = OfflineModeState()
+private fun ConnectionBannerSurface(
+    state: ConnectionBannerUi,
+    onRetry: () -> Unit,
+    onReconnect: () -> Unit
 ) {
-    if (!state.enabled) return
-
-    val tokens = LocalAwwalTokens.current
+    val spec = when (state) {
+        ConnectionBannerUi.Offline -> BannerSpec(
+            AwwalIcons.WifiOff,
+            stringResource(R.string.conn_offline_title),
+            stringResource(R.string.conn_offline_detail),
+            null, null, error = false
+        )
+        is ConnectionBannerUi.NoInternet -> if (state.captivePortal) {
+            BannerSpec(
+                AwwalIcons.SignalWifiBad,
+                stringResource(R.string.conn_captive_title),
+                stringResource(R.string.conn_captive_detail),
+                null, null, error = false
+            )
+        } else {
+            BannerSpec(
+                AwwalIcons.SignalWifiBad,
+                stringResource(R.string.conn_no_internet_title),
+                stringResource(R.string.conn_no_internet_detail),
+                null, null, error = false
+            )
+        }
+        is ConnectionBannerUi.GatewayUnreachable -> BannerSpec(
+            AwwalIcons.CloudOff,
+            stringResource(R.string.conn_gateway_unreachable_title),
+            stringResource(R.string.conn_gateway_unreachable_detail, state.host),
+            stringResource(R.string.conn_action_retry), onRetry, error = true
+        )
+        ConnectionBannerUi.NeedsReconnect -> BannerSpec(
+            AwwalIcons.Key,
+            stringResource(R.string.conn_needs_reconnect_title),
+            stringResource(R.string.conn_needs_reconnect_detail),
+            stringResource(R.string.conn_action_reconnect), onReconnect, error = true
+        )
+        ConnectionBannerUi.Hidden -> return
+    }
+    val container = if (spec.error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
+    val onContainer = if (spec.error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = tokens.semantic.warningContainer,
-        shape = MaterialTheme.shapes.large
+        shape = MaterialTheme.shapes.large,
+        color = container,
+        contentColor = onContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(ConnectionBannerTestTags.Banner)
+            .semantics { liveRegion = LiveRegionMode.Polite }
     ) {
-        Column(
-            modifier = Modifier.padding(tokens.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+        ListItem(
+            leadingContent = { Icon(spec.icon, contentDescription = null) },
+            supportingContent = { Text(spec.detail) },
+            trailingContent = if (spec.actionLabel != null && spec.onAction != null) {
+                {
+                    TextButton(
+                        onClick = spec.onAction,
+                        colors = ButtonDefaults.textButtonColors(contentColor = onContainer)
+                    ) { Text(spec.actionLabel) }
+                }
+            } else {
+                null
+            },
+            colors = ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+                contentColor = onContainer,
+                leadingContentColor = onContainer,
+                trailingContentColor = onContainer,
+                supportingContentColor = onContainer
+            )
         ) {
-            AwwalStatusPill(
-                text = state.label,
-                accent = tokens.semantic.warning,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            )
-            AwwalSectionHeader(
-                eyebrow = "Offline-first",
-                title = "Local mock mode is active",
-                subtitle = state.detail
-            )
-            Text(
-                text = "Messages, cards, and thought surfaces still render from local state.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium
-            )
+            Text(spec.headline)
         }
     }
 }

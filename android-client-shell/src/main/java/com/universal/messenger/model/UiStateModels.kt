@@ -10,12 +10,6 @@ data class EmptyTimelineState(
     )
 )
 
-data class OfflineModeState(
-    val enabled: Boolean = true,
-    val label: String = "Mock mode",
-    val detail: String = "Local prototype data. No OAuth writes or live network required."
-)
-
 data class NoAgentSelectedState(
     val title: String = "Choose an agent",
     val message: String = "Connect or select an agent to start a focused thread.",

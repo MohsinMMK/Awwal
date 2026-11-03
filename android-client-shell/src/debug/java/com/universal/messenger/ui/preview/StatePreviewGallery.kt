@@ -10,7 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.universal.messenger.ui.states.OfflineModeBanner
+import com.universal.messenger.ui.states.ConnectionStatusBanner
 import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 
@@ -25,7 +25,11 @@ fun PreviewOfflineBanner() {
                     .padding(LocalAwwalTokens.current.spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.md)
             ) {
-                OfflineModeBanner(state = HermesPreviewFixtures.mockOfflineState)
+                ConnectionStatusBanner(
+                    state = HermesPreviewFixtures.offlineBanner,
+                    onRetry = {},
+                    onReconnect = {}
+                )
             }
         }
     }
@@ -38,7 +42,7 @@ fun PreviewOfflineChatState() {
         HermesPreviewChatShell(
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.normalMessages,
-            offlineModeState = HermesPreviewFixtures.mockOfflineState
+            connectionBanner = HermesPreviewFixtures.offlineBanner
         )
     }
 }

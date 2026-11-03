@@ -31,7 +31,7 @@ fun PreviewChatEmpty() {
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.emptyMessages,
             thoughts = emptyList(),
-            offlineModeState = HermesPreviewFixtures.onlineState
+            connectionBanner = HermesPreviewFixtures.onlineBanner
         )
     }
 }
@@ -68,7 +68,7 @@ fun PreviewChatCodeBlock() {
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.codeBlockMessages,
             thoughts = emptyList(),
-            offlineModeState = HermesPreviewFixtures.onlineState
+            connectionBanner = HermesPreviewFixtures.onlineBanner
         )
     }
 }
@@ -81,7 +81,7 @@ fun PreviewChatRetryQueue() {
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.retryQueueMessages,
             thoughts = emptyList(),
-            offlineModeState = HermesPreviewFixtures.onlineState,
+            connectionBanner = HermesPreviewFixtures.onlineBanner,
             queuedRetryCount = 1,
             failedRetryCount = 1
         )
@@ -144,7 +144,7 @@ fun PreviewChatDoneStreaming() {
             listState = rememberLazyListState(),
             messages = HermesPreviewFixtures.streamingMessages,
             streamingState = StreamingState.Done("Done — mock stream rendered complete reply."),
-            offlineModeState = HermesPreviewFixtures.onlineState
+            connectionBanner = HermesPreviewFixtures.onlineBanner
         )
     }
 }

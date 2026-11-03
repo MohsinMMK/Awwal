@@ -25,6 +25,12 @@ class AwwalSemanticContrastTest {
             LightColorScheme.onErrorContainer,
             LightColorScheme.errorContainer
         )
+        // T6-F3 connection banner roles.
+        assertContrast(
+            "light connection banner (secondary)",
+            LightColorScheme.onSecondaryContainer,
+            LightColorScheme.secondaryContainer
+        )
     }
 
     @Test
@@ -43,6 +49,11 @@ class AwwalSemanticContrastTest {
             "dark error",
             DarkColorScheme.onErrorContainer,
             DarkColorScheme.errorContainer
+        )
+        assertContrast(
+            "dark connection banner (secondary)",
+            DarkColorScheme.onSecondaryContainer,
+            DarkColorScheme.secondaryContainer
         )
     }
 

@@ -92,7 +92,9 @@ internal fun HomeInboxScreen(
     bottomPadding: Dp,
     includeStatusBarsPadding: Boolean,
     modifier: Modifier = Modifier,
-    updateBindings: UpdateUiBindings = UpdateUiBindings()
+    updateBindings: UpdateUiBindings = UpdateUiBindings(),
+    /** T6-F3: connection banner slot, below the top bar and filters, outside any pull gesture. */
+    connectionBanner: @Composable () -> Unit = {}
 ) {
     var searchExpanded by rememberSaveable { mutableStateOf(inboxSearchQuery.isNotBlank()) }
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
@@ -148,6 +150,10 @@ internal fun HomeInboxScreen(
                     vertical = LocalAwwalTokens.current.spacing.xs
                 )
             )
+
+            Box(modifier = Modifier.padding(horizontal = AwwalTabLayout.horizontalPadding)) {
+                connectionBanner()
+            }
 
             if (summaries.isEmpty()) {
                 HomeEmptyInboxCanvas(

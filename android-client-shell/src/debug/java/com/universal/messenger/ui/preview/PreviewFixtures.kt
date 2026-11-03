@@ -4,7 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.universal.messenger.model.NoAgentSelectedState
-import com.universal.messenger.model.OfflineModeState
+import com.universal.messenger.model.ConnectionBannerUi
 import com.universal.messenger.model.RunActivityUiState
 import com.universal.messenger.model.RunPhaseUi
 import com.universal.messenger.model.RunStepUi
@@ -122,17 +122,9 @@ object HermesPreviewFixtures {
         text = "I found two likely options before stream paused."
     )
 
-    val mockOfflineState = OfflineModeState(
-        enabled = true,
-        label = "Mock mode",
-        detail = "Local preview data. No backend, OAuth, upload, or OCR service required."
-    )
+    val offlineBanner: ConnectionBannerUi = ConnectionBannerUi.Offline
 
-    val onlineState = OfflineModeState(
-        enabled = false,
-        label = "Online mock disabled",
-        detail = "Preview surface showing hidden offline banner state."
-    )
+    val onlineBanner: ConnectionBannerUi = ConnectionBannerUi.Hidden
 
     val noAgentState = NoAgentSelectedState()
 
@@ -149,7 +141,7 @@ fun HermesPreviewChatShell(
     messages: List<ChatMessageUi> = HermesPreviewFixtures.normalMessages,
     streamingState: StreamingState = StreamingState.Idle,
     thoughts: List<ThoughtFramePayload> = HermesPreviewFixtures.baseThoughts,
-    offlineModeState: OfflineModeState = HermesPreviewFixtures.mockOfflineState,
+    connectionBanner: ConnectionBannerUi = HermesPreviewFixtures.offlineBanner,
     noAgentSelectedState: NoAgentSelectedState? = null,
     queuedRetryCount: Int = 0,
     failedRetryCount: Int = 0
@@ -193,7 +185,7 @@ fun HermesPreviewChatShell(
         modifier = modifier,
         inputPlaceholder = if (noAgentSelectedState == null) "Message Hermes..." else "Choose agent first...",
         runActivity = runActivity,
-        offlineModeState = offlineModeState,
+        connectionBanner = connectionBanner,
         noAgentSelectedState = noAgentSelectedState,
     )
 }

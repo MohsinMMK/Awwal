@@ -57,7 +57,9 @@ class ChatViewModel(
     private val newRunBlockReason: () -> String? = { null },
     private val closeNetworkClients: () -> Unit = {},
     cooldownStore: GatewayCooldownSource? = null,
-    private val connectionMessages: ConnectionMessages = ConnectionMessages.English
+    private val connectionMessages: ConnectionMessages = ConnectionMessages.English,
+    private val connectivityObserver: com.universal.messenger.network.ConnectivityObserver =
+        com.universal.messenger.network.ConnectivityObserver.AlwaysOnline
 ) : ViewModel() {
 
     override fun onCleared() {
@@ -197,6 +199,24 @@ class ChatViewModel(
     /** Remaining server-requested wait for the installed gateway, for WorkManager initial delay. */
     internal fun sendCooldownRemainingMillis(): Long = sendCooldown.remainingMillis()
 
+    /** T6-F3: OS network + gateway probe → connection banner and one-shot recovery. */
+    private val connectionStatus by lazy {
+        ConnectionStatusCoordinator(
+            connectivity = connectivityObserver,
+            scope = viewModelScope,
+            gatewayStatus = { _uiState.value.gatewayConnectionStatus },
+            gatewayHost = {
+                runCatching { io.ktor.http.Url(installedGatewayBaseUrl).host }.getOrDefault("")
+            },
+            onNetworkRegained = {
+                refreshGatewayConnectionStatus()
+                if (gatewayConfigurationReady && !gatewayTransitionInProgress) {
+                    resumePersistedAgentRun(installedGatewayConfigId)
+                }
+            }
+        ) { banner -> _uiState.update { it.copy(connectionBanner = banner) } }
+    }
+
     private suspend fun describeGatewayError(prefix: String, error: Throwable): String {
         val failure = GatewayHttpFailure.from(error)
         return if (failure is GatewayHttpFailure.RateLimited) {
@@ -303,6 +323,7 @@ class ChatViewModel(
                 sendCooldown.bind(gatewayConfigId)
             }
         }
+        connectionStatus.start()
 
         chatDao.let { dao ->
             viewModelScope.launch {
@@ -1022,6 +1043,9 @@ class ChatViewModel(
                 if (revision != gatewayConfigRevision) return@update it
                 it.copy(gatewayConnectionStatus = GatewayConnectionStatus.Checking)
             }
+            if (revision == gatewayConfigRevision) {
+                connectionStatus.onGatewayStatusChanged(GatewayConnectionStatus.Checking)
+            }
             val result = runCatching { streamProcessor.probeGatewayStatus() }
                 .getOrDefault(GatewayProbeResult.OFFLINE)
             _uiState.update {
@@ -1033,6 +1057,9 @@ class ChatViewModel(
                         GatewayProbeResult.OFFLINE -> GatewayConnectionStatus.Offline
                     }
                 )
+            }
+            if (revision == gatewayConfigRevision) {
+                connectionStatus.onGatewayStatusChanged(_uiState.value.gatewayConnectionStatus)
             }
             if (result == GatewayProbeResult.ONLINE && revision == gatewayConfigRevision) {
                 refreshSetupDiscover(revision)
@@ -2792,10 +2819,22 @@ class ChatViewModel(
     }
 
     private suspend fun pollAcceptedRun(runId: String, agentId: String): AgentRunStatusDto? {
-        val deadline = System.currentTimeMillis() + RUN_RECOVERY_WINDOW_MILLIS
+        val startedAt = System.currentTimeMillis()
+        var deadline = startedAt + RUN_RECOVERY_WINDOW_MILLIS
+        val absoluteDeadline = startedAt + RUN_RECOVERY_ABSOLUTE_WINDOW_MILLIS
         var delayMillis = RUN_RECOVERY_INITIAL_POLL_MILLIS
         while (System.currentTimeMillis() < deadline) {
             kotlinx.coroutines.delay(delayMillis)
+            // T6-F3: do not burn the recovery window while the phone is offline; time spent
+            // waiting for a usable network extends the deadline (absolute cap 15 minutes).
+            if (!connectivityObserver.status.value.isUsable) {
+                val offlineSince = System.currentTimeMillis()
+                val remaining = absoluteDeadline - offlineSince
+                if (remaining <= 0L) return null
+                kotlinx.coroutines.withTimeoutOrNull(remaining) { connectivityObserver.awaitUsable() }
+                    ?: return null
+                deadline = minOf(absoluteDeadline, deadline + (System.currentTimeMillis() - offlineSince))
+            }
             val status = try {
                 streamProcessor.getAgentRunStatus(runId, agentId)
             } catch (error: CancellationException) {
@@ -3965,6 +4004,7 @@ private const val RUN_PERSISTENCE_FLUSH_MILLIS = 250L
 private const val RUN_RECOVERY_INITIAL_POLL_MILLIS = 2_000L
 private const val RUN_RECOVERY_BACKOFF_POLL_MILLIS = 5_000L
 private const val RUN_RECOVERY_WINDOW_MILLIS = 5 * 60 * 1_000L
+private const val RUN_RECOVERY_ABSOLUTE_WINDOW_MILLIS = 15 * 60 * 1_000L
 
 private fun JsonObject.toStringMap(): Map<String, String> = entries.associate { (key, value) ->
     key to value.safeStringValue()
