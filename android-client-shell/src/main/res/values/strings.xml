@@ -176,4 +176,28 @@
     <string name="chat_streaming_code">Streaming code</string>
     <string name="chat_streaming">Streaming…</string>
     <string name="chat_link_open_failed">Couldn\'t open link</string>
+    <!-- T3-F2: edit last message / regenerate response -->
+    <string name="message_copy">Copy</string>
+    <string name="message_copy_action">Copy message</string>
+    <string name="message_retry_send">Retry send</string>
+    <string name="message_delete">Delete</string>
+    <string name="message_delete_action">Delete message</string>
+    <string name="message_edit">Edit</string>
+    <string name="message_edit_action">Edit message</string>
+    <string name="message_edit_as_new">Edit as new message</string>
+    <string name="message_regenerate">Regenerate response</string>
+    <string name="chat_retrying_message">Retrying message</string>
+    <string name="edit_banner_title">Editing message</string>
+    <string name="edit_banner_submitting">Updating conversation…</string>
+    <string name="edit_banner_submitting_description">Updating conversation</string>
+    <string name="edit_banner_cancel">Cancel editing</string>
+    <string name="edit_banner_copy_note">Earlier messages stay in this conversation.</string>
+    <string name="edit_replace_title">Replace your last message?</string>
+    <string name="edit_replace_text">Hermes will remove your last message and its reply, then answer the edited message. This can\'t be undone.</string>
+    <string name="edit_replace_confirm">Replace and send</string>
+    <string name="edit_replace_dismiss">Keep editing</string>
+    <string name="regenerate_title">Regenerate response?</string>
+    <string name="regenerate_text">Hermes will remove its last reply and answer your last message again. The current reply can\'t be restored.</string>
+    <string name="regenerate_confirm">Regenerate</string>
+    <string name="regenerate_dismiss">Cancel</string>
 </resources>

@@ -16,7 +16,11 @@ internal class ChatStreamInteractor(
     private val onClearPendingShare: () -> Unit,
     private val onUpdateComposerDraft: (ChatIntent.UpdateComposerDraft) -> Unit,
     private val onCancelStreaming: () -> Unit,
-    private val onShowInlineMessage: (ChatIntent.ShowInlineMessage) -> Unit
+    private val onShowInlineMessage: (ChatIntent.ShowInlineMessage) -> Unit,
+    private val onBeginEditMessage: (ChatIntent.BeginEditMessage) -> Unit,
+    private val onCancelEditMessage: () -> Unit,
+    private val onSubmitEditedMessage: (ChatIntent.SubmitEditedMessage) -> Unit,
+    private val onRegenerateResponse: (ChatIntent.RegenerateResponse) -> Unit
 ) {
     fun handle(intent: ChatIntent.Stream) {
         when (intent) {
@@ -36,6 +40,10 @@ internal class ChatStreamInteractor(
             is ChatIntent.UpdateComposerDraft -> onUpdateComposerDraft(intent)
             ChatIntent.CancelStreaming -> onCancelStreaming()
             is ChatIntent.ShowInlineMessage -> onShowInlineMessage(intent)
+            is ChatIntent.BeginEditMessage -> onBeginEditMessage(intent)
+            ChatIntent.CancelEditMessage -> onCancelEditMessage()
+            is ChatIntent.SubmitEditedMessage -> onSubmitEditedMessage(intent)
+            is ChatIntent.RegenerateResponse -> onRegenerateResponse(intent)
         }
     }
 }

@@ -37,6 +37,13 @@ sealed interface ChatIntent {
     ) : Stream
     data object CancelStreaming : Stream
     data class ShowInlineMessage(val message: String) : Stream
+    /** T3-F2: start editing the last user message (composer filled, banner shown). */
+    data class BeginEditMessage(val messageId: Int) : Stream
+    data object CancelEditMessage : Stream
+    /** T3-F2: the UI sends this only after confirmation in Rewind mode. */
+    data class SubmitEditedMessage(val text: String) : Stream
+    /** T3-F2: the UI sends this only after confirmation. */
+    data class RegenerateResponse(val userMessageId: Int) : Stream
 
     data class OpenChat(val agentId: String, val sessionId: String? = null) : Session
     data class StartNewSession(val agentId: String) : Session

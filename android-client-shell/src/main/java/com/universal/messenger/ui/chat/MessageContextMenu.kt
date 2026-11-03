@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,6 +40,8 @@ fun MessageContextMenuHost(
     onReadAloud: ((ChatMessageUi) -> Unit)? = null,
     isSpeaking: Boolean = false,
     onStopReading: (() -> Unit)? = null,
+    onEdit: ((Int) -> Unit)? = null,
+    onRegenerate: ((Int) -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     if (message.isStreaming) {
@@ -52,7 +55,18 @@ fun MessageContextMenuHost(
     val canRetry = message.author == ChatMessageAuthor.User &&
         message.messageId > 0 &&
         message.deliveryStatus in setOf("failed", "queued")
-    val canDelete = message.messageId > 0
+    // Agent bubbles carry Room ids since T3-F2; deletion stays a user-message action.
+    val canDelete = message.author == ChatMessageAuthor.User && message.messageId > 0
+    val canEdit = message.canEdit && message.author == ChatMessageAuthor.User && onEdit != null
+    val canRegenerate = message.canRegenerate && message.author == ChatMessageAuthor.Assistant && onRegenerate != null
+    val copyLabel = stringResource(R.string.message_copy)
+    val copyActionLabel = stringResource(R.string.message_copy_action)
+    val editLabel = stringResource(if (message.editAsNewMessage) R.string.message_edit_as_new else R.string.message_edit)
+    val editActionLabel = if (message.editAsNewMessage) editLabel else stringResource(R.string.message_edit_action)
+    val regenerateLabel = stringResource(R.string.message_regenerate)
+    val retryLabel = stringResource(R.string.message_retry_send)
+    val deleteLabel = stringResource(R.string.message_delete)
+    val deleteActionLabel = stringResource(R.string.message_delete_action)
     val canReadAloud = message.author == ChatMessageAuthor.Assistant && onReadAloud != null
     val readAloudLabel = stringResource(if (isSpeaking) R.string.read_aloud_stop else R.string.read_aloud)
     fun toggleReadAloud() {
@@ -83,7 +97,7 @@ fun MessageContextMenuHost(
     }
 
     val accessibilityActions = buildList {
-        add(CustomAccessibilityAction("Copy message") {
+        add(CustomAccessibilityAction(copyActionLabel) {
             copyMessageText(context, message.text)
             onCopied?.invoke()
             true
@@ -94,14 +108,26 @@ fun MessageContextMenuHost(
                 true
             })
         }
+        if (canEdit) {
+            add(CustomAccessibilityAction(editActionLabel) {
+                onEdit?.invoke(message.messageId)
+                true
+            })
+        }
+        if (canRegenerate) {
+            add(CustomAccessibilityAction(regenerateLabel) {
+                onRegenerate?.invoke(message.messageId)
+                true
+            })
+        }
         if (canRetry && onRetry != null) {
-            add(CustomAccessibilityAction("Retry send") {
+            add(CustomAccessibilityAction(retryLabel) {
                 onRetry(message.messageId)
                 true
             })
         }
         if (canDelete && onDelete != null) {
-            add(CustomAccessibilityAction("Delete message") {
+            add(CustomAccessibilityAction(deleteActionLabel) {
                 confirmDelete = true
                 true
             })
@@ -118,7 +144,8 @@ fun MessageContextMenuHost(
         content()
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
-                text = { Text("Copy") },
+                text = { Text(copyLabel) },
+                leadingIcon = { Icon(AwwalIcons.ContentCopy, contentDescription = null) },
                 onClick = {
                     copyMessageText(context, message.text)
                     onCopied?.invoke()
@@ -135,9 +162,30 @@ fun MessageContextMenuHost(
                     }
                 )
             }
+            if (canEdit) {
+                DropdownMenuItem(
+                    text = { Text(editLabel) },
+                    leadingIcon = { Icon(AwwalIcons.Edit, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onEdit?.invoke(message.messageId)
+                    }
+                )
+            }
+            if (canRegenerate) {
+                DropdownMenuItem(
+                    text = { Text(regenerateLabel) },
+                    leadingIcon = { Icon(AwwalIcons.Refresh, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onRegenerate?.invoke(message.messageId)
+                    }
+                )
+            }
             if (canRetry && onRetry != null) {
                 DropdownMenuItem(
-                    text = { Text("Retry send") },
+                    text = { Text(retryLabel) },
+                    leadingIcon = { Icon(AwwalIcons.Refresh, contentDescription = null) },
                     onClick = {
                         onRetry(message.messageId)
                         menuOpen = false
@@ -145,8 +193,10 @@ fun MessageContextMenuHost(
                 )
             }
             if (canDelete && onDelete != null) {
+                HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text("Delete") },
+                    text = { Text(deleteLabel) },
+                    leadingIcon = { Icon(AwwalIcons.Delete, contentDescription = null) },
                     onClick = {
                         confirmDelete = true
                         menuOpen = false

@@ -141,8 +141,14 @@ data class ChatUiState(
     val connectionBanner: com.universal.messenger.model.ConnectionBannerUi =
         com.universal.messenger.model.ConnectionBannerUi.Hidden,
     /** T6-F1: transient live-stream reconnect state; null when connected normally. */
-    val liveStreamConnection: com.universal.messenger.model.LiveStreamConnectionUi? = null
+    val liveStreamConnection: com.universal.messenger.model.LiveStreamConnectionUi? = null,
+    /** T3-F2: active "edit last message" session; null when the composer is in normal mode. */
+    val editingMessage: MessageEditSession? = null
 ) {
+    /** T3-F2: which last-turn edit actions are available right now (derived, see [computeLastTurnEdit]). */
+    val lastTurnEdit: LastTurnEditState?
+        get() = computeLastTurnEdit(this)
+
     val chatStreamState: ChatStreamState
         get() = ChatStreamState(
             messages = messages,
@@ -243,11 +249,78 @@ sealed interface ChatMessage {
     ) : ChatMessage
     data class AgentText(
         val text: String,
-        override val timestamp: Long = System.currentTimeMillis()
+        override val timestamp: Long = System.currentTimeMillis(),
+        /** Room row id (T3-F2); 0 for transient, not-yet-persisted text. */
+        val messageId: Int = 0
     ) : ChatMessage
     data class GenerativeUiCard(
         val cardId: String,
         val schema: JsonObject,
         override val timestamp: Long = System.currentTimeMillis()
     ) : ChatMessage
+}
+
+/** T3-F2: how an edit of the last user message is applied. */
+enum class MessageEditMode {
+    /** Native Hermes session: rewind the last turn in Hermes, then send the edited text. */
+    Rewind,
+    /** The newest user row is failed/queued: update it locally and retry. */
+    LocalUndelivered,
+    /** Any other agent/session: copy the text into the composer and send it as a new message. */
+    CopyToComposer
+}
+
+data class LastTurnEditState(
+    val userMessageId: Int,
+    val agentMessageId: Int?,
+    val mode: MessageEditMode
+)
+
+data class MessageEditSession(
+    val messageId: Int,
+    val originalText: String,
+    val mode: MessageEditMode,
+    val previousDraft: String,
+    val isSubmitting: Boolean = false
+)
+
+/**
+ * T3-F2 eligibility. Only the newest user row is editable, and nothing is offered while a run is
+ * streaming/loading or the gateway needs reconnecting:
+ * - failed/queued → [MessageEditMode.LocalUndelivered] (any agent);
+ * - sent, agent has `rewind`, session is native (`isRemote`) → [MessageEditMode.Rewind] plus Regenerate on
+ *   the newest persisted agent reply after it;
+ * - sent otherwise → [MessageEditMode.CopyToComposer].
+ */
+internal fun computeLastTurnEdit(state: ChatUiState): LastTurnEditState? {
+    val busy = state.isLoading ||
+        state.streamingState is com.universal.messenger.model.StreamingState.Loading ||
+        state.streamingState is com.universal.messenger.model.StreamingState.Streaming
+    if (busy) return null
+    val userIndex = state.messages.indexOfLast { it is ChatMessage.User && it.messageId > 0 }
+    if (userIndex < 0) return null
+    val user = state.messages[userIndex] as ChatMessage.User
+    return when (user.deliveryStatus) {
+        "failed", "queued" -> LastTurnEditState(user.messageId, null, MessageEditMode.LocalUndelivered)
+        "sent" -> {
+            val gatewayUsable = state.gatewayConnectionStatus != GatewayConnectionStatus.NeedsReconnect &&
+                state.gatewayConnectionStatus != GatewayConnectionStatus.Offline
+            val agent = state.availableAgents.firstOrNull { it.agentId == state.activeAgentId }
+            val session = state.availableSessions.firstOrNull {
+                it.agentId == state.activeAgentId && it.sessionId == state.activeSessionId
+            }
+            val canRewind = gatewayUsable &&
+                agent != null &&
+                agent.toRuntimeCapabilities().rewind &&
+                session?.isRemote == true
+            if (canRewind) {
+                val agentReply = state.messages.drop(userIndex + 1)
+                    .lastOrNull { it is ChatMessage.AgentText && it.messageId > 0 } as? ChatMessage.AgentText
+                LastTurnEditState(user.messageId, agentReply?.messageId, MessageEditMode.Rewind)
+            } else {
+                LastTurnEditState(user.messageId, null, MessageEditMode.CopyToComposer)
+            }
+        }
+        else -> null
+    }
 }

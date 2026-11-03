@@ -99,7 +99,9 @@ fun ChatBubble(
     speakingMessageId: String? = null,
     onStopReading: (() -> Unit)? = null,
     highlights: BlockHighlights? = null,
-    onLinkOpenFailed: () -> Unit = {}
+    onLinkOpenFailed: () -> Unit = {},
+    onEditMessage: ((Int) -> Unit)? = null,
+    onRegenerate: ((Int) -> Unit)? = null
 ) {
     val tokens = LocalAwwalTokens.current
     val isUser = message.author == ChatMessageAuthor.User
@@ -115,6 +117,8 @@ fun ChatBubble(
         onReadAloud = onReadAloud,
         isSpeaking = speakingMessageId != null && speakingMessageId == message.id,
         onStopReading = onStopReading,
+        onEdit = onEditMessage,
+        onRegenerate = onRegenerate,
         modifier = modifier.fillMaxWidth()
     ) {
     Row(

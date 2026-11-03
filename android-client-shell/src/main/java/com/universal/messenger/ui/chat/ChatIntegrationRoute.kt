@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.attachments.RichContentImporter
@@ -70,6 +71,7 @@ import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatMessage
 import com.universal.messenger.viewmodel.ChatUiState
+import com.universal.messenger.viewmodel.MessageEditMode
 import com.universal.messenger.viewmodel.conversationDraftKey
 import java.text.DateFormat
 import java.util.Date
@@ -89,6 +91,7 @@ private data class PendingDangerousCommand(
 
 fun ChatUiState.toChatShellState(): ChatShellState {
     val activeAgent = availableAgents.firstOrNull { it.agentId == activeAgentId }
+    val lastTurn = lastTurnEdit
     var previousBubbleAuthor: ChatMessageAuthor? = null
     val timelineItems = messages.mapIndexed { index, message ->
         when (message) {
@@ -103,7 +106,9 @@ fun ChatUiState.toChatShellState(): ChatShellState {
                         showAuthorLabel = previousBubbleAuthor != author,
                         deliveryStatus = message.deliveryStatus,
                         retryCount = message.retryCount,
-                        messageId = message.messageId
+                        messageId = message.messageId,
+                        canEdit = lastTurn != null && lastTurn.userMessageId == message.messageId,
+                        editAsNewMessage = lastTurn?.mode == MessageEditMode.CopyToComposer
                     )
                 ).also { previousBubbleAuthor = author }
             }
@@ -117,12 +122,21 @@ fun ChatUiState.toChatShellState(): ChatShellState {
                 val author = ChatMessageAuthor.Assistant
                 ChatTimelineItem.Bubble(
                     ChatMessageUi(
-                        id = "agent-$index-${message.text.stableUiSuffix()}",
+                        // Persisted replies get stable LazyColumn keys from their Room id (T3-F2).
+                        id = if (message.messageId > 0) {
+                            "agent-${message.messageId}"
+                        } else {
+                            "agent-$index-${message.text.stableUiSuffix()}"
+                        },
                         author = author,
                         text = message.text,
                         timestamp = formatChatTimestamp(message.timestamp),
                         authorLabel = activeAgent?.name,
-                        showAuthorLabel = previousBubbleAuthor != author
+                        showAuthorLabel = previousBubbleAuthor != author,
+                        messageId = message.messageId,
+                        canRegenerate = lastTurn?.mode == MessageEditMode.Rewind &&
+                            message.messageId > 0 &&
+                            lastTurn.agentMessageId == message.messageId
                     )
                 ).also { previousBubbleAuthor = author }
             }
@@ -173,6 +187,9 @@ fun ChatIntegrationRoute(
     var pendingDangerousCommand by remember(uiState.activeSessionId) {
         mutableStateOf<PendingDangerousCommand?>(null)
     }
+    // T3-F2 confirmations: Rewind edits and regenerations cannot be undone.
+    var pendingReplaceText by remember(uiState.activeSessionId) { mutableStateOf<String?>(null) }
+    var pendingRegenerateId by remember(uiState.activeSessionId) { mutableStateOf<Int?>(null) }
 
     BackHandler(
         enabled = renameTarget != null || deleteTarget != null || pendingDangerousCommand != null
@@ -184,11 +201,13 @@ fun ChatIntegrationRoute(
         }
     }
 
+    val lastTurnEdit = uiState.lastTurnEdit
     val shellState = remember(
         uiState.messages,
         uiState.activeGenerativeUi,
         uiState.availableAgents,
-        uiState.activeAgentId
+        uiState.activeAgentId,
+        lastTurnEdit
     ) {
         uiState.toChatShellState()
     }
@@ -315,7 +334,15 @@ fun ChatIntegrationRoute(
         { prompt, sentAttachments, command ->
             dictation.cancel()
             voiceMode.stop()
-            if (prompt.trim().startsWith("/") && command?.slashName != null) {
+            val editing = uiState.editingMessage
+            if (editing != null && sentAttachments.isEmpty()) {
+                // T3-F2: Rewind edits are destructive, so they are confirmed first.
+                if (editing.mode == MessageEditMode.Rewind) {
+                    pendingReplaceText = prompt
+                } else {
+                    onIntent(ChatIntent.SubmitEditedMessage(prompt))
+                }
+            } else if (prompt.trim().startsWith("/") && command?.slashName != null) {
                 if (command.risk.equals("dangerous", ignoreCase = true)) {
                     pendingDangerousCommand = PendingDangerousCommand(prompt.trim(), command)
                 } else {
@@ -411,6 +438,10 @@ fun ChatIntegrationRoute(
         onRichContentAttachment = { attachment ->
             if (localAttachments.none { it.id == attachment.id }) localAttachments.add(attachment)
         },
+        editingMessage = uiState.editingMessage,
+        onCancelEdit = { onIntent(ChatIntent.CancelEditMessage) },
+        onEditMessage = { messageId -> onIntent(ChatIntent.BeginEditMessage(messageId)) },
+        onRegenerate = { messageId -> pendingRegenerateId = messageId },
         onSend = sendFromComposer,
         voiceInput = dictation.uiState,
         onMicClick = dictation::onMicClick,
@@ -498,6 +529,50 @@ fun ChatIntegrationRoute(
             }
         }
     )
+
+    pendingReplaceText?.let { text ->
+        AlertDialog(
+            modifier = Modifier.testTag(ChatTestTags.ReplaceDialog),
+            onDismissRequest = {
+                pendingReplaceText = null
+                updateActiveDraft(text)
+            },
+            title = { Text(stringResource(R.string.edit_replace_title)) },
+            text = { Text(stringResource(R.string.edit_replace_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingReplaceText = null
+                    onIntent(ChatIntent.SubmitEditedMessage(text))
+                }) { Text(stringResource(R.string.edit_replace_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    // The composer cleared itself on send: give the text back.
+                    pendingReplaceText = null
+                    updateActiveDraft(text)
+                }) { Text(stringResource(R.string.edit_replace_dismiss)) }
+            }
+        )
+    }
+    pendingRegenerateId?.let { _ ->
+        AlertDialog(
+            modifier = Modifier.testTag(ChatTestTags.RegenerateDialog),
+            onDismissRequest = { pendingRegenerateId = null },
+            title = { Text(stringResource(R.string.regenerate_title)) },
+            text = { Text(stringResource(R.string.regenerate_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRegenerateId = null
+                    lastTurnEdit?.let { onIntent(ChatIntent.RegenerateResponse(it.userMessageId)) }
+                }) { Text(stringResource(R.string.regenerate_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRegenerateId = null }) {
+                    Text(stringResource(R.string.regenerate_dismiss))
+                }
+            }
+        )
+    }
 
     if (optionsOpen) {
         ChatOptionsSheet(

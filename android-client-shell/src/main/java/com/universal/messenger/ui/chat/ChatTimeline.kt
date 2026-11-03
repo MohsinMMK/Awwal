@@ -64,6 +64,8 @@ fun ChatTimeline(
     onStopReading: (() -> Unit)? = null,
     assistantDisplayName: String = "Assistant",
     onLinkOpenFailed: () -> Unit = {},
+    onEditMessage: ((Int) -> Unit)? = null,
+    onRegenerate: ((Int) -> Unit)? = null,
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
     val tokens = LocalAwwalTokens.current
@@ -154,7 +156,9 @@ fun ChatTimeline(
                                 onReadAloud = onReadAloud,
                                 speakingMessageId = speakingMessageId,
                                 onStopReading = onStopReading,
-                                onLinkOpenFailed = onLinkOpenFailed
+                                onLinkOpenFailed = onLinkOpenFailed,
+                                onEditMessage = onEditMessage,
+                                onRegenerate = onRegenerate
                             )
                             is ChatTimelineItem.CommandEvent -> CommandEventRow(text = item.text)
                             is ChatTimelineItem.RunActivity -> RunActivityRow(

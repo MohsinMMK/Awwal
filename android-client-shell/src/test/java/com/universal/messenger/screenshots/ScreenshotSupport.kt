@@ -29,6 +29,19 @@ internal object ScreenshotSupport {
         return file
     }
 
+    /** Captures one node (e.g. a dialog window found with `isDialog()`), best effort under Robolectric. */
+    fun ComposeContentTestRule.saveNodeScreenshot(
+        name: String,
+        node: androidx.compose.ui.test.SemanticsNodeInteraction
+    ): File {
+        mainClock.advanceTimeBy(2_000)
+        waitForIdle()
+        val bitmap = node.captureToImage().asAndroidBitmap()
+        val file = File(outputDir, "$name.png")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return file
+    }
+
     fun seededState(now: Long = 1_793_000_000_000L): ChatUiState = ChatUiState(
         initialContentLoaded = true,
         availableAgents = listOf(

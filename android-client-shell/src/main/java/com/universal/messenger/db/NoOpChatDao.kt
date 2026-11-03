@@ -111,4 +111,30 @@ object NoOpChatDao : ChatDao {
     override suspend fun deleteAgentData(gatewayConfigId: String, agentId: String) {}
     override suspend fun deleteDevMockAgents(gatewayConfigId: String) {}
     override suspend fun adoptLegacyData(gatewayConfigId: String): Boolean = false
+    override suspend fun updateUndeliveredMessageText(
+        messageId: Int,
+        gatewayConfigId: String,
+        text: String,
+        newClientRequestId: String,
+        now: Long
+    ): Int = 0
+    override suspend fun deleteMessagesFrom(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        fromTs: Long,
+        fromId: Int
+    ): Int = 0
+    override suspend fun deleteThoughtsFrom(gatewayConfigId: String, agentId: String, sessionId: String, fromTs: Long): Int = 0
+    override suspend fun deleteAgentRunsFrom(gatewayConfigId: String, agentId: String, sessionId: String, fromTs: Long): Int = 0
+    override suspend fun truncateConversationFrom(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        fromTs: Long,
+        fromId: Int
+    ) {}
+    override suspend fun getLinkedRemoteIds(gatewayConfigId: String, agentId: String, sessionId: String): List<LinkedRemoteId> =
+        emptyList()
+    override suspend fun deleteMessagesByIds(gatewayConfigId: String, ids: List<Int>): Int = 0
 }

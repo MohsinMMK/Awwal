@@ -13,4 +13,7 @@ object ChatTestTags {
     const val MicButton = "chat_mic_button"
     const val VoiceStatus = "chat_voice_status"
     const val VoiceStatusBar = "chat_voice_status_bar"
+    const val EditBanner = "chat_edit_banner"
+    const val RegenerateDialog = "chat_regenerate_dialog"
+    const val ReplaceDialog = "chat_replace_dialog"
 }

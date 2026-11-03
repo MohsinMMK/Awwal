@@ -128,7 +128,11 @@ class ChatViewModel(
             onClearPendingShare = { clearPendingShare() },
             onUpdateComposerDraft = { updateComposerDraft(it.agentId, it.sessionId, it.text) },
             onCancelStreaming = { cancelStreaming() },
-            onShowInlineMessage = { _uiState.update { state -> state.copy(error = it.message) } }
+            onShowInlineMessage = { _uiState.update { state -> state.copy(error = it.message) } },
+            onBeginEditMessage = { beginEditMessage(it.messageId) },
+            onCancelEditMessage = { cancelEditMessage() },
+            onSubmitEditedMessage = { submitEditedMessage(it.text) },
+            onRegenerateResponse = { regenerateResponse(it.userMessageId) }
         )
     }
 
@@ -459,7 +463,7 @@ class ChatViewModel(
                             timestamp = entity.timestamp
                         )
                         "COMMAND" -> ChatMessage.Command(entity.textContent ?: "", entity.timestamp)
-                        "AGENT" -> ChatMessage.AgentText(entity.textContent ?: "", entity.timestamp)
+                        "AGENT" -> ChatMessage.AgentText(entity.textContent ?: "", entity.timestamp, entity.id)
                         "UI" -> {
                             val schemaObj = try {
                                 entity.cardSchema?.let {
@@ -550,7 +554,10 @@ class ChatViewModel(
                 showSessionPicker = false,
                 isLoading = false,
                 error = null,
-                activeAgentRuntimeCapabilities = it.availableAgents.runtimeCapabilitiesFor(agentId)
+                activeAgentRuntimeCapabilities = it.availableAgents.runtimeCapabilitiesFor(agentId),
+                editingMessage = it.editingMessage.takeIf {
+                    _ -> it.activeAgentId == agentId && it.activeSessionId == nextSessionId
+                }
             )
         }
         observeSessions(agentId)
@@ -3695,6 +3702,250 @@ class ChatViewModel(
         }
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // T3-F2: edit the last user message / regenerate the last response
+    // ---------------------------------------------------------------------------------------------
+
+    private fun beginEditMessage(messageId: Int) {
+        val state = _uiState.value
+        val target = state.lastTurnEdit?.takeIf { it.userMessageId == messageId }
+        val message = state.messages.lastOrNull { it is ChatMessage.User && it.messageId == messageId } as? ChatMessage.User
+        if (target == null || message == null) {
+            _uiState.update { it.copy(error = "Only your last message can be edited.") }
+            return
+        }
+        val draftKey = conversationDraftKey(state.activeAgentId, state.activeSessionId)
+        val previousDraft = state.editingMessage?.previousDraft ?: state.composerDrafts[draftKey].orEmpty()
+        _uiState.update {
+            it.copy(
+                editingMessage = MessageEditSession(
+                    messageId = messageId,
+                    originalText = message.text,
+                    mode = target.mode,
+                    previousDraft = previousDraft
+                ),
+                error = null
+            )
+        }
+        updateComposerDraft(state.activeAgentId, state.activeSessionId, message.text)
+    }
+
+    private fun cancelEditMessage() {
+        val state = _uiState.value
+        val editing = state.editingMessage ?: return
+        _uiState.update { it.copy(editingMessage = null) }
+        updateComposerDraft(state.activeAgentId, state.activeSessionId, editing.previousDraft)
+    }
+
+    private fun submitEditedMessage(text: String) {
+        val state = _uiState.value
+        val editing = state.editingMessage ?: return
+        if (editing.isSubmitting || text.isBlank()) return
+        when (editing.mode) {
+            MessageEditMode.CopyToComposer -> {
+                _uiState.update { it.copy(editingMessage = null) }
+                sendMessage(text, emptyList())
+            }
+            MessageEditMode.LocalUndelivered -> submitUndeliveredEdit(editing, text)
+            MessageEditMode.Rewind -> rewindAndSend(editing.messageId, text, regenerate = false)
+        }
+    }
+
+    private fun submitUndeliveredEdit(editing: MessageEditSession, text: String) {
+        if (!requireStableGateway()) return
+        val gatewayConfigId = installedGatewayConfigId
+        val revision = gatewayConfigRevision
+        val agentId = _uiState.value.activeAgentId
+        val sessionId = _uiState.value.activeSessionId
+        launchConnectionScoped {
+            val entity = chatDao.getMessageById(editing.messageId, gatewayConfigId)
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            // Retries reuse the persisted clientRequestId and the gateway binds an id to its payload, so a
+            // changed text gets a fresh id (same format as startAgentTask); unchanged text keeps the old one.
+            val newClientRequestId = if (entity != null && entity.textContent == text) {
+                entity.clientRequestId
+            } else {
+                "${agentId}_${sessionId}_${java.util.UUID.randomUUID()}"
+            }
+            val updated = if (entity == null) {
+                0
+            } else {
+                chatDao.updateUndeliveredMessageText(
+                    messageId = editing.messageId,
+                    gatewayConfigId = gatewayConfigId,
+                    text = text,
+                    newClientRequestId = newClientRequestId,
+                    now = System.currentTimeMillis()
+                )
+            }
+            _uiState.update { it.copy(editingMessage = null) }
+            if (updated == 1) {
+                retryMessage(editing.messageId)
+            } else {
+                updateComposerDraft(agentId, sessionId, text)
+                _uiState.update { it.copy(error = "This message changed. Review it before sending.") }
+            }
+        }
+    }
+
+    private fun regenerateResponse(userMessageId: Int) {
+        val target = _uiState.value.lastTurnEdit
+        if (target == null || target.userMessageId != userMessageId || target.mode != MessageEditMode.Rewind) {
+            _uiState.update { it.copy(error = "Only the latest Hermes reply can be regenerated.") }
+            return
+        }
+        rewindAndSend(userMessageId, text = null, regenerate = true)
+    }
+
+    private fun rewindAndSend(userMessageId: Int, text: String?, regenerate: Boolean) {
+        if (!requireStableGateway()) return
+        newRunBlockReason()?.let { reason ->
+            _uiState.update { it.copy(error = reason) }
+            return
+        }
+        if (
+            streamingJob?.isActive == true ||
+            cancellationJob?.isActive == true ||
+            nativeSessionPreparationJob?.isActive == true
+        ) {
+            _uiState.update { it.copy(error = "Finish or stop the current run before changing the conversation.") }
+            return
+        }
+        val state = _uiState.value
+        val agentId = state.activeAgentId
+        val sessionId = state.activeSessionId
+        if (!state.availableAgents.runtimeCapabilitiesFor(agentId).rewind) {
+            _uiState.update { current ->
+                current.copy(
+                    editingMessage = current.editingMessage?.copy(mode = MessageEditMode.CopyToComposer, isSubmitting = false),
+                    error = "This agent can't replace messages. Send it as a new message instead."
+                )
+            }
+            text?.let { updateComposerDraft(agentId, sessionId, it) }
+            return
+        }
+        val gatewayConfigId = installedGatewayConfigId
+        val revision = gatewayConfigRevision
+        val conversationRevision = activeConversationRevision
+        _uiState.update {
+            it.copy(
+                editingMessage = it.editingMessage?.copy(isSubmitting = true),
+                isLoading = if (regenerate) true else it.isLoading,
+                error = null
+            )
+        }
+        fun stillCurrent(): Boolean =
+            revision == gatewayConfigRevision &&
+                conversationRevision == activeConversationRevision &&
+                !gatewayTransitionInProgress
+
+        fun keepEditing(message: String) {
+            _uiState.update {
+                it.copy(
+                    editingMessage = it.editingMessage?.copy(isSubmitting = false),
+                    isLoading = if (regenerate) false else it.isLoading,
+                    error = message
+                )
+            }
+            text?.let { updateComposerDraft(agentId, sessionId, it) }
+        }
+
+        fun discarded() {
+            // The conversation or gateway changed mid-flow: drop the result (a later history sync prunes
+            // anything Hermes already removed) but never leave the banner stuck in "submitting".
+            _uiState.update {
+                it.copy(
+                    editingMessage = it.editingMessage?.copy(isSubmitting = false),
+                    isLoading = if (regenerate) false else it.isLoading
+                )
+            }
+        }
+
+        launchConnectionScoped {
+            var entity = chatDao.getMessageById(userMessageId, gatewayConfigId)
+            if (
+                entity == null || entity.senderType != "USER" ||
+                entity.agentId != agentId || entity.sessionId != sessionId
+            ) {
+                if (stillCurrent()) {
+                    _uiState.update {
+                        it.copy(editingMessage = null, isLoading = false, error = "This message can no longer be edited.")
+                    }
+                    text?.let { updateComposerDraft(agentId, sessionId, it) }
+                }
+                return@launchConnectionScoped
+            }
+            if (entity.remoteMessageId == null) {
+                runCatching { syncActiveHermesHistory(gatewayConfigId, agentId, sessionId) }
+                entity = chatDao.getMessageById(userMessageId, gatewayConfigId) ?: entity
+            }
+            if (!stillCurrent()) {
+                discarded()
+                return@launchConnectionScoped
+            }
+            val remoteId = entity.remoteMessageId
+            if (remoteId == null) {
+                keepEditing("This message is still syncing with Hermes. Try again in a moment.")
+                return@launchConnectionScoped
+            }
+            val clientRequestId = "rw_${java.util.UUID.randomUUID()}"
+            val response = try {
+                streamProcessor.rewindHermesSession(sessionId, remoteId, clientRequestId)
+            } catch (error: com.universal.messenger.network.HermesRewindException) {
+                if (!stillCurrent()) {
+                    discarded()
+                    return@launchConnectionScoped
+                }
+                when (error) {
+                    is com.universal.messenger.network.HermesRewindException.Busy ->
+                        keepEditing("Hermes is still working on a reply. Stop it or wait, then try again.")
+                    is com.universal.messenger.network.HermesRewindException.Diverged,
+                    is com.universal.messenger.network.HermesRewindException.NothingToUndo -> {
+                        runCatching { syncActiveHermesHistory(gatewayConfigId, agentId, sessionId) }
+                        _uiState.update {
+                            it.copy(
+                                editingMessage = null,
+                                isLoading = false,
+                                error = "This conversation changed on another device. Review the latest messages."
+                            )
+                        }
+                        text?.let { updateComposerDraft(agentId, sessionId, it) }
+                    }
+                    is com.universal.messenger.network.HermesRewindException.Unsupported -> {
+                        _uiState.update {
+                            it.copy(
+                                editingMessage = it.editingMessage?.copy(
+                                    mode = MessageEditMode.CopyToComposer,
+                                    isSubmitting = false
+                                ),
+                                isLoading = false,
+                                error = "This agent can't replace messages. Send it as a new message instead."
+                            )
+                        }
+                        text?.let { updateComposerDraft(agentId, sessionId, it) }
+                    }
+                    is com.universal.messenger.network.HermesRewindException.Unavailable ->
+                        keepEditing("Couldn't reach Hermes. Nothing was changed.")
+                }
+                return@launchConnectionScoped
+            }
+            if (!stillCurrent()) {
+                discarded()
+                return@launchConnectionScoped
+            }
+            chatDao.truncateConversationFrom(gatewayConfigId, agentId, sessionId, entity.timestamp, entity.id)
+            val prompt = text ?: response.prefill.ifBlank { entity.textContent.orEmpty() }
+            touchSession(gatewayConfigId, agentId, sessionId, prompt, System.currentTimeMillis())
+            _uiState.update { it.copy(editingMessage = null, isLoading = false, error = null) }
+            if (!startAgentTask(prompt = prompt, targetAgentId = agentId, targetSessionId = sessionId)) {
+                updateComposerDraft(agentId, sessionId, prompt)
+                _uiState.update {
+                    it.copy(error = "Hermes removed your last message. Your text is in the composer. Send it when ready.")
+                }
+            }
+        }
+    }
+
     private fun executeSlashCommand(
         rawText: String,
         command: InputCommandChip,
@@ -3790,6 +4041,18 @@ class ChatViewModel(
                             }
                             startAgentTask(message)
                         }
+                    }
+                    "prefill" -> {
+                        // T3-F2: Hermes /undo moved the last user turn back: fill the composer, never auto-send.
+                        val prefill = result.prompt ?: result.message ?: ""
+                        if (prefill.isNotBlank()) updateComposerDraft(currentAgentId, currentSessionId, prefill)
+                        persistInlineCommandResult(
+                            gatewayConfigId,
+                            currentAgentId,
+                            currentSessionId,
+                            result.text ?: "Hermes moved your last message back to the composer."
+                        )
+                        runCatching { syncActiveHermesHistory(gatewayConfigId, currentAgentId, currentSessionId) }
                     }
                     "session_changed" -> {
                         val remote = result.session
@@ -3958,6 +4221,8 @@ class ChatViewModel(
         var offset = 0
         var pageCount = 0
         var observedMessages = 0
+        var complete = false
+        val remoteIds = mutableSetOf<String>()
         while (pageCount++ < MAX_REMOTE_HISTORY_PAGES) {
             val page = streamProcessor.getHermesSessionMessages(
                 sessionId = session.sessionId,
@@ -3976,11 +4241,24 @@ class ChatViewModel(
                 )
             }
             entities.forEach { entity -> reconcileRemoteMessage(entity) }
+            page.messages.forEach { message -> message.id.trim().takeIf { it.isNotEmpty() }?.let(remoteIds::add) }
             observedMessages += page.messages.size
-            if (!page.hasMore) break
+            if (!page.hasMore) {
+                complete = true
+                break
+            }
             val next = page.nextOffset ?: (offset + page.messages.size)
             if (next <= offset) throw IllegalStateException("Hermes history pagination did not advance.")
             offset = next
+        }
+        if (complete && remoteIds.isNotEmpty()) {
+            // T3-F2: Hermes is authoritative. Linked rows that no longer exist remotely (rewind, /undo on
+            // another surface, process death between rewind and local truncate) are removed. Unlinked rows
+            // (local notices, failed/queued sends, command echoes) are never pruned.
+            val stale = chatDao.getLinkedRemoteIds(gatewayConfigId, session.agentId, session.sessionId)
+                .filter { it.remoteMessageId !in remoteIds }
+                .map { it.id }
+            if (stale.isNotEmpty()) chatDao.deleteMessagesByIds(gatewayConfigId, stale)
         }
         chatDao.markSessionRemoteSynced(
             gatewayConfigId = gatewayConfigId,
@@ -3988,6 +4266,25 @@ class ChatViewModel(
             sessionId = session.sessionId,
             remoteSyncedAt = System.currentTimeMillis(),
             messageCount = maxOf(session.messageCount, observedMessages)
+        )
+    }
+
+    /** Re-syncs the stored history of a native Hermes session already known locally. */
+    private suspend fun syncActiveHermesHistory(gatewayConfigId: String, agentId: String, sessionId: String) {
+        if (chatDao === NoOpChatDao) return
+        val local = chatDao.getSession(gatewayConfigId, agentId, sessionId)
+        if (local?.isRemote != true) return
+        syncHermesSessionHistory(
+            gatewayConfigId,
+            HermesSessionDto(
+                agentId = agentId,
+                sessionId = sessionId,
+                title = local.title,
+                messageCount = local.messageCount,
+                createdAt = kotlinx.serialization.json.JsonPrimitive(local.createdAt),
+                isRemote = true,
+                canDelete = local.canDelete
+            )
         )
     }
 

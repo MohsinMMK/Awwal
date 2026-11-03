@@ -30,7 +30,9 @@ data class AgentRuntimeCapabilities(
     val memory: Boolean = false,
     val sdui: Boolean = false,
     val attachments: AttachmentRuntimeCapabilities = AttachmentRuntimeCapabilities(),
-    val source: String = "manifest"
+    val source: String = "manifest",
+    /** T3-F2: the bridge supports `POST …/sessions/:id/rewind` (Hermes-native only; older gateways omit it). */
+    val rewind: Boolean = false
 ) {
     companion object {
         fun fromCapabilities(capabilities: List<String>, source: String = "legacy"): AgentRuntimeCapabilities {
@@ -58,7 +60,8 @@ data class AgentRuntimeCapabilities(
                     images = has("images") || has("vision"),
                     vision = has("vision")
                 ),
-                source = source
+                source = source,
+                rewind = false
             )
         }
 

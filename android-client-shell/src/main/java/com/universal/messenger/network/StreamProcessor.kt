@@ -106,6 +106,41 @@ data class SlashCommandResponse(
     val session: HermesSessionDto? = null
 )
 
+/** T3-F2: `POST /api/agents/hermes/sessions/:sessionId/rewind` request (gateway contract, one turn only). */
+@Serializable
+data class HermesRewindRequest(
+    // No default value: kotlinx.serialization omits defaults, and the contract requires `turns` on the wire.
+    val turns: Int,
+    val expectedLastUserMessageId: String,
+    val clientRequestId: String
+)
+
+/** T3-F2: rewind result; errors carry `success:false`, a user-safe `error` and a machine `code`. */
+@Serializable
+data class HermesRewindResponse(
+    val success: Boolean,
+    val sessionId: String = "",
+    val rewoundTurns: Int = 0,
+    val prefill: String = "",
+    val notice: String = "",
+    val error: String? = null,
+    val code: String? = null
+)
+
+/** T3-F2: rewind failures mapped from the gateway `code` (or HTTP status when the body is unreadable). */
+sealed class HermesRewindException(message: String) : Exception(message) {
+    /** 409 SESSION_BUSY: a run is still active for the session. */
+    class Busy(m: String) : HermesRewindException(m)
+    /** 409 TRANSCRIPT_DIVERGED: the last user message is no longer the one the phone saw. */
+    class Diverged(m: String) : HermesRewindException(m)
+    /** 409 NOTHING_TO_UNDO: Hermes has no user turn to rewind. */
+    class NothingToUndo(m: String) : HermesRewindException(m)
+    /** 501 REWIND_UNSUPPORTED: the agent bridge cannot rewind (OpenClaw, mock). */
+    class Unsupported(m: String) : HermesRewindException(m)
+    /** 400/404/502/503/transport: nothing is known to have changed. */
+    class Unavailable(m: String) : HermesRewindException(m)
+}
+
 @Serializable
 data class HermesSessionDto(
     val agentId: String = "hermes",
@@ -484,6 +519,63 @@ class StreamProcessor(
             client.post("$baseUrl/hermes/sessions/${sessionId.encodeURLPathPart()}/activate")
                 .body<HermesSessionResponse>().session
         }
+
+    /**
+     * T3-F2: rewinds the last user turn of a native Hermes session (Hermes `/undo`, disk-consistent).
+     * Retrying another candidate URL is safe because the gateway deduplicates by [clientRequestId];
+     * HTTP error responses are mapped, not retried.
+     */
+    suspend fun rewindHermesSession(
+        sessionId: String,
+        expectedLastUserMessageId: String,
+        clientRequestId: String
+    ): HermesRewindResponse {
+        val outcome = try {
+            retryGatewayUrls({ candidateGatewayUrls(agentsUrl) }) { baseUrl ->
+                val response = try {
+                    client.post("$baseUrl/hermes/sessions/${sessionId.encodeURLPathPart()}/rewind") {
+                        contentType(ContentType.Application.Json)
+                        setBody(
+                            HermesRewindRequest(
+                                turns = 1,
+                                expectedLastUserMessageId = expectedLastUserMessageId,
+                                clientRequestId = clientRequestId
+                            )
+                        )
+                    }
+                } catch (error: io.ktor.client.plugins.ResponseException) {
+                    error.response
+                }
+                val parsed = runCatching { response.body<HermesRewindResponse>() }.getOrNull()
+                if (response.status.value in 200..299 && parsed?.success == true) {
+                    Result.success(parsed)
+                } else {
+                    Result.failure(rewindFailure(response.status.value, parsed))
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            throw HermesRewindException.Unavailable(error.message ?: "Gateway unavailable")
+        }
+        return outcome.getOrThrow()
+    }
+
+    private fun rewindFailure(status: Int, body: HermesRewindResponse?): HermesRewindException {
+        val message = body?.error?.takeIf { it.isNotBlank() } ?: "Rewind failed with HTTP $status"
+        return when (body?.code) {
+            "SESSION_BUSY" -> HermesRewindException.Busy(message)
+            "TRANSCRIPT_DIVERGED" -> HermesRewindException.Diverged(message)
+            "NOTHING_TO_UNDO" -> HermesRewindException.NothingToUndo(message)
+            "REWIND_UNSUPPORTED" -> HermesRewindException.Unsupported(message)
+            null -> if (status == 501) {
+                HermesRewindException.Unsupported(message)
+            } else {
+                HermesRewindException.Unavailable(message)
+            }
+            else -> HermesRewindException.Unavailable(message)
+        }
+    }
 
     suspend fun getHermesSessionMessages(
         sessionId: String,

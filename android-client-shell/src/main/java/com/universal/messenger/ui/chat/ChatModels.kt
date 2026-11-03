@@ -18,7 +18,14 @@ data class ChatMessageUi(
     val showAuthorLabel: Boolean = true,
     val deliveryStatus: String = "sent",
     val retryCount: Int = 0,
-    val messageId: Int = 0
+    /** Room row id; set for user and (since T3-F2) agent bubbles. */
+    val messageId: Int = 0,
+    /** T3-F2: offer "Edit" (or "Edit as new message") on the last user bubble. */
+    val canEdit: Boolean = false,
+    /** T3-F2: the edit copies the text into the composer instead of rewinding (non-native agents). */
+    val editAsNewMessage: Boolean = false,
+    /** T3-F2: offer "Regenerate response" on the newest agent bubble of the last turn. */
+    val canRegenerate: Boolean = false
 )
 
 sealed interface ChatTimelineItem {

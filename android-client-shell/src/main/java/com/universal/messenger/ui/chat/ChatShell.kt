@@ -46,6 +46,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.activity.compose.BackHandler
+import com.universal.messenger.viewmodel.MessageEditMode
+import com.universal.messenger.viewmodel.MessageEditSession
 import com.universal.messenger.R
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.CommandCompletionUi
@@ -124,7 +127,11 @@ fun ChatShell(
     speakingMessageId: String? = null,
     onStopReading: (() -> Unit)? = null,
     acceptsRichContent: Boolean = false,
-    onRichContentAttachment: (InputAttachment) -> Unit = {}
+    onRichContentAttachment: (InputAttachment) -> Unit = {},
+    editingMessage: MessageEditSession? = null,
+    onCancelEdit: () -> Unit = {},
+    onEditMessage: ((Int) -> Unit)? = null,
+    onRegenerate: ((Int) -> Unit)? = null
 ) {
     val tokens = LocalAwwalTokens.current
     val inputStreaming = isStreaming || streamingState.isActive()
@@ -149,6 +156,7 @@ fun ChatShell(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val linkOpenFailedText = stringResource(R.string.chat_link_open_failed)
+    val retryingText = stringResource(R.string.chat_retrying_message)
     fun showChatFeedback(message: String) {
         coroutineScope.launch { snackbarHostState.showSnackbar(message) }
     }
@@ -242,6 +250,9 @@ fun ChatShell(
             }
     }
 
+    // T3-F2: Back cancels edit mode before Chat pops (registered after other chat handlers, so it wins).
+    BackHandler(enabled = editingMessage != null && !editingMessage.isSubmitting) { onCancelEdit() }
+
     val currentOnUserInteraction by rememberUpdatedState(onUserInteraction)
     Box(
         modifier = modifier
@@ -271,6 +282,9 @@ fun ChatShell(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // Bottom bar order (agreed with T3): edit banner → voice status → composer.
+                    editingMessage?.let { editing ->
+                        EditMessageBanner(editing = editing, onCancel = onCancelEdit)
+                    }
                     voiceStatus?.invoke()
                     ChatInputAnchor(
                         placeholder = inputPlaceholder,
@@ -281,12 +295,15 @@ fun ChatShell(
                         onPickDocument = onPickDocument,
                         canPickPhoto = canPickPhoto,
                         canPickDocument = canPickDocument,
-                        composerEnabled = composerEnabled,
+                        composerEnabled = composerEnabled && editingMessage?.isSubmitting != true,
                         draftKey = draftKey,
                         text = composerText,
                         onTextChange = onComposerTextChange,
                         onRemoveAttachment = onRemoveAttachment,
-                        onSendClick = onSend,
+                        onSendClick = { text, sent, command ->
+                            if (editingMessage?.mode == MessageEditMode.LocalUndelivered) showChatFeedback(retryingText)
+                            onSend(text, sent, command)
+                        },
                         onStopClick = onStopStreaming,
                         voiceInput = voiceInput,
                         onMicClick = onMicClick,
@@ -334,7 +351,7 @@ fun ChatShell(
                         onRetryMessage = onRetryMessage?.let { retry ->
                             { messageId: Int ->
                                 retry(messageId)
-                                showChatFeedback("Retrying message")
+                                showChatFeedback(retryingText)
                             }
                         },
                         onRetryRun = onRetryRun,
@@ -346,6 +363,8 @@ fun ChatShell(
                         onStopReading = onStopReading,
                         assistantDisplayName = activeAgentName,
                         onLinkOpenFailed = { showChatFeedback(linkOpenFailedText) },
+                        onEditMessage = onEditMessage,
+                        onRegenerate = onRegenerate,
                         timelineItem = timelineItem
                     )
                     AnimatedVisibility(

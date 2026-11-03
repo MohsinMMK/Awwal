@@ -481,6 +481,71 @@ interface ChatDao {
         deleteSession(gatewayConfigId, agentId, sessionId)
     }
 
+    /**
+     * T3-F2: edit a failed/queued user row in place. `newClientRequestId` must be fresh when the text
+     * changed (a retained gateway run is bound to its original payload); unchanged text keeps the old id.
+     */
+    @Query(
+        "UPDATE chat_messages SET textContent = :text, clientRequestId = :newClientRequestId, deliveryUpdatedAt = :now " +
+            "WHERE id = :messageId AND gatewayConfigId = :gatewayConfigId AND senderType = 'USER' " +
+            "AND deliveryStatus IN ('failed','queued')"
+    )
+    suspend fun updateUndeliveredMessageText(
+        messageId: Int,
+        gatewayConfigId: String,
+        text: String,
+        newClientRequestId: String,
+        now: Long
+    ): Int
+
+    /** T3-F2: removes the rewound turn; ordering matches `getMessages … ORDER BY timestamp` with an id tiebreak. */
+    @Query(
+        "DELETE FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId " +
+            "AND sessionId = :sessionId AND (timestamp > :fromTs OR (timestamp = :fromTs AND id >= :fromId))"
+    )
+    suspend fun deleteMessagesFrom(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        fromTs: Long,
+        fromId: Int
+    ): Int
+
+    @Query(
+        "DELETE FROM thoughts WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId " +
+            "AND sessionId = :sessionId AND timestamp >= :fromTs"
+    )
+    suspend fun deleteThoughtsFrom(gatewayConfigId: String, agentId: String, sessionId: String, fromTs: Long): Int
+
+    @Query(
+        "DELETE FROM agent_runs WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId " +
+            "AND sessionId = :sessionId AND startedAt >= :fromTs"
+    )
+    suspend fun deleteAgentRunsFrom(gatewayConfigId: String, agentId: String, sessionId: String, fromTs: Long): Int
+
+    @Transaction
+    suspend fun truncateConversationFrom(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        fromTs: Long,
+        fromId: Int
+    ) {
+        deleteAgentRunsFrom(gatewayConfigId, agentId, sessionId, fromTs)
+        deleteThoughtsFrom(gatewayConfigId, agentId, sessionId, fromTs)
+        deleteMessagesFrom(gatewayConfigId, agentId, sessionId, fromTs, fromId)
+    }
+
+    /** T3-F2: local rows linked to Hermes message ids, for authoritative history pruning. */
+    @Query(
+        "SELECT id, remoteMessageId FROM chat_messages WHERE gatewayConfigId = :gatewayConfigId " +
+            "AND agentId = :agentId AND sessionId = :sessionId AND remoteMessageId IS NOT NULL"
+    )
+    suspend fun getLinkedRemoteIds(gatewayConfigId: String, agentId: String, sessionId: String): List<LinkedRemoteId>
+
+    @Query("DELETE FROM chat_messages WHERE id IN (:ids) AND gatewayConfigId = :gatewayConfigId")
+    suspend fun deleteMessagesByIds(gatewayConfigId: String, ids: List<Int>): Int
+
     @Query("UPDATE agent_sessions SET title = :title WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId")
     suspend fun renameSession(gatewayConfigId: String, agentId: String, sessionId: String, title: String)
 
@@ -737,3 +802,6 @@ interface ChatDao {
         return true
     }
 }
+
+/** T3-F2 projection of a local row and its Hermes message id. */
+data class LinkedRemoteId(val id: Int, val remoteMessageId: String)

@@ -1606,6 +1606,89 @@ internal open class FakeChatDao(
 
     fun messagesSnapshot(): List<ChatMessageEntity> = messages.value
 
+    fun thoughtsSnapshot(): List<ThoughtEntity> = thoughts.value
+
+    fun runsSnapshot(): List<AgentRunEntity> = runs.value
+
+    override suspend fun updateUndeliveredMessageText(
+        messageId: Int,
+        gatewayConfigId: String,
+        text: String,
+        newClientRequestId: String,
+        now: Long
+    ): Int {
+        var updated = 0
+        messages.update { current ->
+            current.map {
+                if (
+                    it.id == messageId && it.gatewayConfigId == gatewayConfigId && it.senderType == "USER" &&
+                    it.deliveryStatus in setOf("failed", "queued")
+                ) {
+                    updated++
+                    it.copy(textContent = text, clientRequestId = newClientRequestId, deliveryUpdatedAt = now)
+                } else {
+                    it
+                }
+            }
+        }
+        return updated
+    }
+
+    override suspend fun deleteMessagesFrom(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        fromTs: Long,
+        fromId: Int
+    ): Int {
+        val doomed = messages.value.filter {
+            it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId &&
+                (it.timestamp > fromTs || (it.timestamp == fromTs && it.id >= fromId))
+        }.map { it.id }.toSet()
+        messages.update { current -> current.filterNot { it.gatewayConfigId == gatewayConfigId && it.id in doomed } }
+        runs.update { current -> current.filterNot { it.gatewayConfigId == gatewayConfigId && it.messageId in doomed } }
+        return doomed.size
+    }
+
+    override suspend fun deleteThoughtsFrom(gatewayConfigId: String, agentId: String, sessionId: String, fromTs: Long): Int {
+        val before = thoughts.value.size
+        thoughts.update { current ->
+            current.filterNot {
+                it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId &&
+                    it.timestamp >= fromTs
+            }
+        }
+        return before - thoughts.value.size
+    }
+
+    override suspend fun deleteAgentRunsFrom(gatewayConfigId: String, agentId: String, sessionId: String, fromTs: Long): Int {
+        val before = runs.value.size
+        runs.update { current ->
+            current.filterNot {
+                it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId &&
+                    it.startedAt >= fromTs
+            }
+        }
+        return before - runs.value.size
+    }
+
+    override suspend fun getLinkedRemoteIds(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String
+    ): List<com.universal.messenger.db.LinkedRemoteId> = messages.value
+        .filter {
+            it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId &&
+                it.remoteMessageId != null
+        }
+        .map { com.universal.messenger.db.LinkedRemoteId(it.id, requireNotNull(it.remoteMessageId)) }
+
+    override suspend fun deleteMessagesByIds(gatewayConfigId: String, ids: List<Int>): Int {
+        val before = messages.value.size
+        messages.update { current -> current.filterNot { it.gatewayConfigId == gatewayConfigId && it.id in ids } }
+        return before - messages.value.size
+    }
+
     companion object {
         private val sessionComparator =
             compareByDescending<AgentSessionEntity> { it.lastActivityAt }
@@ -1711,7 +1794,8 @@ private fun ChatMessageEntity(
     deliveryStatus: String = "sent",
     retryCount: Int = 0,
     clientRequestId: String = "",
-    deliveryUpdatedAt: Long = timestamp
+    deliveryUpdatedAt: Long = timestamp,
+    remoteMessageId: String? = null
 ): ChatMessageEntity = com.universal.messenger.db.ChatMessageEntity(
     id = id,
     gatewayConfigId = TEST_GATEWAY_CONFIG_ID,
@@ -1725,7 +1809,8 @@ private fun ChatMessageEntity(
     deliveryStatus = deliveryStatus,
     retryCount = retryCount,
     clientRequestId = clientRequestId,
-    deliveryUpdatedAt = deliveryUpdatedAt
+    deliveryUpdatedAt = deliveryUpdatedAt,
+    remoteMessageId = remoteMessageId
 )
 
 private fun ThoughtEntity(

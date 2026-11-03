@@ -10,6 +10,23 @@ import com.universal.messenger.screenshots.ScreenshotSupport.saveScreenshot
 import com.universal.messenger.ui.chat.ChatMessageAuthor
 import com.universal.messenger.ui.chat.ChatMessageUi
 import com.universal.messenger.ui.chat.ChatShell
+import com.universal.messenger.ui.chat.ChatIntegrationRoute
+import com.universal.messenger.ui.chat.ChatTestTags
+import com.universal.messenger.ui.chat.rewindableChatState
+import com.universal.messenger.screenshots.ScreenshotSupport.saveNodeScreenshot
+import com.universal.messenger.viewmodel.MessageEditMode
+import com.universal.messenger.viewmodel.MessageEditSession
+import com.universal.messenger.viewmodel.conversationDraftKey
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import org.junit.Rule
 import org.junit.Test
@@ -66,6 +83,58 @@ class ChatTimelineFeaturesScreenshotTest {
             messages = markdownMessages,
             listState = rememberLazyListState()
         )
+    }
+
+    @Composable
+    private fun EditableChat(editing: MessageEditSession? = null) {
+        ChatIntegrationRoute(
+            uiState = rewindableChatState().copy(
+                editingMessage = editing,
+                composerDrafts = if (editing != null) {
+                    mapOf(conversationDraftKey("hermes", "s1") to editing.originalText)
+                } else {
+                    emptyMap()
+                }
+            ),
+            onIntent = {}
+        )
+    }
+
+    @Test fun editBannerLight() {
+        show(dark = false) {
+            EditableChat(MessageEditSession(3, "Summarise the rewind contract", MessageEditMode.Rewind, previousDraft = ""))
+        }
+        rule.onNodeWithTag(ChatTestTags.EditBanner).assertExists()
+        rule.saveScreenshot("chat-edit-banner-light")
+    }
+
+    @Test fun editBannerSubmittingDark() {
+        show(dark = true) {
+            EditableChat(
+                MessageEditSession(3, "Summarise the rewind contract", MessageEditMode.Rewind, "", isSubmitting = true)
+            )
+        }
+        rule.saveScreenshot("chat-edit-banner-submitting-dark")
+    }
+
+    @Test fun regenerateDialogDark() {
+        show(dark = true) { EditableChat() }
+        var node: SemanticsNode? = rule.onNodeWithText("Rewind removes your", substring = true, useUnmergedTree = true)
+            .fetchSemanticsNode()
+        while (node != null && node.config.getOrNull(SemanticsActions.CustomActions) == null) node = node.parent
+        rule.runOnIdle { node!!.config[SemanticsActions.CustomActions].first { it.label == "Regenerate response" }.action() }
+        rule.onNode(isDialog()).assertExists()
+        // Dialogs are separate windows: capture the dialog itself (best effort), then the main window.
+        runCatching { rule.saveNodeScreenshot("chat-regenerate-dialog-dark", rule.onNode(isDialog())) }
+        rule.saveScreenshot("chat-regenerate-dialog-dark-window")
+    }
+
+    @Test fun messageMenuLight() {
+        show(dark = false) { EditableChat() }
+        rule.onAllNodesWithText("You")[1].performTouchInput { longClick() }
+        rule.onNodeWithText("Edit").assertExists()
+        runCatching { rule.saveNodeScreenshot("chat-message-menu-light", rule.onNode(isPopup())) }
+        rule.saveScreenshot("chat-message-menu-light-window")
     }
 
     @Test fun markdownLight() {
