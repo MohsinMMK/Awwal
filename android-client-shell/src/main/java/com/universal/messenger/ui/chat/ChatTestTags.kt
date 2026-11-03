@@ -16,4 +16,12 @@ object ChatTestTags {
     const val EditBanner = "chat_edit_banner"
     const val RegenerateDialog = "chat_regenerate_dialog"
     const val ReplaceDialog = "chat_replace_dialog"
+    const val SearchAction = "chat_search_action"
+    const val SearchBar = "chat_search_bar"
+    const val SearchResults = "chat_search_results"
+    const val SearchMatchCount = "chat_search_match_count"
+    const val SearchPrevious = "chat_search_previous"
+    const val SearchNext = "chat_search_next"
+    const val SearchDocked = "chat_search_docked"
+    const val SearchFullScreen = "chat_search_full_screen"
 }

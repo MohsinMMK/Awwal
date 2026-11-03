@@ -27,6 +27,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import com.universal.messenger.R
 import com.universal.messenger.ui.theme.LightBackground
 import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.themedAgentVisualIdentityFor
@@ -54,7 +57,8 @@ fun ChatHeader(
     agentSubtitle: String = "Connected agent",
     onBackClick: () -> Unit = {},
     onAgentClick: () -> Unit = {},
-    onOverflowClick: () -> Unit = {}
+    onOverflowClick: () -> Unit = {},
+    onSearchClick: (() -> Unit)? = null
 ) {
     val identity = themedAgentVisualIdentityFor(activeAgentName.lowercase(), activeAgentName)
     val hapticView = LocalView.current
@@ -132,6 +136,20 @@ fun ChatHeader(
             }
         },
         actions = {
+            onSearchClick?.let { openSearch ->
+                val searchLabel = stringResource(R.string.search_action)
+                AwwalTooltip(label = searchLabel) {
+                    IconButton(
+                        onClick = {
+                            hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            openSearch()
+                        },
+                        modifier = Modifier.testTag(ChatTestTags.SearchAction)
+                    ) {
+                        Icon(imageVector = AwwalIcons.Search, contentDescription = searchLabel)
+                    }
+                }
+            }
             AwwalTooltip(label = "Chat options") {
                 IconButton(
                     onClick = {

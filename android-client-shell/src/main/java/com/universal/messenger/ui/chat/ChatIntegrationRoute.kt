@@ -439,6 +439,8 @@ fun ChatIntegrationRoute(
             if (localAttachments.none { it.id == attachment.id }) localAttachments.add(attachment)
         },
         editingMessage = uiState.editingMessage,
+        searchEnabled = shellState.messages.isNotEmpty() && shellState.noAgentSelectedState == null,
+        searchCoversPartialHistory = (activeSession?.messageCount ?: 0) > shellState.messages.size,
         onCancelEdit = { onIntent(ChatIntent.CancelEditMessage) },
         onEditMessage = { messageId -> onIntent(ChatIntent.BeginEditMessage(messageId)) },
         onRegenerate = { messageId -> pendingRegenerateId = messageId },

@@ -66,6 +66,7 @@ fun ChatTimeline(
     onLinkOpenFailed: () -> Unit = {},
     onEditMessage: ((Int) -> Unit)? = null,
     onRegenerate: ((Int) -> Unit)? = null,
+    searchHighlights: Map<String, BlockHighlights> = emptyMap(),
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
     val tokens = LocalAwwalTokens.current
@@ -158,7 +159,8 @@ fun ChatTimeline(
                                 onStopReading = onStopReading,
                                 onLinkOpenFailed = onLinkOpenFailed,
                                 onEditMessage = onEditMessage,
-                                onRegenerate = onRegenerate
+                                onRegenerate = onRegenerate,
+                                highlights = searchHighlights[item.message.id]
                             )
                             is ChatTimelineItem.CommandEvent -> CommandEventRow(text = item.text)
                             is ChatTimelineItem.RunActivity -> RunActivityRow(

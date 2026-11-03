@@ -61,10 +61,26 @@ import com.universal.messenger.model.isActive
 import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.voice.VoiceInputUiState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.withContext
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.SearchBarValue
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.rememberContainedSearchBarState
+import androidx.compose.material3.rememberSearchBarWithGapState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalLocale
+import androidx.window.core.layout.WindowSizeClass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+
+/** Search recomputes after typing settles, so results and live-region announcements never run per keystroke. */
+private const val SEARCH_DEBOUNCE_MILLIS = 150L
 
 private data class TimelineLayoutSnapshot(
     val viewportHeight: Int,
@@ -131,7 +147,9 @@ fun ChatShell(
     editingMessage: MessageEditSession? = null,
     onCancelEdit: () -> Unit = {},
     onEditMessage: ((Int) -> Unit)? = null,
-    onRegenerate: ((Int) -> Unit)? = null
+    onRegenerate: ((Int) -> Unit)? = null,
+    searchEnabled: Boolean = false,
+    searchCoversPartialHistory: Boolean = false
 ) {
     val tokens = LocalAwwalTokens.current
     val inputStreaming = isStreaming || streamingState.isActive()
@@ -159,6 +177,26 @@ fun ChatShell(
     val retryingText = stringResource(R.string.chat_retrying_message)
     fun showChatFeedback(message: String) {
         coroutineScope.launch { snackbarHostState.showSnackbar(message) }
+    }
+
+    // T3-F3: ephemeral search state, reset when the agent/session (draftKey) changes.
+    var searchActive by rememberSaveable(draftKey) { mutableStateOf(false) }
+    val searchFieldState = rememberSaveable(draftKey, saver = TextFieldState.Saver) { TextFieldState() }
+    val useDockedSearch = currentWindowAdaptiveInfoV2().windowSizeClass
+        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    // A window-class change swaps the state type, so the bar collapses; the query and match key persist.
+    val searchBarState = if (useDockedSearch) rememberSearchBarWithGapState() else rememberContainedSearchBarState()
+    var searchResult by remember(draftKey) { mutableStateOf(ConversationSearchResult.Empty) }
+    var currentMatchIndex by remember(draftKey) { mutableIntStateOf(-1) }
+    var currentMatchKey by remember(draftKey) { mutableStateOf<SearchMatchKey?>(null) }
+    val historyItems = remember(timelineItems, runActivity) { timelineItems.withRunActivity(runActivity) }
+    val latestHistoryItems by rememberUpdatedState(historyItems)
+    val searchIndex = remember { ConversationSearchIndex() }
+    val searchLocale = LocalLocale.current.platformLocale
+    val youLabel = stringResource(R.string.search_author_you)
+    val assistantLabel = stringResource(R.string.search_author_assistant)
+    val searchHighlights = remember(searchActive, searchResult, currentMatchIndex) {
+        if (searchActive) searchResult.blockHighlights(searchResult.matches.getOrNull(currentMatchIndex)) else emptyMap()
     }
 
     suspend fun scrollToAbsoluteEnd(animated: Boolean) {
@@ -240,6 +278,7 @@ fun ChatShell(
                 delay(100)
                 if (
                     followLatest &&
+                    !searchActive &&
                     hasTimelineContent &&
                     !automaticScrollInProgress &&
                     !listState.isScrollInProgress &&
@@ -249,6 +288,55 @@ fun ChatShell(
                 }
             }
     }
+
+    @OptIn(FlowPreview::class)
+    LaunchedEffect(searchActive, searchFieldState) {
+        if (!searchActive) {
+            searchResult = ConversationSearchResult.Empty
+            currentMatchIndex = -1
+            currentMatchKey = null
+            return@LaunchedEffect
+        }
+        if (searchBarState.currentValue == SearchBarValue.Collapsed && searchFieldState.text.isEmpty()) {
+            searchBarState.animateToExpanded()
+        }
+        snapshotFlow { searchFieldState.text.toString() to latestHistoryItems }
+            .debounce(SEARCH_DEBOUNCE_MILLIS)
+            .collectLatest { (query, items) ->
+                val result = withContext(Dispatchers.Default) {
+                    searchConversation(
+                        items = items,
+                        query = query,
+                        locale = searchLocale,
+                        index = searchIndex,
+                        youLabel = youLabel,
+                        assistantLabel = activeAgentName.ifBlank { assistantLabel }
+                    )
+                }
+                val reconciled = reconcileCurrentMatch(currentMatchKey, result, currentMatchIndex)
+                searchResult = result
+                currentMatchIndex = reconciled
+                currentMatchKey = result.matches.getOrNull(reconciled)?.key
+            }
+    }
+
+    fun goToMatch(index: Int) {
+        val match = searchResult.matches.getOrNull(index) ?: return
+        currentMatchIndex = index
+        currentMatchKey = match.key
+        val lazyIndex = chatTimelineLazyIndex(historyItems, match.key.itemId, noAgentSelectedState != null) ?: return
+        followLatest = false
+        coroutineScope.launch { listState.animateScrollToItem(lazyIndex) }
+    }
+
+    fun closeSearch() {
+        searchFieldState.clearText()
+        searchActive = false
+        coroutineScope.launch { searchBarState.animateToCollapsed() }
+    }
+
+    // Back priority inside Chat (latest registration wins): edit mode, then collapsed search, then the route.
+    BackHandler(enabled = searchActive && searchBarState.currentValue == SearchBarValue.Collapsed) { closeSearch() }
 
     // T3-F2: Back cancels edit mode before Chat pops (registered after other chat handlers, so it wins).
     BackHandler(enabled = editingMessage != null && !editingMessage.isSubmitting) { onCancelEdit() }
@@ -267,14 +355,45 @@ fun ChatShell(
     ) {
         Scaffold(
             topBar = {
-                ChatHeader(
-                    activeAgentName = activeAgentName,
-                    isScrolled = isScrolled,
-                    agentSubtitle = activeAgentSubtitle,
-                    onBackClick = onBackClick,
-                    onAgentClick = onAgentClick,
-                    onOverflowClick = onOverflowClick
-                )
+                if (searchActive) {
+                    ChatSearchTopBar(
+                        textFieldState = searchFieldState,
+                        searchBarState = searchBarState,
+                        useDocked = useDockedSearch,
+                        result = searchResult,
+                        currentIndex = currentMatchIndex,
+                        partialHistory = searchCoversPartialHistory,
+                        onClose = ::closeSearch,
+                        onPrevious = {
+                            goToMatch(nextMatchIndex(currentMatchIndex, searchResult.matches.size, forward = false))
+                        },
+                        onNext = {
+                            goToMatch(nextMatchIndex(currentMatchIndex, searchResult.matches.size, forward = true))
+                        },
+                        onHitClick = { hit ->
+                            goToMatch(searchResult.matches.indexOfFirst { it.key.itemId == hit.itemId })
+                            coroutineScope.launch { searchBarState.animateToCollapsed() }
+                        },
+                        onSearch = {
+                            goToMatch(searchResult.matches.lastIndex)
+                            coroutineScope.launch { searchBarState.animateToCollapsed() }
+                        }
+                    )
+                } else {
+                    ChatHeader(
+                        activeAgentName = activeAgentName,
+                        isScrolled = isScrolled,
+                        agentSubtitle = activeAgentSubtitle,
+                        onBackClick = onBackClick,
+                        onAgentClick = onAgentClick,
+                        onOverflowClick = onOverflowClick,
+                        onSearchClick = if (searchEnabled) {
+                            { searchActive = true }
+                        } else {
+                            null
+                        }
+                    )
+                }
             },
             bottomBar = {
                 Column(
@@ -365,6 +484,7 @@ fun ChatShell(
                         onLinkOpenFailed = { showChatFeedback(linkOpenFailedText) },
                         onEditMessage = onEditMessage,
                         onRegenerate = onRegenerate,
+                        searchHighlights = searchHighlights,
                         timelineItem = timelineItem
                     )
                     AnimatedVisibility(

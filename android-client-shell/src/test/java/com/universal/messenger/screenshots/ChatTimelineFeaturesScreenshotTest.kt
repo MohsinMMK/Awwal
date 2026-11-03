@@ -21,6 +21,13 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -135,6 +142,74 @@ class ChatTimelineFeaturesScreenshotTest {
         rule.onNodeWithText("Edit").assertExists()
         runCatching { rule.saveNodeScreenshot("chat-message-menu-light", rule.onNode(isPopup())) }
         rule.saveScreenshot("chat-message-menu-light-window")
+    }
+
+    private val searchMessages = listOf(
+        ChatMessageUi("user-1", ChatMessageAuthor.User, "Is the gateway healthy?", "09:00", messageId = 1),
+        ChatMessageUi(
+            "agent-2", ChatMessageAuthor.Assistant,
+            "The **gateway** is healthy. Gateway RPC answered in 42 ms.\n\n- bridges: 2\n- uptime: 3 days",
+            "09:01", authorLabel = "Hermes", messageId = 2
+        ),
+        ChatMessageUi("user-3", ChatMessageAuthor.User, "And the database?", "09:02", messageId = 3),
+        ChatMessageUi("agent-4", ChatMessageAuthor.Assistant, "Database replicas are in sync.", "09:03", authorLabel = "Hermes", messageId = 4)
+    )
+
+    private fun searchFor(query: String) {
+        rule.onNodeWithTag(ChatTestTags.SearchAction).performClick()
+        rule.waitForIdle()
+        rule.onNode(isFocused() and hasSetTextAction()).performTextInput(query)
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(hasTestTag(ChatTestTags.SearchResults)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Composable
+    private fun SearchChat() {
+        ChatShell(
+            activeAgentName = "Hermes",
+            messages = searchMessages,
+            listState = rememberLazyListState(),
+            searchEnabled = true
+        )
+    }
+
+    private fun resultsScreenshot(name: String) {
+        // The expanded full-screen bar is a dialog window: capture it (best effort) plus the main window.
+        runCatching { rule.saveNodeScreenshot(name, rule.onNode(isDialog())) }
+        rule.saveScreenshot("$name-window")
+    }
+
+    @Test fun searchResultsLight() {
+        show(dark = false) { SearchChat() }
+        searchFor("gateway")
+        resultsScreenshot("chat-search-results-light")
+    }
+
+    @Test fun searchResultsDark() {
+        show(dark = true) { SearchChat() }
+        searchFor("gateway")
+        resultsScreenshot("chat-search-results-dark")
+    }
+
+    @Test fun searchFindLight() {
+        show(dark = false) { SearchChat() }
+        searchFor("gateway")
+        rule.onNode(hasText("Is the gateway healthy?") and hasClickAction()).performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        rule.onNodeWithTag(ChatTestTags.SearchNext).performClick()
+        rule.saveScreenshot("chat-search-find-light")
+    }
+
+    @Test fun searchFontScale2() {
+        show(dark = false, fontScale = 2f) { SearchChat() }
+        searchFor("gateway")
+        rule.onNode(hasText("Is the gateway healthy?") and hasClickAction()).performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        rule.saveScreenshot("chat-search-fontscale2")
     }
 
     @Test fun markdownLight() {

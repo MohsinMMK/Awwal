@@ -17,6 +17,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
+import com.universal.messenger.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -108,6 +110,14 @@ fun ChatBubble(
     val bubbleWidth = if (isUser) 0.82f else 1f
     val textLayoutPolicy = chatBubbleTextLayoutPolicy()
     val context = LocalContext.current
+    val isCurrentSearchMatch = highlights?.values?.any { ranges -> ranges.any { it.isCurrent } } == true
+    val baseState = if (message.isStreaming) "Streaming response" else deliveryFooter(message, isUser)
+    // T3-F3: the bubble holding the current search match says so first.
+    val bubbleState = if (isCurrentSearchMatch) {
+        stringResource(R.string.search_current_match_state, baseState)
+    } else {
+        baseState
+    }
 
     MessageContextMenuHost(
         message = message,
@@ -150,13 +160,7 @@ fun ChatBubble(
                 color = if (isUser) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                 shape = bubbleShape(isUser),
                 modifier = Modifier
-                    .semantics {
-                        stateDescription = if (message.isStreaming) {
-                            "Streaming response"
-                        } else {
-                            deliveryFooter(message, isUser)
-                        }
-                    }
+                    .semantics { stateDescription = bubbleState }
             ) {
                 SelectionContainer {
                     MessageTextBody(
