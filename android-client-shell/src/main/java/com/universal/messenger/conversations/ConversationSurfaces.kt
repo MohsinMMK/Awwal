@@ -12,7 +12,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -56,8 +64,10 @@ class ConversationSurfaces(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     replySenderFactory: (ChatDao, ActiveGatewayResolver) -> ConversationReplySender = { dao, gatewayResolver ->
         ConversationReplySender.create(context, dao, gatewayResolver)
-    }
+    },
+    val shortcuts: ConversationShortcutPublisher = ConversationShortcutPublisher(context)
 ) : ConversationSurfaceEvents {
+    private val syncStarted = AtomicBoolean(false)
     val dao: ChatDao by lazy(daoProvider)
 
     val replySender: ConversationReplySender by lazy { replySenderFactory(dao, resolver) }
@@ -70,6 +80,8 @@ class ConversationSurfaces(
         timestampMillis: Long
     ) {
         launchSafely {
+            // Push RECEIVE usage first so the notification's setShortcutId resolves (T4-F2).
+            shortcuts.pushUsage(key, agentName, conversationTitle, outgoing = false)
             postConversationNow(
                 key = key,
                 agentName = agentName,
@@ -90,6 +102,7 @@ class ConversationSurfaces(
         timestampMillis: Long
     ) {
         launchSafely {
+            shortcuts.pushUsage(key, agentName, conversationTitle, outgoing = false)
             postConversationNow(
                 key = key,
                 agentName = agentName,
@@ -102,7 +115,10 @@ class ConversationSurfaces(
     }
 
     override fun onUserMessageSent(key: ConversationKey, agentName: String, conversationTitle: String) {
-        launchSafely { refreshNow() }
+        launchSafely {
+            shortcuts.pushUsage(key, agentName, conversationTitle, outgoing = true)
+            refreshNow()
+        }
     }
 
     override fun onConversationRead(key: ConversationKey) {
@@ -112,11 +128,14 @@ class ConversationSurfaces(
         }
     }
 
-    override fun onConversationOpened(key: ConversationKey) = Unit
+    override fun onConversationOpened(key: ConversationKey) {
+        launchSafely { shortcuts.reportUsed(key) }
+    }
 
     override fun onConversationDeleted(key: ConversationKey) {
         launchSafely {
             notifications.cancelConversation(key)
+            shortcuts.remove(key)
             refreshNow()
         }
     }
@@ -132,8 +151,35 @@ class ConversationSurfaces(
         launchSafely { refreshNow() }
     }
 
-    /** One-shot refresh of the widget and the dynamic shortcut set (filled in by T4-F2/F3). */
-    internal suspend fun refreshNow() = Unit
+    /** One-shot refresh of the dynamic shortcut set for the active gateway. */
+    internal suspend fun refreshNow() {
+        val active = resolver.current() ?: return
+        shortcuts.publishRecent(active.configId, dao.getInboxSummaries(active.configId).first())
+    }
+
+    /**
+     * Idempotent; called from `MainActivity.onCreate`. Re-publishes the recent shortcut set on
+     * launch (dynamic shortcuts are not preserved across restore) and whenever the active
+     * gateway's inbox changes, debounced by 1 s.
+     */
+    @OptIn(FlowPreview::class)
+    fun ensureSyncStarted() {
+        if (!syncStarted.compareAndSet(false, true)) return
+        scope.launch {
+            resolver.observe()
+                .flatMapLatest { active ->
+                    if (active == null) {
+                        flowOf(null)
+                    } else {
+                        dao.getInboxSummaries(active.configId).map { active.configId to it }
+                    }
+                }
+                .debounce(SYNC_DEBOUNCE_MILLIS)
+                .distinctUntilChanged()
+                .catch { error -> Log.w(TAG, "Surface sync stopped: ${error.javaClass.simpleName}") }
+                .collect { inbox -> inbox?.let { (configId, summaries) -> shortcuts.publishRecent(configId, summaries) } }
+        }
+    }
 
     /** Agent display name and conversation title from Room, for background callers (worker, receiver). */
     suspend fun labels(key: ConversationKey): Pair<String, String> {
@@ -207,5 +253,6 @@ class ConversationSurfaces(
     companion object {
         private const val TAG = "ConversationSurfaces"
         private const val RECENT_MESSAGES = 8
+        internal const val SYNC_DEBOUNCE_MILLIS = 1_000L
     }
 }

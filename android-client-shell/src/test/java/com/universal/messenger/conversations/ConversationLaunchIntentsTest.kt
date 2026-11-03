@@ -74,6 +74,22 @@ class ConversationLaunchIntentsTest {
     }
 
     @Test
+    fun directShareShortcutIdResolvesToAShareTarget() {
+        val share = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "hello")
+            .putExtra(androidx.core.content.pm.ShortcutManagerCompat.EXTRA_SHORTCUT_ID, key.shortcutId)
+        val resolved = ConversationLaunchIntents.parse(context, share) { id -> key.takeIf { id == key.shortcutId } }
+        assertEquals(ConversationLaunchRequest.OpenConversation(key, LaunchSource.SHARE_TARGET), resolved)
+        // Unknown ids and plain shares keep the existing share flow.
+        assertNull(ConversationLaunchIntents.parse(context, share) { null })
+        assertNull(ConversationLaunchIntents.parse(context, Intent(Intent.ACTION_SEND).setType("text/plain")) { key })
+        // Through the real ShortcutManagerCompat lookup.
+        ConversationShortcutPublisher(context).pushUsage(key, "Hermes", "Deploy", outgoing = false)
+        assertEquals(resolved, ConversationLaunchIntents.parse(context, share))
+    }
+
+    @Test
     fun twoConversationsAreNotFilterEqual() {
         val first = ConversationLaunchIntents.openConversation(context, key, LaunchSource.WIDGET)
         val second = ConversationLaunchIntents.openConversation(

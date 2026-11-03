@@ -27,7 +27,9 @@ sealed interface ChatIntent {
     data class DeleteMessage(val messageId: Int) : Stream
     data class ApplySharedContent(
         val text: String = "",
-        val attachment: InputAttachment? = null
+        val attachment: InputAttachment? = null,
+        /** T4-F2 Direct Share: the Hermes conversation chosen in the Sharesheet; null = new chat. */
+        val target: ShareTarget? = null
     ) : Stream
     data object ClearPendingShare : Stream
     data class UpdateComposerDraft(
@@ -119,3 +121,6 @@ sealed interface ChatIntent {
     data class RegeneratePairingToken(val tokenId: String) : Vault
     data object ClearGeneratedPairingToken : Vault
 }
+
+/** T4-F2: a validated Direct Share destination (Hermes conversation on the active gateway). */
+data class ShareTarget(val agentId: String, val sessionId: String)

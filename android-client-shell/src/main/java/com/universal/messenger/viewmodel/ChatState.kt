@@ -200,6 +200,8 @@ data class ChatUiState(
     val devicesError: String? = null,
     val pendingShareText: String? = null,
     val pendingShareAttachment: InputAttachment? = null,
+    /** T4-F2: Direct Share destination for the pending share; null opens a new Hermes chat. */
+    val pendingShareTarget: ShareTarget? = null,
     val composerDrafts: Map<String, String> = emptyMap(),
     val initialContentLoaded: Boolean = false,
     val inboxSearchQuery: String = "",

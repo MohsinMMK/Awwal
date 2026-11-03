@@ -86,7 +86,8 @@ fun AwwalAppShell(
     appearance: AppearanceSettings = AppearanceSettings(),
     dynamicColorSupported: Boolean = false,
     onThemeModeChange: (ThemeMode) -> Unit = {},
-    onDynamicColorChange: (Boolean) -> Unit = {}
+    onDynamicColorChange: (Boolean) -> Unit = {},
+    systemSurfaces: SystemSurfaceBindings = SystemSurfaceBindings()
 ) {
     val hapticView = LocalView.current
     // T6-F3: re-probe the gateway on app start / return to foreground (no periodic polling).
@@ -134,7 +135,8 @@ fun AwwalAppShell(
                 onShareConversation = onShareConversation,
                 consumePendingShare = consumePendingShare,
                 updateBindings = updateBindings,
-                bottomPadding = bottomPadding
+                bottomPadding = bottomPadding,
+                systemSurfaces = systemSurfaces
             )
             AwwalAppSection.Agents -> AgentsScreen(
                 uiState = uiState,
@@ -355,7 +357,8 @@ private fun HomeAdaptiveScaffold(
     onShareConversation: (String) -> Unit,
     consumePendingShare: Boolean,
     updateBindings: UpdateUiBindings,
-    bottomPadding: Dp = LocalAwwalTokens.current.spacing.lg
+    bottomPadding: Dp = LocalAwwalTokens.current.spacing.lg,
+    systemSurfaces: SystemSurfaceBindings = SystemSurfaceBindings()
 ) {
     val filteredSummaries = filterInboxSummaries(
         summaries = uiState.inboxSummaries,
@@ -382,7 +385,9 @@ private fun HomeAdaptiveScaffold(
             refreshErrorSerial = uiState.inboxRefresh.errorSerial,
             refreshError = uiState.inboxRefresh.error,
             onRefresh = { onIntent(ChatIntent.RefreshInbox) },
-            agentAliases = uiState.agentAliases
+            agentAliases = uiState.agentAliases,
+            canPinShortcuts = systemSurfaces.canPinShortcuts,
+            onPinConversationShortcut = systemSurfaces.onPinConversationShortcut
         )
         return
     }
@@ -418,7 +423,9 @@ private fun HomeAdaptiveScaffold(
                     refreshErrorSerial = uiState.inboxRefresh.errorSerial,
                     refreshError = uiState.inboxRefresh.error,
                     onRefresh = { onIntent(ChatIntent.RefreshInbox) },
-                    agentAliases = uiState.agentAliases
+                    agentAliases = uiState.agentAliases,
+                    canPinShortcuts = systemSurfaces.canPinShortcuts,
+                    onPinConversationShortcut = systemSurfaces.onPinConversationShortcut
                 )
             }
         },

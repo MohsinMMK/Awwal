@@ -16,7 +16,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.universal.messenger.screenshots.ScreenshotSupport.saveNodeScreenshot
 import com.universal.messenger.screenshots.ScreenshotSupport.saveScreenshot
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import com.universal.messenger.ui.navigation.AwwalNavHost
 import com.universal.messenger.ui.theme.UniversalMessengerTheme
 import com.universal.messenger.viewmodel.AwwalSetupState
@@ -70,7 +74,8 @@ class AppScreensScreenshotTest {
                         }
                     },
                     onUnlockVault = {},
-                    dynamicColorSupported = true
+                    dynamicColorSupported = true,
+                    canPinShortcuts = true
                 )
             }
         }
@@ -138,6 +143,19 @@ class AppScreensScreenshotTest {
         openTab("Agents")
         rule.saveScreenshot("agents-refresh-error-light")
     }
+
+    /** T4-F2: Home row menu with "Add to Home screen" (popup window captured, then the main window). */
+    private fun showRowMenu(dark: Boolean, name: String) {
+        showApp(dark = dark)
+        rule.onAllNodesWithContentDescription("Conversation actions")[0].performClick()
+        rule.onNodeWithText("Add to Home screen").assertExists()
+        runCatching { rule.saveNodeScreenshot(name, rule.onNode(isPopup())) }
+        rule.saveScreenshot("$name-window")
+    }
+
+    @Test fun homeRowMenuAddToHomeScreenLight() = showRowMenu(dark = false, name = "home_row_menu_add_to_home_screen-light")
+
+    @Test fun homeRowMenuAddToHomeScreenDark() = showRowMenu(dark = true, name = "home_row_menu_add_to_home_screen-dark")
 
     @Test fun homeArchiveUndoLight() {
         showApp(dark = false)

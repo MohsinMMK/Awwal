@@ -74,12 +74,7 @@ object ConversationNotificationBuilder {
             .setName(context.getString(R.string.notification_you))
             .setKey(USER_PERSON_KEY)
             .build()
-        val agentPerson = Person.Builder()
-            .setName(content.agentName)
-            .setKey("awwal:agent:${key.agentId}")
-            .setBot(true)
-            .apply { avatar?.let(::setIcon) }
-            .build()
+        val agentPerson = ConversationAvatars.agentPerson(key.agentId, content.agentName, avatar)
         val style = NotificationCompat.MessagingStyle(userPerson)
             .setConversationTitle(content.conversationTitle.take(MAX_TITLE_LENGTH))
             .setGroupConversation(false)
@@ -244,4 +239,13 @@ object ConversationAvatars {
 
     fun icon(context: Context, agentId: String, agentName: String): IconCompat =
         IconCompat.createWithAdaptiveBitmap(bitmap(context, agentId, agentName))
+
+    /** The agent [Person] shared by conversation notifications and conversation shortcuts. */
+    fun agentPerson(agentId: String, agentName: String, icon: IconCompat?): Person =
+        Person.Builder()
+            .setName(agentName)
+            .setKey("awwal:agent:$agentId")
+            .setBot(true)
+            .apply { icon?.let(::setIcon) }
+            .build()
 }

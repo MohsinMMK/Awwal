@@ -55,6 +55,10 @@ import androidx.fragment.app.FragmentActivity
 import com.universal.messenger.attachments.buildInputAttachment
 import com.universal.messenger.conversations.ConversationKey
 import com.universal.messenger.conversations.ConversationLaunchIntents
+import com.universal.messenger.conversations.ConversationLaunchRequest
+import com.universal.messenger.conversations.LaunchSource
+import com.universal.messenger.db.AgentInboxSummary
+import com.universal.messenger.viewmodel.ShareTarget
 import com.universal.messenger.conversations.ConversationLaunchState
 import com.universal.messenger.conversations.ConversationLaunchValidation
 import com.universal.messenger.conversations.ConversationVisibility
@@ -134,8 +138,11 @@ class MainActivity : FragmentActivity() {
         // T4: a recreated activity keeps its launch request in the ViewModel; parsing the same
         // intent again after a configuration change would re-deliver it.
         if (savedInstanceState == null) {
-            launchState.offer(ConversationLaunchIntents.parse(this, intent))
+            offerLaunch(intent)
         }
+        // T4-F2: re-check and re-publish dynamic shortcuts on launch (best-practices guide).
+        (application as AwwalApplication).conversationSurfaces.ensureSyncStarted()
+        val canPinShortcuts = (application as AwwalApplication).conversationSurfaces.shortcuts.isPinSupported()
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -326,7 +333,9 @@ class MainActivity : FragmentActivity() {
                             null
                         }
                     },
-                    launchValidator = ::validateLaunch
+                    launchValidator = ::validateLaunch,
+                    canPinShortcuts = canPinShortcuts,
+                    onPinConversationShortcut = { summary -> pinConversationShortcut(viewModel, summary) }
                 )
             }
         }
@@ -342,6 +351,22 @@ class MainActivity : FragmentActivity() {
             getSystemService(UiModeManager::class.java)
                 ?.setApplicationNightMode(applicationNightModeFor(mode))
         }
+    }
+
+    /** Direct Share targets are handled by [handleShareIntent], not as navigation launches. */
+    private fun offerLaunch(intent: Intent?) {
+        val request = ConversationLaunchIntents.parse(this, intent) ?: return
+        if (request.source == LaunchSource.SHARE_TARGET) return
+        launchState.offer(request)
+    }
+
+    /** T4-F2: Home row menu → launcher pin request (the system shows its own confirmation). */
+    private fun pinConversationShortcut(viewModel: ChatViewModel, summary: AgentInboxSummary) {
+        val key = viewModel.conversationKeyFor(summary.agentId, summary.sessionId) ?: return
+        val agentName = viewModel.uiState.value.agentAliases[summary.agentId]?.takeIf { it.isNotBlank() }
+            ?: summary.agentName
+        (application as AwwalApplication).conversationSurfaces.shortcuts
+            .requestPin(key, agentName, summary.sessionTitle)
     }
 
     /** T4 0.2: a launch opens only an existing conversation of the active gateway. */
@@ -361,7 +386,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         // singleTop: notification / shortcut / widget launches into a running task arrive here.
-        launchState.offer(ConversationLaunchIntents.parse(this, intent))
+        offerLaunch(intent)
         ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java].let { viewModel ->
             handleConnectionIntent(intent, viewModel)
             if (::setupViewModel.isInitialized) handleCloudAuthIntent(intent, setupViewModel)
@@ -377,12 +402,23 @@ class MainActivity : FragmentActivity() {
 
     private fun handleShareIntent(intent: Intent?, viewModel: ChatViewModel) {
         val payload = parseShareIntent(intent) ?: return
+        // T4-F2 Direct Share: EXTRA_SHORTCUT_ID names a Hermes conversation shortcut.
+        val shareRequest = ConversationLaunchIntents.parse(this, intent)
+            as? ConversationLaunchRequest.OpenConversation
         sharedContentJob?.cancel()
         sharedContentJob = lifecycleScope.launch {
             val attachment = withContext(Dispatchers.IO) {
                 payload.streamUri?.let { buildInputAttachment(applicationContext, it, payload.mimeType) }
             }
-            viewModel.handleIntent(ChatIntent.ApplySharedContent(text = payload.text, attachment = attachment))
+            val target = shareRequest?.key
+                ?.takeIf { it.agentId == "hermes" && validateLaunch(it) == ConversationLaunchValidation.VALID }
+                ?.let { ShareTarget(it.agentId, it.sessionId) }
+            viewModel.handleIntent(
+                ChatIntent.ApplySharedContent(text = payload.text, attachment = attachment, target = target)
+            )
+            if (shareRequest != null && target == null) {
+                viewModel.handleIntent(ChatIntent.ShowInlineMessage(getString(R.string.share_target_unavailable)))
+            }
             if (payload.streamUri != null && attachment == null) {
                 viewModel.handleIntent(ChatIntent.ShowInlineMessage("The shared file could not be read. Share it again with access permission."))
             }

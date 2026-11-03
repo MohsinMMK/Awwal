@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.pm.ShortcutManagerCompat
 import com.universal.messenger.MainActivity
 
 /** Where a launch into a specific conversation came from (T4). */
@@ -81,8 +82,20 @@ object ConversationLaunchIntents {
      * two actions are recognised; any other intent returns null and the existing handlers run.
      * Text extras are never read, so a launch can never prefill or send a message.
      */
-    fun parse(context: Context, intent: Intent?): ConversationLaunchRequest? {
+    fun parse(
+        context: Context,
+        intent: Intent?,
+        resolveShortcut: (String) -> ConversationKey? = { ConversationShortcutPublisher(context).resolve(it) }
+    ): ConversationLaunchRequest? {
         intent ?: return null
+        // T4-F2 Direct Share: the Sharesheet adds EXTRA_SHORTCUT_ID to ACTION_SEND(_MULTIPLE).
+        // Unknown ids return null and the existing share flow runs unchanged.
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val shortcutId = intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID)
+                ?.takeIf { it.isNotBlank() } ?: return null
+            val key = resolveShortcut(shortcutId) ?: return null
+            return ConversationLaunchRequest.OpenConversation(key, LaunchSource.SHARE_TARGET)
+        }
         val component = intent.component ?: return null
         if (component.packageName != context.packageName || component.className != MainActivity::class.java.name) {
             return null

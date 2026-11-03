@@ -28,6 +28,8 @@ import com.universal.messenger.prefs.ThemeMode
 import com.universal.messenger.ui.shell.AwwalAppSection
 import com.universal.messenger.ui.shell.AwwalAppShell
 import com.universal.messenger.ui.shell.AwwalNavigationSuite
+import com.universal.messenger.ui.shell.SystemSurfaceBindings
+import com.universal.messenger.db.AgentInboxSummary
 import com.universal.messenger.ui.update.AwwalUpdateDetailsSheet
 import com.universal.messenger.ui.update.UpdateUiBindings
 import com.universal.messenger.viewmodel.ChatIntent
@@ -127,8 +129,15 @@ internal fun AwwalNavHost(
     /** T4: the applied Chat conversation on screen, or (null, null). */
     onVisibleConversationChanged: (agentId: String?, sessionId: String?) -> Unit = { _, _ -> },
     /** T4: checks a launch against the active gateway and Room before navigating. */
-    launchValidator: suspend (ConversationKey) -> ConversationLaunchValidation = { ConversationLaunchValidation.VALID }
+    launchValidator: suspend (ConversationKey) -> ConversationLaunchValidation = { ConversationLaunchValidation.VALID },
+    /** T4-F2: Home row menu "Add to Home screen". */
+    canPinShortcuts: Boolean = false,
+    onPinConversationShortcut: (AgentInboxSummary) -> Unit = {}
 ) {
+    val systemSurfaces = SystemSurfaceBindings(
+        canPinShortcuts = canPinShortcuts,
+        onPinConversationShortcut = onPinConversationShortcut
+    )
     fun navigate(section: AwwalAppSection) {
         when (section) {
             AwwalAppSection.Home,
@@ -203,7 +212,8 @@ internal fun AwwalNavHost(
                     appearance = appearance,
                     dynamicColorSupported = dynamicColorSupported,
                     onThemeModeChange = onThemeModeChange,
-                    onDynamicColorChange = onDynamicColorChange
+                    onDynamicColorChange = onDynamicColorChange,
+                    systemSurfaces = systemSurfaces
                 )
             }
             composable<AgentsDestination> {
@@ -229,7 +239,8 @@ internal fun AwwalNavHost(
                     appearance = appearance,
                     dynamicColorSupported = dynamicColorSupported,
                     onThemeModeChange = onThemeModeChange,
-                    onDynamicColorChange = onDynamicColorChange
+                    onDynamicColorChange = onDynamicColorChange,
+                    systemSurfaces = systemSurfaces
                 )
             }
             composable<SettingsDestination> {
@@ -255,7 +266,8 @@ internal fun AwwalNavHost(
                     appearance = appearance,
                     dynamicColorSupported = dynamicColorSupported,
                     onThemeModeChange = onThemeModeChange,
-                    onDynamicColorChange = onDynamicColorChange
+                    onDynamicColorChange = onDynamicColorChange,
+                    systemSurfaces = systemSurfaces
                 )
             }
             composable<VaultDestination> {
@@ -281,7 +293,8 @@ internal fun AwwalNavHost(
                     appearance = appearance,
                     dynamicColorSupported = dynamicColorSupported,
                     onThemeModeChange = onThemeModeChange,
-                    onDynamicColorChange = onDynamicColorChange
+                    onDynamicColorChange = onDynamicColorChange,
+                    systemSurfaces = systemSurfaces
                 )
             }
             composable<SystemStatusDestination> {
@@ -307,7 +320,8 @@ internal fun AwwalNavHost(
                     appearance = appearance,
                     dynamicColorSupported = dynamicColorSupported,
                     onThemeModeChange = onThemeModeChange,
-                    onDynamicColorChange = onDynamicColorChange
+                    onDynamicColorChange = onDynamicColorChange,
+                    systemSurfaces = systemSurfaces
                 )
             }
             composable<ChatDestination> { backStackEntry ->
@@ -380,7 +394,8 @@ internal fun AwwalNavHost(
                     appearance = appearance,
                     dynamicColorSupported = dynamicColorSupported,
                     onThemeModeChange = onThemeModeChange,
-                    onDynamicColorChange = onDynamicColorChange
+                    onDynamicColorChange = onDynamicColorChange,
+                    systemSurfaces = systemSurfaces
                 )
             }
         }
@@ -409,10 +424,17 @@ internal fun AwwalNavHost(
 
     LaunchedEffect(
         uiState.pendingShareText,
-        uiState.pendingShareAttachment?.id
+        uiState.pendingShareAttachment?.id,
+        uiState.pendingShareTarget
     ) {
         if (uiState.pendingShareText != null || uiState.pendingShareAttachment != null) {
-            navController.navigateToChat(agentId = "hermes", sessionId = null)
+            // T4-F2: a Direct Share target opens that Hermes conversation; the consumption gate
+            // (Hermes + matching non-null session) is satisfied by the target session directly.
+            val target = uiState.pendingShareTarget
+            navController.navigateToChat(
+                agentId = target?.agentId ?: "hermes",
+                sessionId = target?.sessionId
+            )
         }
     }
 }

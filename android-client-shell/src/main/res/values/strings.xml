@@ -474,4 +474,11 @@
     <string name="notification_reply_unavailable">This conversation is no longer available.</string>
     <string name="launch_different_gateway">This conversation belongs to a different gateway connection.</string>
     <string name="launch_conversation_unavailable">This conversation is no longer available.</string>
+
+    <!-- T4-F2 conversation shortcuts -->
+    <string name="shortcut_new_chat_short">New chat</string>
+    <string name="shortcut_new_chat_long">Start a new chat</string>
+    <string name="shortcut_disabled_deleted">This conversation was deleted</string>
+    <string name="home_add_to_home_screen">Add to Home screen</string>
+    <string name="share_target_unavailable">That conversation is no longer available. The shared content opens in a new Hermes chat.</string>
 </resources>

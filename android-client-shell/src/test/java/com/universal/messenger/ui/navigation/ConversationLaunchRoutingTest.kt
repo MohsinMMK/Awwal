@@ -174,6 +174,22 @@ class ConversationLaunchRoutingTest {
     }
 
     @Test
+    fun directShareTargetOpensThatConversationAndSatisfiesTheConsumptionGate() {
+        show()
+        uiState = uiState.copy(
+            pendingShareText = "Shared note",
+            pendingShareTarget = com.universal.messenger.viewmodel.ShareTarget("hermes", "s7")
+        )
+        rule.waitForIdle()
+        assertEquals(listOf("home", "chat:s7"), backStackRoutes())
+        // A share without a target keeps the existing new-Hermes-chat route.
+        uiState = uiState.copy(pendingShareText = "Another", pendingShareTarget = null)
+        rule.waitForIdle()
+        assertEquals("home", backStackRoutes().first())
+        assertEquals(2, backStackRoutes().size)
+    }
+
+    @Test
     fun launchWaitsForInitialContent() {
         uiState = uiState.copy(initialContentLoaded = false)
         show()

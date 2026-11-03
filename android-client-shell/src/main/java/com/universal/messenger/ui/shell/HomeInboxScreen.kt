@@ -122,7 +122,10 @@ internal fun HomeInboxScreen(
     refreshError: String? = null,
     onRefresh: () -> Unit = {},
     /** T5-F3: agentId → phone-local alias. */
-    agentAliases: Map<String, String> = emptyMap()
+    agentAliases: Map<String, String> = emptyMap(),
+    /** T4-F2: show "Add to Home screen" in the row menu (launcher supports pinning). */
+    canPinShortcuts: Boolean = false,
+    onPinConversationShortcut: (AgentInboxSummary) -> Unit = {}
 ) {
     var searchExpanded by rememberSaveable { mutableStateOf(inboxSearchQuery.isNotBlank()) }
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
@@ -279,7 +282,12 @@ internal fun HomeInboxScreen(
                                     },
                                     onArchive = { archived -> archiveWithUndo(summary, archived) },
                                     displayName = agentDisplayName(summary.agentId, summary.agentName, agentAliases),
-                                    modifier = Modifier.animateItem()
+                                    modifier = Modifier.animateItem(),
+                                    onPinShortcut = if (canPinShortcuts) {
+                                        { onPinConversationShortcut(summary) }
+                                    } else {
+                                        null
+                                    }
                                 )
                             }
                         }
@@ -509,7 +517,9 @@ internal fun InboxSwipeRow(
     onPin: (Boolean) -> Unit,
     onArchive: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    displayName: String = summary.agentName
+    displayName: String = summary.agentName,
+    /** T4-F2: "Add to Home screen"; null hides the menu item. */
+    onPinShortcut: (() -> Unit)? = null
 ) {
     val threshold = SwipeToDismissBoxDefaults.positionalThreshold
     // Not rememberSwipeToDismissBoxState: it is rememberSaveable and LazyColumn keeps saved state
@@ -596,7 +606,8 @@ internal fun InboxSwipeRow(
             onOpenChat = onOpenChat,
             onPin = onPin,
             onArchive = onArchive,
-            displayName = displayName
+            displayName = displayName,
+            onPinShortcut = onPinShortcut
         )
     }
 }
@@ -657,7 +668,8 @@ internal fun SummaryRow(
     onOpenChat: (agentId: String, sessionId: String) -> Unit,
     onPin: (Boolean) -> Unit,
     onArchive: (Boolean) -> Unit,
-    displayName: String = summary.agentName
+    displayName: String = summary.agentName,
+    onPinShortcut: (() -> Unit)? = null
 ) {
     val identity = themedAgentVisualIdentityFor(summary.agentId, summary.agentName)
     val statusLabel = agentStatusLabel(summary.agentStatus)
@@ -787,6 +799,16 @@ internal fun SummaryRow(
                             )
                         }
                     )
+                    if (onPinShortcut != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.home_add_to_home_screen)) },
+                            onClick = {
+                                onPinShortcut()
+                                menuOpen = false
+                            },
+                            leadingIcon = { Icon(AwwalIcons.AppShortcut, contentDescription = null) }
+                        )
+                    }
                 }
             }
         }

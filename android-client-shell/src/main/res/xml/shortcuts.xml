@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- T4-F2: static "New chat" shortcut plus the Direct Share target for Hermes conversations.
+     https://developer.android.com/develop/ui/views/launch/shortcuts/creating-shortcuts
+     https://developer.android.com/develop/ui/compose/sharing/direct-share-targets -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_chat"
+        android:shortcutShortLabel="@string/shortcut_new_chat_short"
+        android:shortcutLongLabel="@string/shortcut_new_chat_long">
+        <intent
+            android:action="com.universal.messenger.action.NEW_CHAT"
+            android:targetPackage="com.universal.messenger"
+            android:targetClass="com.universal.messenger.MainActivity" />
+    </shortcut>
+    <share-target android:targetClass="com.universal.messenger.MainActivity">
+        <data android:mimeType="text/plain" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="application/*" />
+        <category android:name="com.universal.messenger.category.CONVERSATION_SHARE_TARGET" />
+    </share-target>
+</shortcuts>

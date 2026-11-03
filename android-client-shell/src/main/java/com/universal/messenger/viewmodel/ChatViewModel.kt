@@ -136,7 +136,7 @@ class ChatViewModel(
             onCheckRun = { checkRun(it.messageId) },
             onRetryFailedMessages = { retryFailedMessages() },
             onDeleteMessage = { deleteMessage(it.messageId) },
-            onApplySharedContent = { applySharedContent(it.text, it.attachment) },
+            onApplySharedContent = { applySharedContent(it.text, it.attachment, it.target) },
             onClearPendingShare = { clearPendingShare() },
             onUpdateComposerDraft = { updateComposerDraft(it.agentId, it.sessionId, it.text) },
             onCancelStreaming = { cancelStreaming() },
@@ -1996,11 +1996,12 @@ class ChatViewModel(
         }
     }
 
-    private fun applySharedContent(text: String, attachment: InputAttachment?) {
+    private fun applySharedContent(text: String, attachment: InputAttachment?, target: ShareTarget? = null) {
         _uiState.update {
             it.copy(
                 pendingShareText = text.takeIf { value -> value.isNotBlank() },
                 pendingShareAttachment = attachment,
+                pendingShareTarget = target?.takeIf { _ -> text.isNotBlank() || attachment != null },
                 error = null
             )
         }
@@ -2008,7 +2009,7 @@ class ChatViewModel(
 
     private fun clearPendingShare() {
         _uiState.update {
-            it.copy(pendingShareText = null, pendingShareAttachment = null)
+            it.copy(pendingShareText = null, pendingShareAttachment = null, pendingShareTarget = null)
         }
     }
 
