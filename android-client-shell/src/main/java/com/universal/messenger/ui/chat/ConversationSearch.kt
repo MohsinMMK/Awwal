@@ -221,8 +221,8 @@ internal fun reconcileCurrentMatch(
 }
 
 /**
- * The `LazyColumn` index of a history item in [ChatTimeline]: slot 0 is the always-present connection banner
- * (key "connection-banner"). History items are only rendered without the no-agent placeholder, so the
+ * The `LazyColumn` index of a history item in [ChatTimeline]: slot 0 is an always-present empty item
+ * (key "connection-banner"; the banner itself is pinned above the list in ChatShell). History items are only rendered without the no-agent placeholder, so the
  * placeholder case returns null.
  */
 internal fun chatTimelineLazyIndex(

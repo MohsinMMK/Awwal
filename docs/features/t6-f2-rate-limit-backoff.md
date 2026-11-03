@@ -77,9 +77,17 @@ exhausted (`r == 0`) `RateLimit` item → none (WorkManager backoff only). All w
 - The ticking text uses `clearAndSetSemantics {}`; its container has
   `liveRegion = LiveRegionMode.Polite` and a **static** description computed once at start
   ("Too many requests. You can send again in 30 seconds."). When the cooldown ends the same node
-  announces "You can send messages again" once (shown for 3 s, then removed).
+  announces "You can send messages again" once (shown for 3 s, then removed). The node stays in
+  composition from the start announcement through the end notice, and its description is set
+  through `rememberArmedAnnouncement` (`ui/states/LiveRegionAnnouncement.kt`) 500 ms after it is on
+  screen: Compose's accessibility delegate reports a property change only for nodes that were in
+  its previous semantics snapshot (`sendSemanticsPropertyChangeEvents`), and nodes with empty
+  bounds are left out of that snapshot, so a live region created together with its text would not
+  be announced.
 - The wavy indicator is cleared from semantics; the disabled button's description becomes
-  "Send unavailable, rate limited". The 48 dp target and `Role.Button` of `FilledIconButton` stay.
+  "Send unavailable, rate limited" for a 429 and "Send unavailable, gateway busy" for a 503
+  cooldown (`send_button_unavailable_cd`), matching the visible notice. The 48 dp target and
+  `Role.Button` of `FilledIconButton` stay.
 - Colour is never the only cue (the text line always accompanies the indicator).
 
 ## Official references relied on
@@ -96,6 +104,7 @@ exhausted (`r == 0`) `RateLimit` item → none (WorkManager backoff only). All w
 - Compose progress indicators — https://developer.android.com/develop/ui/compose/components/progress
 - Material 3 1.5.0-beta02 `WavyProgressIndicator.kt` (determinate `CircularWavyProgressIndicator(progress: () -> Float, …)`, no opt-in)
 - Compose semantics / live regions — https://developer.android.com/develop/ui/compose/accessibility/semantics
+- Compose accessibility delegate `sendSemanticsPropertyChangeEvents` — https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeViewAccessibilityDelegateCompat.android.kt
 
 ## Configuration
 
@@ -128,7 +137,9 @@ domain excluded) and `allowBackup="false"`.
 - `work/AgentRetryWorkerCooldownTest.kt` — gate decisions (proceed / short wait / retry) and the
   official `TestListenableWorkerBuilder` construction.
 - `ui/input/SendCooldownNoticeTest.kt` (Robolectric semantics) — ticking text silent, polite
-  static announcement, end announcement then removal, disabled send button.
+  static announcement applied after the node exists, start and end announcements are changes on
+  the same node id, removal after 3 s, disabled send button; a 503 cooldown labels the button
+  "Send unavailable, gateway busy".
 - `screenshots/ConnectionStatesScreenshotTest.kt` — `composer-cooldown-light`, `composer-cooldown-dark`.
 
 ## Manual verification (real device + local gateway)
@@ -165,6 +176,9 @@ domain excluded) and `allowBackup="false"`.
 - `SendCooldownNotice(cooldown: SendCooldownUi?, …)` takes a nullable value so it can stay
   composed for the one-time end announcement; the end text is also shown visibly for 3 s instead
   of using a zero-size node (zero-size nodes can be pruned from the accessibility tree).
+- The announcement text is applied 500 ms after the live-region node is laid out (see
+  Accessibility); the spec set it in the same composition that created the node, which Compose
+  does not report as a live-region change.
 - ViewModel copy comes from a `ConnectionMessages` seam (`AndroidConnectionMessages` resolves
   `strings.xml`; `ConnectionMessages.English` mirrors it for JVM tests) because `ChatViewModel`
   has no `Context`.

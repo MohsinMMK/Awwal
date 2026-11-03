@@ -131,7 +131,8 @@ fun RunActivityRow(
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                // T6-F1: the live-stream cue must survive 200% font scale, so it may wrap.
+                maxLines = if (live != null) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )

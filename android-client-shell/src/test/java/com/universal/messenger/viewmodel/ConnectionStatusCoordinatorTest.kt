@@ -40,11 +40,11 @@ class ConnectionStatusCoordinatorTest {
         val observer = FakeObserver()
         val published = mutableListOf<ConnectionBannerUi>()
         var regained = 0
-        var gateway = GatewayConnectionStatus.Online
+        val gateway = MutableStateFlow(GatewayConnectionStatus.Online)
         val coordinator = ConnectionStatusCoordinator(
             connectivity = observer,
             scope = scope.backgroundScope,
-            gatewayStatus = { gateway },
+            gatewayStatus = gateway,
             gatewayHost = { "gw.example" },
             onNetworkRegained = { regained++ },
             nowMillis = { scope.testScheduler.currentTime }
@@ -112,11 +112,50 @@ class ConnectionStatusCoordinatorTest {
         h.observer.flow.value = usable
         h.coordinator.start()
         runCurrent()
-        h.coordinator.onGatewayStatusChanged(GatewayConnectionStatus.Offline)
+        h.gateway.value = GatewayConnectionStatus.Offline
         runCurrent()
         assertEquals(ConnectionBannerUi.GatewayUnreachable("gw.example"), h.published.last())
-        h.coordinator.onGatewayStatusChanged(GatewayConnectionStatus.NeedsReconnect)
+        // Any writer of the status reaches the banner (e.g. revoking this device).
+        h.gateway.value = GatewayConnectionStatus.NeedsReconnect
         runCurrent()
         assertEquals(ConnectionBannerUi.NeedsReconnect, h.published.last())
+        // A gateway install resets the status to Unknown and clears the previous gateway's banner.
+        h.gateway.value = GatewayConnectionStatus.Unknown
+        runCurrent()
+        assertEquals(ConnectionBannerUi.Hidden, h.published.last())
+    }
+
+    @Test
+    fun gatewayOfflineProbedWhileOfflineDoesNotFlashOnRegain() = runTest {
+        val h = Harness(this)
+        h.observer.flow.value = usable
+        h.coordinator.start()
+        runCurrent()
+
+        h.observer.flow.value = offline
+        runCurrent()
+        // A foreground probe runs without a network and fails.
+        h.gateway.value = GatewayConnectionStatus.Checking
+        runCurrent()
+        h.gateway.value = GatewayConnectionStatus.Offline
+        runCurrent()
+        advanceTimeBy(2_000)
+        assertEquals(ConnectionBannerUi.Offline, h.published.last())
+
+        h.observer.flow.value = usable
+        runCurrent()
+        assertEquals(1, h.regained)
+        assertEquals(
+            "a probe taken offline is not reported as an unreachable gateway",
+            listOf(ConnectionBannerUi.Hidden, ConnectionBannerUi.Offline, ConnectionBannerUi.Hidden),
+            h.published
+        )
+
+        // The re-probe after the regain is trusted again.
+        h.gateway.value = GatewayConnectionStatus.Checking
+        runCurrent()
+        h.gateway.value = GatewayConnectionStatus.Offline
+        runCurrent()
+        assertEquals(ConnectionBannerUi.GatewayUnreachable("gw.example"), h.published.last())
     }
 }

@@ -15,7 +15,17 @@ import com.universal.messenger.model.RunActivityUiState
 import com.universal.messenger.model.RunPhaseUi
 import com.universal.messenger.ui.RunActivityRow
 import com.universal.messenger.ui.navigation.AwwalNavHost
+import com.universal.messenger.ui.states.ConnectionBannerTestTags
 import com.universal.messenger.ui.states.ConnectionStatusBanner
+import com.universal.messenger.ui.chat.ChatMessageAuthor
+import com.universal.messenger.ui.chat.ChatMessageUi
+import com.universal.messenger.ui.chat.ChatShell
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import com.universal.messenger.viewmodel.AwwalSetupState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -141,6 +151,50 @@ class ConnectionStatesScreenshotTest {
             )
         }
         rule.saveScreenshot("run-row-reconnecting-light")
+    }
+
+    @Test fun runRowReconnectingLightFontScale2() {
+        show(dark = false, fontScale = 2f) {
+            RunActivityRow(
+                activity = runningActivity,
+                hasVisibleReply = true,
+                isPolling = false,
+                liveConnection = LiveStreamConnectionUi.Reconnecting(attempt = 2, maxAttempts = 6)
+            )
+        }
+        rule.saveScreenshot("run-row-reconnecting-light-fontscale2")
+    }
+
+    /** The chat banner is pinned above the timeline, so it shows in a conversation taller than the screen. */
+    @Test fun chatOfflineLongConversationLight() {
+        val messages = (1..30).map { index ->
+            ChatMessageUi(
+                id = "m$index",
+                author = if (index % 2 == 0) ChatMessageAuthor.Assistant else ChatMessageAuthor.User,
+                text = if (index % 2 == 0) "Reply number $index from Hermes." else "Question number $index",
+                timestamp = "09:${(10 + index).toString().padStart(2, '0')}",
+                authorLabel = if (index % 2 == 0) "Hermes" else null
+            )
+        }
+        lateinit var listState: LazyListState
+        rule.setContent {
+            UniversalMessengerTheme(darkTheme = false) {
+                listState = rememberLazyListState()
+                ChatShell(
+                    activeAgentName = "Hermes",
+                    messages = messages,
+                    listState = listState,
+                    connectionBanner = ConnectionBannerUi.Offline
+                )
+            }
+        }
+        rule.runOnIdle { runBlocking { listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1) } }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        assertTrue("the timeline is scrolled past its first item", listState.firstVisibleItemIndex > 0)
+        rule.onNodeWithTag(ConnectionBannerTestTags.Banner).assertIsDisplayed()
+        rule.saveScreenshot("chat-offline-long-light")
     }
 
     @Test fun runRowWaitingNetworkDark() {

@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import com.universal.messenger.R
 import com.universal.messenger.model.SendCooldownUi
 import com.universal.messenger.prefs.GatewayCooldown
+import com.universal.messenger.ui.states.rememberArmedAnnouncement
 import com.universal.messenger.viewmodel.formatCountdown
 import kotlinx.coroutines.delay
 
@@ -38,6 +39,10 @@ internal object SendCooldownTestTags {
  * The ticking text is therefore cleared from semantics; the container carries a static polite
  * announcement computed once when the cooldown starts, and a single "You can send messages
  * again" announcement when it ends (shown for 3 s, then removed).
+ *
+ * The container is one node from cooldown start until the end notice is removed, and its text is
+ * applied through [rememberArmedAnnouncement], because Compose reports live-region changes only
+ * for nodes that were already on screen.
  */
 @Composable
 fun SendCooldownNotice(
@@ -68,21 +73,26 @@ fun SendCooldownNotice(
             wasActive = true
             showEnded = false
         } else if (wasActive) {
-            wasActive = false
             showEnded = true
+            wasActive = false
             delay(END_ANNOUNCEMENT_MILLIS)
             showEnded = false
         }
     }
 
-    val announcement = startAnnouncement ?: endText.takeIf { showEnded } ?: return
+    // `wasActive` is still true in the first composition after the cooldown ends, so the node is
+    // never dropped between the start and the end announcement.
+    val ending = !active && (wasActive || showEnded)
+    val announcement = startAnnouncement ?: endText.takeIf { ending }
+    val armedAnnouncement = rememberArmedAnnouncement(announcement)
+    if (announcement == null) return
     Box(
         modifier = modifier
             .fillMaxWidth()
             .testTag(SendCooldownTestTags.Notice)
             .semantics {
                 liveRegion = LiveRegionMode.Polite
-                contentDescription = announcement
+                armedAnnouncement?.let { contentDescription = it }
             }
     ) {
         val visibleText = if (cooldown != null) {

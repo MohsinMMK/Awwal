@@ -24,6 +24,9 @@ interface ConnectionMessages {
     /** T1 `422 CLIENT_REQUEST_ID_CONFLICT`: the stored message no longer matches its key. */
     fun clientRequestConflict(): String
 
+    /** T1 `204` gap/expired on a fresh POST: the gateway already ran this message. */
+    fun requestAlreadyHandled(): String
+
     /** T5-F2: 401/403 on a user-triggered refresh. */
     fun refreshNeedsReconnect(): String
 
@@ -49,6 +52,8 @@ interface ConnectionMessages {
             "Too many requests. Try again in ${formatApproximateWait(waitMillis, "s", "min")}."
         }
         override fun clientRequestConflict() = "This message changed. Send it again."
+        override fun requestAlreadyHandled() =
+            "Your gateway already received this message, but its reply can't be streamed. Refresh the chat to load it."
         override fun refreshNeedsReconnect() = "This phone needs to reconnect"
         override fun refreshRejected(status: Int) = "Gateway rejected the request (HTTP $status)"
         override fun refreshServerUnavailable(status: Int) = "Gateway is unavailable (HTTP $status)"
@@ -76,6 +81,7 @@ class AndroidConnectionMessages(context: Context) : ConnectionMessages {
         )
     }
     override fun clientRequestConflict(): String = resources.getString(R.string.stream_client_request_conflict)
+    override fun requestAlreadyHandled(): String = resources.getString(R.string.stream_request_already_handled)
     override fun refreshNeedsReconnect(): String = resources.getString(R.string.refresh_needs_reconnect)
     override fun refreshRejected(status: Int): String = resources.getString(R.string.refresh_rejected, status)
     override fun refreshServerUnavailable(status: Int): String =

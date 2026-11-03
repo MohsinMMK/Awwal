@@ -43,15 +43,27 @@ Accepted-run status polling (`pollAcceptedRun`) waits for a usable network inste
   NeedsReconnect → Hidden), shows Offline/NoInternet only after a 1.5 s debounce, hides at once,
   and calls `onNetworkRegained` once per false→true transition (throttled to one per 5 s).
 - `ChatViewModel`: optional `connectivityObserver` parameter (default `AlwaysOnline`), new
-  `ChatUiState.connectionBanner`, coordinator started in `init`, gateway status forwarded from
-  `refreshGatewayConnectionStatus()`.
+  `ChatUiState.connectionBanner`, coordinator started in `init`. The coordinator observes
+  `_uiState.map { it.gatewayConnectionStatus }.distinctUntilChanged()`, so every writer of the
+  status reaches the banner (device revoke → NeedsReconnect, gateway install → Unknown). A gateway
+  `Offline` recorded while the network was not usable is ignored once the network is back, until
+  the next probe changes the status, so a probe taken offline does not flash "Can't reach your
+  gateway" on regain.
 - UI: `ui/states/OfflineModeBanner.kt` now holds `ConnectionStatusBanner(state, onRetry, onReconnect, modifier)`
   composed from official `Surface` + content-slot `ListItem` + `TextButton` inside
   `AnimatedVisibility` (`MaterialTheme.motionScheme.defaultSpatialSpec()/defaultEffectsSpec()`).
   Offline/NoInternet use `secondaryContainer`/`onSecondaryContainer`; gateway problems use
-  `errorContainer`/`onErrorContainer`. `HomeInboxScreen` gained a `connectionBanner` slot;
-  `ChatTimeline` keeps a stable `connection-banner` item at index 0 (same index as the old
-  `offline-mode` item) that collapses to zero height when hidden.
+  `errorContainer`/`onErrorContainer`. `HomeInboxScreen` gained a `connectionBanner` slot. In Chat
+  the banner is pinned in `ChatShell` between the top app bar and the timeline (its padding is a
+  `contentPadding` that collapses with it), so it is visible and announced however far the
+  conversation is scrolled. `ChatTimeline` keeps an empty `connection-banner` item at index 0 only
+  so `TIMELINE_LEADING_SLOTS` (T3 search) stays stable.
+- Accessibility: the banner Surface is the polite live region and carries "headline. detail" as
+  its content description (texts cleared, the action button stays its own focus stop). The
+  description is set through `rememberArmedAnnouncement` 500 ms after the Surface is on screen,
+  and the Surface persists across visible states, so the first appearance and every later change
+  are property changes on the same live node (Compose reports none for newly created or
+  zero-size nodes).
 - `OfflineModeState` and the legacy mock-mode banner were removed (debug previews updated).
 - No new gateway API: the reachability probe stays `GET /api/setup/discover`.
 
@@ -63,6 +75,8 @@ Accepted-run status polling (`pollAcceptedRun`) waits for a usable network inste
 - Kotlin flows on Android (`callbackFlow`, `awaitClose`, `stateIn`) — https://developer.android.com/kotlin/flow
 - WorkManager define work (constraints) — https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work
 - Compose semantics / live regions — https://developer.android.com/develop/ui/compose/accessibility/semantics
+- Compose accessibility delegate (live-region change events only for nodes in the previous snapshot) — https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeViewAccessibilityDelegateCompat.android.kt
+- Compose `forEachUncoveredSemanticsNode` (empty-bounds nodes excluded) — https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/semantics/SemanticsOwner.kt
 - Snackbar guidance (why a persistent banner is not a snackbar) — https://raw.githubusercontent.com/material-components/material-components-android/master/docs/components/Snackbar.md
 - Material 3 1.5.0-beta02 sources: `ListItem.kt` (content-slot overload), `ListItemDefaults.colors(...)`, `MotionScheme.kt`
 - Lifecycle `LifecycleStartEffect` (lifecycle-runtime-compose 2.11.0)
@@ -81,17 +95,20 @@ absolute polling cap 15 min.
   validated / captive / blocked / lost mapping, `onAvailable` alone does not emit, callback
   unregistered after the 5 s idle window.
 - `viewmodel/ConnectionStatusCoordinatorTest.kt`: priority table, 1.5 s debounce, immediate hide,
-  short blips never show, regain once per transition with 5 s throttle, host-only payload.
+  short blips never show, regain once per transition with 5 s throttle, host-only payload,
+  observed NeedsReconnect / Unknown, and no GatewayUnreachable flash for a probe taken offline.
 - `viewmodel/ChatConnectivityViewModelTest.kt`: offline → online flips the banner Offline →
   Hidden and triggers exactly one gateway refresh; accepted-run polling makes no
   `/api/chat/runs/` request while offline and starts when the network returns.
-- `ui/states/ConnectionStatusBannerTest.kt`: polite live region, Retry/Reconnect dispatch,
+- `ui/states/ConnectionStatusBannerTest.kt`: polite live region whose description is applied
+  after the node exists and changes on the same node id between states, Retry/Reconnect dispatch,
   Hidden renders no text.
 - `ui/theme/AwwalSemanticContrastTest.kt`: `secondaryContainer`/`onSecondaryContainer` ≥ 4.5:1 in
   light and dark (error pair already covered).
 - `screenshots/ConnectionStatesScreenshotTest.kt`: `banner-offline-light`, `banner-captive-dark`,
   `banner-gateway-unreachable-light`, `banner-gateway-unreachable-dark-fontscale2`,
-  `banner-needs-reconnect-light`, `home-offline-light`.
+  `banner-needs-reconnect-light`, `home-offline-light`, `chat-offline-long-light` (30-message
+  conversation scrolled to the end; asserts the banner is displayed).
 
 ## Manual verification (physical device)
 
@@ -123,8 +140,15 @@ absolute polling cap 15 min.
 - The Needs-reconnect supporting text is a new string (`conn_needs_reconnect_detail`) because the
   existing UI had no reusable copy for it; the headline literal moved from `AgentsScreen.kt` to
   `conn_needs_reconnect_title`.
-- `ConnectionStatusCoordinator` also receives the `Checking` status so a stale
-  "Can't reach your gateway" hides while a new probe runs.
+- `ConnectionStatusCoordinator` observes the gateway status from `ChatUiState` (including
+  `Checking`, so a stale "Can't reach your gateway" hides while a new probe runs) instead of a
+  push-only flow updated from `refreshGatewayConnectionStatus()`, and ignores a gateway `Offline`
+  recorded while the network was unusable.
+- The Chat banner is pinned above the timeline instead of living in LazyColumn slot 0 (§3): as a
+  lazy item it was never composed once the conversation was longer than one screen. Slot 0 stays
+  as an empty item.
+- Banner texts are cleared from semantics and read through the Surface's armed content
+  description (see How it works) so the live region is announced on first appearance.
 - The accepted-run network wait was added in this feature (it is listed as a T6-F1 hook in the
   spec) because its test lives in `ChatConnectivityViewModelTest`.
 

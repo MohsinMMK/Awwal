@@ -79,6 +79,7 @@ import com.universal.messenger.model.CommandCompletionUi
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.model.SendCooldownUi
 import com.universal.messenger.R
+import com.universal.messenger.prefs.GatewayCooldown
 import com.universal.messenger.ui.chat.ChatTestTags
 import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.LocalAwwalTokens
@@ -412,6 +413,8 @@ fun HermesInputBar(
                     }
                     val submitLabel = when {
                         isStreaming -> "Stop response"
+                        coolingDown && sendCooldown?.reason == GatewayCooldown.Reason.UNAVAILABLE ->
+                            stringResource(R.string.send_button_unavailable_cd)
                         coolingDown -> stringResource(R.string.send_button_rate_limited_cd)
                         else -> "Send message"
                     }

@@ -3,7 +3,10 @@ package com.universal.messenger.network
 import com.universal.messenger.model.FrameType
 import io.ktor.sse.ServerSentEvent
 import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.toList
@@ -15,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -127,6 +131,65 @@ class ResumableGatewayStreamSourceTest {
         assertEquals(ResumeStatus.GAP, (run("gap") as StreamResumeUnavailableException).status)
         assertEquals(ResumeStatus.EXPIRED, (run("expired") as StreamResumeUnavailableException).status)
         assertEquals(ResumeStatus.UNKNOWN, (run("unknown") as StreamResumeUnavailableException).status)
+    }
+
+    @Test
+    fun noContentOnTheFirstRequestMeansTheGatewayAlreadyRanIt() = runTest {
+        // T1: a fresh POST reusing a clientRequestId whose run is a tombstone (expired) or lost
+        // its first frames (gap) gets 204. That is "already handled", never a reason to resend.
+        for (status in listOf("expired", "gap")) {
+            val connector = ScriptedConnector(listOf(end(SseConnectionEnd.NoContent(status))))
+            val error = runCatching { source(connector).events().toList() }.exceptionOrNull()
+            val unavailable = error as StreamResumeUnavailableException
+            assertTrue("$status on the first connect is already handled", unavailable.requestAlreadyHandled)
+            assertTrue(error.isStreamRequestAlreadyHandled())
+            assertTrue(IllegalStateException("wrapped", error).isStreamRequestAlreadyHandled())
+            assertEquals("no automatic resend", 1, connector.lastEventIds.size)
+        }
+        // The same 204 on a resume is an ordinary replay failure.
+        val resumed = ScriptedConnector(listOf(frames(text(1, "a")), end(SseConnectionEnd.NoContent("expired"))))
+        val error = runCatching { source(resumed).events().toList() }.exceptionOrNull()
+        assertFalse((error as StreamResumeUnavailableException).requestAlreadyHandled)
+        assertFalse(java.io.IOException("other").isStreamRequestAlreadyHandled())
+    }
+
+    @Test
+    fun cancelledDeliveryLeavesTheResumeCursorOnTheLastDeliveredFrame() = runTest {
+        val observer = FakeObserver()
+        val collectorBusy = CompletableDeferred<Unit>()
+        val connector = ScriptedConnector(
+            listOf(
+                { sink ->
+                    sink.onOpen(200, streamId, null)
+                    sink.onEvent(text(1, "a"))
+                    // The collector is still busy with "a", so this send() suspends.
+                    sink.onEvent(text(2, "b"))
+                    awaitCancellation()
+                },
+                frames(text(2, "b"), thought(3, "run", "SUCCESS"))
+            )
+        )
+        val texts = mutableListOf<String>()
+        val job = backgroundScope.launch {
+            source(connector, observer = observer).events()
+                .buffer(Channel.RENDEZVOUS)
+                .collect { event ->
+                    if (event is GatewayStreamEvent.Frame && event.frame.type == FrameType.TEXT_FRAME) {
+                        texts += event.frame.payload["text"]!!.jsonPrimitive.content
+                        if (texts.size == 1) collectorBusy.await()
+                    }
+                }
+        }
+        runCurrent()
+        assertEquals(listOf("a"), texts)
+        // The default network changes while send("b") is suspended: the connection is cancelled.
+        observer.flow.value = NetworkStatus.Unknown.copy(networkHandle = 7L)
+        runCurrent()
+        collectorBusy.complete(Unit)
+        runCurrent()
+        job.join()
+        assertEquals("resume from the last delivered frame", listOf(null, "$streamId:1"), connector.lastEventIds)
+        assertEquals("no frame is lost", listOf("a", "b"), texts)
     }
 
     @Test

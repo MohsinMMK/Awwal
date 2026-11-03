@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.widthIn
+import com.universal.messenger.ui.states.ConnectionStatusBanner
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.SmallFloatingActionButton
@@ -449,44 +450,57 @@ fun ChatShell(
                 contentAlignment = Alignment.TopCenter
             ) {
                 Box(modifier = Modifier.fillMaxSize().widthIn(max = 720.dp)) {
-                    ChatTimeline(
-                        messages = messages,
-                        listState = listState,
-                        timelineItems = timelineItems,
-                        runActivity = runActivity,
-                        isRunPolling = runActivity?.phase == com.universal.messenger.model.RunPhaseUi.RECONNECTING &&
-                            streamingState.isActive(),
-                        streamingState = streamingState,
-                        connectionBanner = connectionBanner,
-                        onConnectionRetry = onConnectionRetry,
-                        onConnectionReconnect = onConnectionReconnect,
-                        liveStreamConnection = liveStreamConnection,
-                        noAgentSelectedState = noAgentSelectedState,
-                        onChooseAgent = onAgentClick,
-                        onSuggestionClick = { suggestion ->
-                            onSend(suggestion, emptyList(), null)
-                        },
-                        onUiAction = onUiAction,
-                        onRetryMessage = onRetryMessage?.let { retry ->
-                            { messageId: Int ->
-                                retry(messageId)
-                                showChatFeedback(retryingText)
-                            }
-                        },
-                        onRetryRun = onRetryRun,
-                        onCheckRun = onCheckRun,
-                        onDeleteMessage = onDeleteMessage,
-                        onCopied = { showChatFeedback("Copied to clipboard") },
-                        onReadAloud = onReadAloud,
-                        speakingMessageId = speakingMessageId,
-                        onStopReading = onStopReading,
-                        assistantDisplayName = activeAgentName,
-                        onLinkOpenFailed = { showChatFeedback(linkOpenFailedText) },
-                        onEditMessage = onEditMessage,
-                        onRegenerate = onRegenerate,
-                        searchHighlights = searchHighlights,
-                        timelineItem = timelineItem
-                    )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // T6-F3: pinned between the top app bar and the timeline so it is on screen
+                        // (and its live region exists) however far the conversation is scrolled.
+                        ConnectionStatusBanner(
+                            state = connectionBanner,
+                            onRetry = onConnectionRetry,
+                            onReconnect = onConnectionReconnect,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(
+                                start = tokens.spacing.md,
+                                top = tokens.spacing.sm,
+                                end = tokens.spacing.md
+                            )
+                        )
+                        ChatTimeline(
+                            modifier = Modifier.weight(1f),
+                            messages = messages,
+                            listState = listState,
+                            timelineItems = timelineItems,
+                            runActivity = runActivity,
+                            isRunPolling = runActivity?.phase == com.universal.messenger.model.RunPhaseUi.RECONNECTING &&
+                                streamingState.isActive(),
+                            streamingState = streamingState,
+                            liveStreamConnection = liveStreamConnection,
+                            noAgentSelectedState = noAgentSelectedState,
+                            onChooseAgent = onAgentClick,
+                            onSuggestionClick = { suggestion ->
+                                onSend(suggestion, emptyList(), null)
+                            },
+                            onUiAction = onUiAction,
+                            onRetryMessage = onRetryMessage?.let { retry ->
+                                { messageId: Int ->
+                                    retry(messageId)
+                                    showChatFeedback(retryingText)
+                                }
+                            },
+                            onRetryRun = onRetryRun,
+                            onCheckRun = onCheckRun,
+                            onDeleteMessage = onDeleteMessage,
+                            onCopied = { showChatFeedback("Copied to clipboard") },
+                            onReadAloud = onReadAloud,
+                            speakingMessageId = speakingMessageId,
+                            onStopReading = onStopReading,
+                            assistantDisplayName = activeAgentName,
+                            onLinkOpenFailed = { showChatFeedback(linkOpenFailedText) },
+                            onEditMessage = onEditMessage,
+                            onRegenerate = onRegenerate,
+                            searchHighlights = searchHighlights,
+                            timelineItem = timelineItem
+                        )
+                    }
                     AnimatedVisibility(
                         visible = showReturnToBottom,
                         enter = fadeIn(

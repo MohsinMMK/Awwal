@@ -6,7 +6,7 @@ import com.universal.messenger.network.NetworkStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -21,25 +21,40 @@ import kotlinx.coroutines.launch
  * gateway Offline → GatewayUnreachable(host); gateway NeedsReconnect → NeedsReconnect; else Hidden.
  * Offline/NoInternet are shown only after a 1.5 s debounce (validation blips during handoff);
  * every other state, including Hidden, is published at once.
+ *
+ * [gatewayStatus] is observed (not pushed), so every writer of the gateway status, such as a
+ * device revoke (NeedsReconnect) or a gateway install (Unknown), reaches the banner. A gateway
+ * Offline that was recorded while the phone had no usable network says nothing about the gateway,
+ * so it is ignored once the network is back, until the next probe changes the status.
  */
 internal class ConnectionStatusCoordinator(
     private val connectivity: ConnectivityObserver,
     private val scope: CoroutineScope,
-    private val gatewayStatus: () -> GatewayConnectionStatus,
+    private val gatewayStatus: Flow<GatewayConnectionStatus>,
     private val gatewayHost: () -> String,
     private val onNetworkRegained: () -> Unit,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val publish: (ConnectionBannerUi) -> Unit
 ) {
-    private val gatewayStatusFlow = MutableStateFlow(gatewayStatus())
     private var jobs: List<Job> = emptyList()
 
     fun start() {
         if (jobs.any { it.isActive }) return
         jobs = listOf(
             scope.launch {
-                combine(connectivity.status, gatewayStatusFlow) { network, gateway ->
-                    derive(network, gateway, gatewayHost())
+                var lastGateway: GatewayConnectionStatus? = null
+                var gatewayResultStale = false
+                combine(connectivity.status, gatewayStatus.distinctUntilChanged()) { network, gateway ->
+                    if (gateway != lastGateway) {
+                        lastGateway = gateway
+                        gatewayResultStale = !network.isUsable
+                    }
+                    val effectiveGateway = if (gatewayResultStale && gateway == GatewayConnectionStatus.Offline) {
+                        GatewayConnectionStatus.Unknown
+                    } else {
+                        gateway
+                    }
+                    derive(network, effectiveGateway, gatewayHost())
                 }
                     .distinctUntilChanged()
                     .collectLatest { banner ->
@@ -68,10 +83,6 @@ internal class ConnectionStatusCoordinator(
                     }
             }
         )
-    }
-
-    fun onGatewayStatusChanged(status: GatewayConnectionStatus) {
-        gatewayStatusFlow.value = status
     }
 
     companion object {

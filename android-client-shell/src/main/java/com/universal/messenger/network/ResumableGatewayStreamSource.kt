@@ -65,9 +65,32 @@ sealed interface GatewayStreamEvent {
 
 enum class DropReason { CONNECTION_CLOSED, READ_TIMEOUT, NETWORK_CHANGED, SERVER_BUSY, SERVER_UNAVAILABLE, RATE_LIMITED }
 
-/** Replay is impossible; callers reconcile from run status + history (T1 §0.1). */
-class StreamResumeUnavailableException(val status: ResumeStatus, val lastEventId: String?) :
-    java.io.IOException("Live stream could not be resumed: $status")
+/**
+ * Replay is impossible; callers reconcile from run status + history (T1 §0.1).
+ *
+ * [requestAlreadyHandled] is true when the very first POST (no `Last-Event-ID`) was answered
+ * `204` `expired`/`gap`: T1 has already run this `clientRequestId` (tombstone, or a retained run
+ * whose first frames were dropped). Resending it is pointless (same 204 until the tombstone
+ * expires) and, once the tombstone is gone, would run the prompt a second time, so callers must
+ * never requeue it automatically.
+ */
+class StreamResumeUnavailableException(
+    val status: ResumeStatus,
+    val lastEventId: String?,
+    val requestAlreadyHandled: Boolean = false
+) : java.io.IOException("Live stream could not be resumed: $status")
+
+/** Finds a [StreamResumeUnavailableException] that says the gateway already ran this request. */
+fun Throwable.isStreamRequestAlreadyHandled(): Boolean {
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < 8) {
+        if (current is StreamResumeUnavailableException) return current.requestAlreadyHandled
+        current = current.cause
+        depth++
+    }
+    return false
+}
 
 internal data class StreamResumePolicy(
     val maxAttemptsPerDrop: Int = 6,
@@ -172,17 +195,27 @@ internal class ResumableGatewayStreamSource(
                             Log.d(TAG, "Dropped duplicate SSE frame ${id.raw}")
                             return
                         }
-                        lastSeq = id.seq
                     }
-                    if (id != null) lastEventId = id
-                    val frame = decodeAgentFrameEvent(json, event.event, event.data) ?: return
+                    // The resume cursor moves only once the frame is delivered: a send() that is
+                    // cancelled while suspended (network change, prompt cancellation) must leave
+                    // Last-Event-ID on the last frame the collector actually received.
+                    fun commitCursor() {
+                        id?.seq?.let { lastSeq = it }
+                        if (id != null) lastEventId = id
+                    }
+                    val frame = decodeAgentFrameEvent(json, event.event, event.data)
+                    if (frame == null) {
+                        commitCursor()
+                        return
+                    }
+                    send(GatewayStreamEvent.Frame(frame, event.id))
+                    commitCursor()
                     if (frame.isRunTerminal()) sawRunTerminal = true
                     if (awaitingFirstNewFrame) {
                         awaitingFirstNewFrame = false
                         attempt = 0
                         dropStartedAt = null
                     }
-                    send(GatewayStreamEvent.Frame(frame, event.id))
                 }
             }
 
@@ -195,7 +228,13 @@ internal class ResumableGatewayStreamSource(
                 is SseConnectionEnd.NoContent -> {
                     when (val status = resumeStatusOf(end.resumeStatus)) {
                         ResumeStatus.COMPLETE -> return@channelFlow
-                        else -> throw StreamResumeUnavailableException(status, lastEventId?.raw)
+                        // No Last-Event-ID: T1 answered a fresh POST for a clientRequestId it
+                        // already ran (gap/expired). Never resend; callers reconcile instead.
+                        else -> throw StreamResumeUnavailableException(
+                            status = status,
+                            lastEventId = lastEventId?.raw,
+                            requestAlreadyHandled = !resumedConnection
+                        )
                     }
                 }
                 SseConnectionEnd.Closed -> {

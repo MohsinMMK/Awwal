@@ -15,6 +15,7 @@ import com.universal.messenger.network.GatewayHttpFailure
 import com.universal.messenger.network.GatewayProbeResult
 import com.universal.messenger.network.HermesSessionDto
 import com.universal.messenger.network.StreamProcessor
+import com.universal.messenger.network.isStreamRequestAlreadyHandled
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.prefs.ComposerDraftStore
 import com.universal.messenger.prefs.GatewayCooldownSource
@@ -251,7 +252,7 @@ class ChatViewModel(
         ConnectionStatusCoordinator(
             connectivity = connectivityObserver,
             scope = viewModelScope,
-            gatewayStatus = { _uiState.value.gatewayConnectionStatus },
+            gatewayStatus = _uiState.map { it.gatewayConnectionStatus }.distinctUntilChanged(),
             gatewayHost = {
                 runCatching { io.ktor.http.Url(installedGatewayBaseUrl).host }.getOrDefault("")
             },
@@ -1326,9 +1327,6 @@ class ChatViewModel(
                 if (revision != gatewayConfigRevision) return@update it
                 it.copy(gatewayConnectionStatus = GatewayConnectionStatus.Checking)
             }
-            if (revision == gatewayConfigRevision) {
-                connectionStatus.onGatewayStatusChanged(GatewayConnectionStatus.Checking)
-            }
             val result = runCatching { streamProcessor.probeGatewayStatus() }
                 .getOrDefault(GatewayProbeResult.OFFLINE)
             _uiState.update {
@@ -1340,9 +1338,6 @@ class ChatViewModel(
                         GatewayProbeResult.OFFLINE -> GatewayConnectionStatus.Offline
                     }
                 )
-            }
-            if (revision == gatewayConfigRevision) {
-                connectionStatus.onGatewayStatusChanged(_uiState.value.gatewayConnectionStatus)
             }
             if (result == GatewayProbeResult.ONLINE && revision == gatewayConfigRevision) {
                 refreshSetupDiscover(revision)
@@ -2994,6 +2989,41 @@ class ChatViewModel(
                             return@launch
                         }
                     }
+                }
+                // T6-F1: T1 answered the fresh POST with 204 gap/expired, so it already ran this
+                // clientRequestId. Requeueing would loop on the same 204 and, once the tombstone
+                // expires, run the prompt twice; mark it delivered and point to history instead.
+                if (acknowledgedRunId == null && e.isStreamRequestAlreadyHandled()) {
+                    val partialText = streamBuffer.toString().trim()
+                    val failureMessage = connectionMessages.requestAlreadyHandled()
+                    if (messageId != null && claimUpdatedAt != null) {
+                        localRunId?.let { ledgerId ->
+                            chatDao.finishAgentRunWithoutResponse(
+                                localRunId = ledgerId,
+                                gatewayConfigId = gatewayConfigId,
+                                messageId = messageId,
+                                deliveryClaimUpdatedAt = claimUpdatedAt,
+                                terminalPhase = "FAILED",
+                                partialResponse = partialText,
+                                terminalError = failureMessage,
+                                timestamp = System.currentTimeMillis()
+                            )
+                        }
+                        retryWorkCanceller?.invoke(messageId)
+                    }
+                    if (streamingRunId == runId) {
+                        _uiState.update { state ->
+                            state.copy(
+                                error = failureMessage,
+                                streamingState = StreamingState.Error(failureMessage, partialText),
+                                streamingText = partialText,
+                                isLoading = false
+                            )
+                        }
+                        activeDeliveryMessageId = null
+                        activeDeliveryClaim = null
+                    }
+                    return@launch
                 }
                 // T6-F2: a 429/503 before acceptance starts the shared send cooldown; the
                 // requeue below still runs, so the message stays queued, not lost.

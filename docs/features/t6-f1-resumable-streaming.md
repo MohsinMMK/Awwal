@@ -86,7 +86,30 @@ and on Stop. Accepted-run polling waits for the network (implemented with T6-F3)
 The row keeps `liveRegion = Polite`; its `stateDescription` becomes "reconnecting to live stream"
 / "waiting for network" (plus the existing "details collapsed/expanded"), so it is announced once
 per state change. The attempt counter uses `clearAndSetSemantics {}`; the `wifi_off` icon is
-decorative. 48 dp minimum height and `maxLines = 2` on the supporting line.
+decorative. 48 dp minimum height and `maxLines = 2` on the supporting line; while a live-stream
+state is shown the headline may also wrap to two lines, so "Reconnecting to live stream…"
+survives 200% font scale.
+
+### Already-handled requests (fresh POST answered 204)
+
+T1 answers a fresh POST (no `Last-Event-ID`) that reuses a `clientRequestId` with `204` when it
+cannot replay it: `expired` (the run is a tombstone, kept 30 min) or `gap` (the retained run has
+dropped its first frames). The gateway already ran that prompt. The source throws
+`StreamResumeUnavailableException(requestAlreadyHandled = true)` (helper
+`Throwable.isStreamRequestAlreadyHandled()`), and both the ViewModel and `AgentRetryWorker`
+treat it as terminal for automatic retry: the run row is marked `FAILED` with
+"Your gateway already received this message, but its reply can't be streamed. Refresh the chat to
+load it." (`stream_request_already_handled`), the user message is marked delivered (`sent`), retry
+work is cancelled and nothing is requeued. The reply is loaded by the normal history sync
+(pull to refresh / reopening the chat). Without this, every retry would get the same 204 until the
+tombstone expired and the next retry would then run the prompt a second time.
+
+### Resume cursor
+
+`lastSeq` / `Last-Event-ID` move only after `send()` of the frame returns. A `send()` that is
+suspended when the connection is cancelled (default-network change) leaves the cursor on the last
+frame the collector actually received, so the resume replays the undelivered frame instead of
+skipping it.
 
 ## Official references relied on
 
@@ -114,7 +137,15 @@ jitter. No user settings, no persistence (the last event id lives only in the fl
   422 conflict rethrown after one request, pre-id failures rethrown; 6 attempts then EXPIRED;
   waiting for the network without spending attempts and expiry when the wait exceeds the window;
   default-network change reconnects with delay 0 / `NETWORK_CHANGED`; cancellation during the wait
-  makes no further request; plugin rejection resumes once to `204 complete`; `SseEventId.parse`.
+  makes no further request; plugin rejection resumes once to `204 complete`; `SseEventId.parse`;
+  `204 expired`/`gap` on the first connect is "already handled" (one request, flag set, also
+  through a wrapping exception) while the same 204 on a resume is not; a network change while
+  `send()` is suspended on a rendezvous collector resumes from the last delivered frame and loses
+  no text.
+- `viewmodel/ChatViewModelSessionTest.kt` — `alreadyHandledRequestIsMarkedDeliveredAndNeverRequeued`:
+  `NoContent("expired")` on the first connect marks the message `sent`, the run `FAILED` with the
+  already-handled copy, and schedules no retry.
+- `work/AgentRetryWorkerReconnectPhaseTest.kt` — a worker reconnect keeps `WAITING_APPROVAL`.
 - `network/ResumableSseWireTest.kt` — real OkHttp client from `GatewayHttpClientFactory` against
   the JDK `HttpServer` on 127.0.0.1: drop + resume with identical body and `Last-Event-ID`;
   `429 Retry-After: 1` classified (status 429, 1 000 ms, `RATE_LIMITED`); `204` on the first
@@ -126,7 +157,7 @@ jitter. No user settings, no persistence (the last event id lives only in the fl
 - `ui/RunActivityRowConnectionTest.kt` — stateDescription "reconnecting to live stream, details
   collapsed", silent attempt counter, live state ignored for persisted `RECONNECTING`.
 - `screenshots/ConnectionStatesScreenshotTest.kt` — `run-row-reconnecting-light`,
-  `run-row-waiting-network-dark`.
+  `run-row-reconnecting-light-fontscale2`, `run-row-waiting-network-dark`.
 
 ## Manual verification (physical device + local T1 gateway mock)
 
@@ -166,6 +197,17 @@ jitter. No user settings, no persistence (the last event id lives only in the fl
 - `Retry-After` on a 429 during resume is not capped by the 30 s backoff limit; it is instead
   checked against the 110 s window (EXPIRED when it would exceed it).
 - The worker also honours `422 CLIENT_REQUEST_ID_CONFLICT` (marks the message failed, no requeue).
+- §1.3.6 hook 2 assumed a `204` on a request without `Last-Event-ID` "cannot normally happen".
+  T1 does send it (`routes/chat.js`: `gap` for a retained run with `firstRetainedSeq > 1`,
+  `expired` for a tombstone) whenever a requeued send runs more than 5 minutes after a
+  pre-acceptance failure. That case is handled as "already handled" (see above) instead of the
+  generic requeue.
+- §1.3.7: the worker's reconnect write (`Reconnecting` / `WaitingForNetwork`) keeps the phase it
+  last persisted when that phase is `WAITING_APPROVAL`, changing only `currentActivity`. The spec
+  wrote `RUNNING` unconditionally, which erased the pending approval card for good: the resume
+  replays only frames after `Last-Event-ID`, so the approval frame is never sent again.
+- The resume cursor is committed after delivery, not on receipt (see "Resume cursor").
+- Headline `maxLines` is 2 (not 1) while a live-stream state is shown (§1.5, 200% font scale).
 
 ## Shared docs to update
 

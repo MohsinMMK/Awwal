@@ -67,6 +67,7 @@
     <string name="send_cooldown_a11y_start_unavailable">Gateway is temporarily unavailable. You can send again in %1$s.</string>
     <string name="send_cooldown_a11y_end">You can send messages again</string>
     <string name="send_button_rate_limited_cd">Send unavailable, rate limited</string>
+    <string name="send_button_unavailable_cd">Send unavailable, gateway busy</string>
     <string name="send_cooldown_gate_error">Please wait %1$s before sending.</string>
     <string name="background_rate_limited">Too many requests. Try again in %1$s.</string>
     <string name="background_rate_limited_unknown">Too many requests. Try again shortly.</string>
@@ -89,6 +90,7 @@
     <string name="conn_gateway_unreachable_detail">Your phone is online, but %1$s isn\'t responding.</string>
     <string name="conn_needs_reconnect_title">This phone needs to reconnect</string>
     <string name="conn_needs_reconnect_detail">Sign in again or use local recovery to restore access to your gateway.</string>
+    <string name="conn_banner_a11y">%1$s. %2$s</string>
     <string name="conn_action_retry">Retry</string>
     <string name="conn_action_reconnect">Reconnect</string>
     <!-- T6-F1: resumable chat streaming -->
@@ -100,6 +102,7 @@
     <string name="run_a11y_reconnecting_live">reconnecting to live stream</string>
     <string name="run_a11y_waiting_network">waiting for network</string>
     <string name="stream_client_request_conflict">This message changed. Send it again.</string>
+    <string name="stream_request_already_handled">Your gateway already received this message, but its reply can\'t be streamed. Refresh the chat to load it.</string>
     <!-- T2-F3: Markdown formatting toolbar -->
     <string name="composer_format_bold">Bold</string>
     <string name="composer_format_italic">Italic</string>

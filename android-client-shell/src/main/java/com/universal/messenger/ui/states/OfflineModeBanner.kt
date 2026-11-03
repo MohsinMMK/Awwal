@@ -5,7 +5,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -26,6 +29,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.universal.messenger.R
@@ -41,14 +46,23 @@ object ConnectionBannerTestTags {
  * composable, so it is composed from official `Surface` + content-slot `ListItem` + `TextButton`.
  * Persistent state uses an inline surface rather than a snackbar, which "appear temporarily".
  *
- * Hidden collapses to zero height (the Chat timeline keeps a stable item slot for it).
+ * Hidden collapses to zero height.
+ *
+ * Accessibility: the Surface is the polite live region and carries "headline. detail" as its
+ * content description (its texts are cleared so TalkBack does not read them twice; the action
+ * button stays its own focus stop). The description is applied through
+ * [rememberArmedAnnouncement] because Compose reports a live-region change only for a node that
+ * was already on screen: the Surface persists while the banner moves between visible states, so
+ * every change, including the first appearance, is announced once.
  */
 @Composable
 fun ConnectionStatusBanner(
     state: ConnectionBannerUi,
     onRetry: () -> Unit,
     onReconnect: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Space around the visible banner; it collapses with the banner when Hidden. */
+    contentPadding: PaddingValues = PaddingValues()
 ) {
     var lastShown by remember { mutableStateOf<ConnectionBannerUi>(ConnectionBannerUi.Hidden) }
     SideEffect { if (state != ConnectionBannerUi.Hidden) lastShown = state }
@@ -61,7 +75,9 @@ fun ConnectionStatusBanner(
         modifier = modifier
     ) {
         if (content != ConnectionBannerUi.Hidden) {
-            ConnectionBannerSurface(content, onRetry, onReconnect)
+            Box(modifier = Modifier.padding(contentPadding)) {
+                ConnectionBannerSurface(content, onRetry, onReconnect)
+            }
         }
     }
 }
@@ -119,6 +135,9 @@ private fun ConnectionBannerSurface(
     }
     val container = if (spec.error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
     val onContainer = if (spec.error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+    val announcement = rememberArmedAnnouncement(
+        stringResource(R.string.conn_banner_a11y, spec.headline, spec.detail)
+    )
     Surface(
         shape = MaterialTheme.shapes.large,
         color = container,
@@ -126,11 +145,14 @@ private fun ConnectionBannerSurface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(ConnectionBannerTestTags.Banner)
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                announcement?.let { contentDescription = it }
+            }
     ) {
         ListItem(
             leadingContent = { Icon(spec.icon, contentDescription = null) },
-            supportingContent = { Text(spec.detail) },
+            supportingContent = { Text(spec.detail, modifier = Modifier.clearAndSetSemantics { }) },
             trailingContent = if (spec.actionLabel != null && spec.onAction != null) {
                 {
                     TextButton(
@@ -149,7 +171,7 @@ private fun ConnectionBannerSurface(
                 supportingContentColor = onContainer
             )
         ) {
-            Text(spec.headline)
+            Text(spec.headline, modifier = Modifier.clearAndSetSemantics { })
         }
     }
 }

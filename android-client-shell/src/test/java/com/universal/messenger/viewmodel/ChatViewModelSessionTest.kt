@@ -11,6 +11,8 @@ import com.universal.messenger.db.ThoughtEntity
 import com.universal.messenger.db.LEGACY_GATEWAY_CONFIG_ID
 import com.universal.messenger.model.AgentFrame
 import com.universal.messenger.model.FrameType
+import com.universal.messenger.network.SseConnectionEnd
+import com.universal.messenger.network.SseConnector
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.network.StreamSource
 import io.ktor.client.HttpClient
@@ -503,6 +505,60 @@ class ChatViewModelSessionTest {
         assertEquals("queued", message.deliveryStatus)
         assertEquals(1, message.retryCount)
         assertEquals(listOf(message.id), scheduled)
+    }
+
+    @Test
+    fun alreadyHandledRequestIsMarkedDeliveredAndNeverRequeued() = runTest {
+        // T1 answers a fresh POST that reuses a clientRequestId it already ran with 204
+        // expired/gap. Requeueing would loop on the same 204 and later run the prompt twice.
+        val dao = FakeChatDao(
+            initialAgents = listOf(
+                AgentEntity(
+                    agentId = "hermes",
+                    name = "Hermes",
+                    avatarUrl = "",
+                    description = "Agent",
+                    endpoint = "http://localhost/hermes"
+                )
+            ),
+            initialSessions = listOf(
+                AgentSessionEntity(agentId = "hermes", sessionId = "default", title = "Hermes")
+            )
+        )
+        val json = Json { ignoreUnknownKeys = true }
+        var connects = 0
+        val processor = StreamProcessor(
+            client = HttpClient(MockEngine { respond("", HttpStatusCode.OK) }) {
+                install(ContentNegotiation) { json(json) }
+            },
+            json = json,
+            resumableConnectorFactory = { _, _ ->
+                SseConnector { _, _ ->
+                    connects++
+                    SseConnectionEnd.NoContent("expired")
+                }
+            }
+        )
+        val scheduled = mutableListOf<Int>()
+        val viewModel = createViewModel(
+            chatDao = dao,
+            retryScheduler = { messageId, _, _ -> scheduled += messageId },
+            streamProcessor = processor
+        )
+        advanceUntilIdle()
+
+        viewModel.handleIntent(ChatIntent.SendMessage("run me once"))
+        advanceUntilIdle()
+
+        val message = dao.messagesSnapshot().single { it.senderType == "USER" }
+        assertEquals("delivered, not queued", "sent", message.deliveryStatus)
+        assertEquals(0, message.retryCount)
+        assertTrue("no retry work is scheduled", scheduled.isEmpty())
+        assertEquals(1, connects)
+        val run = dao.runsSnapshot().single()
+        assertEquals("FAILED", run.phase)
+        assertEquals(ConnectionMessages.English.requestAlreadyHandled(), run.terminalError)
+        assertEquals(ConnectionMessages.English.requestAlreadyHandled(), viewModel.uiState.value.error)
     }
 
     @Test

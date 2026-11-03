@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import com.universal.messenger.network.GatewayUrlPolicy
 import com.universal.messenger.network.StreamProcessor
+import com.universal.messenger.network.isStreamRequestAlreadyHandled
 import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.prefs.GatewayCooldown
 import com.universal.messenger.prefs.GatewayCooldownSource
@@ -309,6 +310,8 @@ class AgentRetryWorker(
         var upstreamRunId: String? = null
         var terminalRunPhase: String? = null
         var terminalRunError: String? = null
+        // The phase last written to Room, kept on reconnect writes so a pending approval survives.
+        var persistedPhase = "RUNNING"
         val localRunId = existingRun?.localRunId ?: message.clientRequestId.ifBlank { java.util.UUID.randomUUID().toString() }
         if (existingRun == null) {
             dao.insertAgentRun(
@@ -363,10 +366,12 @@ class AgentRetryWorker(
                         event is GatewayStreamEvent.Reconnecting ||
                         event == GatewayStreamEvent.WaitingForNetwork
                     ) {
+                        // A resume replays only frames after Last-Event-ID, so the approval frame
+                        // is never re-sent: keep WAITING_APPROVAL (and its card) across the drop.
                         dao.updateAgentRunProgress(
                             localRunId = localRunId,
                             runId = upstreamRunId,
-                            phase = "RUNNING",
+                            phase = reconnectPhase(persistedPhase),
                             currentActivity = applicationContext.getString(R.string.run_live_reconnecting),
                             activityStepsJson = json.encodeToString(runSteps),
                             partialResponse = streamBuffer.toString(),
@@ -383,6 +388,7 @@ class AgentRetryWorker(
                         val payload = json.decodeFromJsonElement<TextFramePayload>(frame.payload)
                         streamBuffer.append(payload.text)
                         acceptUpstreamRun(payload.runId, "Hermes is responding")
+                        persistedPhase = "RUNNING"
                         dao.updateAgentRunProgress(
                             localRunId = localRunId,
                             runId = upstreamRunId,
@@ -412,10 +418,11 @@ class AgentRetryWorker(
                             else -> terminalRunPhase
                         }
                         if (payload.state == "FAILED") terminalRunError = payload.thought
+                        persistedPhase = if (payload.state == "WAITING_APPROVAL") "WAITING_APPROVAL" else "RUNNING"
                         dao.updateAgentRunProgress(
                             localRunId = localRunId,
                             runId = upstreamRunId,
-                            phase = if (payload.state == "WAITING_APPROVAL") "WAITING_APPROVAL" else "RUNNING",
+                            phase = persistedPhase,
                             currentActivity = payload.activity,
                             activityStepsJson = json.encodeToString(runSteps),
                             partialResponse = streamBuffer.toString(),
@@ -480,6 +487,7 @@ class AgentRetryWorker(
                                 timestamp = timestamp
                             )
                             runSteps.upsertRunStep(approvalStep)
+                            persistedPhase = "WAITING_APPROVAL"
                             dao.updateAgentRunProgress(
                                 localRunId = localRunId,
                                 runId = upstreamRunId,
@@ -599,6 +607,22 @@ class AgentRetryWorker(
                     ),
                     claimUpdatedAt
                 )
+            }
+            if (error.isStreamRequestAlreadyHandled()) {
+                // T6-F1: T1 answered the fresh POST 204 gap/expired, so it already ran this
+                // clientRequestId. A retry would get the same 204 until the tombstone expires and
+                // then run the prompt a second time; record delivery and leave the reply to history.
+                dao.finishAgentRunWithoutResponse(
+                    localRunId = localRunId,
+                    gatewayConfigId = expectedConfigId,
+                    messageId = messageId,
+                    deliveryClaimUpdatedAt = claimUpdatedAt,
+                    terminalPhase = "FAILED",
+                    partialResponse = streamBuffer.toString(),
+                    terminalError = applicationContext.getString(R.string.stream_request_already_handled),
+                    timestamp = System.currentTimeMillis()
+                )
+                return Result.success()
             }
             val httpFailure = GatewayHttpFailure.from(error)
             if (
@@ -728,6 +752,10 @@ class AgentRetryWorker(
 }
 
 private const val RetryAfterMaxMillis = com.universal.messenger.network.RetryAfter.MAX_HONORED_MILLIS
+
+/** The phase a reconnect write keeps: a pending approval stays pending, anything else is RUNNING. */
+internal fun reconnectPhase(persistedPhase: String): String =
+    if (persistedPhase == "WAITING_APPROVAL") "WAITING_APPROVAL" else "RUNNING"
 
 internal enum class CooldownGateDecision { Proceed, Retry }
 
