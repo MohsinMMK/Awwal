@@ -78,11 +78,20 @@ export function registerAgentRoutes(app) {
     }
   });
 
-  app.delete('/api/agents/:agentId', requireTrustedOrigin, requireOperatorAuth, (req, res) => {
+  // Owner phones (devices holding `owner:manage`) may remove agents, matching the
+  // trust level already required for device management. The trusted-origin check
+  // stays: native clients send no Origin header, while it still blocks cross-site
+  // browser requests against an operator session.
+  app.delete('/api/agents/:agentId', requireTrustedOrigin, requireOwnerAuth, (req, res) => {
     seedDevAgents();
     const deleted = db.agents.delete(req.params.agentId);
     if (deleted) {
-      recordAuditEvent('agent.deleted', { agentId: req.params.agentId }, req);
+      const auth = req.awwalAuth || {};
+      recordAuditEvent('agent.deleted', {
+        agentId: req.params.agentId,
+        actorType: auth.type || 'unknown',
+        ...(auth.type === 'device' ? { deviceId: auth.deviceId } : {})
+      }, req);
       savePersistentStore();
     }
     res.json({ success: deleted });
