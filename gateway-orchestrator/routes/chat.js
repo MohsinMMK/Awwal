@@ -88,6 +88,9 @@ async function handleChatStream(req, res, input) {
       if (!streamRuns.canAttach(retained)) {
         return sendStreamError(req, res, 409, 'STREAM_SUBSCRIBERS_EXCEEDED', 'Too many readers are attached to this stream.');
       }
+      // A replay from seq 0 needs every frame; once the bounds dropped the oldest ones, a 200 would
+      // silently lose the start of the answer, so report the gap and let the client reconcile.
+      if (retained.firstRetainedSeq > 1) return sendResumeStatus(res, 'gap');
       console.log(`[Gateway] requestId=${req.awwalRequestId} idempotent replay stream=${retained.streamId}`);
       return openStream(res, retained, 0);
     }

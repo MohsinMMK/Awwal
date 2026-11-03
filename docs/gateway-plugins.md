@@ -57,6 +57,10 @@ export default {
   `422 {code:"PLUGIN_REJECTED"}`. This is a **deliberate deviation** from Hermes' `pre_llm_call`, which fails open
   (a throw or timeout is logged and skipped). The gateway follows the fail-closed model of Hermes' `pre_tool_call`
   because the only pre-request plugin is a security policy and a silently skipped redaction is unsafe.
+- **The 500 ms bound only covers asynchronous waiting.** Hooks run on the gateway's main thread; `Promise.race` with a
+  timer cannot interrupt synchronous work, so the timeout fires only after a CPU-bound hook returns. A built-in must keep
+  its synchronous work linear in the input (no backtracking-prone regexes such as lazy `[\s\S]*?` bodies or unbounded
+  segments that can restart inside the same run) and bound its input; `secret-redaction` has 1 MiB ReDoS regression tests.
 - **Notices** become `THOUGHT_FRAME {state:"RUNNING", category:"plugin", activity, thought, plugin}` before the upstream starts.
 - **Observers** (`onStreamFrame`, `onRunCompleted`) subscribe to the gateway event bus and run via `setImmediate`, so a slow
   plugin never blocks streaming. Errors and rejections are counted (`stats.errors`, `lastErrorAt`) and logged as

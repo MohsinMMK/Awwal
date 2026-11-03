@@ -65,9 +65,12 @@ Added (empty) to `.env.production.example`, `.env.staging.example` and `deploy/k
   counted and does not stop the next one; `describe()` shape and `metrics:null` on a throwing `status()`; no plugins → no listeners;
   built-ins load through the real registry; source scan for `import(` in `plugins/` and `lib/pluginHost.js`.
 - `test/secret-redaction-plugin.test.js`: table-driven positives for every kind, negatives (prose, `sk_` without a dash, short tokens,
-  `https://github.com/ghp`, `AKIA` alone, `eyJ` alone, short `whsec_`), multiple values counted, idempotency, notice text and `status()`.
+  `https://github.com/ghp`, `AKIA` alone, `eyJ` alone, short `whsec_`), multiple values counted, idempotency, notice text and `status()`;
+  ReDoS regressions: 1 MiB repetitions of adversarial units (`eyJ-`, repeated `-----BEGIN PRIVATE KEY-----`, every prefix) each
+  finish in < 500 ms (≈ 5–30 ms measured; the spec's original `jwt`/PEM regexes took 16–60 s); JWT/PEM pairing parity cases;
+  input above `MAX_REDACTION_INPUT_CHARS` fails closed.
 - `test/stream-resumption.test.js` (spawned with `AWWAL_GATEWAY_PLUGINS=secret-redaction,run-metrics`): a `ghp_` token reaches the mock
-  agent redacted (the mock echoes it, and the dev `_stats` counter records the redacted prompt), the stream carries the plugin notice before
+  agent redacted (the mock echoes the prompt it received), the stream carries the plugin notice before
   the agent output, the token never appears on the wire, and slash-command text is redacted too. The `/api/system/status` plugin listing
   is asserted by F5's tests.
 
@@ -90,6 +93,18 @@ Redaction can have false negatives (prefixed formats only). Notices are not surf
 - `beforeAgentRequest` receives a second argument `{ signal }` (the host's abort signal) so a plugin can stop work on timeout.
 - The timeout uses a ref'd `setTimeout` plus `AbortController` instead of `AbortSignal.timeout`: the latter's timer is unref'd, so
   a hanging plugin with nothing else keeping the event loop alive would never settle the race (found by the unit test).
+- Linear-time detectors (found in review; the spec's §3.4 patterns were copied verbatim first and measured quadratic:
+  `'eyJ-'.repeat(n)` took 60 s at 320 KB, repeated PEM BEGIN lines 22 s at 1 MB, which blocks the whole event loop
+  because the 500 ms hook timeout cannot interrupt synchronous work):
+  - `jwt` is `(?<![A-Za-z0-9_-])eyJ(?=([A-Za-z0-9_-]{8,}))\1\.(?=(…{8,}))\2\.(?=(…{8,}))\3`: a match may only start at the
+    start of a base64url run, and each segment is consumed atomically (lookahead + backreference, since JS has no possessive
+    quantifiers). Because segments cannot contain `.`, this matches the same strings as the spec pattern except a JWT glued to
+    a preceding `-` or `_` (for example `x-eyJ…`), which is no longer redacted. A 300 000-case differential fuzz against the
+    old pattern found no other difference.
+  - `pem_private_key` uses one `matchAll` pass over `-----(BEGIN|END) [A-Z0-9 ]*PRIVATE KEY-----` markers and pairs the first
+    open BEGIN with the next END, which is the lazy regex's pairing without rescanning the body from each BEGIN.
+  - Text longer than `MAX_REDACTION_INPUT_CHARS` (1 MiB, the JSON body limit) makes the plugin throw, so the host fails closed
+    (`PLUGIN_REJECTED`) instead of forwarding unscanned text.
 - `run-metrics` `runs` counters are cumulative since boot; percentiles use the last-200 window (`windowSize`).
 - `run.finished` summaries include `status` and `errorCode` in addition to the spec's `onRunCompleted` fields.
 

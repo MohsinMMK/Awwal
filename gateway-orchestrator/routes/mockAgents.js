@@ -46,21 +46,20 @@ function mockAgentForRequest(req, res) {
 }
 
 // Dev-only request counters so tests can prove a resumed stream never re-submits a prompt.
+// Counts only: prompt text is never stored or exposed here.
 const mockStats = new Map();
-const countStreamRequest = (agentId, prompt) => {
-  const stats = mockStats.get(agentId) || { streamRequests: 0, lastPrompt: '' };
-  stats.streamRequests += 1;
-  stats.lastPrompt = String(prompt || '').slice(0, 2000);
-  mockStats.set(agentId, stats);
+const countStreamRequest = (agentId) => {
+  mockStats.set(agentId, (mockStats.get(agentId) || 0) + 1);
 };
 
 export function registerMockAgentRoutes(app) {
   if (!config.enableMockAgents) return;
 
   app.get('/api/mock-agents/:agentId/_stats', (req, res) => {
-    const stats = mockStats.get(req.params.agentId) || { streamRequests: 0, lastPrompt: '' };
+    const profile = mockAgentForRequest(req, res);
+    if (!profile) return;
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ agentId: req.params.agentId, ...stats });
+    res.json({ agentId: profile.agentId, streamRequests: mockStats.get(profile.agentId) || 0 });
   });
 
   app.get('/api/mock-agents/:agentId/manifest', (req, res) => {
@@ -109,7 +108,7 @@ export function registerMockAgentRoutes(app) {
     if (!profile) return;
     const prompt = String(req.query.prompt || '');
     const lowPrompt = prompt.toLowerCase();
-    countStreamRequest(profile.agentId, prompt);
+    countStreamRequest(profile.agentId);
 
     res.writeHead(200, sseHeaders());
 

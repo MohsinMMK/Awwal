@@ -58,6 +58,7 @@ data: {"type":"TEXT_FRAME","timestamp":"…","payload":{"text":"Hel","runId":"rp
 | `Last-Event-ID` does not parse | `400 {code:"LAST_EVENT_ID_INVALID"}` |
 | More than 3 concurrent readers | `409 {code:"STREAM_SUBSCRIBERS_EXCEEDED"}` |
 | Same `clientRequestId`, no header, run retained | `200` replay from seq 1 (no new submission) |
+| Same `clientRequestId`, no header, run retained but its oldest frames were dropped | `204 gap` (no new submission) |
 | Same `clientRequestId`, no header, only a tombstone | `204 expired` |
 | Same `clientRequestId`, **different** agent/prompt/attachments | `422 {code:"CLIENT_REQUEST_ID_CONFLICT"}` — non-retryable |
 | Rate limited | `429 {code:"RATE_LIMITED", retryAfterSeconds}` + `Retry-After` |

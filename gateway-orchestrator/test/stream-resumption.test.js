@@ -99,7 +99,8 @@ const postStream = (body, { headers = {}, signal } = {}) => fetch(`${BASE_URL}/a
   signal
 });
 
-const mockStats = async () => (await (await fetch(`${BASE_URL}/api/mock-agents/hermes/_stats`)).json()).streamRequests;
+const mockStatsUrl = `${BASE_URL}/api/mock-agents/hermes/_stats`;
+const mockStats = async () => (await (await fetch(mockStatsUrl, { headers: { Authorization: 'Bearer dev-hermes-key' } })).json()).streamRequests;
 
 const mintDevice = async () => {
   const codeResponse = await fetch(`${BASE_URL}/api/setup/local-codes`, {
@@ -317,8 +318,6 @@ test('the secret-redaction plugin redacts the prompt before it reaches the agent
   assert.ok(seqOf(notice) < seqOf(frames.find((frame) => frame.data.type === 'TEXT_FRAME')), 'notice precedes the agent output');
   const echoed = textOf(frames);
   assert.match(echoed, /deploy with \[redacted:github_token\] please/);
-  const stats = await (await fetch(`${BASE_URL}/api/mock-agents/hermes/_stats`)).json();
-  assert.equal(stats.lastPrompt, 'deploy with [redacted:github_token] please');
 });
 
 test('the secret-redaction plugin also covers slash-command text', async () => {

@@ -48,7 +48,7 @@ POST/GET /api/chat/stream ──► StreamRun (lib/streamRuns.js)
     32-byte key; `sessionId` is excluded on purpose.
 - `routes/chat.js` — both handlers call `handleChatStream(req, res, input)` after `requireChatWrite` and
   `chatStreamRateLimiter` (F4). Order of checks: `clientRequestId` syntax → `Last-Event-ID` (400 / 204 unknown|expired /
-  422 / 204 gap / 204 complete / 409 / 200 resume) → `clientRequestId` match (422 / 409 / 200 replay / 204 expired) →
+  422 / 204 gap / 204 complete / 409 / 200 resume) → `clientRequestId` match (422 / 409 / 204 gap when `firstRetainedSeq > 1` / 200 replay / 204 expired) →
   new run. Validation failures (missing agent, attachment rejected/unsupported) are appended as numbered frames and
   the run finishes `failed`, so a resume replays them. A new route `GET /api/chat/streams/:streamId` returns the
   status JSON (404 for unknown or a different principal).
@@ -59,7 +59,8 @@ POST/GET /api/chat/stream ──► StreamRun (lib/streamRuns.js)
 - `lib/agentRegistry.js` — `proxyAgentStream({agent, prompt, sessionId, onFrame, signal})`: the upstream fetch follows
   the run's signal instead of the phone's `res.close`.
 - `routes/mockAgents.js` (dev only) — `slow stream` prompt emits 6 TEXT_FRAMEs 300 ms apart and a
-  `THOUGHT_FRAME SUCCESS category:"run"`; `GET /api/mock-agents/:agentId/_stats` exposes a request counter.
+  `THOUGHT_FRAME SUCCESS category:"run"`; `GET /api/mock-agents/:agentId/_stats` returns only `{agentId, streamRequests}` and, like the other mock routes,
+  requires `Authorization: Bearer dev-<agentId>-key` (401 otherwise); no prompt text is kept.
 - `server.js` — CORS `exposedHeaders` (F4 list incl. `Awwal-Stream-Id`, `Awwal-Resume-Status`); shutdown calls
   `streamRuns.closeAll()` before `server.close`.
 
@@ -101,6 +102,9 @@ POST/GET /api/chat/stream ──► StreamRun (lib/streamRuns.js)
   `204 unknown` for unknown and foreign-device streams (devices minted via `/api/setup/local-codes` + `/local-exchange`);
   headers, `retry: 3000`, `Access-Control-Expose-Headers`, `id:` before every `data:`; `/api/chat/streams/:id` shape and 404;
   a missing agent producing a replayable failed run.
+- `test/stream-replay-gap.test.js` (gateway spawned with `AWWAL_STREAM_REPLAY_MAX_FRAMES=2`): a `clientRequestId` retry
+  without `Last-Event-ID` of a run whose oldest frames were dropped answers `204 gap` and the mock counter is unchanged;
+  the `_stats` route answers 401 without (or with another agent's) mock key and exposes only the counter.
 - `test/chat-stream.test.js` and `test/runtime-events.test.js` are unchanged and still pass.
 
 ## Manual verification (real device / server)
@@ -123,6 +127,10 @@ POST/GET /api/chat/stream ──► StreamRun (lib/streamRuns.js)
 
 - Added `400 CLIENT_REQUEST_ID_INVALID` for a `clientRequestId` that does not match the documented pattern
   (the spec defines the pattern but no error code).
+- An idempotent `clientRequestId` retry without `Last-Event-ID` (spec §1.6 step 4, `attach(afterSeq=0)`) answers
+  `204 gap` instead when the bounds already dropped frame 1 (`firstRetainedSeq > 1`). Step 4 does not say so, but the
+  overflow rule ("buffer overflow → 204 gap, no corrupted text deltas") requires it: a 200 would silently lose the
+  start of the answer. Found in review.
 - A `Last-Event-ID` whose seq is greater than the run's last seq on a live run returns `204 unknown` (not specified).
 - `buildFrame` and `appendFrame` helpers were added; `endTextStream` is no longer used by the chat route.
 - `lib/gatewayEvents.js` (specified under F2) was created in this feature because F1 already emits on the bus.

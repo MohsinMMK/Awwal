@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { performance } from 'node:perf_hooks';
 import test from 'node:test';
-import secretRedaction, { redactCredentials } from '../plugins/secret-redaction/index.js';
+import secretRedaction, { MAX_REDACTION_INPUT_CHARS, redactCredentials } from '../plugins/secret-redaction/index.js';
 
 const repeat = (char, count) => char.repeat(count);
 
@@ -75,4 +76,47 @@ test('the plugin returns a notice with the count and tracks status', async () =>
   });
   assert.deepEqual(secretRedaction.hooks, ['beforeAgentRequest']);
   assert.equal(secretRedaction.apiVersion, 1);
+});
+
+// Regression: the plugin runs synchronously on the event loop and the host's 500 ms hook timeout
+// cannot interrupt it, so every detector must stay linear on adversarial 1 MiB input.
+const MIB = 1024 * 1024;
+const adversarial = [
+  'eyJ-', 'eyJ', 'eyJaaaaaaaa.', 'eyJaaaaaaaaaa.bbbbbbbbbb.',
+  '-----BEGIN PRIVATE KEY-----', '-----BEGIN RSA PRIVATE KEY----- ', '-----BEGIN ', 'PRIVATE KEY ',
+  'awd_123e4567-e89b-42d3-a456-426614174000.', 'um-', 'ghp-', 'sk', 'xoxb', 'AIza', 'AKIA'
+];
+
+for (const unit of adversarial) {
+  test(`stays linear on a 1 MiB repetition of ${JSON.stringify(unit)}`, () => {
+    const input = unit.repeat(Math.floor(MIB / unit.length));
+    const started = performance.now();
+    redactCredentials(input);
+    const elapsedMs = performance.now() - started;
+    // Linear scans take ~5-30 ms here; the old jwt/PEM patterns took 16-60 s at this size.
+    assert.ok(elapsedMs < 500, `${elapsedMs.toFixed(0)} ms`);
+  });
+}
+
+test('JWT and PEM detection keep the old matches after the linear rewrite', () => {
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.abcdefghijklmnop';
+  assert.equal(redactCredentials(`Bearer ${jwt}`).text, 'Bearer [redacted:jwt]');
+  assert.equal(redactCredentials(`token=${jwt}&x=1`).text, 'token=[redacted:jwt]&x=1');
+  // A short first candidate must not hide a real token that follows it.
+  assert.equal(redactCredentials(`eyJshort.x.${jwt}`).text, 'eyJshort.x.[redacted:jwt]');
+  assert.equal(redactCredentials('eyJaaaaaaaa.bbbbbbbb').total, 0, 'two segments are not a JWS');
+
+  const pem = '-----BEGIN EC PRIVATE KEY-----\nMHc\n-----END EC PRIVATE KEY-----';
+  const two = redactCredentials(`a ${pem} b ${pem} c`);
+  assert.equal(two.text, 'a [redacted:pem_private_key] b [redacted:pem_private_key] c');
+  assert.equal(two.byKind.pem_private_key, 2);
+  // Repeated BEGIN lines pair with the first END, exactly like the lazy regex did.
+  assert.equal(redactCredentials(`-----BEGIN PRIVATE KEY----- x ${pem} tail`).text, '[redacted:pem_private_key] tail');
+  assert.equal(redactCredentials('-----BEGIN PRIVATE KEY-----\nno end marker').total, 0);
+  assert.equal(redactCredentials('-----END PRIVATE KEY----- only').total, 0);
+});
+
+test('input above the scan bound fails closed instead of being forwarded unscanned', async () => {
+  const instance = await secretRedaction.setup({});
+  await assert.rejects(() => instance.beforeAgentRequest({ prompt: 'a'.repeat(MAX_REDACTION_INPUT_CHARS + 1) }), RangeError);
 });
