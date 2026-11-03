@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { BUILTIN_PLUGINS, parsePluginList, validatePluginAllowlist } from './plugins/index.js';
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 const isStagingOrProd = nodeEnv === 'staging' || nodeEnv === 'production';
@@ -27,7 +28,8 @@ export const normalizeAndroidCertFingerprint = (value) => {
     : '';
 };
 
-export const validateRuntimeConfig = (runtimeConfig = config) => {
+export const validateRuntimeConfig = (runtimeConfig = config, { pluginRegistry = BUILTIN_PLUGINS } = {}) => {
+  validatePluginAllowlist(runtimeConfig.plugins?.enabled || [], pluginRegistry);
   const strictEnv = runtimeConfig.nodeEnv === 'staging' || runtimeConfig.nodeEnv === 'production';
   if (strictEnv && missingGatewayKeyValues.has(String(runtimeConfig.gatewayApiKey || '').trim())) {
     throw new Error('GATEWAY_API_KEY must be set in staging/production. Refusing to start with open gateway auth.');
@@ -148,6 +150,10 @@ export const config = {
       .split(',')
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean)
+  },
+  // Built-in plugins enabled by name (static registry in plugins/index.js).
+  plugins: {
+    enabled: parsePluginList(process.env.AWWAL_GATEWAY_PLUGINS)
   },
   // SSE stream resumption (memory-only replay buffers).
   stream: {

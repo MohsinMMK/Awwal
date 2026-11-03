@@ -14,6 +14,7 @@ import {
   parseLastEventId,
   streamRuns
 } from '../lib/streamRuns.js';
+import { PluginRejectedError, getPluginHost } from '../lib/pluginHost.js';
 
 const CONFLICT_ERROR = 'This request id was already used for a different message.';
 
@@ -162,13 +163,51 @@ async function handleChatStream(req, res, input) {
     }
     touchSession({ agentId, sessionId, title: agent.name || agentId, summary: prompt });
   }
+  let outboundPrompt = prompt;
+  try {
+    const filtered = await getPluginHost().beforeAgentRequest({
+      kind: 'chat',
+      agentId,
+      agentName: agent.name || agentId,
+      sessionId,
+      prompt,
+      requestId: req.awwalRequestId,
+      streamId: run.streamId,
+      principalType: req.awwalAuth?.type === 'device' ? 'device' : 'operator'
+    });
+    outboundPrompt = filtered.prompt;
+    for (const notice of filtered.notices) {
+      streamRuns.appendFrame(run, 'THOUGHT_FRAME', {
+        state: 'RUNNING',
+        category: 'plugin',
+        activity: notice.activity,
+        thought: notice.thought,
+        plugin: notice.plugin
+      });
+    }
+  } catch (error) {
+    if (!(error instanceof PluginRejectedError)) throw error;
+    console.warn(`[Gateway] requestId=${req.awwalRequestId} plugin rejected stream plugin=${error.plugin} reason=${error.reason}`);
+    return failRun(run, [
+      ['THOUGHT_FRAME', {
+        state: 'FAILED',
+        category: 'plugin',
+        code: 'PLUGIN_REJECTED',
+        activity: 'Message blocked by gateway policy',
+        thought: 'A gateway plugin could not process this message, so it was not sent.',
+        connector: 'hermes_gateway'
+      }],
+      ['TEXT_FRAME', { text: 'Awwal Gateway blocked this message because a gateway policy plugin could not process it.' }]
+    ], 'PLUGIN_REJECTED');
+  }
+  if (run.terminal) return undefined;
   console.log(
     `[Gateway] requestId=${req.awwalRequestId} stream started stream=${run.streamId} agent=${agentId} session=${sessionId} promptBytes=${Buffer.byteLength(String(prompt))}`
   );
   try {
     await proxyAgentStream({
       agent,
-      prompt,
+      prompt: outboundPrompt,
       sessionId,
       signal: run.signal,
       onFrame: (frame) => streamRuns.append(run, frame)

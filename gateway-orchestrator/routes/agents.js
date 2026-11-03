@@ -4,6 +4,7 @@ import { requireTrustedOrigin } from '../middleware/requireTrustedOrigin.js';
 import { db, recordAuditEvent, savePersistentStore } from '../lib/sharedState.js';
 import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
 import { proxyStatus, sendJsonStatus, sendProxiedJson } from '../lib/httpErrors.js';
+import { PluginRejectedError, getPluginHost } from '../lib/pluginHost.js';
 import {
   seedDevAgents,
   validateAgentManifest,
@@ -265,7 +266,29 @@ export function registerAgentRoutes(app) {
     }
 
     const sessionId = String(req.body?.sessionId || 'default');
-    const rawText = String(req.body?.rawText || `/${command}`);
+    let rawText = String(req.body?.rawText || `/${command}`);
+    try {
+      const filtered = await getPluginHost().beforeAgentRequest({
+        kind: 'command',
+        agentId: agent.agentId,
+        agentName: agent.name || agent.agentId,
+        sessionId,
+        prompt: rawText,
+        requestId: req.awwalRequestId,
+        streamId: null,
+        principalType: req.awwalAuth?.type === 'device' ? 'device' : 'operator'
+      });
+      rawText = filtered.prompt;
+    } catch (error) {
+      if (!(error instanceof PluginRejectedError)) throw error;
+      console.warn(`[Gateway] requestId=${req.awwalRequestId} plugin rejected command plugin=${error.plugin} reason=${error.reason}`);
+      return res.status(422).json({
+        success: false,
+        error: 'A gateway plugin could not process this command, so it was not sent.',
+        code: 'PLUGIN_REJECTED',
+        requestId: req.awwalRequestId
+      });
+    }
     touchSession({
       agentId: agent.agentId,
       sessionId,

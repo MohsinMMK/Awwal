@@ -34,7 +34,8 @@ before(async () => {
       ENABLE_DEV_SEED: 'true',
       GATEWAY_API_KEY: API_KEY,
       AWWAL_GATEWAY_DATA_FILE: `/tmp/awwal-stream-resumption-${process.pid}.json`,
-      AWWAL_STREAM_RETRY_MS: '3000'
+      AWWAL_STREAM_RETRY_MS: '3000',
+      AWWAL_GATEWAY_PLUGINS: 'secret-redaction,run-metrics'
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -298,4 +299,37 @@ test('a missing agent still produces numbered frames and a failed run that can b
   const resumedFailure = await postStream(body, { headers: { 'Last-Event-ID': frames[0].id } });
   const rest = await readStream(resumedFailure);
   assert.deepEqual(rest.frames.map(seqOf), [2]);
+});
+
+test('the secret-redaction plugin redacts the prompt before it reaches the agent and adds a notice', async () => {
+  const token = `ghp_${'a1B2'.repeat(9)}`;
+  const response = await postStream({ prompt: `deploy with ${token} please`, agentId: 'hermes', clientRequestId: crypto.randomUUID() });
+  assert.equal(response.status, 200);
+  const { raw, frames } = await readStream(response);
+  assert.equal(raw.includes(token), false, 'the token never appears in the stream');
+  const notice = frames.find((frame) => frame.data.payload.category === 'plugin');
+  assert.ok(notice, 'plugin notice frame present');
+  assert.equal(notice.data.type, 'THOUGHT_FRAME');
+  assert.equal(notice.data.payload.state, 'RUNNING');
+  assert.equal(notice.data.payload.activity, 'Secrets removed before sending');
+  assert.equal(notice.data.payload.plugin, 'secret-redaction');
+  assert.equal(notice.data.payload.thought, 'Awwal removed 1 credential-like value(s) before sending this message to Hermes.');
+  assert.ok(seqOf(notice) < seqOf(frames.find((frame) => frame.data.type === 'TEXT_FRAME')), 'notice precedes the agent output');
+  const echoed = textOf(frames);
+  assert.match(echoed, /deploy with \[redacted:github_token\] please/);
+  const stats = await (await fetch(`${BASE_URL}/api/mock-agents/hermes/_stats`)).json();
+  assert.equal(stats.lastPrompt, 'deploy with [redacted:github_token] please');
+});
+
+test('the secret-redaction plugin also covers slash-command text', async () => {
+  const token = `AKIA${'Q'.repeat(16)}`;
+  const response = await fetch(`${BASE_URL}/api/agents/hermes/commands/execute`, {
+    method: 'POST',
+    headers: { ...operator, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ command: 'summarize', rawText: `/summarize keys ${token}`, sessionId: 'default' })
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(JSON.stringify(body).includes(token), false);
+  assert.match(body.prompt, /\[redacted:aws_access_key_id\]/);
 });

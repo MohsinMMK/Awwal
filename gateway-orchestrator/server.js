@@ -41,6 +41,7 @@ import { startGatewayHeartbeat } from './lib/heartbeat.js';
 import { attachmentStore } from './lib/attachmentStore.js';
 import { sendJsonStatus } from './lib/httpErrors.js';
 import { streamRuns } from './lib/streamRuns.js';
+import { createPluginHost, setPluginHost } from './lib/pluginHost.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -214,6 +215,13 @@ app.use((error, req, res, next) => {
 
 const startGateway = async () => {
   validateRuntimeConfig();
+  // An enabled plugin that fails setup aborts startup: a silently missing policy is unsafe.
+  const pluginHost = setPluginHost(createPluginHost({
+    names: config.plugins.enabled,
+    gatewayVersion: config.gatewayVersion,
+    environment: config.nodeEnv
+  }));
+  await pluginHost.start();
   await loadPersistentStore();
   seedDevAgents();
   seedBridgeAgents();
@@ -237,6 +245,7 @@ const startGateway = async () => {
     console.log(`Store: ${pairingStore?.kind || 'uninitialized'}`);
     console.log(`Mock agents: ${config.enableMockAgents ? 'enabled' : 'disabled'}`);
     console.log(`Agent bridges: ${mountedBridges.map((item) => item.type).join(', ') || 'none'}`);
+    console.log(`Gateway plugins: ${pluginHost.names.join(', ') || 'none'}`);
     console.log(`Gateway auth: ${config.gatewayApiKey ? 'required' : 'open (dev)'}`);
     console.log(`Agent Registry Endpoint: ${scheme}://localhost:${PORT}/api/agents`);
     console.log(`SSE Stream Endpoint: ${scheme}://localhost:${PORT}/api/chat/stream`);
@@ -271,6 +280,7 @@ const startGateway = async () => {
         server.closeIdleConnections?.();
       });
       await Promise.allSettled(mountedBridges.map((bridge) => bridge.close?.()));
+      await pluginHost.close();
       await persistAuthState();
       await pairingStore?.close?.();
       await serverClosed;
