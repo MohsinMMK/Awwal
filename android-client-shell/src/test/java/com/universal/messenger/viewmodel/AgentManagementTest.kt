@@ -41,8 +41,22 @@ class AgentManagementTest {
     private val storeScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val requests = CopyOnWriteArrayList<String>()
 
+    /**
+     * DataStore writes run in viewModelScope (test Main dispatcher); let every pending continuation
+     * finish before MainDispatcherRule resets Main, so nothing resumes on a missing Main later.
+     */
     @After
-    fun tearDown() = storeScope.cancel()
+    fun tearDown() {
+        repeat(60) {
+            mainDispatcherRule.dispatcher.scheduler.runCurrent()
+            Thread.sleep(5)
+        }
+        storeScope.cancel()
+        repeat(10) {
+            mainDispatcherRule.dispatcher.scheduler.runCurrent()
+            Thread.sleep(5)
+        }
+    }
 
     private fun newStore() = AgentPreferencesStore(
         PreferenceDataStoreFactory.create(

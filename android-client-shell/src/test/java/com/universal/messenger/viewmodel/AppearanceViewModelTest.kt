@@ -75,6 +75,8 @@ class AppearanceViewModelTest {
 
             viewModel.setDynamicColor(true)
             waitFor { viewModel.settings.value?.dynamicColor == true }
+            // The write's continuation (on the test Main dispatcher) has finished once recorded.
+            waitFor { events.count { it == "persisted" } == 2 }
             assertEquals(listOf(ThemeMode.Dark), applied.toList())
         } finally {
             storeScope.cancel()
