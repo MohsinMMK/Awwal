@@ -381,14 +381,14 @@ private fun TonePill(text: String, tone: Tone, modifier: Modifier = Modifier) {
 @Composable
 private fun InfoRow(
     headline: String,
+    modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     supporting: String? = null,
     secondLine: String? = null,
     secondLineColor: Color = Color.Unspecified,
     thirdLine: String? = null,
     trailing: (@Composable () -> Unit)? = null,
-    supportingMaxLines: Int = Int.MAX_VALUE,
-    modifier: Modifier = Modifier
+    supportingMaxLines: Int = Int.MAX_VALUE
 ) {
     ListItem(
         modifier = modifier.heightIn(min = 56.dp),
@@ -610,7 +610,12 @@ private fun WebhooksSection(status: SystemStatusDto, now: Long) {
     }
     InfoRow(
         icon = AwwalIcons.Webhook,
-        headline = stringResource(R.string.system_status_webhooks_endpoints, webhooks.enabledEndpoints, webhooks.endpoints)
+        headline = pluralStringResource(
+            R.plurals.system_status_webhooks_endpoints,
+            webhooks.endpoints,
+            webhooks.enabledEndpoints,
+            webhooks.endpoints
+        )
     )
     AwwalGroupDivider()
     InfoRow(headline = stringResource(R.string.system_status_webhooks_pending, webhooks.pendingDeliveries))

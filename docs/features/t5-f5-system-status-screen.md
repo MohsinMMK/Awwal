@@ -174,6 +174,9 @@ None. The screen reads the currently installed gateway; there are no flags.
 - `LaunchedEffect(gatewayKey)` (the gateway URL) loads on open and after a gateway switch, merging
   the spec's `LaunchedEffect(Unit)` and `LaunchedEffect(gatewayBaseUrl)`.
 - Rate-limit rows use the policy name as the headline ("API") and the limit as supporting text.
+- Final integration: the webhook endpoint count is the `system_status_webhooks_endpoints` plurals resource
+  ("1 of 1 endpoint enabled" / "1 of 3 endpoints enabled", quantity = total endpoints) instead of a plain
+  string, which fixes the lint `PluralsCandidate` warning.
 
 ## Shared docs to update
 

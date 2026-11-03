@@ -394,7 +394,10 @@
     <string name="system_status_streams_limits_title">Limits</string>
     <string name="system_status_streams_limits">Resume window %1$s · Retention %2$s · Retry %3$s</string>
     <string name="system_status_webhooks_off">Webhooks are turned off</string>
-    <string name="system_status_webhooks_endpoints">Endpoints %1$d of %2$d enabled</string>
+    <plurals name="system_status_webhooks_endpoints">
+        <item quantity="one">%1$d of %2$d endpoint enabled</item>
+        <item quantity="other">%1$d of %2$d endpoints enabled</item>
+    </plurals>
     <string name="system_status_webhooks_pending">Pending deliveries %1$d</string>
     <string name="system_status_webhooks_failed">Failed in last 24 h %1$d</string>
     <string name="system_status_webhooks_last">Last delivery %1$s</string>
