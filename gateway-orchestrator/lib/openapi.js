@@ -285,6 +285,7 @@ const components = () => ({
         commands: { type: 'boolean' },
         approvals: { type: 'boolean' },
         sessions: { type: 'boolean' },
+        rewind: { type: 'boolean', description: 'POST /api/agents/{agentId}/sessions/{sessionId}/rewind is supported (Hermes-native).' },
         attachments: {
           type: 'object',
           properties: { files: { type: 'boolean' }, images: { type: 'boolean' }, vision: { type: 'boolean' } }
@@ -322,6 +323,27 @@ const components = () => ({
         actionUrl: { type: 'string' },
         commandUrl: { type: 'string' },
         validatedAt: { type: 'string' }
+      }
+    },
+    RewindRequest: {
+      type: 'object',
+      required: ['expectedLastUserMessageId', 'clientRequestId'],
+      additionalProperties: false,
+      properties: {
+        turns: { const: 1, default: 1, description: 'Only the last turn can be rewound; omitted means 1.' },
+        expectedLastUserMessageId: { type: 'string', minLength: 1, maxLength: 200, description: 'remoteMessageId of the phone\'s newest user row (precondition).' },
+        clientRequestId: { type: 'string', pattern: '^[A-Za-z0-9._:-]{8,128}$', description: 'Idempotency key (10-minute replay window).' }
+      }
+    },
+    RewindResult: {
+      type: 'object',
+      required: ['success', 'sessionId', 'rewoundTurns', 'prefill', 'notice'],
+      properties: {
+        success: { const: true },
+        sessionId: { type: 'string', description: 'Canonical stored session id.' },
+        rewoundTurns: { const: 1 },
+        prefill: { type: 'string', description: 'Text of the removed user turn.' },
+        notice: { type: 'string', description: 'Hermes undo notice.' }
       }
     },
     Session: {
@@ -715,6 +737,19 @@ const paths = () => ({
   '/api/agents/{agentId}/sessions/{sessionId}/activate': {
     post: op({ id: 'activateAgentSession', summary: 'Activate a stored session', scope: 'agents:execute', tags: ['agents'], parameters: [AGENT_ID, SESSION_ID],
       responses: { 200: PROXIED('Activated session.'), 404: error('Not found.'), 502: error('Unavailable.'), 503: UNAVAILABLE } })
+  },
+  '/api/agents/{agentId}/sessions/{sessionId}/rewind': {
+    post: op({ id: 'rewindAgentSession', summary: 'Rewind the last turn (edit / regenerate)', scope: 'agents:execute', tags: ['agents'], parameters: [AGENT_ID, SESSION_ID],
+      requestBody: jsonBody(ref('RewindRequest')),
+      responses: {
+        200: json(ref('RewindResult'), 'Rewound; the phone truncates its copy and resends.'),
+        400: error('INVALID_REQUEST or INVALID_TURNS.'),
+        404: error('AGENT_NOT_FOUND or SESSION_NOT_FOUND.'),
+        409: error('SESSION_BUSY, TRANSCRIPT_DIVERGED or NOTHING_TO_UNDO.'),
+        501: error('REWIND_UNSUPPORTED: the agent cannot rewind history.'),
+        502: error('REWIND_FAILED: nothing is known to have changed.'),
+        503: UNAVAILABLE
+      } })
   },
   '/api/agents/{agentId}/sessions/{sessionId}/messages': {
     get: op({ id: 'listAgentSessionMessages', summary: 'Page native session history', scope: 'agents:read', tags: ['agents'],

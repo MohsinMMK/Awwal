@@ -10,6 +10,7 @@ import {
 } from '../lib/deviceCredentials.js';
 import { createPairingGrantVerifier } from '../lib/pairingGrantVerifier.js';
 import { db } from '../lib/sharedState.js';
+import { registerAgentRoutes } from '../routes/agents.js';
 import { registerDeviceRoutes } from '../routes/devices.js';
 
 const resetDeviceState = () => {
@@ -218,6 +219,27 @@ test('invalid device input leaves a recovery code usable for a corrected request
     assert.equal(db.localSetupCodes.size, 1);
     assert.equal((await exchange(crypto.randomUUID())).status, 201);
     assert.equal(db.localSetupCodes.size, 0);
+  } finally {
+    server.close();
+    resetDeviceState();
+  }
+});
+
+test('the Hermes rewind route requires the agents:execute device scope', async () => {
+  resetDeviceState();
+  const app = express();
+  app.use(express.json());
+  registerAgentRoutes(app);
+  const { token } = createDeviceCredential({ devices: db.devices, scopes: ['gateway:read', 'agents:read', 'chat:write'] });
+  const server = app.listen(0);
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/agents/hermes/sessions/stored-1/rewind`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ turns: 1, expectedLastUserMessageId: 'hermes_abc', clientRequestId: 'rw_0123456789' })
+    });
+    assert.equal(response.status, 403);
+    assert.match((await response.json()).error, /agents:execute/);
   } finally {
     server.close();
     resetDeviceState();

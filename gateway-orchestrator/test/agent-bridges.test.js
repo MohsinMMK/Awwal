@@ -132,3 +132,17 @@ test('OpenClaw does not advertise or fabricate unsupported actions and commands'
   assert.equal(commandResponse.status, 404);
   assert.equal((await commandResponse.json()).success, false);
 });
+
+test('bridges without a rewind hook answer 501 REWIND_UNSUPPORTED; unconfigured Hermes fails closed', async () => {
+  const body = JSON.stringify({ turns: 1, expectedLastUserMessageId: 'hermes_abc', clientRequestId: 'rw_0123456789' });
+  const headers = { Authorization: `Bearer ${BRIDGE_KEY}`, 'Content-Type': 'application/json' };
+  const openclaw = await fetch(`${openclawApp.baseUrl}/sessions/s1/rewind`, { method: 'POST', headers, body });
+  assert.equal(openclaw.status, 501);
+  const unsupported = await openclaw.json();
+  assert.equal(unsupported.success, false);
+  assert.equal(unsupported.code, 'REWIND_UNSUPPORTED');
+
+  const hermes = await fetch(`${unconfiguredHermesApp.baseUrl}/sessions/s1/rewind`, { method: 'POST', headers, body });
+  assert.equal(hermes.status, 502);
+  assert.equal((await hermes.json()).code, 'REWIND_FAILED');
+});

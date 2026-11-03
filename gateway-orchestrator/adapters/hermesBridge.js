@@ -21,6 +21,8 @@ const NATIVE_RUNTIME_CAPABILITIES = {
   skills: true,
   toolsets: true,
   memory: true,
+  // Hermes-native rewind of the last turn (POST /sessions/:sessionId/rewind) for edit/regenerate.
+  rewind: true,
   sdui: false,
   attachments: { files: false, images: false, vision: false },
   source: 'native-hermes-rpc'
@@ -115,6 +117,9 @@ export function createHermesBridge({
     },
     async activateSession({ sessionId }) {
       return requireNative().activateSession(sessionId);
+    },
+    async rewindSession({ sessionId, body, requestId }) {
+      return requireNative().rewindLastTurn(sessionId, { ...body, requestId });
     },
     async sessionMessages({ sessionId, query }) {
       return requireNative().sessionMessages(sessionId, {

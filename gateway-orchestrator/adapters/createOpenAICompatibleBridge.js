@@ -10,7 +10,12 @@ import {
 } from './awwalAgentContract.js';
 import { getOrCreateSessionKey } from './sessionStore.js';
 import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
-import { sendJsonStatus } from '../lib/httpErrors.js';
+import { sendJsonStatus, sendServiceUnavailable } from '../lib/httpErrors.js';
+
+// Same idempotency-key grammar as the T1 chat clientRequestId.
+const REWIND_CLIENT_REQUEST_ID = /^[A-Za-z0-9._:-]{8,128}$/;
+const MAX_EXPECTED_MESSAGE_ID_LENGTH = 200;
+const REWIND_RETRY_AFTER_SECONDS = 15;
 
 /**
  * Unified factory for OpenAI-compatible agent bridges (Hermes, OpenClaw, future agents).
@@ -23,6 +28,8 @@ import { sendJsonStatus } from '../lib/httpErrors.js';
  *  - executeAction(ctx): optional hook for bridge /action.
  *  - listSessions(ctx): optional hook for bridge /sessions.
  *  - getLiveManifest(ctx): optional hook for capability-probed manifest fields.
+ *  - rewindSession(ctx): optional hook for POST /sessions/:sessionId/rewind (Hermes-native
+ *    edit/regenerate). Without it the route answers 501 REWIND_UNSUPPORTED.
  *  - sessionHeaderName / sessionValuePrefix: per-agent session header.
  *  - includeSessionUser: whether to add `user` to the upstream request body.
  *
@@ -59,6 +66,7 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     createSession = null,
     activateSession = null,
     sessionMessages = null,
+    rewindSession = null,
     isConfigured = null,
     runningThought = { activity: `${name} is working`, thought: `Streaming from the ${name} API server.` },
     successThought = { activity: `${name} finished`, thought: `Response streamed from the VPS ${name} agent.` },
@@ -400,6 +408,64 @@ export function createOpenAICompatibleBridge(bridgeConfig) {
     } catch (error) {
       const status = Number(error.status) === 404 || Number(error.code) === 4007 ? 404 : 502;
       return sendJsonStatus(res, status, { success: false, error: status === 404 ? 'Session not found.' : `${name} session history is unavailable.`, code: status === 404 ? 'SESSION_NOT_FOUND' : 'SESSION_HISTORY_UNAVAILABLE' });
+    }
+  });
+
+  router.post('/sessions/:sessionId/rewind', async (req, res) => {
+    const requestId = req.awwalRequestId;
+    const fail = (status, code, error) => sendJsonStatus(res, status, {
+      success: false,
+      error,
+      code,
+      ...(requestId ? { requestId } : {})
+    });
+    if (!rewindSession) {
+      return fail(501, 'REWIND_UNSUPPORTED', `${name} can't replace messages in this conversation.`);
+    }
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null;
+    const sessionId = String(req.params.sessionId || '').trim();
+    if (!body || !sessionId) {
+      return fail(400, 'INVALID_REQUEST', 'The rewind request is missing required fields.');
+    }
+    // `turns` defaults to 1 when omitted (kotlinx.serialization drops default values);
+    // anything other than exactly 1 is rejected: only the last turn can be rewound.
+    if (body.turns !== undefined && body.turns !== 1) {
+      return fail(400, 'INVALID_TURNS', 'Only the last turn can be rewound.');
+    }
+    const expectedLastUserMessageId = body.expectedLastUserMessageId;
+    const clientRequestId = body.clientRequestId;
+    if (
+      typeof expectedLastUserMessageId !== 'string' ||
+      !expectedLastUserMessageId.trim() ||
+      expectedLastUserMessageId.length > MAX_EXPECTED_MESSAGE_ID_LENGTH ||
+      typeof clientRequestId !== 'string' ||
+      !REWIND_CLIENT_REQUEST_ID.test(clientRequestId)
+    ) {
+      return fail(400, 'INVALID_REQUEST', 'The rewind request is missing required fields.');
+    }
+    try {
+      const result = await rewindSession({
+        sessionId,
+        body: { turns: 1, expectedLastUserMessageId, clientRequestId },
+        requestId
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      const status = Number(error?.status);
+      const code = typeof error?.code === 'string' && /^[A-Z_]+$/.test(error.code) ? error.code : '';
+      if (!code || !Number.isInteger(status) || status < 400 || status > 599) {
+        console.warn(`[Bridge:${agentId}] requestId=${requestId || 'unknown'} rewind failed error=${error?.name || 'Error'}`);
+        return fail(502, 'REWIND_FAILED', `${name} could not update this conversation. Nothing is known to have changed.`);
+      }
+      if (status === 503) {
+        return sendServiceUnavailable(res, {
+          error: String(error.message || `${name} conversation history is temporarily unavailable.`),
+          code,
+          retryAfterSeconds: error.retryAfterSeconds ?? REWIND_RETRY_AFTER_SECONDS,
+          requestId
+        });
+      }
+      return fail(status, code, String(error.message || `${name} could not update this conversation.`));
     }
   });
 

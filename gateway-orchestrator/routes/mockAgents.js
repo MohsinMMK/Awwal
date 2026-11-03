@@ -92,6 +92,18 @@ export function registerMockAgentRoutes(app) {
     res.json({ agentId: profile.agentId, commands: defaultCommandsForAgent(profile) });
   });
 
+  // Mock agents have no authoritative history to rewind, so edit/regenerate is
+  // honestly unsupported (Android falls back to "Edit as new message").
+  app.post('/api/mock-agents/:agentId/sessions/:sessionId/rewind', (req, res) => {
+    const profile = mockAgentForRequest(req, res);
+    if (!profile) return;
+    res.status(501).json({
+      success: false,
+      error: `${profile.name} can't replace messages in this conversation.`,
+      code: 'REWIND_UNSUPPORTED'
+    });
+  });
+
   app.get('/api/mock-agents/:agentId/stream', async (req, res) => {
     const profile = mockAgentForRequest(req, res);
     if (!profile) return;
