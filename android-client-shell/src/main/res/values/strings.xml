@@ -56,4 +56,24 @@
     <string name="settings_gateway_activity_actor">Actor: %1$s</string>
     <string name="settings_vault_pairing_title">Vault pairing</string>
     <string name="settings_vault_pairing_supporting">Manage server claim and pairing tokens</string>
+    <!-- T6-F2: rate-limit and backoff -->
+    <string name="duration_unit_seconds_short">s</string>
+    <string name="duration_unit_minutes_short">min</string>
+    <string name="send_cooldown_rate_limited">Too many requests. You can send again in %1$s.</string>
+    <string name="send_cooldown_unavailable">Gateway is temporarily unavailable. Try again in %1$s.</string>
+    <string name="send_cooldown_a11y_start">Too many requests. You can send again in %1$s.</string>
+    <string name="send_cooldown_a11y_start_unavailable">Gateway is temporarily unavailable. You can send again in %1$s.</string>
+    <string name="send_cooldown_a11y_end">You can send messages again</string>
+    <string name="send_button_rate_limited_cd">Send unavailable, rate limited</string>
+    <string name="send_cooldown_gate_error">Please wait %1$s before sending.</string>
+    <string name="background_rate_limited">Too many requests. Try again in %1$s.</string>
+    <string name="background_rate_limited_unknown">Too many requests. Try again shortly.</string>
+    <plurals name="send_cooldown_a11y_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <plurals name="send_cooldown_a11y_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
 </resources>

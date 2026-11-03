@@ -25,9 +25,13 @@ import com.universal.messenger.model.upsertRunStep
 import com.universal.messenger.network.GatewayAuthProvider
 import com.universal.messenger.network.GatewayConnectionIdentity
 import com.universal.messenger.network.GatewayHttpClientFactory
+import com.universal.messenger.network.GatewayHttpFailure
 import com.universal.messenger.network.GatewayUrlPolicy
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.notifications.AwwalNotificationCenter
+import com.universal.messenger.prefs.GatewayCooldown
+import com.universal.messenger.prefs.GatewayCooldownSource
+import com.universal.messenger.prefs.GatewayCooldownStore
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.updater.UpdatePreferences
 import java.util.concurrent.TimeUnit
@@ -236,6 +240,15 @@ class AgentRetryWorker(
             }
         }
         if (UpdatePreferences(applicationContext).blocksNewRuns(BuildConfig.VERSION_CODE)) {
+            return Result.retry()
+        }
+        // T6-F2: never send earlier than the gateway's Retry-After. WorkManager backoff is per
+        // request, so the shared cooldown gates here, before any claim or network use.
+        val cooldownStore = GatewayCooldownStore(applicationContext)
+        if (
+            cooldownGate(cooldownStore, expectedConfigId, System.currentTimeMillis()) ==
+            CooldownGateDecision.Retry
+        ) {
             return Result.retry()
         }
         val claimTimestamp = System.currentTimeMillis()
@@ -518,6 +531,28 @@ class AgentRetryWorker(
                     claimUpdatedAt
                 )
             }
+            val httpFailure = GatewayHttpFailure.from(error)
+            val serverWaitMillis = when (httpFailure) {
+                is GatewayHttpFailure.RateLimited -> httpFailure.retryAfterMillis
+                is GatewayHttpFailure.Unavailable -> httpFailure.retryAfterMillis
+                else -> null
+            }?.takeIf { it > 0L }
+            if (serverWaitMillis != null) {
+                val now = System.currentTimeMillis()
+                cooldownStore.record(
+                    expectedConfigId,
+                    GatewayCooldown(
+                        untilEpochMillis = now + serverWaitMillis,
+                        reason = if (httpFailure is GatewayHttpFailure.RateLimited) {
+                            GatewayCooldown.Reason.RATE_LIMITED
+                        } else {
+                            GatewayCooldown.Reason.UNAVAILABLE
+                        },
+                        policy = (httpFailure as? GatewayHttpFailure.RateLimited)?.policy,
+                        startedAtEpochMillis = now
+                    )
+                )
+            }
             val failureTimestamp = System.currentTimeMillis()
             val requeued = dao.failAgentRunAndRequeue(
                 localRunId = localRunId,
@@ -529,7 +564,10 @@ class AgentRetryWorker(
                 timestamp = failureTimestamp
             )
             if (requeued) {
-                AwwalNotificationCenter.from(applicationContext).notifyRetryScheduled(1)
+                // A rate-limited send already showed the queued notice; do not post another.
+                if (serverWaitMillis == null) {
+                    AwwalNotificationCenter.from(applicationContext).notifyRetryScheduled(1)
+                }
                 Result.retry()
             } else {
                 Result.success()
@@ -552,7 +590,16 @@ class AgentRetryWorker(
         private const val RECOVERY_BACKOFF_AFTER_MILLIS = 4 * 60 * 1_000L
         private const val RECOVERY_WINDOW_MILLIS = 5 * 60 * 1_000L
 
-        fun enqueue(context: Context, messageId: Int, gatewayBaseUrl: String, gatewayConfigId: String) {
+        /** In-worker wait limit; longer cooldowns return `Result.retry()` without a claim. */
+        internal const val MAX_IN_WORKER_COOLDOWN_MILLIS = 60_000L
+
+        fun enqueue(
+            context: Context,
+            messageId: Int,
+            gatewayBaseUrl: String,
+            gatewayConfigId: String,
+            initialDelayMillis: Long = 0L
+        ) {
             if (messageId <= 0) return
             val normalizedBaseUrl = GatewayUrlPolicy.normalizeBaseUrl(gatewayBaseUrl) ?: return
             if (!gatewayConfigId.matches(Regex("[a-f0-9]{64}"))) return
@@ -571,6 +618,14 @@ class AgentRetryWorker(
                         .build()
                 )
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .apply {
+                    if (initialDelayMillis > 0L) {
+                        setInitialDelay(
+                            initialDelayMillis.coerceAtMost(RetryAfterMaxMillis),
+                            TimeUnit.MILLISECONDS
+                        )
+                    }
+                }
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 retryWorkName(messageId),
@@ -590,6 +645,32 @@ class AgentRetryWorker(
 
         private fun retryWorkName(messageId: Int): String = "awwal_retry_message_$messageId"
     }
+}
+
+private const val RetryAfterMaxMillis = com.universal.messenger.network.RetryAfter.MAX_HONORED_MILLIS
+
+internal enum class CooldownGateDecision { Proceed, Retry }
+
+/**
+ * Bridges a server `Retry-After` with WorkManager's per-request backoff
+ * (https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work):
+ * no cooldown proceeds; a short one (<= 60 s) waits in-worker, well inside the 10-minute
+ * ListenableWorker limit; a longer one returns [CooldownGateDecision.Retry] so WorkManager
+ * reschedules with its exponential backoff and no claim or network is used.
+ */
+internal suspend fun cooldownGate(
+    store: GatewayCooldownSource,
+    gatewayConfigId: String,
+    nowMillis: Long,
+    sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+    jitterMillis: Long = kotlin.random.Random.nextLong(0L, 1_000L)
+): CooldownGateDecision {
+    val cooldown = store.current(gatewayConfigId, nowMillis) ?: return CooldownGateDecision.Proceed
+    val remaining = cooldown.remainingMillis(nowMillis)
+    if (remaining <= 0L) return CooldownGateDecision.Proceed
+    if (remaining > AgentRetryWorker.MAX_IN_WORKER_COOLDOWN_MILLIS) return CooldownGateDecision.Retry
+    sleep(remaining + jitterMillis)
+    return CooldownGateDecision.Proceed
 }
 
 private class GatewayChangedException : Exception()

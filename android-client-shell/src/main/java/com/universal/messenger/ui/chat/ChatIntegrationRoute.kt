@@ -276,6 +276,7 @@ fun ChatIntegrationRoute(
         commandCompletionReplaceFrom = uiState.commandCompletionReplaceFrom,
         isStreaming = uiState.streamingState.isActive(),
         streamingState = uiState.streamingState,
+        sendCooldown = uiState.sendCooldown,
         chatError = uiState.error,
         offlineModeState = shellState.offlineModeState,
         noAgentSelectedState = shellState.noAgentSelectedState,

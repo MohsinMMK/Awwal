@@ -11,11 +11,13 @@ import com.universal.messenger.network.ConnectionBundleParser
 import com.universal.messenger.network.GatewayUrlPolicy
 import com.universal.messenger.network.GatewayConnectionIdentity
 import com.universal.messenger.network.GatewayCredentialBundle
+import com.universal.messenger.network.GatewayHttpFailure
 import com.universal.messenger.network.GatewayProbeResult
 import com.universal.messenger.network.HermesSessionDto
 import com.universal.messenger.network.StreamProcessor
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.prefs.ComposerDraftStore
+import com.universal.messenger.prefs.GatewayCooldownSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,7 +55,9 @@ class ChatViewModel(
     private val deliveryNotifier: ((agentName: String, preview: String, queued: Boolean) -> Unit)? = null,
     private val composerDraftStore: ComposerDraftStore? = null,
     private val newRunBlockReason: () -> String? = { null },
-    private val closeNetworkClients: () -> Unit = {}
+    private val closeNetworkClients: () -> Unit = {},
+    cooldownStore: GatewayCooldownSource? = null,
+    private val connectionMessages: ConnectionMessages = ConnectionMessages.English
 ) : ViewModel() {
 
     override fun onCleared() {
@@ -184,6 +188,24 @@ class ChatViewModel(
         )
     }
 
+    /** T6-F2: server-driven send cooldown (429/503 Retry-After, exhausted RateLimit quota). */
+    private val sendCooldown = GatewayCooldownCoordinator(
+        store = cooldownStore,
+        scope = viewModelScope
+    ) { cooldown -> _uiState.update { it.copy(sendCooldown = cooldown) } }
+
+    /** Remaining server-requested wait for the installed gateway, for WorkManager initial delay. */
+    internal fun sendCooldownRemainingMillis(): Long = sendCooldown.remainingMillis()
+
+    private suspend fun describeGatewayError(prefix: String, error: Throwable): String {
+        val failure = GatewayHttpFailure.from(error)
+        return if (failure is GatewayHttpFailure.RateLimited) {
+            connectionMessages.backgroundRateLimited(failure.retryAfterMillis)
+        } else {
+            "$prefix: ${error.message}"
+        }
+    }
+
     private val vaultCoordinator by lazy {
         ChatVaultCoordinator(
             gateway = StreamProcessorVaultGateway(streamProcessor),
@@ -275,6 +297,12 @@ class ChatViewModel(
                 }
             }
         } ?: refreshGatewayConnectionStatus()
+
+        viewModelScope.launch {
+            gatewayConfigIdFlow.filterNotNull().distinctUntilChanged().collect { gatewayConfigId ->
+                sendCooldown.bind(gatewayConfigId)
+            }
+        }
 
         chatDao.let { dao ->
             viewModelScope.launch {
@@ -515,9 +543,11 @@ class ChatViewModel(
                     syncHermesSessionHistory(gatewayConfigId, activated)
                 }.onFailure { error ->
                     if (revision == gatewayConfigRevision) {
-                        _uiState.update {
-                            it.copy(error = "This Hermes session opened from local history, but remote refresh failed: ${error.message}")
-                        }
+                        val message = describeGatewayError(
+                            "This Hermes session opened from local history, but remote refresh failed",
+                            error
+                        )
+                        _uiState.update { it.copy(error = message) }
                     }
                 }
             }
@@ -600,8 +630,9 @@ class ChatViewModel(
                 if (agentId == HERMES_AGENT_ID) syncHermesSessions(revision)
             }.onFailure { error ->
                 if (revision != gatewayConfigRevision) return@onFailure
+                val message = describeGatewayError("Unable to refresh agent health", error)
                 _uiState.update {
-                    it.copy(isLoading = false, error = "Unable to refresh agent health: ${error.message}")
+                    it.copy(isLoading = false, error = message)
                 }
             }
         }
@@ -1894,6 +1925,15 @@ class ChatViewModel(
             _uiState.update { it.copy(error = reason) }
             return false
         }
+        // T6-F2 defensive gate for sends that bypass the composer (suggestions, shares).
+        val cooldownRemaining = maxOf(
+            sendCooldown.remainingMillis(),
+            _uiState.value.sendCooldown?.remainingMillis ?: 0L
+        )
+        if (cooldownRemaining > 0L) {
+            _uiState.update { it.copy(error = connectionMessages.sendCooldownGate(cooldownRemaining)) }
+            return false
+        }
         if (!requireConnectedActiveAgent()) return false
         if (streamingJob?.isActive == true || cancellationJob?.isActive == true) {
             _uiState.update {
@@ -2558,7 +2598,18 @@ class ChatViewModel(
                             return@launch
                         }
                     }
-                } else if (messageId != null && claimUpdatedAt != null) {
+                }
+                // T6-F2: a 429/503 before acceptance starts the shared send cooldown; the
+                // requeue below still runs, so the message stays queued, not lost.
+                val httpFailure = if (acknowledgedRunId == null) GatewayHttpFailure.from(e) else null
+                val cooldownWaitMillis = httpFailure?.let { sendCooldown.onChatFailure(it) }
+                val failureMessage = when {
+                    cooldownWaitMillis == null -> "Network stream connection failed: ${e.message}"
+                    httpFailure is GatewayHttpFailure.RateLimited ->
+                        connectionMessages.sendRateLimited(cooldownWaitMillis)
+                    else -> connectionMessages.sendUnavailable(cooldownWaitMillis)
+                }
+                if (acknowledgedRunId == null && messageId != null && claimUpdatedAt != null) {
                     val failureTimestamp = System.currentTimeMillis()
                     val requeued = localRunId?.let { ledgerId ->
                         chatDao.failAgentRunAndRequeue(
@@ -2588,7 +2639,7 @@ class ChatViewModel(
                     val partialText = streamBuffer.toString().trim()
                     _uiState.update { state ->
                         state.copy(
-                            error = "Network stream connection failed: ${e.message}",
+                            error = failureMessage,
                             streamingState = StreamingState.Error(e.message ?: "Stream failed", partialText),
                             streamingText = partialText,
                             isLoading = false

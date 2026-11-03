@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.DropdownMenu
@@ -51,6 +52,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -58,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import com.universal.messenger.model.InputAttachment
 import com.universal.messenger.model.CommandCompletionUi
 import com.universal.messenger.model.InputCommandChip
+import com.universal.messenger.model.SendCooldownUi
+import com.universal.messenger.R
 import com.universal.messenger.ui.chat.ChatTestTags
 import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.LocalAwwalTokens
@@ -110,7 +115,8 @@ fun HermesInputBar(
     completions: List<CommandCompletionUi> = emptyList(),
     completionReplaceFrom: Int = 0,
     onVoiceMockClick: (() -> Unit)? = null,
-    agentName: String = "connected agent"
+    agentName: String = "connected agent",
+    sendCooldown: SendCooldownUi? = null
 ) {
     val tokens = LocalAwwalTokens.current
     val chrome = messageComposerChrome()
@@ -133,7 +139,8 @@ fun HermesInputBar(
     val exactSlashCommand = resolveSlashCommand(text, commands)
     val agentLabel = agentName.trim().takeIf { it.isNotBlank() } ?: "connected agent"
     val canSend = text.trim().isNotEmpty() && attachments.isEmpty()
-    val canSubmit = composerEnabled && !isStreaming && canSend
+    val canSubmit = composerEnabled && !isStreaming && canSend && sendCooldown == null
+    val coolingDown = sendCooldown != null && !isStreaming
 
     fun updateDraft(next: String) = onTextChange(next.take(12_000))
     fun tapHaptic() = hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -288,7 +295,11 @@ fun HermesInputBar(
                             }
                         }
                     }
-                    val submitLabel = if (isStreaming) "Stop response" else "Send message"
+                    val submitLabel = when {
+                        isStreaming -> "Stop response"
+                        coolingDown -> stringResource(R.string.send_button_rate_limited_cd)
+                        else -> "Send message"
+                    }
                     AwwalTooltip(label = submitLabel) {
                         FilledIconButton(
                             onClick = {
@@ -308,10 +319,27 @@ fun HermesInputBar(
                                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         ) {
-                            Icon(
-                                imageVector = if (isStreaming) AwwalIcons.Stop else AwwalIcons.Send,
-                                contentDescription = submitLabel
-                            )
+                            if (coolingDown && sendCooldown != null) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    // Determinate Expressive indicator drains over the server wait.
+                                    CircularWavyProgressIndicator(
+                                        progress = { sendCooldown.progress },
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clearAndSetSemantics { }
+                                    )
+                                    Icon(
+                                        imageVector = AwwalIcons.Send,
+                                        contentDescription = submitLabel,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = if (isStreaming) AwwalIcons.Stop else AwwalIcons.Send,
+                                    contentDescription = submitLabel
+                                )
+                            }
                         }
                     }
                 }
@@ -355,6 +383,12 @@ fun HermesInputBar(
                 }
             }
         }
+        SendCooldownNotice(
+            cooldown = sendCooldown,
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .padding(horizontal = tokens.spacing.md)
+        )
     }
 
     if (toolsOpen && actions.hasActions) {

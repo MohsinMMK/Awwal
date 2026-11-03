@@ -57,6 +57,7 @@ import com.universal.messenger.notifications.AwwalNotificationCenter
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.prefs.CloudSessionStore
 import com.universal.messenger.prefs.ComposerDraftStore
+import com.universal.messenger.prefs.GatewayCooldownStore
 import com.universal.messenger.network.AwwalCloudClient
 import com.universal.messenger.network.ConnectionBundleParser
 import com.universal.messenger.network.GatewayAuthProvider
@@ -73,6 +74,7 @@ import com.universal.messenger.updater.UpdateViewModel
 import com.universal.messenger.updater.UpdateRunGate
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatViewModel
+import com.universal.messenger.viewmodel.AndroidConnectionMessages
 import com.universal.messenger.viewmodel.AccountSetupStage
 import com.universal.messenger.viewmodel.AwwalSetupIntent
 import com.universal.messenger.viewmodel.AwwalSetupViewModel
@@ -559,7 +561,8 @@ private class ChatViewModelFactory(
         if (modelClass.isAssignableFrom(ChatViewModel::class.java)) {
             val defaultGatewayBaseUrl = BuildConfig.AWWAL_GATEWAY_URL
             val gatewayEndpoints = StreamProcessor.gatewayEndpoints(defaultGatewayBaseUrl)
-            return ChatViewModel(
+            var createdViewModel: ChatViewModel? = null
+            val viewModel = ChatViewModel(
                 streamProcessor = StreamProcessor(
                     client = client,
                     streamClient = streamClient,
@@ -580,7 +583,9 @@ private class ChatViewModelFactory(
                         context = applicationContext,
                         messageId = messageId,
                         gatewayBaseUrl = gatewayBaseUrl,
-                        gatewayConfigId = gatewayConfigId
+                        gatewayConfigId = gatewayConfigId,
+                        // T6-F2: never schedule the resend before the gateway's Retry-After.
+                        initialDelayMillis = createdViewModel?.sendCooldownRemainingMillis() ?: 0L
                     )
                 },
                 retryWorkCanceller = { messageId ->
@@ -603,8 +608,12 @@ private class ChatViewModelFactory(
                     client.close()
                     streamClient.close()
                     setupClient.close()
-                }
-            ) as T
+                },
+                cooldownStore = GatewayCooldownStore(applicationContext),
+                connectionMessages = AndroidConnectionMessages(applicationContext)
+            )
+            createdViewModel = viewModel
+            return viewModel as T
         }
         throw IllegalArgumentException("Unknown ViewModel class ${modelClass.name}")
     }

@@ -134,7 +134,9 @@ data class ChatUiState(
     val initialContentLoaded: Boolean = false,
     val inboxSearchQuery: String = "",
     val activeRunId: String? = null,
-    val inboxFilter: com.universal.messenger.model.InboxFilter = com.universal.messenger.model.InboxFilter.All
+    val inboxFilter: com.universal.messenger.model.InboxFilter = com.universal.messenger.model.InboxFilter.All,
+    /** T6-F2: active server-requested send cooldown; null when sending is allowed. */
+    val sendCooldown: com.universal.messenger.model.SendCooldownUi? = null
 ) {
     val chatStreamState: ChatStreamState
         get() = ChatStreamState(
