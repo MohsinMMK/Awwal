@@ -20,7 +20,7 @@ Keep this file short and current. Detailed procedures belong in linked component
 | Package / `applicationId` | `com.universal.messenger` (stable; do not rename without explicit migration) |
 | Gradle / APK base name | `AwwalAndroidClient` |
 | Android version source of truth | `android-client-shell/build.gradle.kts` (`versionCode`, `versionName`) |
-| Current verified version | **versionName = 1.1.7** · **versionCode = 33** (must match Gradle in the same commit) |
+| Current verified version | **versionName = 1.2.0** · **versionCode = 34** (must match Gradle in the same commit) |
 | Product flavors | **None**. Debug vs release is build type only. Gateway is selected at runtime. |
 
 **Not the app name:**
@@ -171,13 +171,13 @@ Source of truth:
 android-client-shell/src/main/java/com/universal/messenger/ui/navigation/AwwalNavigation.kt
 ```
 
-- Typed routes: Home, Agents, Settings, Vault, Chat (`agentId`, optional `sessionId`).
+- Typed routes: Home, Agents, Settings, Vault, SystemStatus, Chat (`agentId`, optional `sessionId`).
 - `NavHost` owns system/gesture Back. Do not add root `BackHandler` to `MainActivity`.
 - Toolbar Up uses `navigateUp()`; never hard-code Chat Back to Home.
 - Home -> Chat -> Back returns Home. Agents -> Chat -> Back returns Agents.
 - Root Back delegates to Android and exits to launcher.
 - Chat agent/session changes replace current Chat entry; no nested Chat history.
-- Navigation suite (bar/rail) visible on Home/Agents/Settings/Vault; hidden on Chat.
+- Navigation suite (bar/rail) visible on Home/Agents/Settings/Vault/SystemStatus (Settings selected); hidden on Chat.
 - Incoming shares are consumed only after target Hermes route and active identity stabilize.
 - Chat-local overlays consume Back before Chat destination pops.
 - Route arguments contain stable IDs only; ViewModel/Room reload domain state.
@@ -207,15 +207,20 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 - Chat uses `ListDetailPaneScaffold`: one pane on compact windows, inbox + detail when space permits. App `NavHost`—not pane navigator—owns system/gesture Back so Chat returns to its route origin. Navigation suite remains hidden in Chat.
 - Hermes conversations use stored Hermes session IDs, synchronize native history into Room, show source badges, and discover commands/completions from the live Hermes catalog.
 - Agents, Settings, and Vault share the adaptive readable-width wrapper.
-- Vault opens from Settings -> Advanced.
+- Vault and System status open from Settings -> Advanced. System status reads `GET /api/system/status` (`gateway:read`).
 - Setup flow: Sign in -> Add VPS/Connect -> Install -> Verify -> Chat. QR/manual key setup is Advanced recovery only.
 - Chat supports SSE activity frames, approvals, commands, run stop, attachments, retry, and sharing.
+- Chat also supports Markdown rendering, in-conversation search, last-turn edit/regenerate (Hermes rewind), a Markdown formatting toolbar, voice typing, read aloud / voice mode, and keyboard rich content (gated).
+- Streams resume after a drop by `Last-Event-ID` without duplicate text. The send cooldown honors `Retry-After`, and a connection banner on Home/Chat shows offline, no-internet and gateway-unreachable states.
+- System surfaces: conversation notifications (direct reply, mark as read), launcher/Direct Share/pinned conversation shortcuts, and the "Awwal chats" Glance widget.
+- Agent aliases and the default agent are phone-local DataStore (`awwal_agent_preferences`), per gateway configuration. Home rows swipe to pin/archive, with Undo; Home and Agents support pull to refresh.
+- Feature index with per-feature docs: [`docs/features/README.md`](docs/features/README.md).
 
 ### Material 3 Expressive UI
 
 - Root theme is `UniversalMessengerTheme` in `ui/theme/Theme.kt`. Do not nest an unconfigured `MaterialExpressiveTheme`; it can reset brand, dark-mode, type, shape, and motion roles.
 - Use official Material 3 Expressive components first (`NavigationSuiteScaffold`, `SegmentedListItem`, `ListItem(onClick)`, clickable `Surface`, `LoadingIndicator`, FABs, chips). Do not hand-build clickable rows, pills, or shapes when a component exists.
-- Colors, shapes, typography, and motion come from `MaterialTheme` (expressive default shapes and type scale; branded color scheme only). `LocalAwwalTokens.current` adds only spacing and success/warning semantic colors; errors use `colorScheme.error*`.
+- Colors, shapes, typography, and motion come from `MaterialTheme` (expressive default shapes and type scale; branded color scheme, or the user-enabled dynamic scheme on API 31+). `LocalAwwalTokens.current` adds only spacing and success/warning semantic colors; errors use `colorScheme.error*`.
 - Icons are Material Symbols (Rounded) vector drawables exposed through `AwwalIcons`; do not add `material-icons-extended`.
 - Consume `MaterialTheme.motionScheme`; do not scatter duration/easing literals for normal transitions.
 - Keep experimental Expressive API opt-ins local to the composable that needs them.
@@ -224,7 +229,10 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 
 ## Gateway Invariants
 
-- Android phone contract lives under `/api/setup`, `/api/chat`, `/api/agents`, `/api/vault`, and `/api/audit`.
+- Android phone contract lives under `/api/setup`, `/api/chat`, `/api/agents`, `/api/vault`, `/api/audit`, and `/api/system`.
+- Owner automation `/api/webhooks/*` requires `owner:manage`; mutations also require a trusted Origin. Webhook secrets are returned only at creation or rotation.
+- Plugins load only from the static registry via `AWWAL_GATEWAY_PLUGINS`; no dynamic `import()` or path loading.
+- Every 429/503 carries `Retry-After` through `lib/httpErrors.js`; do not add literal 503 or dynamic `.status(expr)` calls elsewhere (source guard test).
 - Trusted-origin checks protect mutating agent/command routes where documented.
 - `/`, `/setup`, `/admin`, mobile bundle, claims, and mock-agent surfaces are operator/development concerns, not phone contract by default.
 - Hermes bridge mounts under `/agents/hermes` when enabled.
@@ -295,7 +303,7 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 
 - Public gateway: `https://awwal.khanect.com`
 - Public account/pairing control plane: `https://cloud.awwal.khanect.com` (invite-only Google sign-in for the current beta)
-- Current Android source/build target: **Awwal 1.1.7** (`versionCode 33`), with updated dependencies, account/session fixes, and review regressions. Published APK remains **1.1.6**; this review does not publish a tag.
+- Current Android source/build target: **Awwal 1.2.0** (`versionCode 34`), with the 23 features in [`docs/features/README.md`](docs/features/README.md) (release notes: [`docs/history/release-readiness-1.2.0.md`](docs/history/release-readiness-1.2.0.md)). Published APK remains **1.1.6**; this change does not publish a tag.
 - Gateway and Cloud public access remain **retired (HTTP 410)** by operator direction on 2026-10-09. Do not restore or deploy them without a new explicit request.
 - VPS access: SSH alias `khanect-vps` as the `codex` operator
 - SSH key: `~/.ssh/codex-hostinger-admin`
@@ -327,6 +335,11 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 - Sending `hi` streams response or presents clear error.
 - Runtime activity and approval frames render; approve/deny works.
 - Unsupported attachments fail visibly without mock OCR/cards.
+- Airplane mode mid-answer → Waiting for network → answer continues on reconnect without duplicate text.
+- Offline banner on Home/Chat clears on reconnect.
+- Notification reply sends through the retry path; notification tap opens the exact conversation.
+- Shortcut launch (static New chat and a conversation shortcut) and Direct Share open the right conversation.
+- Widget tap on a row and on New chat opens the right destination.
 
 ## Troubleshooting
 

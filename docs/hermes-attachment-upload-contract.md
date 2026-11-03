@@ -91,6 +91,11 @@ device cannot resolve or delete another device's upload, even when it knows the 
 - Send only uploaded `attachmentId` references, never raw file paths.
 - If active agent/gateway reports no attachment support, keep picker visible only if product wants local staging, but label as unsupported and block send-with-file.
 - No mock OCR insertion in connected mode.
+- Rich content received in the composer (keyboard images, paste, drag-and-drop; T2-F4) is staged as
+  `InputAttachment(id = "rich-<uuid>")` with `contentUri = file://<app cache>/composer-rich-content/<uuid>.<ext>`.
+  It is never handed to another app. The uploader must read it with `ContentResolver.openInputStream`, which
+  supports `file://`. The cache is cleared when a chip is removed or Chat leaves composition. This path is gated
+  off (`acceptsRichContent = canPickPhoto`) until photo attachments are capability-enabled.
 
 ## Future capability mapping
 

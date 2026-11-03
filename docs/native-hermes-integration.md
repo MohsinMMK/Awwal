@@ -49,10 +49,51 @@ Command routes remain under `/api/agents/hermes/commands`:
 - Completion suggestions come from `complete.slash`.
 - Execution follows Hermes' official `slash.exec` then `command.dispatch`
   fallback pipeline.
-- Gateway returns a typed result: output, transformed send, session change,
-  session picker, or unavailable explanation.
+- Gateway returns a typed result: output, transformed send, `prefill`, session
+  change, session picker, or unavailable explanation.
+- `prefill` (`{success:true, type:'prefill', prompt, message, text}`) is what
+  Hermes returns for `/undo`. Android puts `prompt` back into the composer and
+  does not send it. Before 1.2.0 the gateway mapped `prefill` to `send`, so
+  Android auto-sent the undone text.
 - Terminal-only commands are hidden. Risky but supported commands are marked so
-  Android can request explicit confirmation.
+  Android can request explicit confirmation. `/undo` is marked dangerous.
+
+## Rewind (edit / regenerate)
+
+`POST /api/agents/hermes/sessions/{sessionId}/rewind` removes the last exchange
+(the newest user message and its reply). Android uses it to edit the last user
+message or regenerate the last reply. The phone route is
+`/api/agents/:agentId/sessions/:sessionId/rewind` (`agents:execute`, trusted
+Origin).
+
+- Request: `{turns?: 1, expectedLastUserMessageId, clientRequestId}`. Only one
+  turn can be rewound.
+- Precondition: the gateway activates the stored session and reads
+  `session.history`. The newest `role === "user"` message id must equal
+  `expectedLastUserMessageId`; otherwise it answers `409 TRANSCRIPT_DIVERGED`. A
+  non-terminal gateway run for the session answers `409 SESSION_BUSY`.
+- Dispatch: `command.dispatch {name:"undo"}`, which calls Hermes'
+  `db.rewind_to_message` and soft-deletes the rows on disk. Hermes `/retry` and
+  `session.undo` truncate only in-memory history, so they are **not** used.
+- Idempotency: results are cached per `(storedSessionId, clientRequestId)` for
+  10 minutes (at most 200 entries, memory only). A retry with the same key
+  replays the first result. If the first attempt failed after Hermes already
+  undid the turn, the precondition fails and answers `TRANSCRIPT_DIVERGED`, so a
+  second turn is never removed. Rewinds and prompt binding are serialized per
+  session.
+- Hermes errors map to `4009` → `409 SESSION_BUSY`, `4018` → `409 NOTHING_TO_UNDO`,
+  `5008` → `503 HISTORY_UNAVAILABLE` (`Retry-After: 15`), `4001`/`4007` →
+  `404 SESSION_NOT_FOUND`, and anything else → `502 REWIND_FAILED`. Hermes error
+  text is never returned or logged.
+- The capability flag `runtimeCapabilities.rewind` is `true` only for the native
+  Hermes bridge. Android hides edit/regenerate when it is `false`.
+- Hermes has no restore API, so a rewind cannot be undone. Rewind is allowed for
+  Telegram and desktop sessions too, with the phone's confirmation dialog as
+  consent.
+
+Details: [`features/t3-f2-edit-regenerate-rewind.md`](features/t3-f2-edit-regenerate-rewind.md)
+(gateway) and [`features/t3-f2-edit-regenerate.md`](features/t3-f2-edit-regenerate.md)
+(Android).
 
 ## Migration
 
@@ -67,3 +108,16 @@ Before release, prove that a two-turn memory prompt survives Android, Gateway,
 Hermes RPC, and full VPS restarts. Also verify `/new`, `/resume`, `/compress`,
 dynamic skills/quick commands, approvals, stop, reconnect without resubmission,
 and source-labelled Telegram/desktop session history.
+
+Rewind (1.2.0) against a real staging Hermes:
+
+- `GET /api/agents/hermes/capabilities` reports `runtimeCapabilities.rewind: true`.
+- Edit the last message and regenerate the last reply from the phone. Hermes
+  Desktop/TUI and Telegram show the same truncated session afterwards.
+- Repeating the identical rewind request returns the identical body and removes
+  nothing more. A new `clientRequestId` with the old expected id returns
+  `409 TRANSCRIPT_DIVERGED`.
+- A rewind while a prompt is streaming returns `409 SESSION_BUSY`.
+- A typed `/undo` asks for confirmation, then puts the text back in the
+  composer without sending it.
+- Gateway logs show only `rewind code=… status=…` lines, with no message text.
