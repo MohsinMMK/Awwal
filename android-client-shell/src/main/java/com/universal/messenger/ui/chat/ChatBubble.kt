@@ -213,9 +213,28 @@ fun ChatBubble(
 /** Streaming text longer than this renders as plain `Text` until completion, to bound per-frame parsing. */
 internal const val STREAMING_MARKDOWN_MAX_CHARS = 20_000
 
-/** Agent replies parse as Markdown (T3-F1); user bubbles stay plain text with bare URLs linked. */
-internal fun parseMessageBlocks(text: String, isUser: Boolean): List<MdBlock> =
-    if (isUser) parsePlainWithAutolinks(text) else parseChatMarkdown(text)
+/**
+ * Finished agent replies longer than this render as plain text with links: Markdown parsing is linear, but a
+ * multi-hundred-KB reply would still cost a noticeable main-thread parse per composition.
+ */
+internal const val MARKDOWN_MAX_CHARS = 50_000
+
+/**
+ * Agent replies parse as Markdown (T3-F1); user bubbles stay plain text with bare URLs linked.
+ *
+ * Agent text is untrusted and this runs on the main thread (bubbles) and on `Dispatchers.Default` (search), so
+ * as defence in depth any parser failure falls back to the plain-text path instead of crashing the app.
+ */
+internal fun parseMessageBlocks(text: String, isUser: Boolean): List<MdBlock> {
+    if (isUser || text.length > MARKDOWN_MAX_CHARS) return parsePlainWithAutolinks(text)
+    return try {
+        parseChatMarkdown(text)
+    } catch (error: StackOverflowError) {
+        parsePlainWithAutolinks(text)
+    } catch (error: RuntimeException) {
+        parsePlainWithAutolinks(text)
+    }
+}
 
 @Composable
 private fun MessageTextBody(

@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -87,6 +88,11 @@ internal fun ChatSearchTopBar(
         ""
     }
     var positionOverflows by remember { mutableStateOf(false) }
+    // At large font scales the always-visible actions would squeeze the collapsed field to a few glyphs: the
+    // query gets the room, the "n of m" label moves into the field's state description (still announced), and
+    // the clear button waits until the bar is expanded. Previous/Next stay, they are the find-bar's purpose.
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    val positionInField = collapsed && positionText.isNotEmpty() && (largeFont || positionOverflows)
     val placeholder = stringResource(R.string.search_placeholder)
     val clearLabel = stringResource(R.string.search_clear)
     val inputField: @Composable () -> Unit = {
@@ -98,13 +104,17 @@ internal fun ChatSearchTopBar(
                 .testTag(ChatTestTags.SearchBar)
                 .semantics {
                     traversalIndex = -1f
-                    // At large font scales the "n of m" label may not fit: keep it in the field's state.
-                    if (collapsed && positionOverflows && positionText.isNotEmpty()) stateDescription = positionText
+                    // When the "n of m" label is hidden or does not fit, keep it in the field's state.
+                    if (positionInField) {
+                        stateDescription = positionText
+                        // The visible label is gone: still announce "n of m" politely when it changes.
+                        if (largeFont) liveRegion = LiveRegionMode.Polite
+                    }
                 },
             placeholder = { Text(text = placeholder, modifier = Modifier.clearAndSetSemantics {}) },
             leadingIcon = { Icon(AwwalIcons.Search, contentDescription = null) },
             trailingIcon = {
-                if (textFieldState.text.isNotEmpty()) {
+                if (textFieldState.text.isNotEmpty() && !(largeFont && collapsed)) {
                     AwwalTooltip(label = clearLabel) {
                         IconButton(onClick = { textFieldState.clearText() }) {
                             Icon(AwwalIcons.Close, contentDescription = clearLabel)
@@ -135,19 +145,21 @@ internal fun ChatSearchTopBar(
         },
         actions = {
             if (collapsed && result.query.isNotEmpty()) {
-                Text(
-                    text = positionText,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip,
-                    onTextLayout = { layout -> positionOverflows = layout.hasVisualOverflow },
-                    modifier = Modifier
-                        .testTag(ChatTestTags.SearchMatchCount)
-                        .graphicsLayer { alpha = if (positionOverflows) 0f else 1f }
-                        .semantics { liveRegion = LiveRegionMode.Polite }
-                        .padding(horizontal = LocalAwwalTokens.current.spacing.xs)
-                )
+                if (!largeFont) {
+                    Text(
+                        text = positionText,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                        onTextLayout = { layout -> positionOverflows = layout.hasVisualOverflow },
+                        modifier = Modifier
+                            .testTag(ChatTestTags.SearchMatchCount)
+                            .graphicsLayer { alpha = if (positionOverflows) 0f else 1f }
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .padding(horizontal = LocalAwwalTokens.current.spacing.xs)
+                    )
+                }
                 AwwalTooltip(label = previousLabel) {
                     IconButton(
                         onClick = onPrevious,
@@ -274,3 +286,6 @@ private fun ColumnScope.SearchResultsContent(
         }
     }
 }
+
+/** Font scale from which the collapsed find bar gives the query priority over the visible position label. */
+private const val LARGE_FONT_SCALE = 1.5f

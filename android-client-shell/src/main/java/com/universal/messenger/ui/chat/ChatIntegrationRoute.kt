@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -193,9 +194,12 @@ fun ChatIntegrationRoute(
     var pendingDangerousCommand by remember(uiState.activeSessionId) {
         mutableStateOf<PendingDangerousCommand?>(null)
     }
-    // T3-F2 confirmations: Rewind edits and regenerations cannot be undone.
-    var pendingReplaceText by remember(uiState.activeSessionId) { mutableStateOf<String?>(null) }
-    var pendingRegenerateId by remember(uiState.activeSessionId) { mutableStateOf<Int?>(null) }
+    // T3-F2 confirmations: Rewind edits and regenerations cannot be undone. Saveable: the composer cleared itself
+    // on send, so after an activity recreation (rotation, resize, theme) the dialog still holds the edited text.
+    var pendingReplaceText by rememberSaveable(uiState.activeSessionId) { mutableStateOf<String?>(null) }
+    // The turn the user chose to regenerate: (user message, agent reply) as shown when the menu item was picked.
+    var pendingRegenerateAgentId by rememberSaveable(uiState.activeSessionId) { mutableStateOf<Int?>(null) }
+    var pendingRegenerateUserId by rememberSaveable(uiState.activeSessionId) { mutableStateOf<Int?>(null) }
 
     BackHandler(
         enabled = renameTarget != null || deleteTarget != null || pendingDangerousCommand != null
@@ -208,6 +212,15 @@ fun ChatIntegrationRoute(
     }
 
     val lastTurnEdit = uiState.lastTurnEdit
+    // Close the regenerate confirmation when the latest turn is no longer the one it asks about (a sync from
+    // another device, a new run): confirming must never rewind a turn the user did not see.
+    LaunchedEffect(pendingRegenerateAgentId, pendingRegenerateUserId, lastTurnEdit) {
+        val pending = pendingRegenerateAgentId ?: return@LaunchedEffect
+        if (lastTurnEdit?.agentMessageId != pending || lastTurnEdit.userMessageId != pendingRegenerateUserId) {
+            pendingRegenerateAgentId = null
+            pendingRegenerateUserId = null
+        }
+    }
     val shellState = remember(
         uiState.messages,
         uiState.activeGenerativeUi,
@@ -457,7 +470,12 @@ fun ChatIntegrationRoute(
         searchCoversPartialHistory = (activeSession?.messageCount ?: 0) > shellState.messages.size,
         onCancelEdit = { onIntent(ChatIntent.CancelEditMessage) },
         onEditMessage = { messageId -> onIntent(ChatIntent.BeginEditMessage(messageId)) },
-        onRegenerate = { messageId -> pendingRegenerateId = messageId },
+        onRegenerate = { messageId ->
+            lastTurnEdit?.takeIf { it.agentMessageId == messageId }?.let { turn ->
+                pendingRegenerateUserId = turn.userMessageId
+                pendingRegenerateAgentId = messageId
+            }
+        },
         onSend = sendFromComposer,
         voiceInput = dictation.uiState,
         onMicClick = dictation::onMicClick,
@@ -570,20 +588,26 @@ fun ChatIntegrationRoute(
             }
         )
     }
-    pendingRegenerateId?.let { _ ->
+    val regenerateUserId = pendingRegenerateUserId
+    pendingRegenerateAgentId?.takeIf { regenerateUserId != null }?.let { agentMessageId ->
+        val dismissRegenerate = {
+            pendingRegenerateAgentId = null
+            pendingRegenerateUserId = null
+        }
         AlertDialog(
             modifier = Modifier.testTag(ChatTestTags.RegenerateDialog),
-            onDismissRequest = { pendingRegenerateId = null },
+            onDismissRequest = dismissRegenerate,
             title = { Text(stringResource(R.string.regenerate_title)) },
             text = { Text(stringResource(R.string.regenerate_text)) },
             confirmButton = {
                 TextButton(onClick = {
-                    pendingRegenerateId = null
-                    lastTurnEdit?.let { onIntent(ChatIntent.RegenerateResponse(it.userMessageId)) }
+                    dismissRegenerate()
+                    // The ViewModel re-checks this pair against the latest turn before rewinding.
+                    onIntent(ChatIntent.RegenerateResponse(requireNotNull(regenerateUserId), agentMessageId))
                 }) { Text(stringResource(R.string.regenerate_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRegenerateId = null }) {
+                TextButton(onClick = dismissRegenerate) {
                     Text(stringResource(R.string.regenerate_dismiss))
                 }
             }

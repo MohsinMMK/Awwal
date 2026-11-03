@@ -136,6 +136,21 @@ None.
 - Added `ChatTestTags.SearchDocked` / `SearchFullScreen` for the window-size assertion.
 - `searchConversation` takes the "You"/assistant labels as parameters so they come from `strings.xml`.
 
+## Review fixes (hardening)
+
+- **The current match survives recreation.** `currentMatchIndex` and `currentMatchKey` are `rememberSaveable`
+  (`SearchMatchKeySaver` saves `itemId`, `blockIndex` and `start`). A window-size-class change, such as rotating
+  to landscape, a fold or multi-window, recreates the activity, and the search effect reconciles the saved key
+  against the fresh result. This meets the spec's edge case "the query and current match persist".
+- **200% font scale.** From font scale 1.5 the collapsed find bar gives the query the room: the visible "n of m"
+  label moves into the field's `stateDescription` and is announced through a polite live region. The clear
+  button appears only while the bar is expanded. Previous/Next stay. Before, the field showed only about 4
+  characters (`chat-search-fontscale2.png`); now the whole query is visible.
+
+Tests (`ChatSearchUiTest`): `currentMatchSurvivesActivityRecreation` (`StateRestorationTester`),
+`searchMatchKeySaverRoundTrips`, `largeFontMovesThePositionIntoTheFieldState`. Render:
+`chat-search-fontscale2.png`.
+
 ## Shared docs to update
 
 - `docs/OFFICIAL_DOCUMENTATION.md`: the `AppBarWithSearch` reference.

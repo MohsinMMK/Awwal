@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -124,6 +125,75 @@ class ChatSearchUiTest {
         rule.onNodeWithTag(ChatTestTags.SearchPrevious).performClick()
         rule.onNodeWithTag(ChatTestTags.SearchPrevious).performClick()
         countNode().assertTextEquals("3 of 3")
+    }
+
+    @Test
+    fun currentMatchSurvivesActivityRecreation() {
+        val tester = StateRestorationTester(rule)
+        tester.setContent {
+            UniversalMessengerTheme {
+                listState = rememberLazyListState()
+                ChatShell(activeAgentName = "Hermes", messages = messages, listState = listState, searchEnabled = true)
+            }
+        }
+        rule.waitForIdle()
+        openAndType("gateway")
+        waitForCount("3 matches in 2 messages")
+        rule.onNode(hasText("Is the gateway healthy?") and hasClickActionCompat()).performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        waitForCount("1 of 3")
+        rule.onNodeWithTag(ChatTestTags.SearchNext).performClick()
+        countNode().assertTextEquals("2 of 3")
+
+        // A window-size-class change recreates the activity: the query and the current match come back.
+        tester.emulateSavedInstanceStateRestore()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        waitForCount("2 of 3")
+    }
+
+    @Test
+    fun largeFontMovesThePositionIntoTheFieldState() {
+        rule.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides
+                    androidx.compose.ui.unit.Density(density.density, fontScale = 2f)
+            ) {
+                UniversalMessengerTheme {
+                    listState = rememberLazyListState()
+                    ChatShell(activeAgentName = "Hermes", messages = messages, listState = listState, searchEnabled = true)
+                }
+            }
+        }
+        rule.waitForIdle()
+        openAndType("gateway")
+        waitForCount("3 matches in 2 messages")
+        rule.onNode(hasText("Is the gateway healthy?") and hasClickActionCompat()).performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(
+                hasTestTag(ChatTestTags.SearchBar) and
+                    SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "1 of 3")
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        // The visible label gives its room to the query; Previous/Next stay.
+        assertTrue(rule.onAllNodes(hasTestTag(ChatTestTags.SearchMatchCount)).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithTag(ChatTestTags.SearchNext).assertIsEnabled()
+    }
+
+    @Test
+    fun searchMatchKeySaverRoundTrips() {
+        val key = SearchMatchKey("agent-2", 1, 17)
+        val scope = object : androidx.compose.runtime.saveable.SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        val saved = with(SearchMatchKeySaver) { scope.save(key) }
+        assertEquals(key, SearchMatchKeySaver.restore(requireNotNull(saved)))
+        val savedNull = with(SearchMatchKeySaver) { scope.save(null) }
+        assertEquals(null, savedNull?.let { SearchMatchKeySaver.restore(it) })
     }
 
     @Test

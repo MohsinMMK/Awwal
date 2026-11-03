@@ -99,7 +99,7 @@ class MessageContextMenuEditTest {
         rule.onNodeWithTag(ChatTestTags.RegenerateDialog).assertExistsCompat()
         rule.onNodeWithText("Regenerate").performClick()
         rule.waitForIdle()
-        assertEquals(listOf(ChatIntent.RegenerateResponse(3)), intents.filterIsInstance<ChatIntent.RegenerateResponse>())
+        assertEquals(listOf(ChatIntent.RegenerateResponse(3, 4)), intents.filterIsInstance<ChatIntent.RegenerateResponse>())
     }
 
     @Test

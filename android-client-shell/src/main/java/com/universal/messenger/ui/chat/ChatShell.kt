@@ -72,6 +72,8 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberContainedSearchBarState
 import androidx.compose.material3.rememberSearchBarWithGapState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalLocale
 import androidx.window.core.layout.WindowSizeClass
@@ -188,8 +190,12 @@ fun ChatShell(
     // A window-class change swaps the state type, so the bar collapses; the query and match key persist.
     val searchBarState = if (useDockedSearch) rememberSearchBarWithGapState() else rememberContainedSearchBarState()
     var searchResult by remember(draftKey) { mutableStateOf(ConversationSearchResult.Empty) }
-    var currentMatchIndex by remember(draftKey) { mutableIntStateOf(-1) }
-    var currentMatchKey by remember(draftKey) { mutableStateOf<SearchMatchKey?>(null) }
+    // Saveable: a window-size-class change (rotation to landscape, fold, multi-window) recreates the activity, and
+    // the search effect reconciles this key against the fresh result so "n of m" and the highlight come back.
+    var currentMatchIndex by rememberSaveable(draftKey) { mutableIntStateOf(-1) }
+    var currentMatchKey by rememberSaveable(draftKey, stateSaver = SearchMatchKeySaver) {
+        mutableStateOf<SearchMatchKey?>(null)
+    }
     val historyItems = remember(timelineItems, runActivity) { timelineItems.withRunActivity(runActivity) }
     val latestHistoryItems by rememberUpdatedState(historyItems)
     val searchIndex = remember { ConversationSearchIndex() }
@@ -541,3 +547,16 @@ fun ChatShell(
         }
     }
 }
+
+/** Saves the current match across activity recreation (T3-F3 edge case: window resize keeps the match). */
+internal val SearchMatchKeySaver: Saver<SearchMatchKey?, Any> =
+    listSaver(
+        save = { key -> if (key == null) emptyList() else listOf(key.itemId, key.blockIndex, key.start) },
+        restore = { values ->
+            if (values.size != 3) {
+                null
+            } else {
+                SearchMatchKey(values[0] as String, values[1] as Int, values[2] as Int)
+            }
+        }
+    )

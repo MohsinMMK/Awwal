@@ -74,6 +74,19 @@ class ChatTimelineFeaturesScreenshotTest {
         )
     )
 
+    // A link whose label names another host renders the label as text and the real destination as the link.
+    private val deceptiveLinkMessages = listOf(
+        ChatMessageUi(
+            id = "agent-1",
+            author = ChatMessageAuthor.Assistant,
+            text = "Sign in at [https://accounts.example.com/signin](https://login.evil.example/session) " +
+                "or read [the docs](https://developer.android.com).",
+            timestamp = "09:42",
+            authorLabel = "Hermes",
+            messageId = 1
+        )
+    )
+
     private fun show(dark: Boolean, fontScale: Float = 1f, content: @Composable () -> Unit) {
         rule.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale)) {
@@ -220,6 +233,13 @@ class ChatTimelineFeaturesScreenshotTest {
     @Test fun markdownDark() {
         show(dark = true) { MarkdownChat() }
         rule.saveScreenshot("chat-markdown-dark")
+    }
+
+    @Test fun markdownDeceptiveLinkDark() {
+        show(dark = true) {
+            ChatShell(activeAgentName = "Hermes", messages = deceptiveLinkMessages, listState = rememberLazyListState())
+        }
+        rule.saveScreenshot("chat-markdown-deceptive-link-dark")
     }
 
     @Test fun markdownFontScale2() {

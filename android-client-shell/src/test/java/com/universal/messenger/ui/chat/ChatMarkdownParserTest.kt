@@ -193,4 +193,126 @@ class ChatMarkdownParserTest {
             parsePlainWithAutolinks(sample).forEach { it.visibleText() }
         }
     }
+
+    /** Runs [block] on a thread with a 1 MB stack, the size of Android's `Dispatchers.Default` workers. */
+    private fun <T> onSmallStack(block: () -> T): T {
+        var result: Result<T>? = null
+        val thread = Thread(null, { result = runCatching(block) }, "small-stack", 1L shl 20)
+        thread.start()
+        thread.join()
+        return requireNotNull(result).getOrThrow()
+    }
+
+    private fun MdInline.depth(): Int = when (this) {
+        is MdInline.Strong -> 1 + (children.maxOfOrNull { it.depth() } ?: 0)
+        is MdInline.Emphasis -> 1 + (children.maxOfOrNull { it.depth() } ?: 0)
+        is MdInline.Strike -> 1 + (children.maxOfOrNull { it.depth() } ?: 0)
+        is MdInline.Link -> 1 + (children.maxOfOrNull { it.depth() } ?: 0)
+        else -> 0
+    }
+
+    @Test
+    fun `adversarial nesting parses on a small stack with a bounded tree`() {
+        val samples = mapOf(
+            "nestedBullets" to "- ".repeat(4_000) + "x",
+            "nestedOrdered" to "1. ".repeat(4_000) + "x",
+            "quoteListMix" to "> - ".repeat(4_000) + "x",
+            "thematicLike" to "- ".repeat(10_000),
+            "nestedLinks" to "[".repeat(4_000) + "x" + "](https://a.b)".repeat(4_000),
+            "nestedEmphasis" to "*a ".repeat(4_000) + "b" + " a*".repeat(4_000),
+            "nestedStrong" to "**a ".repeat(4_000) + "b" + " a**".repeat(4_000)
+        )
+        samples.forEach { (name, text) ->
+            onSmallStack {
+                val blocks = parseChatMarkdown(text)
+                // Search and Compose keys walk the whole tree: visibleText, hashCode and equals must not overflow.
+                blocks.forEach { it.visibleText() }
+                assertEquals(name, blocks, parseChatMarkdown(text))
+                assertTrue(name, blocks.hashCode() != 0 || blocks.isEmpty())
+                val depth = blocks.filterIsInstance<MdBlock.Paragraph>()
+                    .flatMap { it.inlines }
+                    .maxOfOrNull { it.depth() } ?: 0
+                assertTrue("$name depth $depth", depth <= MAX_INLINE_DEPTH + 1)
+            }
+        }
+    }
+
+    @Test
+    fun `nested emphasis stops at the depth cap and keeps the rest literal`() {
+        val text = "*a ".repeat(40) + "b" + " a*".repeat(40)
+        val blocks = parseChatMarkdown(text)
+        val paragraph = blocks.single() as MdBlock.Paragraph
+        assertEquals(MAX_INLINE_DEPTH, paragraph.inlines.maxOf { it.depth() })
+        // Nothing is lost: the delimiters that were not paired stay visible.
+        assertEquals(text.count { it == '*' } - 2 * MAX_INLINE_DEPTH, paragraph.visibleText().count { it == '*' })
+    }
+
+    @Test
+    fun `deep list markers beyond the block nesting bound stay literal text`() {
+        val list = parseChatMarkdown("- ".repeat(20) + "x").single() as MdBlock.BulletList
+        assertTrue(list.visibleText().endsWith("x"))
+        assertTrue(list.visibleText().contains("- - "))
+    }
+
+    @Test
+    fun `unmatched brackets and angle brackets are linear and literal`() {
+        val text = "[".repeat(100_000)
+        val started = System.nanoTime()
+        assertEquals(text, parseChatMarkdown(text).single().visibleText())
+        assertEquals("<a".repeat(20_000), parseChatMarkdown("<a".repeat(20_000)).single().visibleText())
+        assertEquals("a* ".repeat(20_000).trimEnd(), parseChatMarkdown("a* ".repeat(20_000)).single().visibleText())
+        assertTrue("took ${(System.nanoTime() - started) / 1_000_000} ms", System.nanoTime() - started < 5_000_000_000L)
+    }
+
+    @Test
+    fun `thematic breaks keep the commonmark rules without a regex`() {
+        listOf("***", " - - -", "   ___", "*\t*\t*", "-----").forEach { line ->
+            assertEquals(line, listOf(MdBlock.ThematicBreak), parseChatMarkdown(line))
+        }
+        listOf("    ***", "**", "- - x", "*-*").forEach { line ->
+            assertTrue(line, parseChatMarkdown(line).none { it == MdBlock.ThematicBreak })
+        }
+    }
+
+    @Test
+    fun `parseMessageBlocks renders very long replies as plain text`() {
+        val long = "**bold** ".repeat(MARKDOWN_MAX_CHARS / 9 + 1)
+        val blocks = parseMessageBlocks(long, isUser = false)
+        assertTrue(blocks.single().visibleText().startsWith("**bold**"))
+        assertEquals(listOf(MdInline.Strong(listOf(txt("bold")))), inlines("**bold**"))
+    }
+
+    @Test
+    fun `a link label that names another host shows the real destination`() {
+        assertEquals(
+            listOf(
+                txt("https://accounts.google.com/signin ("),
+                MdInline.Link("https://evil.example/login", null, listOf(txt("https://evil.example/login"))),
+                txt(")")
+            ),
+            inlines("[https://accounts.google.com/signin](https://evil.example/login)")
+        )
+        val bareHost = inlines("[bank.example](https://bank-example.evil/x)")
+        assertEquals(txt("bank.example ("), bareHost.first())
+        // Same host, a subdomain of the labelled host, and ordinary word labels stay plain links.
+        listOf(
+            "[https://github.com/a](https://github.com/b)",
+            "[github.com](https://docs.github.com/en)",
+            "[www.example.com](https://example.com/)",
+            "[the docs](https://evil.example)",
+            "[me@bank.example](mailto:me@bank.example)"
+        ).forEach { sample -> assertTrue(sample, inlines(sample).single() is MdInline.Link) }
+    }
+
+    @Test
+    fun `link host helper normalises urls and host labels`() {
+        assertEquals("example.com", linkHostOf("https://user@www.Example.com:8443/path?q#f"))
+        assertEquals("bank.example", linkHostOf("bank.example/login"))
+        assertEquals("bank.example", linkHostOf("mailto:me@bank.example?subject=x"))
+        assertNull(linkHostOf("read the docs"))
+        assertNull(linkHostOf("e.g."))
+        assertNull(linkHostOf("v1.2"))
+        assertTrue(isDeceptiveLinkLabel("paypal.com", "https://paypal.com.evil.example/"))
+        assertTrue(!isDeceptiveLinkLabel("Open", "https://evil.example/"))
+    }
 }

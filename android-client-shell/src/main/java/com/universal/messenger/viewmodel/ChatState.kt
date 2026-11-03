@@ -393,14 +393,16 @@ data class MessageEditSession(
 
 /**
  * T3-F2 eligibility. Only the newest user row is editable, and nothing is offered while a run is
- * streaming/loading or the gateway needs reconnecting:
+ * streaming/loading, an edit is submitting, or the gateway needs reconnecting:
  * - failed/queued → [MessageEditMode.LocalUndelivered] (any agent);
  * - sent, agent has `rewind`, session is native (`isRemote`) → [MessageEditMode.Rewind] plus Regenerate on
  *   the newest persisted agent reply after it;
  * - sent otherwise → [MessageEditMode.CopyToComposer].
  */
 internal fun computeLastTurnEdit(state: ChatUiState): LastTurnEditState? {
+    // A Rewind edit in flight counts as busy too, so Regenerate/Edit cannot start a second rewind.
     val busy = state.isLoading ||
+        state.editingMessage?.isSubmitting == true ||
         state.streamingState is com.universal.messenger.model.StreamingState.Loading ||
         state.streamingState is com.universal.messenger.model.StreamingState.Streaming
     if (busy) return null

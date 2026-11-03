@@ -180,6 +180,45 @@ for the agent (Hermes-native bridge); older gateways keep "Edit as new message" 
 - Menu labels "Copy", "Retry send", "Delete" and their TalkBack actions moved to `strings.xml` while adding
   leading icons (Retry send uses the Refresh icon).
 
+## Review fixes (hardening)
+
+- **Gateway switch during a rewind.** A gateway activation cancels connection-scoped jobs, so a rewind can be
+  cancelled mid-request. The rewind job now has a completion handler. If the flow never reached an outcome
+  (block skipped because the gateway was changing, or cancelled), it clears `isSubmitting`, clears the
+  regenerate `isLoading`, and puts the edited text back on the same gateway. The activation reset also clears
+  `editingMessage` when the gateway configuration changed, because its Room id belongs to the old gateway.
+  Otherwise it only drops `isSubmitting`.
+- **Edited text is never dropped.** The composer clears itself before `SubmitEditedMessage` arrives, so every
+  early return now restores the text into the composer and keeps the banner. This covers the connection
+  updating, the update gate (`newRunBlockReason`), a run in progress, `launchConnectionScoped` skipping its
+  block (new `onNotRun` callback), and a submit after the edit already ended.
+- **Dialog state survives recreation.** `pendingReplaceText` and the pending regenerate turn use
+  `rememberSaveable` (MainActivity declares no `configChanges`), so a rotation or theme change while
+  "Replace your last message?" is open keeps the edited text.
+- **Regenerate binds the confirmed turn.** Choosing "Regenerate response" captures `(userMessageId,
+  agentMessageId)`. `ChatIntent.RegenerateResponse` now carries both, and the ViewModel refuses with "The
+  conversation changed. Review the latest reply before regenerating." if the latest turn is no longer that pair.
+  The dialog also closes itself when the latest turn changes while it is open.
+- **One rewind at a time.** `computeLastTurnEdit` treats `editingMessage.isSubmitting` as busy, so Edit and
+  Regenerate are not offered during a Rewind submit, and a tracked `rewindJob` refuses a second rewind.
+- **Typed `/undo` of the only turn.** History pruning normally ignores an empty remote history, as the spec's
+  ≥1-message guard requires. Right after Hermes confirms an `/undo` (the `prefill` result), a complete empty
+  history is trusted (`trustEmptyHistory`), so the removed exchange disappears. Unlinked rows (notices, the
+  command echo) are kept.
+
+Tests (`ChatMessageEditTest`): `gatewaySwitchDuringARewindEndsTheEditInsteadOfLeavingItSubmitting`,
+`editBlockedByTheUpdateGateGivesTheTextBack`, `submitAfterTheEditEndedGivesTheTextBack`,
+`regenerateRefusesWhenTheLatestTurnIsNotTheConfirmedOne`, `regenerateIsRefusedWhileARewindEditIsSubmitting`,
+`typedUndoOfTheOnlyTurnRemovesItsBubbles`, `anEmptyHistoryOutsideUndoNeverPrunes`. `MessageContextMenuEditTest`
+asserts the new intent shape `RegenerateResponse(3, 4)`.
+
+Deviation: `ChatIntent.RegenerateResponse(userMessageId)` became `RegenerateResponse(userMessageId,
+agentMessageId)`.
+
+Manual check: open an edit, start a rewind on a slow network, then switch gateway in Settings. Back in the
+chat, the banner is gone or idle and the composer is usable. Rotate the phone while the replace dialog is open:
+the dialog comes back with your text.
+
 ## Shared docs to update
 
 - `docs/native-hermes-integration.md`: "Rewind (edit / regenerate)" section, `prefill` command type, release smoke

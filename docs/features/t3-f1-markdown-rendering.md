@@ -148,6 +148,46 @@ None. Agent bubbles always render Markdown; user bubbles always render plain tex
 - Strings that `ChatBubble` previously hard-coded for code blocks ("CODE", "Copy code", "Streaming code",
   "Streaming…") moved to `strings.xml`.
 
+## Review fixes (hardening)
+
+Agent text is untrusted (prompt injection, a misbehaving bridge), so the parser is now bounded while parsing,
+not only when rendering:
+
+- **Block recursion bound.** List bodies recurse at most `MAX_BLOCK_NESTING` (= `MAX_LIST_DEPTH + 3`) levels.
+  Deeper list markers stay literal text (rendering already lifted everything past 3 levels, so normal input is
+  unchanged). `"- ".repeat(4000) + "x"` used to throw `StackOverflowError` on a 1 MB stack.
+- **Thematic breaks without a regex.** `(-[ \t]*){3,}` makes `java.util.regex` recurse once per repetition and
+  overflowed on a few thousand characters of `- - -`; `isThematicBreak` is now a hand-written §4.1 scan.
+- **Linear bracket matching.** Each inline run precomputes the matching `]` for every `[` in one stack pass
+  (same escape/code-span skipping as before), so `[[[[…` is linear instead of quadratic. Link labels are
+  re-parsed at most `MAX_LINK_NESTING` (4) levels deep; deeper `[` stays literal.
+- **Bounded emphasis.** "Process emphasis" uses CommonMark's `openers_bottom` lower bound (closer-only runs
+  such as `a* a* …` were quadratic) and refuses to wrap past `MAX_INLINE_DEPTH` (24); the unpaired delimiters
+  stay literal. Each wrap is one list splice instead of four, so a 100k-character `*a* *a* …` parses in
+  ~0.25 s on a desktop JVM.
+- **Autolinks** match with `Matcher.region(...).lookingAt()` instead of copying the rest of the input per `<`.
+- **Defence in depth.** `parseMessageBlocks` falls back to the plain-text path (`parsePlainWithAutolinks`) for
+  replies over `MARKDOWN_MAX_CHARS` (50,000) and if parsing ever throws (`StackOverflowError` or
+  `RuntimeException`), so a stored reply can never crash the chat or search.
+- **Deceptive links.** If a link label reads like a URL, host or e-mail address (`https://bank.example`,
+  `bank.example/login`, `me@bank.example`) but the destination is a different host (a subdomain of the labelled
+  host is accepted), the label renders as plain text followed by the real destination as the link:
+  `https://accounts.example.com/signin (https://login.evil.example/session)`. Ordinary word labels
+  ("the docs") are unchanged. The check is in the parser, so search and read-aloud see the same text.
+
+Measured with a standalone JVM harness at `-Xss1m` (the stack of `Dispatchers.Default` workers): 4,000 to
+20,000 levels of nested lists, links, emphasis and strong now parse in under 50 ms each with a tree depth of 24
+or less. A 60,000-case random differential run against the previous parser showed no output differences.
+Tests: `ChatMarkdownParserTest` (`adversarial nesting parses on a small stack…`, `nested emphasis stops at the
+depth cap…`, `deep list markers…`, `unmatched brackets…`, `thematic breaks keep the commonmark rules…`,
+`parseMessageBlocks renders very long replies as plain text`, `a link label that names another host…`,
+`link host helper…`), plus the render `chat-markdown-deceptive-link-dark.png` in
+`ChatTimelineFeaturesScreenshotTest`.
+
+Deviation: the spec calls parsing "O(n) single-pass per block". It is now linear in the input, except that
+removing nodes from an `ArrayList` during emphasis processing still shifts the list tail. That only matters for
+adversarial input, and the 50k plain-text cutoff bounds it.
+
 ## Shared docs to update
 
 - `docs/OFFICIAL_DOCUMENTATION.md`: CommonMark 0.31.2 and the `AnnotatedString.Builder` reference.

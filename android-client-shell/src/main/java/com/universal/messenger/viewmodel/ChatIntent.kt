@@ -44,8 +44,11 @@ sealed interface ChatIntent {
     data object CancelEditMessage : Stream
     /** T3-F2: the UI sends this only after confirmation in Rewind mode. */
     data class SubmitEditedMessage(val text: String) : Stream
-    /** T3-F2: the UI sends this only after confirmation. */
-    data class RegenerateResponse(val userMessageId: Int) : Stream
+    /**
+     * T3-F2: the UI sends this only after confirmation, with the turn the user confirmed. [agentMessageId] is the
+     * reply that was on screen; the ViewModel refuses if the latest turn is no longer that pair.
+     */
+    data class RegenerateResponse(val userMessageId: Int, val agentMessageId: Int?) : Stream
 
     data class OpenChat(val agentId: String, val sessionId: String? = null) : Session
     data class StartNewSession(val agentId: String) : Session

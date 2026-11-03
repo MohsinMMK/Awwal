@@ -72,6 +72,8 @@ class ChatMessageEditTest {
         val requests: MutableList<HttpRequestData> = Collections.synchronizedList(mutableListOf())
         @Volatile var commandResponse: String = """{"success":true,"type":"output","text":"ok"}"""
         @Volatile var blocked = false
+        /** When set, the mock Hermes holds the rewind response until it completes. */
+        @Volatile var rewindGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         private val capabilitiesJson =
             """{"streaming":true,"commands":true,"sessions":true,"rewind":$rewindCapability}"""
         val dao = FakeChatDao(
@@ -159,6 +161,7 @@ class ChatMessageEditTest {
                 val (status, body) = when {
                     path.endsWith("/rewind") -> {
                         rewindBodies += (request.body as TextContent).text
+                        rewindGate?.await()
                         rewind()
                     }
                     path.endsWith("/sessions") && request.method.value == "GET" ->
@@ -321,13 +324,109 @@ class ChatMessageEditTest {
         val h = Harness()
         open(h)
 
-        h.viewModel.handleIntent(ChatIntent.RegenerateResponse(3))
+        h.viewModel.handleIntent(ChatIntent.RegenerateResponse(3, 4))
         advanceUntilIdle()
         waitFor { h.prompts.isNotEmpty() }
 
         assertEquals(1, h.rewindBodies.size)
         assertEquals(listOf("second"), h.prompts.toList())
         assertTrue(h.messages().none { it.textContent == "reply two" })
+    }
+
+    @Test
+    fun regenerateRefusesWhenTheLatestTurnIsNotTheConfirmedOne() = runTest {
+        val h = Harness()
+        open(h)
+
+        // The dialog asked about reply 2, but the newest reply is 4 (a sync landed while it was open).
+        h.viewModel.handleIntent(ChatIntent.RegenerateResponse(3, 2))
+        advanceUntilIdle()
+
+        assertEquals(
+            "The conversation changed. Review the latest reply before regenerating.",
+            h.viewModel.uiState.value.error
+        )
+        assertTrue(h.rewindBodies.isEmpty())
+        assertEquals(4, h.messages().size)
+    }
+
+    @Test
+    fun editBlockedByTheUpdateGateGivesTheTextBack() = runTest {
+        val h = Harness()
+        open(h)
+        h.viewModel.handleIntent(ChatIntent.BeginEditMessage(3))
+        // The composer clears itself on send before the intent arrives.
+        h.viewModel.handleIntent(ChatIntent.UpdateComposerDraft("hermes", "s1", ""))
+        h.blocked = true
+
+        h.viewModel.handleIntent(ChatIntent.SubmitEditedMessage("second, edited"))
+        advanceUntilIdle()
+
+        val state = h.viewModel.uiState.value
+        assertEquals("Update required before starting a new run.", state.error)
+        assertNotNull(state.editingMessage)
+        assertFalse(state.editingMessage!!.isSubmitting)
+        assertEquals("second, edited", h.draft())
+        assertTrue(h.rewindBodies.isEmpty())
+    }
+
+    @Test
+    fun submitAfterTheEditEndedGivesTheTextBack() = runTest {
+        val h = Harness()
+        open(h)
+        h.viewModel.handleIntent(ChatIntent.BeginEditMessage(3))
+        h.viewModel.handleIntent(ChatIntent.CancelEditMessage)
+        h.viewModel.handleIntent(ChatIntent.UpdateComposerDraft("hermes", "s1", ""))
+
+        h.viewModel.handleIntent(ChatIntent.SubmitEditedMessage("kept text"))
+        advanceUntilIdle()
+
+        assertEquals("kept text", h.draft())
+        assertTrue(h.rewindBodies.isEmpty())
+    }
+
+    @Test
+    fun regenerateIsRefusedWhileARewindEditIsSubmitting() = runTest {
+        val h = Harness()
+        h.rewindGate = kotlinx.coroutines.CompletableDeferred()
+        open(h)
+        h.viewModel.handleIntent(ChatIntent.BeginEditMessage(3))
+        h.viewModel.handleIntent(ChatIntent.SubmitEditedMessage("second, edited"))
+        waitFor { h.rewindBodies.isNotEmpty() }
+
+        assertEquals(true, h.viewModel.uiState.value.editingMessage?.isSubmitting)
+        // Nothing offers Regenerate while the edit submits, and a stale confirmation is refused.
+        assertNull(h.viewModel.uiState.value.lastTurnEdit)
+        h.viewModel.handleIntent(ChatIntent.RegenerateResponse(3, 4))
+        assertEquals(1, h.rewindBodies.size)
+
+        h.rewindGate!!.complete(Unit)
+        advanceUntilIdle()
+        waitFor { h.prompts.isNotEmpty() }
+        assertEquals(listOf("second, edited"), h.prompts.toList())
+        assertEquals(1, h.rewindBodies.size)
+    }
+
+    @Test
+    fun gatewaySwitchDuringARewindEndsTheEditInsteadOfLeavingItSubmitting() = runTest {
+        val h = Harness()
+        h.rewindGate = kotlinx.coroutines.CompletableDeferred()
+        open(h)
+        h.viewModel.handleIntent(ChatIntent.BeginEditMessage(3))
+        h.viewModel.handleIntent(ChatIntent.SubmitEditedMessage("second, edited"))
+        waitFor { h.rewindBodies.isNotEmpty() }
+        assertEquals(true, h.viewModel.uiState.value.editingMessage?.isSubmitting)
+
+        h.viewModel.handleIntent(ChatIntent.UpdateGatewayCredentials("http://127.0.0.1:3001", ""))
+        waitFor { h.viewModel.uiState.value.gatewayBaseUrl.startsWith("http://127.0.0.1:3001") }
+        waitFor { h.viewModel.uiState.value.editingMessage == null }
+        h.rewindGate!!.complete(Unit)
+        advanceUntilIdle()
+
+        val state = h.viewModel.uiState.value
+        assertNull(state.editingMessage)
+        assertFalse(state.isLoading)
+        assertTrue(h.prompts.isEmpty())
     }
 
     @Test
@@ -509,6 +608,44 @@ class ChatMessageEditTest {
         assertTrue(h.prompts.isEmpty())
         assertTrue(h.messages().none { it.remoteMessageId == "r-a2" })
         assertTrue(h.messages().any { it.senderType == "COMMAND" && it.textContent == "/undo" })
+    }
+
+    @Test
+    fun typedUndoOfTheOnlyTurnRemovesItsBubbles() = runTest {
+        val h = Harness(
+            messages = defaultTurns().take(2) + entity(5, "AGENT", "local notice", 25, null),
+            omitRemote = setOf("r-u2", "r-a2")
+        )
+        h.commandResponse =
+            """{"success":true,"type":"prefill","prompt":"first","message":"first","text":"Undid 1 turn (2 message(s))."}"""
+        open(h)
+
+        h.history = emptyList()
+        h.viewModel.handleIntent(
+            ChatIntent.ExecuteSlashCommand(
+                rawText = "/undo",
+                command = InputCommandChip(id = "slash_undo", label = "/undo", prompt = "/undo", slashName = "undo")
+            )
+        )
+        advanceUntilIdle()
+        waitFor { h.draft() == "first" && h.messages().any { it.textContent?.startsWith("Undid") == true } }
+        waitFor { h.messages().none { it.remoteMessageId != null } }
+
+        // Unlinked rows (the local notice, the command echo and the result) stay.
+        assertTrue(h.messages().any { it.id == 5 })
+        assertTrue(h.messages().any { it.senderType == "COMMAND" && it.textContent == "/undo" })
+    }
+
+    @Test
+    fun anEmptyHistoryOutsideUndoNeverPrunes() = runTest {
+        val h = Harness(omitRemote = setOf("r-u1", "r-a1", "r-u2", "r-a2"))
+        advanceUntilIdle()
+        h.viewModel.handleIntent(ChatIntent.OpenChat("hermes", "s1"))
+        advanceUntilIdle()
+        waitFor { h.historyGets() > 0 }
+        advanceUntilIdle()
+
+        assertEquals(4, h.messages().size)
     }
 
     @Test

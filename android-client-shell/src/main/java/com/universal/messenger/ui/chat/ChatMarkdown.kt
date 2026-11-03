@@ -20,6 +20,11 @@ package com.universal.messenger.ui.chat
  *
  * The parser never throws: any malformed construct falls back to literal text. [visibleText] returns exactly the
  * text the Compose renderer appends for a block, which in-conversation search (T3-F3) relies on.
+ *
+ * Agent text is untrusted, so nesting is bounded while parsing (not only when rendering): block recursion stops at
+ * [MAX_BLOCK_NESTING] (deeper list markers stay literal), link labels are re-parsed at most [MAX_LINK_NESTING]
+ * levels deep, and emphasis/link trees never get deeper than [MAX_INLINE_DEPTH] (deeper delimiters stay literal).
+ * Bracket matching uses one precomputed table per inline run, so every construct is linear in the input.
  */
 
 internal sealed interface MdBlock {
@@ -49,6 +54,18 @@ internal sealed interface MdInline {
 
 internal const val MAX_LIST_DEPTH = 3
 
+/**
+ * Block recursion bound: list bodies are parsed at most this deep. Deeper markers are kept as literal text; the
+ * renderer lifts everything beyond [MAX_LIST_DEPTH] anyway, so only pathological input is affected.
+ */
+internal const val MAX_BLOCK_NESTING = MAX_LIST_DEPTH + 3
+
+/** Maximum depth of an inline tree (emphasis, strong, strike, links). Deeper delimiters stay literal. */
+internal const val MAX_INLINE_DEPTH = 24
+
+/** How many times a link label may be re-parsed inside another label; deeper `[` stays literal. */
+internal const val MAX_LINK_NESTING = 4
+
 /** Parses an agent reply. Fenced code is split out first with [splitFencedCodeBlocks]. */
 internal fun parseChatMarkdown(text: String): List<MdBlock> {
     val normalized = normalizeLineEndings(text)
@@ -71,6 +88,51 @@ internal fun parsePlainWithAutolinks(text: String): List<MdBlock> {
     return normalized.split(Regex("\n{2,}"))
         .filter { it.isNotBlank() }
         .map { chunk -> MdBlock.Paragraph(plainInlinesWithAutolinks(chunk)) }
+}
+
+/** `bank.example`, `bank.example:8443/login`: two or more dot-separated labels ending in a 2–63 letter TLD. */
+private fun looksLikeHostAndPath(value: String): Boolean {
+    val host = value.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':').trimEnd('.')
+    val labels = host.split('.')
+    if (labels.size < 2) return false
+    val validLabels = labels.all { label -> label.isNotEmpty() && label.all { it.isLetterOrDigit() || it == '-' } }
+    val tld = labels.last()
+    return validLabels && tld.length in 2..63 && tld.all { it in 'a'..'z' }
+}
+
+/**
+ * Host of an http(s)/mailto URL or of a bare `host/path` label: lowercase, without user info, port, a trailing
+ * dot or a leading `www.`. Null when [value] does not look like a URL or host name.
+ */
+internal fun linkHostOf(value: String): String? {
+    val trimmed = value.trim()
+    if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
+    val lower = trimmed.lowercase()
+    val authority = when {
+        lower.startsWith("mailto:") -> return lower.substringAfterLast('@', "").substringBefore('?')
+            .trimEnd('.').removePrefix("www.").takeIf { it.isNotEmpty() }
+        lower.startsWith("http://") || lower.startsWith("https://") -> lower.substringAfter("://")
+        '@' in lower && !lower.contains('/') -> lower.substringAfterLast('@')
+        looksLikeHostAndPath(lower) -> lower
+        else -> return null
+    }
+    val host = authority.substringBefore('/').substringBefore('?').substringBefore('#')
+        .substringAfterLast('@')
+        .let { if (it.startsWith('[')) it.substringBefore(']') + "]" else it.substringBefore(':') }
+        .trimEnd('.')
+        .removePrefix("www.")
+    return host.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * True when a link label reads like a URL or host name (`https://bank.example`, `bank.example/login`,
+ * `me@bank.example`) but [destination] opens a different host. A subdomain of the labelled host
+ * (`docs.github.com` for `github.com`) is not deceptive. Labels that are ordinary words never are.
+ */
+internal fun isDeceptiveLinkLabel(label: String, destination: String): Boolean {
+    val labelHost = linkHostOf(label) ?: return false
+    val destinationHost = linkHostOf(destination) ?: return true
+    return destinationHost != labelHost && !destinationHost.endsWith(".$labelHost")
 }
 
 /** Allows only http, https and mailto (case-insensitive, after trimming); everything else returns null. */
@@ -168,7 +230,6 @@ private data class ListMarker(
     val content: String
 )
 
-private val ThematicBreakRegex = Regex("^ {0,3}((\\*[ \\t]*){3,}|(-[ \\t]*){3,}|(_[ \\t]*){3,})$")
 private val AtxHeadingRegex = Regex("^ {0,3}(#{1,6})(?:[ \\t]+(.*?))?(?:[ \\t]+#+)?[ \\t]*$")
 private val QuoteRegex = Regex("^ {0,3}>")
 private val BulletRegex = Regex("^( *)([-+*])([ \\t]+|$)(.*)$")
@@ -200,7 +261,28 @@ private fun String.dropColumns(columns: Int): String {
     return expanded.substring(minOf(columns, available))
 }
 
-private fun isThematicBreak(line: String) = ThematicBreakRegex.matches(line)
+/**
+ * §4.1 thematic break: up to three spaces, then three or more of one of `*`, `-`, `_`, optionally separated by
+ * spaces/tabs. Hand-written instead of a `(-[ \t]*){3,}` regex: java.util.regex recurses once per repetition of
+ * a group, which overflows the stack on a few thousand characters of `- - - …`.
+ */
+private fun isThematicBreak(line: String): Boolean {
+    var i = 0
+    while (i < line.length && i < 3 && line[i] == ' ') i++
+    if (i >= line.length) return false
+    val marker = line[i]
+    if (marker != '*' && marker != '-' && marker != '_') return false
+    var count = 0
+    while (i < line.length) {
+        when (line[i]) {
+            marker -> count++
+            ' ', '\t' -> Unit
+            else -> return false
+        }
+        i++
+    }
+    return count >= 3
+}
 
 private fun headingOf(line: String): Pair<Int, String>? {
     val match = AtxHeadingRegex.matchEntire(line) ?: return null
@@ -306,7 +388,8 @@ private class BlockParser(private val lines: List<String>) {
                 if (inQuote) blocks += children else if (children.isNotEmpty()) blocks += MdBlock.Quote(children)
                 continue
             }
-            val marker = listMarkerOf(line)
+            // Past MAX_BLOCK_NESTING list markers stay literal, which bounds the recursion below.
+            val marker = if (depth < MAX_BLOCK_NESTING) listMarkerOf(line) else null
             if (marker != null && (paragraph.isEmpty() || canInterruptParagraph(marker))) {
                 flushParagraph()
                 blocks += parseList(depth, marker)
@@ -443,7 +526,8 @@ private sealed interface InlineNode {
         val canOpen: Boolean,
         val canClose: Boolean
     ) : InlineNode
-    class Done(val inline: MdInline) : InlineNode
+    /** [depth] is the container depth of [inline] (0 for text, code spans and line breaks). */
+    class Done(val inline: MdInline, val depth: Int = 0) : InlineNode
 }
 
 private const val AsciiPunctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
@@ -467,7 +551,7 @@ private val EmailAutolinkRegex = Regex(
         "(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?)*)>"
 )
 
-internal fun parseInlines(source: String): List<MdInline> = InlineParser(source).parse()
+internal fun parseInlines(source: String): List<MdInline> = InlineParser(source, linkNesting = 0).parse()
 
 private fun plainInlinesWithAutolinks(text: String): List<MdInline> {
     val result = mutableListOf<MdInline>()
@@ -529,8 +613,35 @@ private fun bareUrlAt(text: String, start: Int): String? {
     return safeLinkUrl(candidate)?.let { candidate }
 }
 
-private class InlineParser(private val s: String) {
+private class InlineParser(private val s: String, private val linkNesting: Int) {
     private val nodes = mutableListOf<InlineNode>()
+
+    /**
+     * For each `[` the index of its matching `]` (or -1), computed in one left-to-right pass with a stack. Backslash
+     * escapes and code spans are skipped exactly as the old per-bracket scan did, so `[[[[…` is linear, not quadratic.
+     */
+    private val closeBracket: IntArray by lazy(LazyThreadSafetyMode.NONE) { matchBrackets() }
+
+    private fun matchBrackets(): IntArray {
+        val match = IntArray(s.length) { -1 }
+        val stack = ArrayDeque<Int>()
+        var i = 0
+        while (i < s.length) {
+            when (s[i]) {
+                '\\' -> i++
+                '`' -> {
+                    var runEnd = i
+                    while (runEnd < s.length && s[runEnd] == '`') runEnd++
+                    val closing = s.indexOf(s.substring(i, runEnd), runEnd)
+                    i = if (closing >= 0) closing + (runEnd - i) - 1 else runEnd - 1
+                }
+                '[' -> stack.addLast(i)
+                ']' -> stack.removeLastOrNull()?.let { open -> match[open] = i }
+            }
+            i++
+        }
+        return match
+    }
 
     fun parse(): List<MdInline> {
         tokenize()
@@ -565,7 +676,7 @@ private class InlineParser(private val s: String) {
                     val link = linkAt(i + 1)
                     if (link != null) {
                         // Images are descoped: only the alt text is shown, nothing is fetched.
-                        link.label.forEach { nodes += InlineNode.Done(it) }
+                        link.label.forEach { nodes += InlineNode.Done(it, it.treeDepth()) }
                         i = link.end
                     } else {
                         appendText(c)
@@ -576,10 +687,20 @@ private class InlineParser(private val s: String) {
                     val link = linkAt(i)
                     if (link != null) {
                         val safe = safeLinkUrl(link.destination)
-                        if (safe != null) {
-                            nodes += InlineNode.Done(MdInline.Link(safe, link.title, link.label))
+                        if (safe != null && isDeceptiveLinkLabel(link.label.visibleText(), safe)) {
+                            // The label names another host than the one the link opens: show the label as plain
+                            // text and the real destination as the link, so a link cannot pose as another URL.
+                            link.label.forEach { nodes += InlineNode.Done(it, it.treeDepth()) }
+                            appendText(" (")
+                            nodes += InlineNode.Done(MdInline.Link(safe, link.title, listOf(MdInline.Text(safe))), 1)
+                            appendText(")")
+                        } else if (safe != null) {
+                            nodes += InlineNode.Done(
+                                MdInline.Link(safe, link.title, link.label),
+                                depth = 1 + link.label.maxOfOrNull { it.treeDepth() }.orZero()
+                            )
                         } else {
-                            link.label.forEach { nodes += InlineNode.Done(it) }
+                            link.label.forEach { nodes += InlineNode.Done(it, it.treeDepth()) }
                         }
                         i = link.end
                     } else {
@@ -596,7 +717,7 @@ private class InlineParser(private val s: String) {
                 }
                 (c == 'h' || c == 'H') && bareUrlAt(s, i) != null -> {
                     val url = requireNotNull(bareUrlAt(s, i))
-                    nodes += InlineNode.Done(MdInline.Link(url, null, listOf(MdInline.Text(url))))
+                    nodes += InlineNode.Done(MdInline.Link(url, null, listOf(MdInline.Text(url))), depth = 1)
                     i += url.length
                 }
                 else -> {
@@ -631,20 +752,25 @@ private class InlineParser(private val s: String) {
         return runEnd
     }
 
+    /** Matches [regex] (anchored with `^`) at [start] without copying the rest of the input. */
+    private fun lookingAt(regex: Regex, start: Int): java.util.regex.Matcher? =
+        regex.toPattern().matcher(s).region(start, s.length).takeIf { it.lookingAt() }
+
     private fun autolink(start: Int): Int {
-        val rest = s.substring(start)
-        AutolinkRegex.find(rest)?.let { match ->
-            val raw = match.groupValues[1]
+        lookingAt(AutolinkRegex, start)?.let { match ->
+            val raw = match.group(1).orEmpty()
             val safe = safeLinkUrl(raw)
-            nodes += InlineNode.Done(
-                if (safe != null) MdInline.Link(safe, null, listOf(MdInline.Text(raw))) else MdInline.Text(raw)
-            )
-            return start + match.value.length
+            nodes += if (safe != null) {
+                InlineNode.Done(MdInline.Link(safe, null, listOf(MdInline.Text(raw))), depth = 1)
+            } else {
+                InlineNode.Done(MdInline.Text(raw))
+            }
+            return match.end()
         }
-        EmailAutolinkRegex.find(rest)?.let { match ->
-            val raw = match.groupValues[1]
-            nodes += InlineNode.Done(MdInline.Link("mailto:$raw", null, listOf(MdInline.Text(raw))))
-            return start + match.value.length
+        lookingAt(EmailAutolinkRegex, start)?.let { match ->
+            val raw = match.group(1).orEmpty()
+            nodes += InlineNode.Done(MdInline.Link("mailto:$raw", null, listOf(MdInline.Text(raw))), depth = 1)
+            return match.end()
         }
         // Raw HTML is never interpreted: `<` stays literal.
         appendText('<')
@@ -655,30 +781,9 @@ private class InlineParser(private val s: String) {
 
     /** Inline link `[label](destination "title")` starting at the `[` at [open]; null when not a link. */
     private fun linkAt(open: Int): ParsedLink? {
-        var depth = 0
-        var i = open
-        var closeBracket = -1
-        while (i < s.length) {
-            when (s[i]) {
-                '\\' -> i++
-                '`' -> {
-                    var runEnd = i
-                    while (runEnd < s.length && s[runEnd] == '`') runEnd++
-                    val run = s.substring(i, runEnd)
-                    val closing = s.indexOf(run, runEnd)
-                    i = if (closing >= 0) closing + run.length - 1 else runEnd - 1
-                }
-                '[' -> depth++
-                ']' -> {
-                    depth--
-                    if (depth == 0) {
-                        closeBracket = i
-                        break
-                    }
-                }
-            }
-            i++
-        }
+        // Labels are re-parsed recursively below, so stop opening links past MAX_LINK_NESTING.
+        if (linkNesting >= MAX_LINK_NESTING) return null
+        val closeBracket = this.closeBracket[open]
         if (closeBracket < 0 || closeBracket + 1 >= s.length || s[closeBracket + 1] != '(') return null
         var p = closeBracket + 2
         fun skipSpaces() {
@@ -733,7 +838,8 @@ private class InlineParser(private val s: String) {
             skipSpaces()
         }
         if (p >= s.length || s[p] != ')') return null
-        val label = InlineParser(s.substring(open + 1, closeBracket)).parse().flatMap { it.withoutLinks() }
+        val label = InlineParser(s.substring(open + 1, closeBracket), linkNesting + 1).parse()
+            .flatMap { it.withoutLinks() }
         return ParsedLink(label, destination, title, p + 1)
     }
 
@@ -772,7 +878,33 @@ private class InlineParser(private val s: String) {
         return end
     }
 
-    /** CommonMark "process emphasis" (§6.2 / appendix), simplified: no openers_bottom optimisation. */
+    /**
+     * Lower bound for opener searches, per CommonMark's `openers_bottom` (§6.2 / appendix): once a closer of a
+     * given kind finds no usable opener, later closers of that kind never search below it again. This keeps
+     * "process emphasis" linear for closer-only or too-deep runs. Keyed by [bottomKey]; the value is a node
+     * identity (indices shift as nodes are wrapped), maintained by [replaceRange].
+     */
+    private val openersBottom = HashMap<Int, InlineNode>()
+
+    /** Opener validity depends only on the closer's char, `canOpen` and `originalCount % 3` (as in CommonMark). */
+    private fun bottomKey(closer: InlineNode.Delimiter): Int =
+        (closer.char.code * 2 + if (closer.canOpen) 1 else 0) * 3 + closer.originalCount % 3
+
+    /**
+     * Replaces `nodes[from, until)` with [replacement] in one splice (one array shift instead of four). A bottom
+     * that pointed at a node which is gone now points at [anchor], the node that took its place.
+     */
+    private fun replaceRange(from: Int, until: Int, replacement: List<InlineNode>, anchor: InlineNode) {
+        val range = nodes.subList(from, until)
+        val removed = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<InlineNode, Boolean>())
+        removed.addAll(range)
+        replacement.forEach { removed.remove(it) }
+        range.clear()
+        nodes.addAll(from, replacement)
+        openersBottom.entries.forEach { entry -> if (entry.value in removed) entry.setValue(anchor) }
+    }
+
+    /** CommonMark "process emphasis" (§6.2 / appendix) with `openers_bottom` and a depth cap. */
     private fun processEmphasis() {
         var closerIndex = 0
         while (closerIndex < nodes.size) {
@@ -781,10 +913,14 @@ private class InlineParser(private val s: String) {
                 closerIndex++
                 continue
             }
+            val key = bottomKey(closer)
+            val bottom = openersBottom[key]
             var openerIndex = closerIndex - 1
             var opener: InlineNode.Delimiter? = null
             while (openerIndex >= 0) {
-                val candidate = nodes[openerIndex] as? InlineNode.Delimiter
+                val node = nodes[openerIndex]
+                if (node === bottom) break
+                val candidate = node as? InlineNode.Delimiter
                 if (candidate != null && candidate.char == closer.char && candidate.canOpen && candidate.count > 0) {
                     val oddMatch = (candidate.canClose || closer.canOpen) &&
                         (candidate.originalCount + closer.originalCount) % 3 == 0 &&
@@ -797,7 +933,13 @@ private class InlineParser(private val s: String) {
                 }
                 openerIndex--
             }
-            if (opener == null) {
+            // Wrapping past MAX_INLINE_DEPTH is refused like a missing opener: every farther opener would also
+            // contain the too-deep subtree, so the bottom can move up to this closer just the same.
+            val inner = if (opener != null) nodes.subList(openerIndex + 1, closerIndex).toList() else emptyList()
+            val wrappedDepth = 1 + inner.maxOfOrNull { (it as? InlineNode.Done)?.depth ?: 0 }.orZero()
+            if (opener == null || wrappedDepth > MAX_INLINE_DEPTH) {
+                val newBottom = if (closer.canOpen) nodes.getOrNull(closerIndex - 1) else closer
+                if (newBottom != null) openersBottom[key] = newBottom
                 closerIndex++
                 continue
             }
@@ -806,25 +948,23 @@ private class InlineParser(private val s: String) {
                 opener.count >= 2 && closer.count >= 2 -> 2
                 else -> 1
             }
-            val inner = nodes.subList(openerIndex + 1, closerIndex).toList()
             val children = toInlines(inner)
             val wrapped = when {
                 closer.char == '~' -> MdInline.Strike(children)
                 use == 2 -> MdInline.Strong(children)
                 else -> MdInline.Emphasis(children)
             }
-            repeat(closerIndex - openerIndex - 1) { nodes.removeAt(openerIndex + 1) }
-            nodes.add(openerIndex + 1, InlineNode.Done(wrapped))
+            val done = InlineNode.Done(wrapped, wrappedDepth)
             opener.count -= use
             closer.count -= use
-            closerIndex = openerIndex + 2
-            if (opener.count == 0) {
-                nodes.removeAt(openerIndex)
-                closerIndex--
+            val replacement = buildList {
+                if (opener.count > 0) add(opener)
+                add(done)
+                if (closer.count > 0) add(closer)
             }
-            if (closer.count == 0) {
-                nodes.removeAt(closerIndex)
-            }
+            replaceRange(openerIndex, closerIndex + 1, replacement, anchor = done)
+            // Continue with the closer if it has delimiters left, otherwise with the node after it.
+            closerIndex = openerIndex + (if (opener.count > 0) 1 else 0) + 1
         }
     }
 
@@ -855,6 +995,17 @@ private class InlineParser(private val s: String) {
         flush()
         return result
     }
+}
+
+private fun Int?.orZero(): Int = this ?: 0
+
+/** Container depth of an inline tree; only called on trees that are already depth-bounded. */
+private fun MdInline.treeDepth(): Int = when (this) {
+    is MdInline.Strong -> 1 + children.maxOfOrNull { it.treeDepth() }.orZero()
+    is MdInline.Emphasis -> 1 + children.maxOfOrNull { it.treeDepth() }.orZero()
+    is MdInline.Strike -> 1 + children.maxOfOrNull { it.treeDepth() }.orZero()
+    is MdInline.Link -> 1 + children.maxOfOrNull { it.treeDepth() }.orZero()
+    else -> 0
 }
 
 private fun MdInline.withoutLinks(): List<MdInline> = when (this) {
