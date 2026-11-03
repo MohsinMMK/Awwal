@@ -91,6 +91,10 @@ private data class PendingDangerousCommand(
 
 fun ChatUiState.toChatShellState(): ChatShellState {
     val activeAgent = availableAgents.firstOrNull { it.agentId == activeAgentId }
+    // T5-F3: the phone-local alias, if set (the gateway/Room name never changes).
+    val activeAgentDisplayName = activeAgent?.let {
+        com.universal.messenger.ui.shell.agentDisplayName(it.agentId, it.name, agentAliases)
+    }
     val lastTurn = lastTurnEdit
     var previousBubbleAuthor: ChatMessageAuthor? = null
     val timelineItems = messages.mapIndexed { index, message ->
@@ -131,7 +135,7 @@ fun ChatUiState.toChatShellState(): ChatShellState {
                         author = author,
                         text = message.text,
                         timestamp = formatChatTimestamp(message.timestamp),
-                        authorLabel = activeAgent?.name,
+                        authorLabel = activeAgentDisplayName,
                         showAuthorLabel = previousBubbleAuthor != author,
                         messageId = message.messageId,
                         canRegenerate = lastTurn?.mode == MessageEditMode.Rewind &&
@@ -155,7 +159,7 @@ fun ChatUiState.toChatShellState(): ChatShellState {
     val orderedItems = activeCardItem?.let { timelineItems + it } ?: timelineItems
 
     return ChatShellState(
-        activeAgentName = activeAgent?.name ?: "No agent",
+        activeAgentName = activeAgentDisplayName ?: "No agent",
         activeAgentSubtitle = activeAgent?.dynamicSubtitle()
             ?: "Connect an agent to start chatting",
         messages = orderedItems.mapNotNull { (it as? ChatTimelineItem.Bubble)?.message },
@@ -642,6 +646,7 @@ fun ChatIntegrationRoute(
     if (agentPickerOpen) {
         AgentPickerSheet(
             agents = uiState.availableAgents,
+            agentAliases = uiState.agentAliases,
             selectedAgentId = uiState.activeAgentId,
             onDismiss = { agentPickerOpen = false },
             onAgentSelected = { agentId ->
@@ -831,6 +836,7 @@ private fun SessionPickerSheet(
 @Composable
 private fun AgentPickerSheet(
     agents: List<AgentEntity>,
+    agentAliases: Map<String, String>,
     selectedAgentId: String,
     onDismiss: () -> Unit,
     onAgentSelected: (String) -> Unit
@@ -871,7 +877,11 @@ private fun AgentPickerSheet(
                         val selected = agent.agentId == selectedAgentId
                         AwwalSelectableRow(
                             icon = AwwalIcons.SmartToy,
-                            headline = agent.name,
+                            headline = com.universal.messenger.ui.shell.agentDisplayName(
+                                agent.agentId,
+                                agent.name,
+                                agentAliases
+                            ),
                             supporting = agent.dynamicSubtitle(),
                             selected = selected,
                             onClick = { onAgentSelected(agent.agentId) },

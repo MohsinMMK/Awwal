@@ -363,7 +363,8 @@ private fun HomeAdaptiveScaffold(
             isRefreshing = uiState.inboxRefresh.refreshing,
             refreshErrorSerial = uiState.inboxRefresh.errorSerial,
             refreshError = uiState.inboxRefresh.error,
-            onRefresh = { onIntent(ChatIntent.RefreshInbox) }
+            onRefresh = { onIntent(ChatIntent.RefreshInbox) },
+            agentAliases = uiState.agentAliases
         )
         return
     }
@@ -398,7 +399,8 @@ private fun HomeAdaptiveScaffold(
                     isRefreshing = uiState.inboxRefresh.refreshing,
                     refreshErrorSerial = uiState.inboxRefresh.errorSerial,
                     refreshError = uiState.inboxRefresh.error,
-                    onRefresh = { onIntent(ChatIntent.RefreshInbox) }
+                    onRefresh = { onIntent(ChatIntent.RefreshInbox) },
+                    agentAliases = uiState.agentAliases
                 )
             }
         },

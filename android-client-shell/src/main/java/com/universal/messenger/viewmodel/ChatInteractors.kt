@@ -85,7 +85,11 @@ internal class ChatAgentInteractor(
     private val onRemoveAgent: (ChatIntent.RemoveAgent) -> Unit,
     private val onOpenAgents: () -> Unit,
     private val onConnectHermesOneTap: () -> Unit,
-    private val onRefreshAgents: () -> Unit
+    private val onRefreshAgents: () -> Unit,
+    private val onSetAgentAlias: (ChatIntent.SetAgentAlias) -> Unit,
+    private val onSetDefaultAgent: (ChatIntent.SetDefaultAgent) -> Unit,
+    private val onLoadAgentDetails: (ChatIntent.LoadAgentDetails) -> Unit,
+    private val onDismissAgentDetails: () -> Unit
 ) {
     fun handle(intent: ChatIntent.Agent) {
         when (intent) {
@@ -96,6 +100,10 @@ internal class ChatAgentInteractor(
             ChatIntent.OpenAgents -> onOpenAgents()
             ChatIntent.ConnectHermesOneTap -> onConnectHermesOneTap()
             ChatIntent.RefreshAgents -> onRefreshAgents()
+            is ChatIntent.SetAgentAlias -> onSetAgentAlias(intent)
+            is ChatIntent.SetDefaultAgent -> onSetDefaultAgent(intent)
+            is ChatIntent.LoadAgentDetails -> onLoadAgentDetails(intent)
+            ChatIntent.DismissAgentDetails -> onDismissAgentDetails()
         }
     }
 }

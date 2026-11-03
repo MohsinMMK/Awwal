@@ -149,4 +149,10 @@ object AwwalIcons {
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_unarchive)
     val PushPinOff: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_keep_off)
+    val Star: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_star)
+    val StarFilled: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_star_filled)
+    val Info: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_info)
 }

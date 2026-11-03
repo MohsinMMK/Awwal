@@ -83,7 +83,17 @@ class AppScreensScreenshotTest {
 
     @Test fun homeDark() { showApp(dark = true); rule.saveScreenshot("home-dark") }
 
-    @Test fun agentsLight() { showApp(dark = false); openTab("Agents"); rule.saveScreenshot("agents-light") }
+    @Test fun agentsListLight() {
+        showApp(
+            dark = false,
+            initial = ScreenshotSupport.seededState().copy(
+                agentAliases = mapOf("openclaw" to "Research claw"),
+                defaultAgentId = "hermes"
+            )
+        )
+        openTab("Agents")
+        rule.saveScreenshot("agents-list-light")
+    }
 
     @Test fun settingsDark() { showApp(dark = true); openTab("Settings"); rule.saveScreenshot("settings-dark") }
 
@@ -151,5 +161,49 @@ class AppScreensScreenshotTest {
         ).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         rule.onNodeWithTag("inbox-row-hermes:s2").performTouchInput { up() }
         rule.mainClock.autoAdvance = true
+    }
+
+    private fun showAgentDetails(dark: Boolean) {
+        val agent = ScreenshotSupport.seededState().availableAgents.first().copy(
+            capabilities = "chat,commands,approvals,sessions,tools,memory,vision",
+            validatedAt = 1_793_000_000_000L - 120_000
+        )
+        rule.setContent {
+            UniversalMessengerTheme(darkTheme = dark) {
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow) {
+                    com.universal.messenger.ui.shell.AgentDetailsContent(
+                        agent = agent,
+                        details = com.universal.messenger.viewmodel.AgentDetailsUiState(
+                            agentId = agent.agentId,
+                            commands = listOf(
+                                com.universal.messenger.viewmodel.AgentCommandUi("status", "Show gateway and bridge status", "General", "normal"),
+                                com.universal.messenger.viewmodel.AgentCommandUi("reset", "Reset the current session and clear its memory", "Session", "dangerous")
+                            ),
+                            commandsState = com.universal.messenger.viewmodel.LoadState.Loaded
+                        ),
+                        isDefault = true,
+                        alias = "My Hermes",
+                        refresh = com.universal.messenger.viewmodel.RefreshUiState(),
+                        canRemove = true,
+                        onIntent = {},
+                        onOpenChat = {},
+                        nowMillis = 1_793_000_000_000L
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun agentDetailsLight() {
+        showAgentDetails(dark = false)
+        rule.onNodeWithTag("capability-approvals").performClick()
+        rule.saveScreenshot("agent-details-light")
+    }
+
+    @Test fun agentDetailsDark() {
+        showAgentDetails(dark = true)
+        rule.onNodeWithTag("agent-details").performScrollToNode(hasText("Remove agent"))
+        rule.saveScreenshot("agent-details-dark")
     }
 }

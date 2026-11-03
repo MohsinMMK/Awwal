@@ -61,7 +61,9 @@ class ChatViewModel(
     cooldownStore: GatewayCooldownSource? = null,
     private val connectionMessages: ConnectionMessages = ConnectionMessages.English,
     private val connectivityObserver: com.universal.messenger.network.ConnectivityObserver =
-        com.universal.messenger.network.ConnectivityObserver.AlwaysOnline
+        com.universal.messenger.network.ConnectivityObserver.AlwaysOnline,
+    /** T5-F3: phone-local aliases and default agent (single instance per process). */
+    private val agentPreferencesStore: com.universal.messenger.prefs.AgentPreferencesStore? = null
 ) : ViewModel() {
 
     override fun onCleared() {
@@ -111,6 +113,11 @@ class ChatViewModel(
     private var commandCompletionJob: kotlinx.coroutines.Job? = null
     private var nativeSessionPreparationJob: kotlinx.coroutines.Job? = null
     private var inboxRefreshJob: kotlinx.coroutines.Job? = null
+    private var agentDetailsJob: kotlinx.coroutines.Job? = null
+    /** T5-F3: set once the user opens a chat or switches agents; the default agent never overrides that. */
+    private var conversationChosenByUser: Boolean = false
+    private var agentPreferencesLoadedFor: String? = null
+    private var defaultAgentAppliedFor: String? = null
     private var agentsRefreshJob: kotlinx.coroutines.Job? = null
 
     private val streamInteractor by lazy {
@@ -140,7 +147,10 @@ class ChatViewModel(
 
     private val sessionInteractor by lazy {
         ChatSessionInteractor(
-            onOpenChat = { openChat(it.agentId, it.sessionId) },
+            onOpenChat = {
+                conversationChosenByUser = true
+                openChat(it.agentId, it.sessionId)
+            },
             onStartNewSession = { startNewSession(it.agentId) },
             onRenameSession = { renameSession(it.agentId, it.sessionId, it.title) },
             onDeleteSession = { deleteSession(it.agentId, it.sessionId) },
@@ -156,13 +166,23 @@ class ChatViewModel(
 
     private val agentInteractor by lazy {
         ChatAgentInteractor(
-            onSwitchAgent = { switchAgent(it.agentId) },
+            onSwitchAgent = {
+                conversationChosenByUser = true
+                switchAgent(it.agentId)
+            },
             onRegisterAgent = { registerAgent(it.name, it.endpoint, it.description) },
             onRefreshAgentHealth = { refreshAgentHealth(it.agentId) },
             onRemoveAgent = { removeAgent(it.agentId) },
             onOpenAgents = { _uiState.update { it.copy() } },
             onConnectHermesOneTap = { connectHermesOneTap() },
-            onRefreshAgents = { refreshAgents() }
+            onRefreshAgents = { refreshAgents() },
+            onSetAgentAlias = { setAgentAlias(it.agentId, it.alias) },
+            onSetDefaultAgent = { setDefaultAgent(it.agentId) },
+            onLoadAgentDetails = { loadAgentDetails(it.agentId) },
+            onDismissAgentDetails = {
+                agentDetailsJob?.cancel()
+                _uiState.update { it.copy(agentDetails = null) }
+            }
         )
     }
 
@@ -346,6 +366,26 @@ class ChatViewModel(
             }
         }
         connectionStatus.start()
+
+        agentPreferencesStore?.let { store ->
+            viewModelScope.launch {
+                gatewayConfigIdFlow.filterNotNull().collectLatest { gatewayConfigId ->
+                    store.observe(gatewayConfigId).collect { prefs ->
+                        if (gatewayConfigId != installedGatewayConfigId) return@collect
+                        agentPreferencesLoadedFor = gatewayConfigId
+                        _uiState.update {
+                            it.copy(agentAliases = prefs.aliases, defaultAgentId = prefs.defaultAgentId)
+                        }
+                        maybeApplyDefaultAgent()
+                    }
+                }
+            }
+            viewModelScope.launch {
+                _uiState.map { state -> state.availableAgents.map { it.agentId } }
+                    .distinctUntilChanged()
+                    .collect { maybeApplyDefaultAgent() }
+            }
+        }
 
         chatDao.let { dao ->
             viewModelScope.launch {
@@ -779,14 +819,93 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * T5-F3: the first time the agents list resolves for a gateway config, open the default agent
+     * unless the user already chose a conversation or the active conversation has messages.
+     */
+    private fun maybeApplyDefaultAgent() {
+        val gatewayConfigId = installedGatewayConfigId
+        if (defaultAgentAppliedFor == gatewayConfigId) return
+        if (agentPreferencesLoadedFor != gatewayConfigId) return
+        if (!gatewayConfigurationReady || gatewayTransitionInProgress) return
+        val state = _uiState.value
+        if (state.availableAgents.isEmpty()) return
+        defaultAgentAppliedFor = gatewayConfigId
+        val defaultAgentId = state.defaultAgentId ?: return
+        if (conversationChosenByUser || state.messages.isNotEmpty()) return
+        if (state.activeAgentId == defaultAgentId) return
+        if (state.availableAgents.none { it.agentId == defaultAgentId }) return
+        switchAgent(defaultAgentId)
+    }
+
+    private fun setAgentAlias(agentId: String, alias: String?) {
+        val store = agentPreferencesStore ?: return
+        val gatewayConfigId = installedGatewayConfigId
+        val gatewayName = _uiState.value.availableAgents.firstOrNull { it.agentId == agentId }?.name
+        val sanitized = alias?.let(com.universal.messenger.prefs.AgentPreferencesStore::sanitizeAlias)
+            ?.takeUnless { it == gatewayName }
+        viewModelScope.launch { store.setAlias(gatewayConfigId, agentId, sanitized) }
+    }
+
+    private fun setDefaultAgent(agentId: String?) {
+        val store = agentPreferencesStore ?: return
+        val gatewayConfigId = installedGatewayConfigId
+        viewModelScope.launch { store.setDefaultAgent(gatewayConfigId, agentId) }
+    }
+
+    /** T5-F3: command catalog for the details sheet; separate from `activeAgentCommands`. */
+    private fun loadAgentDetails(agentId: String) {
+        val revision = gatewayConfigRevision
+        agentDetailsJob?.cancel()
+        _uiState.update { it.copy(agentDetails = AgentDetailsUiState(agentId)) }
+        agentDetailsJob = launchConnectionScoped {
+            val next = try {
+                val commands = streamProcessor.listAgentCommands(agentId).map {
+                    AgentCommandUi(
+                        name = it.name,
+                        description = it.description,
+                        category = it.category,
+                        risk = it.risk,
+                        aliases = it.aliases
+                    )
+                }
+                AgentDetailsUiState(agentId, commands, LoadState.Loaded)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val state = when (GatewayHttpFailure.responseOf(error)?.status?.value) {
+                    501 -> LoadState.Unsupported
+                    404 -> LoadState.NotFound
+                    else -> LoadState.Unavailable(refreshFailureMessage(error))
+                }
+                AgentDetailsUiState(agentId, commandsState = state)
+            }
+            _uiState.update {
+                if (revision != gatewayConfigRevision || it.agentDetails?.agentId != agentId) return@update it
+                it.copy(agentDetails = next)
+            }
+        }
+    }
+
     private fun removeAgent(agentId: String) {
         val dao = chatDao
         val revision = gatewayConfigRevision
         val gatewayConfigId = installedGatewayConfigId
+        val agentName = _uiState.value.availableAgents.firstOrNull { it.agentId == agentId }?.let {
+            agentDisplayNameFor(it.agentId, it.name)
+        }.orEmpty()
+        if (_uiState.value.agentRemoval?.inProgress == true) return
         launchConnectionScoped {
             _uiState.update {
                 if (revision != gatewayConfigRevision) return@update it
-                it.copy(isLoading = true, error = null)
+                it.copy(
+                    agentRemoval = AgentRemovalUiState(
+                        agentId = agentId,
+                        agentName = agentName,
+                        inProgress = true,
+                        completedSerial = it.agentRemoval?.completedSerial ?: 0
+                    )
+                )
             }
             try {
                 cancelPendingRetryWork(
@@ -806,18 +925,34 @@ class ChatViewModel(
                 if (revision != gatewayConfigRevision) return@launchConnectionScoped
                 dao.deleteAgentData(gatewayConfigId, agentId)
                 if (revision != gatewayConfigRevision) return@launchConnectionScoped
+                agentPreferencesStore?.removeAgent(gatewayConfigId, agentId)
+                if (revision != gatewayConfigRevision) return@launchConnectionScoped
                 _uiState.update { state ->
                     if (revision != gatewayConfigRevision) return@update state
                     val remaining = state.availableAgents.filterNot { it.agentId == agentId }
-                    val nextAgent = remaining.firstOrNull()
+                    // T5-F3: fall back to the default agent first.
+                    val nextAgent = remaining.firstOrNull { it.agentId == state.defaultAgentId }
+                        ?: remaining.firstOrNull()
+                    val removedWasActive = state.activeAgentId == agentId
                     state.copy(
                         availableAgents = remaining,
-                        activeAgentId = nextAgent?.agentId.orEmpty(),
-                        activeSessionId = nextAgent?.let { defaultSessionId(it.agentId) }.orEmpty(),
-                        activeAgentCommands = emptyList(),
+                        activeAgentId = if (removedWasActive) nextAgent?.agentId.orEmpty() else state.activeAgentId,
+                        activeSessionId = if (removedWasActive) {
+                            nextAgent?.let { defaultSessionId(it.agentId) }.orEmpty()
+                        } else {
+                            state.activeSessionId
+                        },
+                        activeAgentCommands = if (removedWasActive) emptyList() else state.activeAgentCommands,
                         composerDrafts = state.composerDrafts.filterKeys { key -> !key.startsWith("$agentId:") },
-                        isLoading = false,
-                        error = null
+                        agentAliases = state.agentAliases - agentId,
+                        defaultAgentId = state.defaultAgentId.takeUnless { it == agentId },
+                        agentDetails = state.agentDetails?.takeUnless { it.agentId == agentId },
+                        agentRemoval = AgentRemovalUiState(
+                            agentId = agentId,
+                            agentName = agentName,
+                            inProgress = false,
+                            completedSerial = (state.agentRemoval?.completedSerial ?: 0) + 1
+                        )
                     )
                 }
                 if (revision != gatewayConfigRevision) return@launchConnectionScoped
@@ -831,13 +966,25 @@ class ChatViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                val message = refreshFailureMessage(error)
                 _uiState.update {
                     if (revision != gatewayConfigRevision) return@update it
-                    it.copy(isLoading = false, error = "Unable to remove agent: ${error.message}")
+                    it.copy(
+                        agentRemoval = AgentRemovalUiState(
+                            agentId = agentId,
+                            agentName = agentName,
+                            inProgress = false,
+                            error = message,
+                            completedSerial = it.agentRemoval?.completedSerial ?: 0
+                        )
+                    )
                 }
             }
         }
     }
+
+    private fun agentDisplayNameFor(agentId: String, gatewayName: String): String =
+        _uiState.value.agentAliases[agentId]?.takeIf { it.isNotBlank() } ?: gatewayName
 
     private fun registerAgent(name: String, endpoint: String, description: String) {
         val dao = chatDao
@@ -1045,6 +1192,10 @@ class ChatViewModel(
                         initialContentLoaded = false,
                         inboxRefresh = RefreshUiState(),
                         agentsRefresh = RefreshUiState(),
+                        agentAliases = if (configurationChanged) emptyMap() else state.agentAliases,
+                        defaultAgentId = if (configurationChanged) null else state.defaultAgentId,
+                        agentDetails = null,
+                        agentRemoval = null,
                         isLoading = if (ownsActivation) false else state.isLoading,
                         error = if (ownsActivation) null else state.error
                     )

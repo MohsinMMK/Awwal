@@ -120,7 +120,9 @@ internal fun HomeInboxScreen(
     isRefreshing: Boolean = false,
     refreshErrorSerial: Int = 0,
     refreshError: String? = null,
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    /** T5-F3: agentId → phone-local alias. */
+    agentAliases: Map<String, String> = emptyMap()
 ) {
     var searchExpanded by rememberSaveable { mutableStateOf(inboxSearchQuery.isNotBlank()) }
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
@@ -276,6 +278,7 @@ internal fun HomeInboxScreen(
                                         )
                                     },
                                     onArchive = { archived -> archiveWithUndo(summary, archived) },
+                                    displayName = agentDisplayName(summary.agentId, summary.agentName, agentAliases),
                                     modifier = Modifier.animateItem()
                                 )
                             }
@@ -505,7 +508,8 @@ internal fun InboxSwipeRow(
     onOpenChat: (agentId: String, sessionId: String) -> Unit,
     onPin: (Boolean) -> Unit,
     onArchive: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    displayName: String = summary.agentName
 ) {
     val threshold = SwipeToDismissBoxDefaults.positionalThreshold
     // Not rememberSwipeToDismissBoxState: it is rememberSaveable and LazyColumn keeps saved state
@@ -591,7 +595,8 @@ internal fun InboxSwipeRow(
             count = count,
             onOpenChat = onOpenChat,
             onPin = onPin,
-            onArchive = onArchive
+            onArchive = onArchive,
+            displayName = displayName
         )
     }
 }
@@ -651,16 +656,12 @@ internal fun SummaryRow(
     count: Int,
     onOpenChat: (agentId: String, sessionId: String) -> Unit,
     onPin: (Boolean) -> Unit,
-    onArchive: (Boolean) -> Unit
+    onArchive: (Boolean) -> Unit,
+    displayName: String = summary.agentName
 ) {
     val identity = themedAgentVisualIdentityFor(summary.agentId, summary.agentName)
-    val normalizedStatus = summary.agentStatus.trim().lowercase()
-    val statusLabel = summary.agentStatus.ifBlank { "Unknown" }.replaceFirstChar { it.uppercaseChar() }
-    val statusAccent = when (normalizedStatus) {
-        "connected", "online", "ready" -> LocalAwwalTokens.current.semantic.success
-        "offline", "error", "failed" -> MaterialTheme.colorScheme.error
-        else -> LocalAwwalTokens.current.semantic.warning
-    }
+    val statusLabel = agentStatusLabel(summary.agentStatus)
+    val statusAccent = agentStatusSemantic(summary.agentStatus).accent()
     val previewText = summary.previewText.ifBlank { "Ready to chat" }
     val displayPreview = when {
         previewText.equals(summary.agentDescription, ignoreCase = true) ->
@@ -795,7 +796,7 @@ internal fun SummaryRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = summary.agentName,
+                text = displayName,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

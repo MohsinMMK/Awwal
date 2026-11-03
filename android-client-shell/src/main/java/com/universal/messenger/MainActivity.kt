@@ -55,6 +55,7 @@ import com.universal.messenger.attachments.buildInputAttachment
 import com.universal.messenger.attachments.parseShareIntent
 import com.universal.messenger.diagnostics.buildDiagnosticsReport
 import com.universal.messenger.notifications.AwwalNotificationCenter
+import com.universal.messenger.prefs.AgentPreferencesStore
 import com.universal.messenger.prefs.AppearancePreferences
 import com.universal.messenger.prefs.GatewayPreferences
 import com.universal.messenger.prefs.ThemeMode
@@ -645,7 +646,8 @@ private class ChatViewModelFactory(
                 },
                 cooldownStore = GatewayCooldownStore(applicationContext),
                 connectionMessages = AndroidConnectionMessages(applicationContext),
-                connectivityObserver = (applicationContext as AwwalApplication).connectivityObserver
+                connectivityObserver = (applicationContext as AwwalApplication).connectivityObserver,
+                agentPreferencesStore = AgentPreferencesStore(applicationContext)
             )
             createdViewModel = viewModel
             return viewModel as T

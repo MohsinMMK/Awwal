@@ -103,10 +103,14 @@ internal fun ColumnScope.AppearanceSettingsRows(
                 style = MaterialTheme.typography.bodyMedium
             )
         },
+        // Checked must not recolor the text; the Switch carries the state.
         colors = ListItemDefaults.colors(
             containerColor = Color.Transparent,
             selectedContainerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent
+            disabledContainerColor = Color.Transparent,
+            selectedContentColor = MaterialTheme.colorScheme.onSurface,
+            selectedLeadingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedSupportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     ) {
         Text(

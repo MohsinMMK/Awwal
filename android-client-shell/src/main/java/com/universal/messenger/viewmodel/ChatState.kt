@@ -53,6 +53,44 @@ data class RefreshUiState(
     val lastSucceededAt: Long? = null
 )
 
+/** T5-F3: one command row in the agent details sheet. */
+data class AgentCommandUi(
+    val name: String,
+    val description: String,
+    val category: String,
+    val risk: String,
+    val aliases: List<String> = emptyList()
+)
+
+/** T5-F3: command catalog state for the details sheet. */
+sealed interface LoadState {
+    data object Loading : LoadState
+    data object Loaded : LoadState
+    /** `501 COMMANDS_UNSUPPORTED`. */
+    data object Unsupported : LoadState
+    /** `502 COMMAND_CATALOG_UNAVAILABLE` and any other failure. */
+    data class Unavailable(val message: String) : LoadState
+    /** `404`. */
+    data object NotFound : LoadState
+}
+
+/** T5-F3: details sheet data that is not already on [ChatUiState.availableAgents]. */
+data class AgentDetailsUiState(
+    val agentId: String,
+    val commands: List<AgentCommandUi> = emptyList(),
+    val commandsState: LoadState = LoadState.Loading
+)
+
+/** T5-F3: progress of `DELETE /api/agents/:id` (operator credential only). */
+data class AgentRemovalUiState(
+    val agentId: String,
+    val agentName: String = "",
+    val inProgress: Boolean = false,
+    val error: String? = null,
+    /** Increments once per successful removal so the UI shows one "removed" snackbar. */
+    val completedSerial: Int = 0
+)
+
 data class SessionState(
     val activeSessionId: String = "default",
     val inboxSummaries: List<AgentInboxSummary> = emptyList(),
@@ -70,7 +108,11 @@ data class AgentState(
     val setupHermesReady: Boolean = false,
     val setupDiscover: SetupDiscoverResponse? = null,
     val setupDiscoverError: String? = null,
-    val agentsRefresh: RefreshUiState = RefreshUiState()
+    val agentsRefresh: RefreshUiState = RefreshUiState(),
+    val agentAliases: Map<String, String> = emptyMap(),
+    val defaultAgentId: String? = null,
+    val agentDetails: AgentDetailsUiState? = null,
+    val agentRemoval: AgentRemovalUiState? = null
 )
 
 data class VaultState(
@@ -160,7 +202,15 @@ data class ChatUiState(
     /** T5-F2: Home pull to refresh (agents + Hermes stored sessions). */
     val inboxRefresh: RefreshUiState = RefreshUiState(),
     /** T5-F2: Agents pull to refresh and per-agent health refresh. */
-    val agentsRefresh: RefreshUiState = RefreshUiState()
+    val agentsRefresh: RefreshUiState = RefreshUiState(),
+    /** T5-F3: agentId → local alias for the current gateway configuration. */
+    val agentAliases: Map<String, String> = emptyMap(),
+    /** T5-F3: default agent for the current gateway configuration. */
+    val defaultAgentId: String? = null,
+    /** T5-F3: open agent details sheet data. */
+    val agentDetails: AgentDetailsUiState? = null,
+    /** T5-F3: agent removal progress. */
+    val agentRemoval: AgentRemovalUiState? = null
 ) {
     /** T3-F2: which last-turn edit actions are available right now (derived, see [computeLastTurnEdit]). */
     val lastTurnEdit: LastTurnEditState?
@@ -201,7 +251,11 @@ data class ChatUiState(
             setupHermesReady = setupHermesReady,
             setupDiscover = setupDiscover,
             setupDiscoverError = setupDiscoverError,
-            agentsRefresh = agentsRefresh
+            agentsRefresh = agentsRefresh,
+            agentAliases = agentAliases,
+            defaultAgentId = defaultAgentId,
+            agentDetails = agentDetails,
+            agentRemoval = agentRemoval
         )
 
     val vaultState: VaultState

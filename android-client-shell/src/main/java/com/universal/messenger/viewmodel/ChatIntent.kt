@@ -66,6 +66,13 @@ sealed interface ChatIntent {
     data object ConnectHermesOneTap : Agent
     /** T5-F2: pull to refresh / Refresh button on Agents. */
     data object RefreshAgents : Agent
+    /** T5-F3: phone-local display name; null or blank clears it. Never sent to the gateway. */
+    data class SetAgentAlias(val agentId: String, val alias: String?) : Agent
+    /** T5-F3: agent that opens first; null clears it. */
+    data class SetDefaultAgent(val agentId: String?) : Agent
+    /** T5-F3: loads the details sheet's command catalog (does not touch the composer commands). */
+    data class LoadAgentDetails(val agentId: String) : Agent
+    data object DismissAgentDetails : Agent
 
     data class UpdateGatewayBaseUrl(val baseUrl: String) : Gateway
     data class UpdateGatewayApiKey(val apiKey: String) : Gateway

@@ -59,6 +59,3 @@ internal fun formatInboxTime(timestamp: Long): String {
         else -> DateFormat.getDateInstance(DateFormat.SHORT).format(Date(timestamp))
     }
 }
-
-internal fun formatAgentCheckedAt(value: Long): String =
-    if (value <= 0L) "never" else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(value))
