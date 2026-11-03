@@ -62,6 +62,8 @@ class ChatViewModel(
     private val closeNetworkClients: () -> Unit = {},
     cooldownStore: GatewayCooldownSource? = null,
     private val connectionMessages: ConnectionMessages = ConnectionMessages.English,
+    /** T3-F2: edit / rewind / regenerate copy (same pattern as [connectionMessages]). */
+    private val editMessages: EditMessages = EditMessages.English,
     private val connectivityObserver: com.universal.messenger.network.ConnectivityObserver =
         com.universal.messenger.network.ConnectivityObserver.AlwaysOnline,
     /** T5-F3: phone-local aliases and default agent (single instance per process). */
@@ -251,6 +253,12 @@ class ChatViewModel(
 
     /** Remaining server-requested wait for the installed gateway, for WorkManager initial delay. */
     internal fun sendCooldownRemainingMillis(): Long = sendCooldown.remainingMillis()
+
+    /** T6-F2: the active send cooldown as seen by this process or the published UI state, whichever is longer. */
+    private fun activeSendCooldownMillis(): Long = maxOf(
+        sendCooldown.remainingMillis(),
+        _uiState.value.sendCooldown?.remainingMillis ?: 0L
+    )
 
     /** T6-F3: OS network + gateway probe → connection banner and one-shot recovery. */
     private val connectionStatus by lazy {
@@ -2325,10 +2333,7 @@ class ChatViewModel(
             return false
         }
         // T6-F2 defensive gate for sends that bypass the composer (suggestions, shares).
-        val cooldownRemaining = maxOf(
-            sendCooldown.remainingMillis(),
-            _uiState.value.sendCooldown?.remainingMillis ?: 0L
-        )
+        val cooldownRemaining = activeSendCooldownMillis()
         if (cooldownRemaining > 0L) {
             _uiState.update { it.copy(error = connectionMessages.sendCooldownGate(cooldownRemaining)) }
             return false
@@ -4127,7 +4132,7 @@ class ChatViewModel(
         val target = state.lastTurnEdit?.takeIf { it.userMessageId == messageId }
         val message = state.messages.lastOrNull { it is ChatMessage.User && it.messageId == messageId } as? ChatMessage.User
         if (target == null || message == null) {
-            _uiState.update { it.copy(error = "Only your last message can be edited.") }
+            _uiState.update { it.copy(error = editMessages.onlyLastMessageEditable()) }
             return
         }
         val draftKey = conversationDraftKey(state.activeAgentId, state.activeSessionId)
@@ -4223,23 +4228,28 @@ class ChatViewModel(
                 retryMessage(editing.messageId)
             } else {
                 updateComposerDraft(agentId, sessionId, text)
-                _uiState.update { it.copy(error = "This message changed. Review it before sending.") }
+                _uiState.update { it.copy(error = editMessages.undeliveredMessageChanged()) }
             }
         }
     }
 
     private fun regenerateResponse(userMessageId: Int, agentMessageId: Int?) {
+        // Checked before the turn match: a cooldown hides Regenerate (computeLastTurnEdit), and a confirmation
+        // that was already open must explain the wait instead of claiming the conversation changed.
+        val cooldownRemaining = activeSendCooldownMillis()
+        if (cooldownRemaining > 0L) {
+            _uiState.update { it.copy(error = connectionMessages.sendCooldownGate(cooldownRemaining)) }
+            return
+        }
         val target = _uiState.value.lastTurnEdit
         if (target == null || target.mode != MessageEditMode.Rewind) {
-            _uiState.update { it.copy(error = "Only the latest Hermes reply can be regenerated.") }
+            _uiState.update { it.copy(error = editMessages.onlyLatestReplyRegenerable()) }
             return
         }
         if (target.userMessageId != userMessageId || target.agentMessageId != agentMessageId) {
             // The latest turn changed while the confirmation was open (sync from another device, a new run):
             // never rewind a turn the user did not confirm.
-            _uiState.update {
-                it.copy(error = "The conversation changed. Review the latest reply before regenerating.")
-            }
+            _uiState.update { it.copy(error = editMessages.regenerateTurnChanged()) }
             return
         }
         rewindAndSend(userMessageId, text = null, regenerate = true)
@@ -4257,6 +4267,13 @@ class ChatViewModel(
             refuseEditSubmit(agentId, sessionId, text, reason)
             return
         }
+        // T6-F2: the rewind is always followed by a send, which startAgentTask would refuse during a cooldown.
+        // Refuse before Hermes deletes anything, so the user never loses the exchange to a wait.
+        val cooldownRemaining = activeSendCooldownMillis()
+        if (cooldownRemaining > 0L) {
+            refuseEditSubmit(agentId, sessionId, text, connectionMessages.sendCooldownGate(cooldownRemaining))
+            return
+        }
         if (
             rewindJob?.isActive == true ||
             streamingJob?.isActive == true ||
@@ -4267,7 +4284,7 @@ class ChatViewModel(
                 agentId,
                 sessionId,
                 text,
-                "Finish or stop the current run before changing the conversation."
+                editMessages.finishRunBeforeEditing()
             )
             return
         }
@@ -4275,7 +4292,7 @@ class ChatViewModel(
             _uiState.update { current ->
                 current.copy(
                     editingMessage = current.editingMessage?.copy(mode = MessageEditMode.CopyToComposer, isSubmitting = false),
-                    error = "This agent can't replace messages. Send it as a new message instead."
+                    error = editMessages.rewindUnsupported()
                 )
             }
             text?.let { updateComposerDraft(agentId, sessionId, it) }
@@ -4331,7 +4348,7 @@ class ChatViewModel(
                 settled.set(true)
                 if (stillCurrent()) {
                     _uiState.update {
-                        it.copy(editingMessage = null, isLoading = false, error = "This message can no longer be edited.")
+                        it.copy(editingMessage = null, isLoading = false, error = editMessages.messageNoLongerEditable())
                     }
                     text?.let { updateComposerDraft(agentId, sessionId, it) }
                 } else {
@@ -4351,7 +4368,7 @@ class ChatViewModel(
             val remoteId = entity.remoteMessageId
             if (remoteId == null) {
                 settled.set(true)
-                keepEditing("This message is still syncing with Hermes. Try again in a moment.")
+                keepEditing(editMessages.messageStillSyncing())
                 return@launchConnectionScoped
             }
             val clientRequestId = "rw_${java.util.UUID.randomUUID()}"
@@ -4365,7 +4382,7 @@ class ChatViewModel(
                 }
                 when (error) {
                     is com.universal.messenger.network.HermesRewindException.Busy ->
-                        keepEditing("Hermes is still working on a reply. Stop it or wait, then try again.")
+                        keepEditing(editMessages.hermesBusy())
                     is com.universal.messenger.network.HermesRewindException.Diverged,
                     is com.universal.messenger.network.HermesRewindException.NothingToUndo -> {
                         runCatching { syncActiveHermesHistory(gatewayConfigId, agentId, sessionId) }
@@ -4373,7 +4390,7 @@ class ChatViewModel(
                             it.copy(
                                 editingMessage = null,
                                 isLoading = false,
-                                error = CONVERSATION_CHANGED_MESSAGE
+                                error = editMessages.conversationChangedElsewhere()
                             )
                         }
                         text?.let { updateComposerDraft(agentId, sessionId, it) }
@@ -4386,13 +4403,13 @@ class ChatViewModel(
                                     isSubmitting = false
                                 ),
                                 isLoading = false,
-                                error = "This agent can't replace messages. Send it as a new message instead."
+                                error = editMessages.rewindUnsupported()
                             )
                         }
                         text?.let { updateComposerDraft(agentId, sessionId, it) }
                     }
                     is com.universal.messenger.network.HermesRewindException.Unavailable ->
-                        keepEditing("Couldn't reach Hermes. Nothing was changed.")
+                        keepEditing(editMessages.hermesUnreachable())
                 }
                 settled.set(true)
                 return@launchConnectionScoped
@@ -4409,9 +4426,7 @@ class ChatViewModel(
             _uiState.update { it.copy(editingMessage = null, isLoading = false, error = null) }
             if (!startAgentTask(prompt = prompt, targetAgentId = agentId, targetSessionId = sessionId)) {
                 updateComposerDraft(agentId, sessionId, prompt)
-                _uiState.update {
-                    it.copy(error = "Hermes removed your last message. Your text is in the composer. Send it when ready.")
-                }
+                _uiState.update { it.copy(error = editMessages.rewoundButNotSent()) }
             }
         }
         rewindJob = job
@@ -4536,7 +4551,7 @@ class ChatViewModel(
                             gatewayConfigId,
                             currentAgentId,
                             currentSessionId,
-                            result.text ?: "Hermes moved your last message back to the composer."
+                            result.text ?: editMessages.undoPrefillFallback()
                         )
                         // Hermes just confirmed the undo, so an empty, complete history is authoritative here:
                         // undoing the only turn must remove its bubbles too (the generic sync never prunes
@@ -4966,8 +4981,6 @@ class ChatViewModel(
         private const val MAX_REMOTE_HISTORY_PAGES = 100
         private const val CONNECTION_UPDATING_MESSAGE =
             "Connection is updating. Try again when the gateway check finishes."
-        private const val CONVERSATION_CHANGED_MESSAGE =
-            "This conversation changed on another device. Review the latest messages."
         private val Json = kotlinx.serialization.json.Json {
             ignoreUnknownKeys = true
             coerceInputValues = true

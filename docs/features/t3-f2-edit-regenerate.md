@@ -2,8 +2,9 @@
 
 Track: T3 chat timeline rendering, editing and search. Component: `android-client-shell/`.
 The gateway side (`POST /api/agents/:agentId/sessions/:sessionId/rewind`, the `rewind` runtime capability and
-the `prefill` command type) is implemented separately against the same contract; this client is built and tested
-strictly to that contract with Ktor `MockEngine` and fake DAOs.
+the `prefill` command type) is documented in
+[`t3-f2-edit-regenerate-rewind.md`](t3-f2-edit-regenerate-rewind.md); read both files for the full feature. This
+client is built and tested strictly to that contract with Ktor `MockEngine` and fake DAOs.
 
 ## What it does (user-facing)
 
@@ -218,6 +219,35 @@ agentMessageId)`.
 Manual check: open an edit, start a rewind on a slow network, then switch gateway in Settings. Back in the
 chat, the banner is gone or idle and the composer is usable. Rotate the phone while the replace dialog is open:
 the dialog comes back with your text.
+
+## Completeness fixes
+
+- **ViewModel copy lives in `strings.xml`.** The edit, rewind and regenerate errors ("Only your last message can
+  be edited.", "Couldn't reach Hermes. Nothing was changed.", "Hermes removed your last message. …", the `/undo`
+  prefill fallback and the rest) were literals in `ChatViewModel`. They now come from a new
+  `viewmodel/EditMessages.kt` interface, the same pattern as T6's `ConnectionMessages`:
+  `AndroidEditMessages` resolves the `edit_error_*`, `regenerate_error_*`, `edit_rewound_not_sent` and
+  `undo_prefill_fallback` resources, and `EditMessages.English` mirrors them for JVM tests.
+  `ChatViewModelFactory` injects `AndroidEditMessages(applicationContext)` as `editMessages`. The English text is
+  unchanged.
+- **No rewind during a send cooldown (T6-F2).** A rewind is always followed by a send, and `startAgentTask` refuses
+  sends while a 429/503 cooldown runs. Before this fix, Hermes deleted the last exchange first and only then was the
+  send refused. `rewindAndSend` now checks the cooldown (in-process coordinator or published `sendCooldown`,
+  whichever is longer) after the update gate and before any gateway call. It refuses with the T6 copy "Please wait
+  N s before sending." and keeps the banner and the edited text in the composer. `regenerateResponse` runs the
+  same check before it matches the confirmed turn, so an open confirmation explains the wait instead of saying the
+  conversation changed. `computeLastTurnEdit` hides Regenerate while `sendCooldown` is set (the composer's send is
+  disabled too) and keeps Edit, whose submit is refused as described. A cooldown that starts after the rewind
+  request still reaches the existing branch: "Hermes removed your last message. Your text is in the composer."
+
+Tests: `ChatMessageEditTest.activeCooldownRefusesRegenerateAndEditBeforeAnyRewind` (no rewind request, text stays
+in the composer, the banner stays idle), `ChatMessageEditTest.cooldownThatStartsDuringTheRewindPutsTheTextInTheComposer`,
+`LastTurnEditStateTest.sendCooldownHidesRegenerateButKeepsEdit`, and the Robolectric
+`EditMessagesTest.androidResourcesMatchTheEnglishMirror` (every resource equals its English mirror).
+
+Manual check: make the gateway answer a chat send with `429` and `Retry-After: 120`. While the composer counts
+down, long-press the last reply: Regenerate is missing. Edit your last message and submit: "Please wait … before
+sending." appears, your text is in the composer and both messages are still in the conversation on Hermes.
 
 ## Shared docs to update
 

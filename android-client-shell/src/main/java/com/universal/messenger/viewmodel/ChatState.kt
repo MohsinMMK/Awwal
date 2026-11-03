@@ -423,8 +423,15 @@ internal fun computeLastTurnEdit(state: ChatUiState): LastTurnEditState? {
                 agent.toRuntimeCapabilities().rewind &&
                 session?.isRemote == true
             if (canRewind) {
-                val agentReply = state.messages.drop(userIndex + 1)
-                    .lastOrNull { it is ChatMessage.AgentText && it.messageId > 0 } as? ChatMessage.AgentText
+                // Regenerate is a rewind plus an immediate send, so it is hidden while a T6-F2 send cooldown runs
+                // (the composer's send is disabled too). Edit stays: the ViewModel refuses its submit before the
+                // rewind and keeps the text in the composer.
+                val agentReply = if (state.sendCooldown != null) {
+                    null
+                } else {
+                    state.messages.drop(userIndex + 1)
+                        .lastOrNull { it is ChatMessage.AgentText && it.messageId > 0 } as? ChatMessage.AgentText
+                }
                 LastTurnEditState(user.messageId, agentReply?.messageId, MessageEditMode.Rewind)
             } else {
                 LastTurnEditState(user.messageId, null, MessageEditMode.CopyToComposer)

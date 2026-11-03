@@ -94,6 +94,7 @@ import com.universal.messenger.updater.UpdateRunGate
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatViewModel
 import com.universal.messenger.viewmodel.AndroidConnectionMessages
+import com.universal.messenger.viewmodel.AndroidEditMessages
 import com.universal.messenger.viewmodel.AccountSetupStage
 import com.universal.messenger.viewmodel.AwwalSetupIntent
 import com.universal.messenger.viewmodel.AwwalSetupViewModel
@@ -738,6 +739,7 @@ private class ChatViewModelFactory(
                 },
                 cooldownStore = GatewayCooldownStore(applicationContext),
                 connectionMessages = AndroidConnectionMessages(applicationContext),
+                editMessages = AndroidEditMessages(applicationContext),
                 connectivityObserver = (applicationContext as AwwalApplication).connectivityObserver,
                 agentPreferencesStore = AgentPreferencesStore(applicationContext),
                 surfaceEvents = (applicationContext as AwwalApplication).conversationSurfaces

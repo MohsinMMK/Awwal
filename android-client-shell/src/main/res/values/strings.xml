@@ -205,6 +205,19 @@
     <string name="regenerate_text">Hermes will remove its last reply and answer your last message again. The current reply can\'t be restored.</string>
     <string name="regenerate_confirm">Regenerate</string>
     <string name="regenerate_dismiss">Cancel</string>
+    <string name="edit_error_only_last_message">Only your last message can be edited.</string>
+    <string name="edit_error_message_changed">This message changed. Review it before sending.</string>
+    <string name="regenerate_error_only_latest">Only the latest Hermes reply can be regenerated.</string>
+    <string name="regenerate_error_turn_changed">The conversation changed. Review the latest reply before regenerating.</string>
+    <string name="edit_error_run_in_progress">Finish or stop the current run before changing the conversation.</string>
+    <string name="edit_error_rewind_unsupported">This agent can\'t replace messages. Send it as a new message instead.</string>
+    <string name="edit_error_no_longer_editable">This message can no longer be edited.</string>
+    <string name="edit_error_still_syncing">This message is still syncing with Hermes. Try again in a moment.</string>
+    <string name="edit_error_hermes_busy">Hermes is still working on a reply. Stop it or wait, then try again.</string>
+    <string name="edit_error_conversation_changed">This conversation changed on another device. Review the latest messages.</string>
+    <string name="edit_error_hermes_unreachable">Couldn\'t reach Hermes. Nothing was changed.</string>
+    <string name="edit_rewound_not_sent">Hermes removed your last message. Your text is in the composer. Send it when ready.</string>
+    <string name="undo_prefill_fallback">Hermes moved your last message back to the composer.</string>
     <!-- T3-F3: in-conversation search -->
     <string name="search_action">Search in conversation</string>
     <string name="search_placeholder">Search this conversation</string>

@@ -70,6 +70,18 @@ class LastTurnEditStateTest {
     }
 
     @Test
+    fun sendCooldownHidesRegenerateButKeepsEdit() {
+        val cooling = state(turn).copy(
+            sendCooldown = com.universal.messenger.model.SendCooldownUi(
+                reason = com.universal.messenger.prefs.GatewayCooldown.Reason.RATE_LIMITED,
+                totalMillis = 60_000L,
+                remainingMillis = 30_000L
+            )
+        )
+        assertEquals(LastTurnEditState(3, null, MessageEditMode.Rewind), computeLastTurnEdit(cooling))
+    }
+
+    @Test
     fun missingCapabilityOrLocalSessionFallsBackToCopy() {
         assertEquals(MessageEditMode.CopyToComposer, computeLastTurnEdit(state(turn, rewind = false))?.mode)
         assertEquals(MessageEditMode.CopyToComposer, computeLastTurnEdit(state(turn, isRemote = false))?.mode)

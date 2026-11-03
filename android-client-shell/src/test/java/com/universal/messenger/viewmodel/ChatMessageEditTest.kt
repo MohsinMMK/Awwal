@@ -10,6 +10,8 @@ import com.universal.messenger.model.AgentFrame
 import com.universal.messenger.model.FrameType
 import com.universal.messenger.model.InputCommandChip
 import com.universal.messenger.network.StreamProcessor
+import com.universal.messenger.prefs.GatewayCooldown
+import com.universal.messenger.prefs.InMemoryGatewayCooldownSource
 import com.universal.messenger.network.StreamSource
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -27,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -209,12 +212,28 @@ class ChatMessageEditTest {
             }
         }
 
+        val cooldowns = InMemoryGatewayCooldownSource()
+
         val viewModel = ChatViewModel(
             streamProcessor = processor,
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = dao,
-            newRunBlockReason = { if (blocked) "Update required before starting a new run." else null }
+            newRunBlockReason = { if (blocked) "Update required before starting a new run." else null },
+            cooldownStore = cooldowns
         )
+
+        /** T6-F2: a 10-minute 429 cooldown for this gateway, as the stream path records it. */
+        suspend fun startCooldown() {
+            val now = System.currentTimeMillis()
+            cooldowns.record(
+                TEST_GATEWAY_CONFIG_ID,
+                GatewayCooldown(
+                    untilEpochMillis = now + 600_000L,
+                    reason = GatewayCooldown.Reason.RATE_LIMITED,
+                    startedAtEpochMillis = now
+                )
+            )
+        }
 
         fun messages() = dao.messagesSnapshot().filter { it.sessionId == "s1" }
         fun draft() = viewModel.uiState.value.composerDrafts[conversationDraftKey("hermes", "s1")].orEmpty()
@@ -518,6 +537,62 @@ class ChatMessageEditTest {
 
         assertEquals("edited", h.draft())
         assertTrue(h.prompts.isEmpty())
+        assertTrue(h.messages().none { it.textContent == "second" || it.textContent == "reply two" })
+        assertNull(h.viewModel.uiState.value.editingMessage)
+    }
+
+    // T6-F2 cooldown tests never call advanceUntilIdle once the cooldown runs: that would drain its 10-minute
+    // ticker in virtual time. waitFor's short delays and runCurrent keep it active.
+
+    @Test
+    fun activeCooldownRefusesRegenerateAndEditBeforeAnyRewind() = runTest {
+        val h = Harness()
+        open(h)
+        h.startCooldown()
+        waitFor { h.viewModel.uiState.value.sendCooldown != null }
+        // Regenerate is hidden while sends are paused; Edit stays available.
+        assertEquals(LastTurnEditState(3, null, MessageEditMode.Rewind), h.viewModel.uiState.value.lastTurnEdit)
+
+        // A regenerate confirmation that was already open is refused with the wait, not "conversation changed".
+        h.viewModel.handleIntent(ChatIntent.RegenerateResponse(3, 4))
+        runCurrent()
+        assertTrue(h.viewModel.uiState.value.error.orEmpty().startsWith("Please wait"))
+        assertTrue(h.rewindBodies.isEmpty())
+        assertFalse(h.viewModel.uiState.value.isLoading)
+
+        h.viewModel.handleIntent(ChatIntent.BeginEditMessage(3))
+        // The composer clears itself on send before the intent arrives.
+        h.viewModel.handleIntent(ChatIntent.UpdateComposerDraft("hermes", "s1", ""))
+        h.viewModel.handleIntent(ChatIntent.SubmitEditedMessage("second, edited"))
+        runCurrent()
+
+        val state = h.viewModel.uiState.value
+        assertTrue(state.error.orEmpty().startsWith("Please wait"))
+        assertNotNull(state.editingMessage)
+        assertFalse(state.editingMessage!!.isSubmitting)
+        assertEquals("second, edited", h.draft())
+        assertTrue(h.rewindBodies.isEmpty())
+        assertTrue(h.prompts.isEmpty())
+        assertEquals(4, h.messages().size)
+    }
+
+    @Test
+    fun cooldownThatStartsDuringTheRewindPutsTheTextInTheComposer() = runTest {
+        val h = Harness()
+        h.rewindGate = kotlinx.coroutines.CompletableDeferred()
+        open(h)
+        h.viewModel.handleIntent(ChatIntent.BeginEditMessage(3))
+        h.viewModel.handleIntent(ChatIntent.SubmitEditedMessage("edited"))
+        waitFor { h.rewindBodies.isNotEmpty() }
+
+        h.startCooldown()
+        waitFor { h.viewModel.uiState.value.sendCooldown != null }
+        h.rewindGate!!.complete(Unit)
+        waitFor { h.viewModel.uiState.value.error?.startsWith("Hermes removed") == true }
+
+        assertEquals("edited", h.draft())
+        assertTrue(h.prompts.isEmpty())
+        assertEquals(1, h.rewindBodies.size)
         assertTrue(h.messages().none { it.textContent == "second" || it.textContent == "reply two" })
         assertNull(h.viewModel.uiState.value.editingMessage)
     }
