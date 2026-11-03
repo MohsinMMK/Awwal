@@ -214,13 +214,13 @@ class ChatMessageEditTest {
 
         val cooldowns = InMemoryGatewayCooldownSource()
 
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = processor,
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = dao,
             newRunBlockReason = { if (blocked) "Update required before starting a new run." else null },
             cooldownStore = cooldowns
-        )
+        ))
 
         /** T6-F2: a 10-minute 429 cooldown for this gateway, as the stream path records it. */
         suspend fun startCooldown() {

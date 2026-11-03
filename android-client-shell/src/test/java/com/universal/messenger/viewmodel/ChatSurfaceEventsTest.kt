@@ -90,7 +90,7 @@ class ChatSurfaceEventsTest {
     )
 
     private fun viewModel(dao: FakeChatDao, events: ConversationSurfaceEvents, vararg frames: AgentFrame) =
-        ChatViewModel(
+        mainDispatcherRule.track(ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = HttpClient(MockEngine { respond("{}", HttpStatusCode.OK) }),
                 json = Json { ignoreUnknownKeys = true },
@@ -99,7 +99,7 @@ class ChatSurfaceEventsTest {
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = dao,
             surfaceEvents = events
-        )
+        ))
 
     private suspend fun TestScope.settle(predicate: () -> Boolean = { true }) {
         advanceUntilIdle()

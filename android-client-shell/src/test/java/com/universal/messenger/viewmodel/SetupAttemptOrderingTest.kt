@@ -73,14 +73,14 @@ class SetupAttemptOrderingTest {
         ) {
             install(ContentNegotiation) { json(json) }
         }
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = gatewayClient,
                 json = json,
                 setupClient = setupClient
             ),
             gatewayAuthProvider = GatewayAuthProvider()
-        )
+        ))
         try {
             viewModel.handleIntent(
                 ChatIntent.ApplyConnectionLink("https://slow.example/setup?code=first12")
@@ -176,7 +176,7 @@ class SetupAttemptOrderingTest {
                 )
             )
         )
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = gatewayClient,
                 json = json,
@@ -189,7 +189,7 @@ class SetupAttemptOrderingTest {
                 transitionStarted.complete(Unit)
                 kotlinx.coroutines.awaitCancellation()
             }
-        )
+        ))
         try {
             viewModel.handleIntent(
                 ChatIntent.ApplyConnectionLink("https://first.example/setup?code=first12")

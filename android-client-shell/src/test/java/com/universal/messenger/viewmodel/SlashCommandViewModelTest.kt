@@ -24,7 +24,7 @@ class SlashCommandViewModelTest {
 
     @Test
     fun partialSlashCommandIntentIsRejectedBeforeGatewayExecution() = runTest {
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = HttpClient(
                     MockEngine {
@@ -38,7 +38,7 @@ class SlashCommandViewModelTest {
                 json = Json { ignoreUnknownKeys = true },
             ),
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider()
-        )
+        ))
 
         viewModel.handleIntent(
             ChatIntent.ExecuteSlashCommand(

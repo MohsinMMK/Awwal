@@ -54,11 +54,11 @@ class SystemStatusViewModelTest {
         json = createGatewayTestJson()
     )
 
-    private fun viewModel(processor: StreamProcessor) = ChatViewModel(
+    private fun viewModel(processor: StreamProcessor) = mainDispatcherRule.track(ChatViewModel(
         streamProcessor = processor,
         gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
         chatDao = FakeChatDao()
-    )
+    ))
 
     private fun TestScope.settle(millis: Long = 2_000, predicate: () -> Boolean = { false }): Boolean {
         val deadline = System.currentTimeMillis() + millis

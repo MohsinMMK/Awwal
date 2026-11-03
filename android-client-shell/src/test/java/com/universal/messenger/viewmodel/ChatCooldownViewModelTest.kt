@@ -68,12 +68,12 @@ class ChatCooldownViewModelTest {
             json = json,
             streamSourceFactory = { _, _, _, _, _ -> StreamSource { flow { throw failure } } }
         )
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = processor,
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = dao,
             retryScheduler = { messageId, _, _ -> scheduled += messageId }
-        )
+        ))
         pump()
 
         viewModel.handleIntent(ChatIntent.SendMessage("hello"))

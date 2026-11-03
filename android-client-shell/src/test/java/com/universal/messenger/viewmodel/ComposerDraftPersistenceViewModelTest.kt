@@ -42,7 +42,7 @@ class ComposerDraftPersistenceViewModelTest {
 
     private fun TestScope.pump(times: Int = 20) = repeat(times) { runCurrent() }
 
-    private fun viewModel(store: ComposerDraftPersistence) = ChatViewModel(
+    private fun viewModel(store: ComposerDraftPersistence) = mainDispatcherRule.track(ChatViewModel(
         streamProcessor = StreamProcessor(
             client = HttpClient(MockEngine { respond("{}", HttpStatusCode.OK) }),
             json = Json { ignoreUnknownKeys = true },
@@ -63,7 +63,7 @@ class ComposerDraftPersistenceViewModelTest {
             )
         ),
         composerDraftStore = store
-    )
+    ))
 
     @Test
     fun earlyPublishWaitsForPersistedDraftsBeforeSaving() = runTest {

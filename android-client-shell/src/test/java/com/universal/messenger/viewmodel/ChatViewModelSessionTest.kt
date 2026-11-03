@@ -943,13 +943,13 @@ class ChatViewModelSessionTest {
                 }
             },
         )
-        return ChatViewModel(
+        return mainDispatcherRule.track(ChatViewModel(
             streamProcessor = resolvedStreamProcessor,
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = chatDao,
             retryScheduler = retryScheduler,
             newRunBlockReason = newRunBlockReason
-        )
+        ))
     }
 
     private suspend fun waitForCondition(

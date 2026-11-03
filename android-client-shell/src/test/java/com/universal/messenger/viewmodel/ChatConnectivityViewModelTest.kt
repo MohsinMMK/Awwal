@@ -89,12 +89,12 @@ class ChatConnectivityViewModelTest {
     @Test
     fun offlineThenOnlineShowsBannerAndReprobesOnce() = runTest {
         val observer = FakeObserver()
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = processor(),
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = dao(),
             connectivityObserver = observer
-        )
+        ))
         settle({ viewModel.uiState.value.gatewayConnectionStatus == GatewayConnectionStatus.Online })
         settle(millis = 200)
         val probesBefore = discoverCount()
@@ -134,12 +134,12 @@ class ChatConnectivityViewModelTest {
                 throw java.io.IOException("connection reset")
             }
         }
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = processor(dropAfterAcceptance),
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = dao(),
             connectivityObserver = observer
-        )
+        ))
         settle(millis = 300)
 
         observer.flow.value = NetworkStatus.Disconnected

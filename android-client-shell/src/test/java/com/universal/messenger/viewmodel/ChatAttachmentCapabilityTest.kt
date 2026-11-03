@@ -53,14 +53,14 @@ class ChatAttachmentCapabilityTest {
                 )
             )
         )
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = HttpClient(MockEngine { respond("{}") }),
                 json = Json { ignoreUnknownKeys = true }
             ),
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
             chatDao = dao
-        )
+        ))
 
         waitForCondition { viewModel.uiState.value.availableAgents.any { it.agentId == "hermes" } }
 
@@ -88,13 +88,13 @@ class ChatAttachmentCapabilityTest {
 
     @Test
     fun connectedModeDoesNotInjectMockOcrForAttachments() = runTest {
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = HttpClient(MockEngine { respond("{}") }),
                 json = Json { ignoreUnknownKeys = true }
             ),
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider()
-        )
+        ))
 
         viewModel.handleIntent(
             ChatIntent.SendMessage(

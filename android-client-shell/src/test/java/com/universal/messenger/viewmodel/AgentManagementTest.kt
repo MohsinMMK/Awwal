@@ -116,12 +116,12 @@ class AgentManagementTest {
         )
     )
 
-    private fun viewModel(store: AgentPreferencesStore, processor: StreamProcessor = processor()) = ChatViewModel(
+    private fun viewModel(store: AgentPreferencesStore, processor: StreamProcessor = processor()) = mainDispatcherRule.track(ChatViewModel(
         streamProcessor = processor,
         gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider(),
         chatDao = dao(),
         agentPreferencesStore = store
-    )
+    ))
 
     private fun TestScope.settle(millis: Long = 3_000, predicate: () -> Boolean = { false }): Boolean {
         val deadline = System.currentTimeMillis() + millis

@@ -28,7 +28,7 @@ class ChatActionUpdatedUiTest {
     @Test
     fun actionResponseUpdatedUiIsAddedToConversation() = runTest {
         val json = Json { ignoreUnknownKeys = true }
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = HttpClient(
                     MockEngine {
@@ -44,7 +44,7 @@ class ChatActionUpdatedUiTest {
                 json = json
             ),
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider()
-        )
+        ))
 
         viewModel.handleIntent(ChatIntent.ExecuteUiAction("approve", emptyMap()))
 
@@ -62,7 +62,7 @@ class ChatActionUpdatedUiTest {
     @Test
     fun actionResponseWrappedUpdatedUiUsesCardIdAndSchema() = runTest {
         val json = Json { ignoreUnknownKeys = true }
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = HttpClient(
                     MockEngine {
@@ -78,7 +78,7 @@ class ChatActionUpdatedUiTest {
                 json = json
             ),
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider()
-        )
+        ))
 
         viewModel.handleIntent(ChatIntent.ExecuteUiAction("approve", emptyMap()))
 
@@ -98,7 +98,7 @@ class ChatActionUpdatedUiTest {
         val json = Json { ignoreUnknownKeys = true }
         val actionStarted = CompletableDeferred<Unit>()
         val allowActionResponse = CompletableDeferred<Unit>()
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = HttpClient(
                     MockEngine { request ->
@@ -124,7 +124,7 @@ class ChatActionUpdatedUiTest {
                 json = json
             ),
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider()
-        )
+        ))
 
         viewModel.handleIntent(ChatIntent.ExecuteUiAction("approve", emptyMap()))
         actionStarted.await()
@@ -144,7 +144,7 @@ class ChatActionUpdatedUiTest {
         val json = Json { ignoreUnknownKeys = true }
         val actionStarted = CompletableDeferred<Unit>()
         val allowActionResponse = CompletableDeferred<Unit>()
-        val viewModel = ChatViewModel(
+        val viewModel = mainDispatcherRule.track(ChatViewModel(
             streamProcessor = StreamProcessor(
                 client = HttpClient(
                     MockEngine { request ->
@@ -170,7 +170,7 @@ class ChatActionUpdatedUiTest {
                 json = json
             ),
             gatewayAuthProvider = com.universal.messenger.network.GatewayAuthProvider()
-        )
+        ))
 
         viewModel.handleIntent(ChatIntent.ExecuteUiAction("approve", emptyMap()))
         actionStarted.await()
