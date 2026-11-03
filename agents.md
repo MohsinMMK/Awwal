@@ -34,14 +34,14 @@ Keep this file short and current. Detailed procedures belong in linked component
 - Old Git history containing the removed `taskplane-tasks/` Hermes Android MVP archive.
 - `android-client-shell/build/` — local build outputs; never source of architecture.
 - Old GitHub tags `v*-staging` and pre-production `*-debug.apk` release assets.
-- Residual design-system symbols still named `Hermes*` / `LocalHermesTokens` (legacy code names; product is Awwal). Prefer `Awwal*` wrappers for new UI. Do not reintroduce Hermes as app brand.
+- Design-system symbols are named `Awwal*` (`LocalAwwalTokens`, `AwwalIcons`, `AwwalNavigationSuite`). `Hermes*` names in Android code refer only to the Hermes agent integration (sessions, DTOs, composer). Do not reintroduce Hermes as app brand.
 
 ### Version bump checklist (same commit as Gradle)
 
 1. `android-client-shell/build.gradle.kts` — bump **both** `versionCode` and `versionName`
 2. This file — “Current verified version” row above
 3. `android-client-shell/README.md` — version bullet
-4. Optional new snapshot only: `docs/release-readiness-X.Y.Z.md` (never rewrite older snapshots)
+4. Optional new snapshot only: `docs/history/release-readiness-X.Y.Z.md` (never rewrite older snapshots)
 5. Production publish: tag `v{versionName}` → [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml) (see [`docs/android-apk-release-flow.md`](docs/android-apk-release-flow.md))
 6. **Do not** couple gateway `package.json` version to Android
 7. **Do not** invent a version only in docs or chat
@@ -100,7 +100,7 @@ gateway-orchestrator/           Express gateway and agent bridges
 cloud-control-plane/            Account, enrollment, pairing grants, installer and CLI
 deploy/                         Legacy service examples and current Caddy assets
 deploy/khanect/                 Production VPS configuration and phone connect guide
-docs/                           Release, readiness, contracts, delegation
+docs/                           Release, readiness, contracts, delegation (dated snapshots in docs/history/)
 scripts/                        Deployment, release, and smoke helpers
 .github/workflows/              CI and Android release workflow
 test.sh                         Local gateway + Android scaffold verification
@@ -177,7 +177,7 @@ android-client-shell/src/main/java/com/universal/messenger/ui/navigation/AwwalNa
 - Home -> Chat -> Back returns Home. Agents -> Chat -> Back returns Agents.
 - Root Back delegates to Android and exits to launcher.
 - Chat agent/session changes replace current Chat entry; no nested Chat history.
-- Dock visible on Home/Agents/Settings/Vault; hidden on Chat.
+- Navigation suite (bar/rail) visible on Home/Agents/Settings/Vault; hidden on Chat.
 - Incoming shares are consumed only after target Hermes route and active identity stabilize.
 - Chat-local overlays consume Back before Chat destination pops.
 - Route arguments contain stable IDs only; ViewModel/Room reload domain state.
@@ -201,10 +201,10 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 
 ### Current Mobile Surface
 
-- Dock tabs: Home, Agents, Settings; `+` opens guided setup.
-- Compact windows use the Material 3 Expressive floating dock; larger windows use `NavigationSuiteScaffold`.
+- Top-level destinations: Home, Agents, Settings; the primary FAB (`+`) opens guided setup.
+- One `NavigationSuiteScaffold` (`AwwalNavigationSuite`) wraps the app `NavHost`: short navigation bar on compact windows, navigation rail on wider ones. `NavigationSuiteScaffoldState` animates it away in Chat.
 - Home has search, All/Pinned/Archived filters, Room conversation rows, empty state.
-- Chat uses `ListDetailPaneScaffold`: one pane on compact windows, inbox + detail when space permits. App `NavHost`—not pane navigator—owns system/gesture Back so Chat returns to its route origin. Dock remains hidden in Chat.
+- Chat uses `ListDetailPaneScaffold`: one pane on compact windows, inbox + detail when space permits. App `NavHost`—not pane navigator—owns system/gesture Back so Chat returns to its route origin. Navigation suite remains hidden in Chat.
 - Hermes conversations use stored Hermes session IDs, synchronize native history into Room, show source badges, and discover commands/completions from the live Hermes catalog.
 - Agents, Settings, and Vault share the adaptive readable-width wrapper.
 - Vault opens from Settings -> Advanced.
@@ -214,9 +214,11 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 ### Material 3 Expressive UI
 
 - Root theme is `UniversalMessengerTheme` in `ui/theme/Theme.kt`. Do not nest an unconfigured `MaterialExpressiveTheme`; it can reset brand, dark-mode, type, shape, and motion roles.
-- Use `MaterialTheme.colorScheme` or `LocalHermesTokens.current` inside composables. Never use static light `HermesAppTokens` for runtime colors.
+- Use official Material 3 Expressive components first (`NavigationSuiteScaffold`, `SegmentedListItem`, `ListItem(onClick)`, clickable `Surface`, `LoadingIndicator`, FABs, chips). Do not hand-build clickable rows, pills, or shapes when a component exists.
+- Colors, shapes, typography, and motion come from `MaterialTheme` (expressive default shapes and type scale; branded color scheme only). `LocalAwwalTokens.current` adds only spacing and success/warning semantic colors; errors use `colorScheme.error*`.
+- Icons are Material Symbols (Rounded) vector drawables exposed through `AwwalIcons`; do not add `material-icons-extended`.
 - Consume `MaterialTheme.motionScheme`; do not scatter duration/easing literals for normal transitions.
-- Expressive/experimental APIs stay behind app-owned wrappers such as `AwwalExpressiveFloatingDock`.
+- Keep experimental Expressive API opt-ins local to the composable that needs them.
 - Metadata must not use clickable chips with empty handlers. Destructive actions require explicit confirmation or undo.
 - Maintain 48dp interaction targets, semantic state descriptions, WCAG AA contrast, font-scale resilience, and light/dark parity.
 
@@ -277,7 +279,8 @@ cd android-client-shell
 - Release APK must contain `assets/dexopt/baseline.prof` and `baseline.profm`.
 - Run release-grade Macrobenchmarks on physical hardware.
 - Emulator suppression is smoke-only; never use emulator metrics as release gates.
-- `androidx.baselineprofile` uses stable `1.5.0` with AGP 9.4.1.
+- `androidx.baselineprofile` uses stable `1.5.0` with AGP 9.5.0 and Gradle 9.8.2.
+- All Android dependency versions live in `android-client-shell/gradle/libs.versions.toml`.
 
 ### Full Local Smoke
 
@@ -309,9 +312,9 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 ## Required Smoke Checks
 
 - Home empty state appears on clean install.
-- Dock visible on Home/Agents/Settings and hidden in Chat.
-- Home -> Chat -> toolbar Up restores Home dock.
-- Agents -> Chat -> system/gesture Back restores Agents dock without finishing Activity.
+- Navigation bar/rail visible on Home/Agents/Settings and hidden in Chat.
+- Home -> Chat -> toolbar Up restores Home with the navigation bar.
+- Agents -> Chat -> system/gesture Back restores Agents with the navigation bar without finishing Activity.
 - Home root Back exits to launcher.
 - Chat session switch does not create nested Chat destination.
 - Expanded window shows inbox + Chat detail; resizing preserves active agent/session and Back origin.
@@ -329,7 +332,7 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 
 | Symptom | Check |
 | --- | --- |
-| No dock | Current destination may be Chat or setup sheet covers root; Chat Back must restore origin dock |
+| No navigation bar | Current destination may be Chat or setup sheet covers root; Chat Back must restore origin navigation |
 | Empty state missing | Conversations exist; clear app data or archive/delete chats |
 | Phone cannot chat | Active device credential, Gateway readiness and Hermes registration |
 | Signed in but no VPS connects | Use the Google account that owns the claimed Gateway; a different account has no pairing grant |

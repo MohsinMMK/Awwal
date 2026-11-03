@@ -9,7 +9,7 @@
 - Device baseline used during QA: Pixel 9 AVD, 1080 x 2424 portrait; adaptive landscape also checked.
 - Local screenshot paths from operator machines are intentionally omitted (not portable across agents).
 
-The implementation translates the references into an Awwal-native system instead of copying unrelated profile or Android system-settings content. It keeps the references' large hierarchy, grouped tonal surfaces, generous shape language, clear icon containment, and progressive disclosure, then applies a Gemini-inspired violet/lilac palette and expressive motion through app-owned Material 3 wrappers.
+The implementation translates the references into an Awwal-native system instead of copying unrelated profile or Android system-settings content. It keeps the references' large hierarchy, grouped tonal surfaces, generous shape language, clear icon containment, and progressive disclosure, then applies a Gemini-inspired violet/lilac palette and expressive motion through official Material 3 Expressive components (navigation suite, segmented list items, loading indicator, FABs) with Material Symbols icons.
 
 ## Screen and flow coverage
 
@@ -19,15 +19,16 @@ The implementation translates the references into an Awwal-native system instead
 - Vault: lock state, masked sensitive values, secure copy behavior, confirmation for destructive actions, and server-owned credential messaging.
 - Setup and scanner: four-step guided flow, one-time-code-only QR/paste handling, camera permission and lifecycle handling, verification, and completion.
 - Chat: adaptive list-detail navigation, official app-bar/back behavior, selectable messages, streaming and activity states, approvals, retry/stop, command and attachment capability gating, menus, sheets, and composer states.
-- Shell: expressive floating dock on compact windows, Navigation Suite on wider windows, chat-specific dock hiding, and system/predictive Back ownership.
+- Shell: one `NavigationSuiteScaffold` around the `NavHost` (short navigation bar on compact windows, navigation rail on wider windows), animated hiding in Chat, and system/predictive Back ownership.
 
-## Responsive and accessibility evidence
+## Responsive and accessibility checklist
 
-- Light portrait: `/tmp/awwal-final-home-empty-light.png`, `/tmp/awwal-final-settings-light.png`, `/tmp/awwal-final-after-setup.png`.
-- Dark portrait: `/tmp/awwal-final-home-empty-dark.png`, `/tmp/awwal-final-settings-dark.png`.
-- 200% font scale: `/tmp/awwal-final-home-font200-dark.png`; text reflows without clipping and the nonessential illustration yields to content.
-- Landscape/adaptive: `/tmp/awwal-final-home-landscape-light.png`; Navigation Suite labels and centered content remain usable.
-- Interaction targets remain at least 48dp, icon controls have semantic labels, state descriptions are exposed, and runtime colors use `MaterialTheme.colorScheme`/Awwal tokens for light-dark parity.
+Screenshots from earlier operator QA runs were local-only and are not stored in the repository. Re-capture on a device or emulator for each UI release:
+
+- Light and dark portrait on Home, Settings, and post-setup Chat.
+- 200% font scale: text reflows without clipping and the nonessential illustration yields to content.
+- Landscape/adaptive: navigation rail labels and centered content remain usable.
+- Interaction targets remain at least 48dp, icon controls have semantic labels, state descriptions are exposed, and runtime colors use `MaterialTheme.colorScheme`/`LocalAwwalTokens` for light-dark parity.
 
 ## Data and behavior quality
 

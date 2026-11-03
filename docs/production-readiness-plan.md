@@ -11,9 +11,9 @@ Current status for the Android app and gateway.
 | Gateway secrets | Per-phone device token stored with Android Keystore; `GATEWAY_API_KEY` is operator/recovery and temporary 1.0.25 compatibility only |
 | Hermes connection | Gateway-managed Add Hermes flow |
 | Home | Search, filters, pin/archive rows, centered empty state |
-| Navigation | Material 3 Expressive dock on compact top-level windows, `NavigationSuiteScaffold` on larger windows, adaptive inbox/detail Chat; dock hidden in Chat |
-| Theme and motion | Root branded `MaterialExpressiveTheme`, semantic light/dark roles, standard `MotionScheme`, app-owned expressive wrappers |
-| Chat | SSE streaming, command palette, tap/long-press message actions, actionable prompt suggestions |
+| Navigation | One `NavigationSuiteScaffold` (short navigation bar on compact, rail on larger windows) around the `NavHost`, adaptive inbox/detail Chat; navigation hidden in Chat |
+| Theme and motion | Root branded `MaterialExpressiveTheme` with expressive default shapes/type, semantic light/dark color roles, expressive `MotionScheme`, Material Symbols icons |
+| Chat | SSE streaming (POST JSON body), agent command sheet, tap/long-press message actions, actionable prompt suggestions |
 | Attachments | Photo Picker, SAF, Sharesheet, voice UI; connected uploads are capability-gated through the gateway (see attachment contract); unsupported paths fail visibly without mock OCR success |
 | Persistence | Room timelines, sessions, delivery status, inbox summaries |
 | Retry | WorkManager retry for failed messages |

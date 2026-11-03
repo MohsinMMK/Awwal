@@ -23,19 +23,8 @@ android-client-shell/.idea/
 # Ephemeral agent context (use agents.md + docs/ instead)
 context/
 
-# Taskplane runtime/local state
-.pi/
-.taskplane/
-taskplane-tasks/dependencies.json
-taskplane-tasks/**/.task-wrap-up
-taskplane-tasks/**/.pid
-taskplane-tasks/**/.lock
-taskplane-tasks/**/tmp/
-taskplane-tasks/**/runtime/
-taskplane-tasks/**/.runtime/
-taskplane-tasks/**/.reviews/
-
 # Local agent/tool state
+.pi/
 .antigravitycli/
 .superpowers/
 graphify-out/

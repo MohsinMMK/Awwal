@@ -33,20 +33,22 @@ Production distribution is a **signed release** APK on GitHub Releases (tag `v*`
 ## Current UI
 
 - Home: search, All/Pinned/Archived filters, Room-backed conversation rows, centered empty state.
-- Compact top-level screens use Material 3 Expressive floating dock; larger windows use `NavigationSuiteScaffold`.
-- Dock: Home, Agents, Settings, plus setup action.
-- Chat is separate typed destination, hides dock, and uses `ListDetailPaneScaffold` for one-pane or inbox + detail presentation; app `NavHost` retains system/gesture Back ownership.
+- One `NavigationSuiteScaffold` wraps the `NavHost`: Material 3 Expressive short navigation bar on compact windows, navigation rail on wider windows.
+- Top-level destinations: Home, Agents, Settings, plus the setup FAB.
+- Chat is separate typed destination, animates the navigation suite away, and uses `ListDetailPaneScaffold` for one-pane or inbox + detail presentation; app `NavHost` retains system/gesture Back ownership.
 - Home, Agents, Settings, and Vault use shared adaptive readable-width behavior.
-- Vault opens from Settings -> Advanced; it is not a dock destination.
+- Vault opens from Settings -> Advanced; it is not a top-level navigation destination.
 - Setup sheet: Sign in -> Add VPS/Connect -> Install -> Verify -> Chat. QR, setup-link paste and manual URL entry live under Advanced local recovery.
 - Setup header adapts to Hermes/OpenClaw and can copy AI-assisted VPS setup brief.
 
 ## Material 3 Expressive Contract
 
 - `UniversalMessengerTheme` is the only root Material Expressive theme owner.
-- Runtime colors come from `MaterialTheme.colorScheme` or `LocalHermesTokens.current`; static `HermesAppTokens` are token definitions, not runtime light-mode colors.
+- Use official components before custom layout: `NavigationSuiteScaffold`, `SegmentedListItem` + `ListItemDefaults.segmentedShapes`, `ListItem(onClick)`, clickable `Surface`, `LoadingIndicator`, FABs, chips, menus, sheets.
+- Colors come from `MaterialTheme.colorScheme` (branded light/dark schemes in `ui/theme/Theme.kt`). Shapes and typography use the Material 3 Expressive defaults.
+- `LocalAwwalTokens.current` provides only spacing and success/warning semantic colors; error states use `colorScheme.error*`.
+- Icons are Material Symbols (Rounded) vector drawables in `res/drawable/ic_*.xml`, exposed through `AwwalIcons`. Add new symbols from [fonts.google.com/icons](https://fonts.google.com/icons); do not add `material-icons-extended`.
 - Core transitions consume `MaterialTheme.motionScheme`.
-- Experimental expressive APIs remain isolated behind app-owned composables.
 - Action-looking controls must perform an action; metadata uses non-interactive status surfaces.
 - Agent removal requires confirmation. Empty-chat suggestions send through the normal validated message path.
 - Verify light/dark contrast, TalkBack state announcements, 200% font scale, and runtime window resizing.
@@ -59,7 +61,7 @@ Production distribution is a **signed release** APK on GitHub Releases (tag `v*`
 - Ktor SSE streaming through gateway
 - Photo Picker, SAF, Sharesheet, voice attachment UI
 - Local notifications and WorkManager retry
-- Command palette, SDUI actions, and native approval dialog
+- Agent command sheet, SDUI actions, and native approval dialog
 - Run-aware stop when connected agent advertises `runStop`
 - Capability-gated attachment upload; unsupported connected uploads fail visibly
 - Diagnostics export and Production Readiness Hub
@@ -84,7 +86,7 @@ Rules:
 - Chat-to-Chat agent/session changes replace current Chat entry.
 - Hermes inbox rows synchronize stored sessions from Awwal, Telegram, desktop, and other user-facing Hermes sources. The source badge identifies each origin; external sessions can be resumed but not deleted from Awwal.
 - Hermes slash commands and argument suggestions come from the Gateway's live native catalog. New/resume/session-changing results are handled as typed actions rather than English prompts.
-- Dock is visible on Home/Agents/Settings/Vault and hidden on Chat.
+- Navigation suite is visible on Home/Agents/Settings/Vault and hidden on Chat.
 - Top-level navigation uses `popUpTo(start)`, state save/restore, and `launchSingleTop`.
 - Incoming share payload is consumed only after target Hermes route and active identity stabilize.
 - Chat overlays consume Back before Chat destination pops.
@@ -121,7 +123,7 @@ src/release/generated/baselineProfiles/startup-prof.txt
 
 See [`benchmark/README.md`](benchmark/README.md) for physical-device startup/frame commands and emulator caveats.
 
-`androidx.baselineprofile` uses stable `1.5.0` with AGP `9.4.1` and Gradle `9.6.0`.
+`androidx.baselineprofile` uses stable `1.5.0` with AGP `9.5.0` and Gradle `9.8.2`. Dependency versions live in `gradle/libs.versions.toml`; configuration and build caches are enabled in `gradle.properties`.
 
 ## Test
 
@@ -137,4 +139,4 @@ adb install -r build/outputs/apk/debug/AwwalAndroidClient-debug.apk
 adb shell am start -n com.universal.messenger/com.universal.messenger.MainActivity
 ```
 
-Visual smoke must cover dock visibility, Home/Agents Chat Back origin, root Back, compact/expanded list-detail behavior, runtime resize, light/dark contrast, TalkBack, 200% font scale, setup, streaming, approvals, destructive confirmation, prompt suggestions, run stop, and unsupported attachment failure.
+Visual smoke must cover navigation bar/rail visibility, Home/Agents Chat Back origin, root Back, compact/expanded list-detail behavior, runtime resize, light/dark contrast, TalkBack, 200% font scale, setup, streaming, approvals, destructive confirmation, prompt suggestions, run stop, and unsupported attachment failure.

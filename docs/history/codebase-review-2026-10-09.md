@@ -25,7 +25,7 @@ Terminal Hermes retention is limited to 100 completed runs and 24 hours; bulky p
 
 ## Dependency decisions
 
-Pinned versions and primary references are in [OFFICIAL_DOCUMENTATION.md](OFFICIAL_DOCUMENTATION.md). Both Node services use Node 22.23.3 containers with immutable image digests; direct libraries and lockfiles were refreshed and ESLint correctness checks were added. Android's source version is **1.1.7 / 33**, unpublished; the Gradle, AGP, Kotlin, KSP, AndroidX, Ktor, and coroutine updates are verified through the build and tests below.
+Pinned versions and primary references are in [OFFICIAL_DOCUMENTATION.md](../OFFICIAL_DOCUMENTATION.md). Both Node services use Node 22.23.3 containers with immutable image digests; direct libraries and lockfiles were refreshed and ESLint correctness checks were added. Android's source version is **1.1.7 / 33**, unpublished; the Gradle, AGP, Kotlin, KSP, AndroidX, Ktor, and coroutine updates are verified through the build and tests below.
 
 Workflow actions use verified immutable release commits. Cosign is explicitly pinned to 2.6.5 with installer 3.10.1, preserving the current signing contract and incorporating the official security backport.
 
