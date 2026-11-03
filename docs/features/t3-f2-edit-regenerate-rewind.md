@@ -1,9 +1,10 @@
 # T3-F2 — Edit last message and regenerate the last response (Hermes-native rewind)
 
-This document has a **Gateway** section, written with the gateway change on branch
-`feat/gateway`. The Android client is built separately against the same contract
-(spec `T3-chat-editing.md`, feature T3-F2). Its section is added when that work is
-integrated.
+This document covers the **gateway** side of T3-F2 (spec `T3-chat-editing.md`): the rewind
+route, the `rewind` runtime capability and the `prefill` command type. The Android client
+(edit banner, confirmation dialogs, ViewModel flow, Room truncation and its tests) is
+documented in [`t3-f2-edit-regenerate.md`](t3-f2-edit-regenerate.md). Read both for the full
+feature; each file keeps its own "Shared docs to update" list.
 
 ## What it does (user-facing)
 
