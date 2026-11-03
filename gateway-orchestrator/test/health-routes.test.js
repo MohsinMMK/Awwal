@@ -97,3 +97,23 @@ test('readyz detects a storage outage after successful initialization', async ()
     server.close();
   }
 });
+
+test('readyz uses the OpenClaw detail probe and keeps the boolean check shape', async () => {
+  const app = express();
+  registerHealthRoutes(app, {
+    config: {
+      hermesBridge: { enabled: false },
+      openclawBridge: { enabled: true, upstreamUrl: 'http://127.0.0.1:18789' }
+    },
+    getStore: () => ({ kind: 'json', healthCheck: async () => true }),
+    fetchWithTimeout: async () => ({ ok: false })
+  });
+  const server = app.listen(0);
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/readyz`);
+    assert.equal(response.status, 503);
+    assert.deepEqual((await response.json()).checks, { draining: true, store: true, hermes: true, openclaw: false });
+  } finally {
+    server.close();
+  }
+});

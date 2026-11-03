@@ -12,7 +12,7 @@ import {
   requireOwnerAuth,
   requirePhoneScope
 } from './middleware/requireGatewayAuth.js';
-import { authRateLimiter, setupCodeRateLimiter } from './middleware/rateLimit.js';
+import { authRateLimiter, rateLimitPolicies, setupCodeRateLimiter } from './middleware/rateLimit.js';
 import { requireOperatorPageAccess } from './middleware/requireOperatorPageAccess.js';
 import { isTrustedOrigin } from './middleware/requireTrustedOrigin.js';
 import { mountAgentBridges } from './adapters/index.js';
@@ -34,18 +34,21 @@ import { registerAttachmentRoutes } from './routes/attachments.js';
 import { registerVaultRoutes } from './routes/vault.js';
 import { registerMockAgentRoutes } from './routes/mockAgents.js';
 import { registerWebConsoleRoute } from './routes/webConsole.js';
-import { registerHealthRoutes } from './lib/healthRoutes.js';
+import { probeBridgeDetail, registerHealthRoutes } from './lib/healthRoutes.js';
 import { createPairingGrantVerifier } from './lib/pairingGrantVerifier.js';
 import { registerDeviceRoutes } from './routes/devices.js';
 import { startGatewayHeartbeat } from './lib/heartbeat.js';
 import { attachmentStore } from './lib/attachmentStore.js';
 import { sendJsonStatus } from './lib/httpErrors.js';
 import { streamRuns } from './lib/streamRuns.js';
-import { createPluginHost, setPluginHost } from './lib/pluginHost.js';
+import { createPluginHost, getPluginHost, setPluginHost } from './lib/pluginHost.js';
+import { getBridgeStatus } from './lib/bridgeStatus.js';
+import { registerSystemRoutes } from './routes/system.js';
 import { createWebhookDispatcher } from './lib/webhooks/dispatcher.js';
 import { connectWebhookSources } from './lib/webhooks/sources.js';
 import { registerWebhookRoutes } from './routes/webhooks.js';
 
+const startedAt = Date.now();
 const app = express();
 app.disable('x-powered-by');
 const PORT = config.port;
@@ -169,6 +172,23 @@ const webhookDispatcher = createWebhookDispatcher({
   recordAudit: (type, details) => recordAuditEvent(type, details)
 });
 registerWebhookRoutes(app, { dispatcher: webhookDispatcher, config: config.webhooks });
+
+// Diagnostics read model + OpenAPI 3.2 document (scope gateway:read).
+registerSystemRoutes(app, {
+  config,
+  getStore: () => pairingStore,
+  isDraining: () => draining,
+  startedAt,
+  probes: {
+    bridge: (name, bridge, options) => probeBridgeDetail(name, bridge, { fetchWithTimeout, ...options })
+  },
+  streamRuns,
+  webhooks: webhookDispatcher,
+  getPluginHost,
+  rateLimitPolicies,
+  db,
+  bridgeStatus: getBridgeStatus
+});
 
 // Core API routes (paths + response shapes frozen for Android client contract)
 registerAgentRoutes(app);

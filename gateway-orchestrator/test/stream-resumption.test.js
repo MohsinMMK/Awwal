@@ -333,3 +333,22 @@ test('the secret-redaction plugin also covers slash-command text', async () => {
   assert.equal(JSON.stringify(body).includes(token), false);
   assert.match(body.prompt, /\[redacted:aws_access_key_id\]/);
 });
+
+test('system status lists both enabled plugins with metrics after redaction', async () => {
+  const response = await fetch(`${BASE_URL}/api/system/status`, { headers: operator });
+  assert.equal(response.status, 200);
+  const { plugins, streams } = await response.json();
+  assert.deepEqual(plugins.map((plugin) => plugin.name), ['secret-redaction', 'run-metrics']);
+  const redaction = plugins[0];
+  assert.deepEqual(redaction.hooks, ['beforeAgentRequest']);
+  assert.ok(redaction.metrics.redactedMessages >= 2, 'chat and command redactions counted');
+  assert.ok(redaction.metrics.byKind.github_token >= 1);
+  assert.ok(redaction.stats.invocations >= 2);
+  const metrics = plugins[1];
+  assert.deepEqual(metrics.hooks, ['onStreamFrame', 'onRunCompleted']);
+  assert.ok(metrics.metrics.runs.completed >= 1);
+  assert.ok(metrics.metrics.windowSize >= 1);
+  assert.ok(Number.isFinite(metrics.metrics.durationMs.p50));
+  assert.ok(streams.retained >= 1);
+  assert.equal(streams.limits.retryMs, 3000);
+});
