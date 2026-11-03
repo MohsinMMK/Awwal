@@ -145,4 +145,8 @@ object AwwalIcons {
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_dark_mode)
     val Palette: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_palette)
+    val Unarchive: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_unarchive)
+    val PushPinOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_keep_off)
 }

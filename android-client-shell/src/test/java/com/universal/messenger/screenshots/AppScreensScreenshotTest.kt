@@ -10,6 +10,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.universal.messenger.screenshots.ScreenshotSupport.saveScreenshot
 import com.universal.messenger.ui.navigation.AwwalNavHost
@@ -46,6 +51,17 @@ class AppScreensScreenshotTest {
                     onGoogleSignIn = {},
                     onCopyInstallationCommand = {},
                     onIntent = { intent ->
+                        if (intent is ChatIntent.SetSessionArchived) {
+                            state = state.copy(
+                                inboxSummaries = state.inboxSummaries.map {
+                                    if (it.agentId == intent.agentId && it.sessionId == intent.sessionId) {
+                                        it.copy(archived = intent.archived)
+                                    } else {
+                                        it
+                                    }
+                                }
+                            )
+                        }
                         if (intent is ChatIntent.OpenChat) {
                             state = state.copy(
                                 activeAgentId = intent.agentId,
@@ -111,5 +127,29 @@ class AppScreensScreenshotTest {
         )
         openTab("Agents")
         rule.saveScreenshot("agents-refresh-error-light")
+    }
+
+    @Test fun homeArchiveUndoLight() {
+        showApp(dark = false)
+        rule.onNodeWithTag("inbox-row-hermes:s2").performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        rule.saveScreenshot("home-archive-undo-light")
+    }
+
+    @Test fun homeSwipeArchiveDark() {
+        showApp(dark = true)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("inbox-row-hermes:s2").performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(-width * 0.45f, 0f))
+        }
+        rule.mainClock.advanceTimeBy(500)
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        java.io.File(
+            System.getProperty("awwal.renderDir") ?: "build/outputs/renders",
+            "home-swipe-archive-dark.png"
+        ).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        rule.onNodeWithTag("inbox-row-hermes:s2").performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
     }
 }

@@ -41,11 +41,17 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
@@ -56,12 +62,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +98,8 @@ import com.universal.messenger.ui.theme.themedAgentVisualIdentityFor
 import com.universal.messenger.ui.update.AwwalUpdateBanner
 import com.universal.messenger.ui.update.UpdateUiBindings
 import com.universal.messenger.viewmodel.ChatIntent
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -135,6 +148,27 @@ internal fun HomeInboxScreen(
     val retryLabel = stringResource(R.string.common_retry)
     val latestRefreshError = refreshError?.let { stringResource(R.string.home_refresh_failed, it) }
     val currentOnRefresh by rememberUpdatedState(onRefresh)
+    // T5-F1: archive Undo. Each Undo captures its own row identity and target state; a new
+    // archive dismisses the previous snackbar first (only one snackbar at a time).
+    val scope = rememberCoroutineScope()
+    val archivedMessage = stringResource(R.string.home_archived_snackbar)
+    val unarchivedMessage = stringResource(R.string.home_unarchived_snackbar)
+    val undoLabel = stringResource(R.string.home_undo)
+    val archiveWithUndo: (AgentInboxSummary, Boolean) -> Unit = { summary, archived ->
+        onIntent(ChatIntent.SetSessionArchived(summary.agentId, summary.sessionId, archived))
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = if (archived) archivedMessage else unarchivedMessage,
+                actionLabel = undoLabel,
+                withDismissAction = true,
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onIntent(ChatIntent.SetSessionArchived(summary.agentId, summary.sessionId, !archived))
+            }
+        }
+    }
     LaunchedEffect(refreshErrorSerial) {
         if (refreshErrorSerial > 0 && latestRefreshError != null) {
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -227,7 +261,7 @@ internal fun HomeInboxScreen(
                                 items = summaries,
                                 key = { _, summary -> "${summary.agentId}:${summary.sessionId}" }
                             ) { index, summary ->
-                                SummaryRow(
+                                InboxSwipeRow(
                                     summary = summary,
                                     index = index,
                                     count = summaries.size,
@@ -241,15 +275,8 @@ internal fun HomeInboxScreen(
                                             )
                                         )
                                     },
-                                    onArchive = { archived ->
-                                        onIntent(
-                                            ChatIntent.SetSessionArchived(
-                                                summary.agentId,
-                                                summary.sessionId,
-                                                archived
-                                            )
-                                        )
-                                    }
+                                    onArchive = { archived -> archiveWithUndo(summary, archived) },
+                                    modifier = Modifier.animateItem()
                                 )
                             }
                         }
@@ -464,6 +491,159 @@ private fun HomeEmptyInboxCanvas(
     }
 }
 
+/**
+ * T5-F1: inbox row with swipe actions. Start→end toggles Pin (disabled in Archived, where pinning
+ * has no visible effect); end→start archives or unarchives. Uses the non-deprecated `onDismiss`
+ * path (1.5.0-beta02 deprecates `confirmValueChange`). The same actions are always exposed as
+ * accessibility custom actions (WCAG 2.5.7) and in the overflow menu.
+ */
+@Composable
+internal fun InboxSwipeRow(
+    summary: AgentInboxSummary,
+    index: Int,
+    count: Int,
+    onOpenChat: (agentId: String, sessionId: String) -> Unit,
+    onPin: (Boolean) -> Unit,
+    onArchive: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val threshold = SwipeToDismissBoxDefaults.positionalThreshold
+    // Not rememberSwipeToDismissBoxState: it is rememberSaveable and LazyColumn keeps saved state
+    // for removed keys, so an undone row could come back still dismissed (invisible).
+    val state = remember(summary.agentId, summary.sessionId) {
+        SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold)
+    }
+    val rowScope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val currentSummary by rememberUpdatedState(summary)
+    val currentOnPin by rememberUpdatedState(onPin)
+    val currentOnArchive by rememberUpdatedState(onArchive)
+
+    // Reconcile after Undo or a Room update of the flags.
+    LaunchedEffect(summary.pinned, summary.archived) {
+        if (state.currentValue != SwipeToDismissBoxValue.Settled) {
+            state.snapTo(SwipeToDismissBoxValue.Settled)
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.targetValue }.collect { target ->
+            if (target != SwipeToDismissBoxValue.Settled) {
+                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            }
+        }
+    }
+    // Stable identity: SwipeToDismissBox keys its dismissal effect on this lambda.
+    val onDismiss: (SwipeToDismissBoxValue) -> Unit = remember(state) {
+        { direction ->
+            when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    currentOnPin(!currentSummary.pinned)
+                    rowScope.launch { state.reset() }
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    currentOnArchive(!currentSummary.archived)
+                    // If the row is still here (e.g. the gateway is switching and the write was
+                    // refused), bring it back. When it left the list this scope is cancelled.
+                    rowScope.launch {
+                        delay(500)
+                        if (state.currentValue != SwipeToDismissBoxValue.Settled) state.reset()
+                    }
+                }
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+        }
+    }
+
+    val pinLabel = stringResource(if (summary.pinned) R.string.home_swipe_unpin else R.string.home_swipe_pin)
+    val archiveLabel = stringResource(
+        if (summary.archived) R.string.home_swipe_unarchive else R.string.home_swipe_archive
+    )
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = !summary.archived,
+        enableDismissFromEndToStart = true,
+        onDismiss = onDismiss,
+        modifier = modifier
+            .semantics {
+                customActions = buildList {
+                    if (!summary.archived) {
+                        add(CustomAccessibilityAction(pinLabel) { onPin(!summary.pinned); true })
+                    }
+                    add(CustomAccessibilityAction(archiveLabel) { onArchive(!summary.archived); true })
+                }
+            }
+            .testTag("inbox-row-${summary.agentId}:${summary.sessionId}"),
+        backgroundContent = {
+            InboxSwipeBackground(
+                direction = state.dismissDirection,
+                progress = state.progress,
+                shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape,
+                pinLabel = pinLabel,
+                pinned = summary.pinned,
+                archiveLabel = archiveLabel,
+                archived = summary.archived
+            )
+        }
+    ) {
+        SummaryRow(
+            summary = summary,
+            index = index,
+            count = count,
+            onOpenChat = onOpenChat,
+            onPin = onPin,
+            onArchive = onArchive
+        )
+    }
+}
+
+@Composable
+private fun InboxSwipeBackground(
+    direction: SwipeToDismissBoxValue,
+    progress: Float,
+    shape: androidx.compose.ui.graphics.Shape,
+    pinLabel: String,
+    pinned: Boolean,
+    archiveLabel: String,
+    archived: Boolean
+) {
+    if (direction == SwipeToDismissBoxValue.Settled) return
+    val colors = MaterialTheme.colorScheme
+    val (target, onTarget) = when (direction) {
+        SwipeToDismissBoxValue.StartToEnd -> colors.secondaryContainer to colors.onSecondaryContainer
+        else -> colors.tertiaryContainer to colors.onTertiaryContainer
+    }
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        shape = shape,
+        color = lerp(colors.surfaceContainer, target, progress.coerceIn(0f, 1f)),
+        contentColor = onTarget
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = LocalAwwalTokens.current.spacing.lg),
+            contentAlignment = if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                Alignment.CenterStart
+            } else {
+                Alignment.CenterEnd
+            }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xs)
+            ) {
+                val (icon, label) = if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                    (if (pinned) AwwalIcons.PushPinOff else AwwalIcons.PushPin) to pinLabel
+                } else {
+                    (if (archived) AwwalIcons.Unarchive else AwwalIcons.Archive) to archiveLabel
+                }
+                Icon(icon, contentDescription = null)
+                Text(text = label, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun SummaryRow(
     summary: AgentInboxSummary,
@@ -488,10 +668,13 @@ internal fun SummaryRow(
         else -> previewText
     }
     var menuOpen by rememberSaveable(summary.agentId, summary.sessionId) { mutableStateOf(false) }
+    val pinnedLabel = stringResource(R.string.home_state_pinned)
+    val archivedLabel = stringResource(R.string.home_state_archived)
+    val actionsLabel = stringResource(R.string.home_conversation_actions)
     SegmentedListItem(
         onClick = { onOpenChat(summary.agentId, summary.sessionId) },
         onLongClick = { menuOpen = true },
-        onLongClickLabel = "Conversation actions",
+        onLongClickLabel = actionsLabel,
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         colors = ListItemDefaults.segmentedColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -504,6 +687,8 @@ internal fun SummaryRow(
                     if (summary.unreadCount > 0) {
                         append(". ${summary.unreadCount} unread")
                     }
+                    if (summary.pinned) append(". $pinnedLabel")
+                    if (summary.archived) append(". $archivedLabel")
                 }
             },
         leadingContent = {
@@ -540,10 +725,10 @@ internal fun SummaryRow(
                         accent = MaterialTheme.colorScheme.primary
                     )
                     if (summary.pinned) {
-                        AwwalStatusPill(text = "Pinned", accent = MaterialTheme.colorScheme.primary)
+                        AwwalStatusPill(text = pinnedLabel, accent = MaterialTheme.colorScheme.primary)
                     }
                     if (summary.archived) {
-                        AwwalStatusPill(text = "Archived", accent = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AwwalStatusPill(text = archivedLabel, accent = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Text(
@@ -555,27 +740,51 @@ internal fun SummaryRow(
         },
         trailingContent = {
             Box {
-                AwwalTooltip(label = "Conversation actions") {
+                AwwalTooltip(label = actionsLabel) {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(AwwalIcons.MoreHoriz, contentDescription = "Conversation actions")
+                        Icon(AwwalIcons.MoreHoriz, contentDescription = actionsLabel)
                     }
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (!summary.archived) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (summary.pinned) R.string.home_swipe_unpin else R.string.home_swipe_pin
+                                    )
+                                )
+                            },
+                            onClick = {
+                                onPin(!summary.pinned)
+                                menuOpen = false
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    if (summary.pinned) AwwalIcons.PushPinOff else AwwalIcons.PushPin,
+                                    contentDescription = null
+                                )
+                            }
+                        )
+                    }
                     DropdownMenuItem(
-                        text = { Text(if (summary.pinned) "Unpin" else "Pin") },
-                        onClick = {
-                            onPin(!summary.pinned)
-                            menuOpen = false
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (summary.archived) R.string.home_swipe_unarchive else R.string.home_swipe_archive
+                                )
+                            )
                         },
-                        leadingIcon = { Icon(AwwalIcons.PushPin, contentDescription = null) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (summary.archived) "Unarchive" else "Archive") },
                         onClick = {
                             onArchive(!summary.archived)
                             menuOpen = false
                         },
-                        leadingIcon = { Icon(AwwalIcons.Archive, contentDescription = null) }
+                        leadingIcon = {
+                            Icon(
+                                if (summary.archived) AwwalIcons.Unarchive else AwwalIcons.Archive,
+                                contentDescription = null
+                            )
+                        }
                     )
                 }
             }
