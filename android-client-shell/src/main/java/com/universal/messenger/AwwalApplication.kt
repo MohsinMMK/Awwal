@@ -6,6 +6,7 @@ import com.universal.messenger.network.AndroidConnectivityObserver
 import com.universal.messenger.network.ConnectivityObserver
 import com.universal.messenger.db.UniversalMessengerDatabase
 import com.universal.messenger.notifications.AwwalNotificationCenter
+import com.universal.messenger.conversations.ConversationSurfaces
 
 class AwwalApplication : Application() {
     override fun onCreate() {
@@ -33,7 +34,18 @@ class AwwalApplication : Application() {
             .build()
     }
 
+    /**
+     * T4 coordinator for conversation notifications, shortcuts and the widget. Lazy and with no
+     * observers started in [onCreate], so receivers, the widget and tests start cheaply.
+     */
+    val conversationSurfaces: ConversationSurfaces by lazy {
+        ConversationSurfaces(this, { database.chatDao() })
+    }
+
     companion object {
+        fun conversationSurfacesOrNull(context: android.content.Context): ConversationSurfaces? =
+            (context.applicationContext as? AwwalApplication)?.conversationSurfaces
+
         fun databaseOrNull(context: android.content.Context): UniversalMessengerDatabase? =
             (context.applicationContext as? AwwalApplication)?.database
 

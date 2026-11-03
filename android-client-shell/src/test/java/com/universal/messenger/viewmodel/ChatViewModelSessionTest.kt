@@ -970,6 +970,43 @@ internal open class FakeChatDao(
 
     override fun getInboxSummaries(gatewayConfigId: String): Flow<List<AgentInboxSummary>> = flowOf(emptyList())
 
+    /** T4-F1: every markSessionRead call, in order. */
+    val markReadCalls = mutableListOf<Triple<String, String, Long>>()
+
+    override suspend fun markSessionRead(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        readAt: Long
+    ): Int {
+        markReadCalls += Triple(agentId, sessionId, readAt)
+        var updated = 0
+        sessions.update { current ->
+            current.map {
+                if (it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId) {
+                    updated = 1
+                    it.copy(lastReadAt = maxOf(it.lastReadAt, readAt))
+                } else {
+                    it
+                }
+            }
+        }
+        return updated
+    }
+
+    override suspend fun getRecentTextMessages(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        limit: Int
+    ): List<ChatMessageEntity> = messages.value
+        .filter {
+            it.gatewayConfigId == gatewayConfigId && it.agentId == agentId && it.sessionId == sessionId &&
+                it.senderType in setOf("USER", "AGENT") && it.textContent != null
+        }
+        .sortedWith(compareByDescending<ChatMessageEntity> { it.timestamp }.thenByDescending { it.id })
+        .take(limit)
+
     override suspend fun insertAgent(agent: AgentEntity) {
         agents.update { current ->
             (current.filterNot {

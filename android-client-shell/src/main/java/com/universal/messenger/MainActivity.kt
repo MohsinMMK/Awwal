@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.universal.messenger.attachments.buildInputAttachment
+import com.universal.messenger.conversations.ConversationKey
+import com.universal.messenger.conversations.ConversationLaunchIntents
+import com.universal.messenger.conversations.ConversationLaunchState
+import com.universal.messenger.conversations.ConversationLaunchValidation
+import com.universal.messenger.conversations.ConversationVisibility
 import com.universal.messenger.attachments.parseShareIntent
 import com.universal.messenger.diagnostics.buildDiagnosticsReport
 import com.universal.messenger.notifications.AwwalNotificationCenter
@@ -103,6 +109,7 @@ import kotlinx.serialization.json.Json
 
 class MainActivity : FragmentActivity() {
     private val chatViewModelFactory by lazy { ChatViewModelFactory(this) }
+    private val launchState by lazy { ViewModelProvider(this)[ConversationLaunchState::class.java] }
     private lateinit var setupViewModel: AwwalSetupViewModel
     private var sharedContentJob: Job? = null
 
@@ -124,6 +131,11 @@ class MainActivity : FragmentActivity() {
         handleConnectionIntent(intent, viewModel)
         handleCloudAuthIntent(intent, setupViewModel)
         handleShareIntent(intent, viewModel)
+        // T4: a recreated activity keeps its launch request in the ViewModel; parsing the same
+        // intent again after a configuration change would re-deliver it.
+        if (savedInstanceState == null) {
+            launchState.offer(ConversationLaunchIntents.parse(this, intent))
+        }
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -220,6 +232,26 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            val pendingLaunch by launchState.pending.collectAsStateWithLifecycle()
+            // T4-F1: the conversation on screen counts only while the activity is RESUMED.
+            var navVisibleConversation by remember { mutableStateOf<Pair<String, String>?>(null) }
+            val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+            val visibleConversation = navVisibleConversation
+                ?.takeIf { lifecycleState.isAtLeast(Lifecycle.State.RESUMED) }
+            androidx.compose.runtime.LaunchedEffect(visibleConversation) {
+                viewModel.handleIntent(
+                    ChatIntent.ConversationVisibilityChanged(visibleConversation?.first, visibleConversation?.second)
+                )
+                val key = visibleConversation?.let { (agentId, sessionId) ->
+                    viewModel.conversationKeyFor(agentId, sessionId)
+                }
+                ConversationVisibility.update(key)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    // Annotates the in-app conversation for the system (conversations guide).
+                    setLocusContext(key?.locusId()?.toLocusId(), null)
+                }
+            }
+
             UniversalMessengerTheme(darkTheme = darkTheme, dynamicColor = appearance.dynamicColor) {
                 AwwalNavHost(
                     uiState = uiState,
@@ -284,7 +316,17 @@ class MainActivity : FragmentActivity() {
                     appearance = appearance,
                     dynamicColorSupported = supportsDynamicColor(Build.VERSION.SDK_INT),
                     onThemeModeChange = appearanceViewModel::setThemeMode,
-                    onDynamicColorChange = appearanceViewModel::setDynamicColor
+                    onDynamicColorChange = appearanceViewModel::setDynamicColor,
+                    pendingLaunch = pendingLaunch,
+                    onLaunchConsumed = launchState::consume,
+                    onVisibleConversationChanged = { agentId, sessionId ->
+                        navVisibleConversation = if (agentId != null && sessionId != null) {
+                            agentId to sessionId
+                        } else {
+                            null
+                        }
+                    },
+                    launchValidator = ::validateLaunch
                 )
             }
         }
@@ -302,9 +344,24 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** T4 0.2: a launch opens only an existing conversation of the active gateway. */
+    private suspend fun validateLaunch(key: ConversationKey): ConversationLaunchValidation =
+        withContext(Dispatchers.IO) {
+            val surfaces = (application as AwwalApplication).conversationSurfaces
+            val active = runCatching { surfaces.resolver.current() }.getOrNull()
+            when {
+                active?.configId != key.gatewayConfigId -> ConversationLaunchValidation.DIFFERENT_GATEWAY
+                surfaces.dao.getSession(key.gatewayConfigId, key.agentId, key.sessionId) == null ->
+                    ConversationLaunchValidation.UNAVAILABLE
+                else -> ConversationLaunchValidation.VALID
+            }
+        }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // singleTop: notification / shortcut / widget launches into a running task arrive here.
+        launchState.offer(ConversationLaunchIntents.parse(this, intent))
         ViewModelProvider(this, chatViewModelFactory)[ChatViewModel::class.java].let { viewModel ->
             handleConnectionIntent(intent, viewModel)
             if (::setupViewModel.isInitialized) handleCloudAuthIntent(intent, setupViewModel)
@@ -647,7 +704,8 @@ private class ChatViewModelFactory(
                 cooldownStore = GatewayCooldownStore(applicationContext),
                 connectionMessages = AndroidConnectionMessages(applicationContext),
                 connectivityObserver = (applicationContext as AwwalApplication).connectivityObserver,
-                agentPreferencesStore = AgentPreferencesStore(applicationContext)
+                agentPreferencesStore = AgentPreferencesStore(applicationContext),
+                surfaceEvents = (applicationContext as AwwalApplication).conversationSurfaces
             )
             createdViewModel = viewModel
             return viewModel as T

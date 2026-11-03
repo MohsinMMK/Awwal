@@ -72,3 +72,11 @@ data class ActionFramePayload(
     val payload: JsonObject? = null,
     val metadata: JsonObject? = null
 )
+
+/**
+ * The approval trigger shared by the in-app approval UI, the T4 approval notification and the
+ * gateway's `approval.requested` webhook (`kind == "approval_request"`, or a `PENDING` action).
+ */
+const val APPROVAL_REQUEST_KIND = "approval_request"
+
+fun ActionFramePayload.isApprovalRequest(): Boolean = kind == APPROVAL_REQUEST_KIND || status == "PENDING"

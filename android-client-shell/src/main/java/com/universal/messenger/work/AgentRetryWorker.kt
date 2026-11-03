@@ -13,11 +13,16 @@ import androidx.work.await
 import androidx.work.workDataOf
 import com.universal.messenger.AwwalApplication
 import com.universal.messenger.BuildConfig
+import com.universal.messenger.conversations.ActiveGatewayResolver
+import com.universal.messenger.conversations.ConversationKey
+import com.universal.messenger.conversations.ConversationSurfaces
+import com.universal.messenger.conversations.ConversationVisibility
 import com.universal.messenger.db.ChatMessageEntity
 import com.universal.messenger.db.AgentRunEntity
 import com.universal.messenger.db.ThoughtEntity
 import com.universal.messenger.model.FrameType
 import com.universal.messenger.model.ActionFramePayload
+import com.universal.messenger.model.isApprovalRequest
 import com.universal.messenger.model.TextFramePayload
 import com.universal.messenger.model.ThoughtFramePayload
 import com.universal.messenger.model.UiFramePayload
@@ -66,20 +71,11 @@ class AgentRetryWorker(
             ?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
             ?: return Result.failure()
 
+        // T4: shared with the notification receiver, widget and shortcut publisher.
+        val gatewayResolver = ActiveGatewayResolver(preferences.connectionConfig)
         suspend fun currentGatewayConfig(): Pair<String?, String?> {
-            val config = preferences.connectionConfig.first()
-            val baseUrl = config.baseUrlOverride ?: BuildConfig.AWWAL_GATEWAY_URL
-            val apiKey = when {
-                config.apiKeyOverride != null -> config.apiKeyOverride
-                config.baseUrlOverride == null -> BuildConfig.AWWAL_GATEWAY_API_KEY
-                else -> ""
-            }
-            val normalizedBaseUrl = GatewayUrlPolicy.normalizeBaseUrl(baseUrl)
-            val configId = normalizedBaseUrl?.let {
-                config.gatewayId?.let(GatewayConnectionIdentity::id)
-                    ?: GatewayConnectionIdentity.legacyId(it, apiKey)
-            }
-            return normalizedBaseUrl to configId
+            val active = gatewayResolver.current()
+            return active?.normalizedBaseUrl to active?.configId
         }
 
         suspend fun isExpectedGatewayCurrent(): Boolean {
@@ -95,6 +91,42 @@ class AgentRetryWorker(
         val message = dao.getMessageById(messageId, expectedConfigId) ?: return Result.success()
         val prompt = message.textContent?.trim().orEmpty()
         if (message.senderType != "USER" || prompt.isBlank()) return Result.failure()
+
+        // T4-F1/F3: conversation notifications and widget refresh after Room writes. Best effort:
+        // a surface failure never changes the delivery result.
+        val surfaces = AwwalApplication.conversationSurfacesOrNull(applicationContext)
+        val surfaceKey = ConversationKey.orNull(expectedConfigId, message.agentId, message.sessionId)
+        suspend fun reportSurface(event: suspend (ConversationSurfaces, ConversationKey) -> Unit) {
+            val key = surfaceKey ?: return
+            val coordinator = surfaces ?: return
+            try {
+                event(coordinator, key)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Surfaces are best effort.
+            }
+        }
+        suspend fun reportAgentReply(response: ChatMessageEntity?, completed: Boolean) {
+            val text = response?.textContent ?: return
+            if (!completed) return
+            reportSurface { coordinator, key ->
+                if (ConversationVisibility.isVisible(key)) {
+                    dao.markSessionRead(key.gatewayConfigId, key.agentId, key.sessionId, response.timestamp)
+                } else {
+                    val (agentName, title) = coordinator.labels(key)
+                    coordinator.onAgentReply(key, agentName, title, text, response.timestamp)
+                }
+            }
+        }
+        suspend fun reportApproval(approvalTitle: String, timestamp: Long) {
+            reportSurface { coordinator, key ->
+                if (!ConversationVisibility.isVisible(key)) {
+                    val (agentName, title) = coordinator.labels(key)
+                    coordinator.onApprovalRequested(key, agentName, title, approvalTitle, timestamp)
+                }
+            }
+        }
 
         suspend fun markGatewayChanged(claimedAt: Long? = null): Result {
             val updated = if (claimedAt == null) {
@@ -202,7 +234,7 @@ class AgentRetryWorker(
                                 timestamp = finalTimestamp
                             )
                         }
-                        dao.completeMessageWithResponse(
+                        val completed = dao.completeMessageWithResponse(
                             expectedConfigId,
                             messageId,
                             claimUpdatedAt,
@@ -213,6 +245,7 @@ class AgentRetryWorker(
                             finalTimestamp,
                             run.localRunId
                         )
+                        reportAgentReply(response, completed)
                     } else {
                         val phase = if (normalizedStatus == "failed") "FAILED" else "STOPPED"
                         dao.finishAgentRunWithoutResponse(
@@ -433,7 +466,7 @@ class AgentRetryWorker(
                             throw DeliverySupersededException()
                         }
                         val payload = json.decodeFromJsonElement<ActionFramePayload>(frame.payload)
-                        if (payload.kind == "approval_request" || payload.status == "PENDING") {
+                        if (payload.isApprovalRequest()) {
                             val timestamp = System.currentTimeMillis()
                             val pendingApproval = actionFrameToPendingApproval(
                                 actionPayload = payload,
@@ -475,6 +508,7 @@ class AgentRetryWorker(
                                     timestamp = timestamp
                                 )
                             )
+                            reportApproval(pendingApproval.title, timestamp)
                         }
                     }
                 }
@@ -512,7 +546,7 @@ class AgentRetryWorker(
                 )
             }
             if (!isExpectedGatewayCurrent()) return markGatewayChanged(claimUpdatedAt)
-            dao.completeMessageWithResponse(
+            val completed = dao.completeMessageWithResponse(
                 gatewayConfigId = expectedConfigId,
                 messageId = messageId,
                 deliveryClaimUpdatedAt = claimUpdatedAt,
@@ -523,6 +557,7 @@ class AgentRetryWorker(
                 timestamp = finalTimestamp,
                 localRunId = localRunId
             )
+            reportAgentReply(response, completed)
             Result.success()
         } catch (error: CancellationException) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
@@ -620,6 +655,7 @@ class AgentRetryWorker(
         } finally {
             if (workerStreamClient !== ordinaryClient) workerStreamClient.close()
             ordinaryClient.close()
+            surfaces?.refreshSurfaces()
         }
     }
 

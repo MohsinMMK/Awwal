@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ChatMessageEntity::class, ThoughtEntity::class, AgentEntity::class, AgentSessionEntity::class, AgentRunEntity::class],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class UniversalMessengerDatabase : RoomDatabase() {
@@ -255,6 +255,17 @@ abstract class UniversalMessengerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * T4-F1: per-conversation read marker for real unread counts. Existing conversations
+         * start read (`lastReadAt = lastActivityAt`) so upgrading never floods Home with badges.
+         */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE agent_sessions ADD COLUMN lastReadAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE agent_sessions SET lastReadAt = lastActivityAt")
+            }
+        }
+
         val ALL_MIGRATIONS = arrayOf(
             MIGRATION_2_3,
             MIGRATION_3_4,
@@ -263,7 +274,8 @@ abstract class UniversalMessengerDatabase : RoomDatabase() {
             MIGRATION_6_7,
             MIGRATION_7_8,
             MIGRATION_8_9,
-            MIGRATION_9_10
+            MIGRATION_9_10,
+            MIGRATION_10_11
         )
     }
 }

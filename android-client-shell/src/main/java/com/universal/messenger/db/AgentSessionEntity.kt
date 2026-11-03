@@ -24,5 +24,7 @@ data class AgentSessionEntity(
     val messageCount: Int = 0,
     val isRemote: Boolean = false,
     val canDelete: Boolean = true,
-    val remoteSyncedAt: Long? = null
+    val remoteSyncedAt: Long? = null,
+    /** T4-F1: agent messages newer than this count as unread (Room v11). */
+    val lastReadAt: Long = 0L
 )

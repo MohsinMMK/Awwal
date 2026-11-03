@@ -1,7 +1,14 @@
 package com.universal.messenger.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.res.stringResource
+import com.universal.messenger.R
+import com.universal.messenger.conversations.ConversationKey
+import com.universal.messenger.conversations.ConversationLaunchRequest
+import com.universal.messenger.conversations.ConversationLaunchValidation
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,7 +120,14 @@ internal fun AwwalNavHost(
     appearance: AppearanceSettings = AppearanceSettings(),
     dynamicColorSupported: Boolean = false,
     onThemeModeChange: (ThemeMode) -> Unit = {},
-    onDynamicColorChange: (Boolean) -> Unit = {}
+    onDynamicColorChange: (Boolean) -> Unit = {},
+    /** T4: a notification / shortcut / widget launch to route once (see [routeConversationLaunch]). */
+    pendingLaunch: ConversationLaunchRequest? = null,
+    onLaunchConsumed: () -> Unit = {},
+    /** T4: the applied Chat conversation on screen, or (null, null). */
+    onVisibleConversationChanged: (agentId: String?, sessionId: String?) -> Unit = { _, _ -> },
+    /** T4: checks a launch against the active gateway and Room before navigating. */
+    launchValidator: suspend (ConversationKey) -> ConversationLaunchValidation = { ConversationLaunchValidation.VALID }
 ) {
     fun navigate(section: AwwalAppSection) {
         when (section) {
@@ -144,6 +158,17 @@ internal fun AwwalNavHost(
 
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentSection = currentEntry?.destination.toAwwalSection()
+
+    // T4: which applied Chat entry is on screen. Keyed by back stack entry id so a replaced Chat's
+    // late dispose never clears its successor.
+    var visibleChat by remember { mutableStateOf<VisibleChat?>(null) }
+    LaunchedEffect(currentSection) {
+        if (currentSection != AwwalAppSection.Chat) visibleChat = null
+    }
+    val latestOnVisibleConversationChanged by rememberUpdatedState(onVisibleConversationChanged)
+    LaunchedEffect(visibleChat) {
+        latestOnVisibleConversationChanged(visibleChat?.agentId, visibleChat?.sessionId)
+    }
 
     AwwalNavigationSuite(
         currentSection = currentSection,
@@ -318,6 +343,16 @@ internal fun AwwalNavHost(
                         )
                     }
                 }
+                LaunchedEffect(destinationApplied, uiState.activeAgentId, uiState.activeSessionId) {
+                    if (destinationApplied) {
+                        visibleChat = VisibleChat(backStackEntry.id, uiState.activeAgentId, uiState.activeSessionId)
+                    }
+                }
+                DisposableEffect(backStackEntry.id) {
+                    onDispose {
+                        if (visibleChat?.entryId == backStackEntry.id) visibleChat = null
+                    }
+                }
                 AwwalAppShell(
                     uiState = uiState,
                     accountSetupState = accountSetupState,
@@ -353,12 +388,82 @@ internal fun AwwalNavHost(
 
     AwwalUpdateDetailsSheet(updateBindings)
 
+    val differentGatewayMessage = stringResource(R.string.launch_different_gateway)
+    val unavailableMessage = stringResource(R.string.launch_conversation_unavailable)
+    val latestOnLaunchConsumed by rememberUpdatedState(onLaunchConsumed)
+    val latestValidator by rememberUpdatedState(launchValidator)
+    LaunchedEffect(pendingLaunch, uiState.initialContentLoaded) {
+        val request = pendingLaunch ?: return@LaunchedEffect
+        // Wait for the first Room inbox emission so the gateway identity and agents are known.
+        if (!uiState.initialContentLoaded) return@LaunchedEffect
+        navController.routeConversationLaunch(
+            request = request,
+            uiState = uiState,
+            validate = latestValidator,
+            onIntent = onIntent,
+            differentGatewayMessage = differentGatewayMessage,
+            unavailableMessage = unavailableMessage
+        )
+        latestOnLaunchConsumed()
+    }
+
     LaunchedEffect(
         uiState.pendingShareText,
         uiState.pendingShareAttachment?.id
     ) {
         if (uiState.pendingShareText != null || uiState.pendingShareAttachment != null) {
             navController.navigateToChat(agentId = "hermes", sessionId = null)
+        }
+    }
+}
+
+/** T4: the applied Chat back stack entry currently shown. */
+private data class VisibleChat(val entryId: String, val agentId: String, val sessionId: String)
+
+/**
+ * T4 routing (spec 0.2): every launch goes through [navigateToChat], which replaces an open Chat
+ * entry, so a launch never nests Chat history. Cold start: Home is the start destination, so the
+ * stack is Home → Chat and Back returns Home (Navigation deep-link guide back-stack outcome).
+ */
+internal suspend fun NavHostController.routeConversationLaunch(
+    request: ConversationLaunchRequest,
+    uiState: ChatUiState,
+    validate: suspend (ConversationKey) -> ConversationLaunchValidation,
+    onIntent: (ChatIntent) -> Unit,
+    differentGatewayMessage: String,
+    unavailableMessage: String
+) {
+    fun returnHome() {
+        if (currentBackStackEntry?.destination?.hasRoute<HomeDestination>() != true) {
+            popBackStack(HomeDestination, inclusive = false)
+        }
+    }
+    when (request) {
+        is ConversationLaunchRequest.OpenConversation -> when (validate(request.key)) {
+            ConversationLaunchValidation.VALID -> navigateToChat(request.key.agentId, request.key.sessionId)
+            ConversationLaunchValidation.DIFFERENT_GATEWAY -> {
+                returnHome()
+                onIntent(ChatIntent.ShowInlineMessage(differentGatewayMessage))
+            }
+            ConversationLaunchValidation.UNAVAILABLE -> {
+                returnHome()
+                onIntent(ChatIntent.ShowInlineMessage(unavailableMessage))
+            }
+        }
+        is ConversationLaunchRequest.NewChat -> {
+            val agentIds = uiState.availableAgents.map { it.agentId }
+            val defaultAgentId = when {
+                uiState.activeAgentId in agentIds -> uiState.activeAgentId
+                "hermes" in agentIds -> "hermes"
+                else -> agentIds.firstOrNull()
+            }
+            if (defaultAgentId == null) {
+                returnHome()
+                onIntent(ChatIntent.ShowOnboarding)
+            } else {
+                navigateToChat(defaultAgentId, null)
+                onIntent(ChatIntent.StartNewSession(defaultAgentId))
+            }
         }
     }
 }

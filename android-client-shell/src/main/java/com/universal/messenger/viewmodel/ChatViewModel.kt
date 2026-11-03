@@ -63,7 +63,9 @@ class ChatViewModel(
     private val connectivityObserver: com.universal.messenger.network.ConnectivityObserver =
         com.universal.messenger.network.ConnectivityObserver.AlwaysOnline,
     /** T5-F3: phone-local aliases and default agent (single instance per process). */
-    private val agentPreferencesStore: com.universal.messenger.prefs.AgentPreferencesStore? = null
+    private val agentPreferencesStore: com.universal.messenger.prefs.AgentPreferencesStore? = null,
+    /** T4: conversation notifications, shortcuts and widget (same pattern as [deliveryNotifier]). */
+    private val surfaceEvents: com.universal.messenger.conversations.ConversationSurfaceEvents? = null
 ) : ViewModel() {
 
     override fun onCleared() {
@@ -161,7 +163,8 @@ class ChatViewModel(
             onSetSessionArchived = { setSessionArchived(it.agentId, it.sessionId, it.archived) },
             onOpenSessionPicker = { _uiState.update { it.copy(showSessionPicker = true) } },
             onDismissSessionPicker = { _uiState.update { it.copy(showSessionPicker = false) } },
-            onRefreshInbox = { refreshInbox() }
+            onRefreshInbox = { refreshInbox() },
+            onConversationVisibilityChanged = { onConversationVisibilityChanged(it.agentId, it.sessionId) }
         )
     }
 
@@ -1137,6 +1140,10 @@ class ChatViewModel(
                 } catch (error: Exception) {
                     Log.w("ChatViewModel", "Unable to await retry cancellation", error)
                 }
+                if (configurationChanged) {
+                    visibleConversation = null
+                    surfaceEvents?.onGatewayChanged(previousGatewayConfigId)
+                }
             }
             if (!activationAllowed()) throw CancellationException("Superseded gateway activation")
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
@@ -1659,16 +1666,20 @@ class ChatViewModel(
     ) {
         val now = System.currentTimeMillis()
         dao.insertAgent(connected.toAgentEntity(gatewayConfigId))
+        val defaultSession = defaultSessionId(connected.agentId)
+        // T4-F1: the upsert replaces the row; keep the read marker so unread counts survive.
+        val previousReadAt = dao.getSession(gatewayConfigId, connected.agentId, defaultSession)?.lastReadAt
         dao.upsertSession(
             AgentSessionEntity(
                 gatewayConfigId = gatewayConfigId,
                 agentId = connected.agentId,
-                sessionId = defaultSessionId(connected.agentId),
+                sessionId = defaultSession,
                 title = connected.name,
                 summary = connected.description,
                 status = "active",
                 createdAt = now,
-                lastActivityAt = now
+                lastActivityAt = now,
+                lastReadAt = previousReadAt ?: now
             )
         )
     }
@@ -1879,7 +1890,8 @@ class ChatViewModel(
                     summary = "",
                     status = "active",
                     createdAt = now,
-                    lastActivityAt = now
+                    lastActivityAt = now,
+                    lastReadAt = now
                 )
             )
             if (revision != gatewayConfigRevision || gatewayTransitionInProgress) {
@@ -1936,6 +1948,7 @@ class ChatViewModel(
                 return@launchConnectionScoped
             }
             dao.deleteSessionData(gatewayConfigId, agentId, sessionId)
+            surfaceKey(gatewayConfigId, agentId, sessionId)?.let { surfaceEvents?.onConversationDeleted(it) }
             if (revision != gatewayConfigRevision || gatewayTransitionInProgress) {
                 return@launchConnectionScoped
             }
@@ -1955,7 +1968,8 @@ class ChatViewModel(
                         summary = "",
                         status = "active",
                         createdAt = now,
-                        lastActivityAt = now
+                        lastActivityAt = now,
+                        lastReadAt = now
                     )
                 )
             }
@@ -2421,6 +2435,7 @@ class ChatViewModel(
                         chatDao.restartAgentRun(existingRun.localRunId, userMessageTimestamp)
                     }
                     touchSession(gatewayConfigId, currentAgentId, currentSessionId, prompt, userMessageTimestamp)
+                    reportUserMessageSent(gatewayConfigId, currentAgentId, currentSessionId)
                 } catch (error: CancellationException) {
                     if (clientRequestId != null) {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
@@ -2777,7 +2792,7 @@ class ChatViewModel(
                         }
                         FrameType.ACTION_FRAME -> {
                             val actionPayload = Json.decodeFromJsonElement<ActionFramePayload>(frame.payload)
-                            if (actionPayload.kind == "approval_request" || actionPayload.status == "PENDING") {
+                            if (actionPayload.isApprovalRequest()) {
                                 val approvalTimestamp = System.currentTimeMillis()
                                 val pendingApproval = actionFrameToPendingApproval(
                                     actionPayload = actionPayload,
@@ -2827,6 +2842,13 @@ class ChatViewModel(
                                         )
                                     )
                                 }
+                                reportApprovalRequested(
+                                    gatewayConfigId,
+                                    currentAgentId,
+                                    currentSessionId,
+                                    pendingApproval.title,
+                                    approvalTimestamp
+                                )
                                 _uiState.update { state ->
                                     state.copy(
                                         activeRunId = actionPayload.runId ?: state.activeRunId,
@@ -3131,6 +3153,9 @@ class ChatViewModel(
                             localRunId = localRunId
                         )
                         if (completed) retryWorkCanceller?.invoke(messageId)
+                        if (completed && response != null) {
+                            reportAgentReply(gatewayConfigId, currentAgentId, currentSessionId, finalStreamingText, finalMessageTimestamp)
+                        }
                     } else if (response != null) {
                         chatDao.insertMessage(response)
                         touchSession(
@@ -3140,6 +3165,7 @@ class ChatViewModel(
                             finalStreamingText,
                             finalMessageTimestamp
                         )
+                        reportAgentReply(gatewayConfigId, currentAgentId, currentSessionId, finalStreamingText, finalMessageTimestamp)
                     }
                     _uiState.update { state ->
                         if (
@@ -3344,7 +3370,7 @@ class ChatViewModel(
                         timestamp = timestamp
                     )
                 }
-                chatDao.completeMessageWithResponse(
+                val recoveredCompleted = chatDao.completeMessageWithResponse(
                     gatewayConfigId = gatewayConfigId,
                     messageId = persistedRun.messageId,
                     deliveryClaimUpdatedAt = requestMessage.deliveryUpdatedAt,
@@ -3356,6 +3382,9 @@ class ChatViewModel(
                     localRunId = persistedRun.localRunId
                 )
                 retryWorkCanceller?.invoke(persistedRun.messageId)
+                if (recoveredCompleted && response != null) {
+                    reportAgentReply(gatewayConfigId, persistedRun.agentId, persistedRun.sessionId, finalText, timestamp)
+                }
                 _uiState.update {
                     it.copy(
                         streamingText = "",
@@ -3503,6 +3532,9 @@ class ChatViewModel(
                             terminalPhase = terminalPhase!!
                         )
                         if (completed) retryWorkCanceller?.invoke(deliveryMessageId)
+                        if (completed && response != null && terminalPhase == "COMPLETED") {
+                            reportAgentReply(gatewayConfigId, agentId, sessionId, finalText, cancellationTimestamp)
+                        }
                     } else if (terminalPhase == "FAILED" && ledgerRunId != null) {
                         val completed = chatDao.finishAgentRunWithoutResponse(
                             localRunId = ledgerRunId,
@@ -4472,6 +4504,118 @@ class ChatViewModel(
         return false
     }
 
+    // region T4 conversation surfaces (notifications, shortcuts, widget)
+
+    /** agentId to sessionId currently on screen (set from `MainActivity`), or null. */
+    private var visibleConversation: Pair<String, String>? = null
+
+    /** The T4 key of a conversation on the installed gateway; null when the ids are invalid. */
+    fun conversationKeyFor(agentId: String, sessionId: String): com.universal.messenger.conversations.ConversationKey? =
+        com.universal.messenger.conversations.ConversationKey.orNull(installedGatewayConfigId, agentId, sessionId)
+
+    private fun surfaceKey(gatewayConfigId: String, agentId: String, sessionId: String) =
+        com.universal.messenger.conversations.ConversationKey.orNull(gatewayConfigId, agentId, sessionId)
+
+    private fun isConversationVisible(gatewayConfigId: String, agentId: String, sessionId: String): Boolean =
+        gatewayConfigId == installedGatewayConfigId && visibleConversation == (agentId to sessionId)
+
+    private fun surfaceAgentName(agentId: String): String {
+        val state = _uiState.value
+        return state.agentAliases[agentId]?.takeIf { it.isNotBlank() }
+            ?: state.availableAgents.firstOrNull { it.agentId == agentId }?.name?.takeIf { it.isNotBlank() }
+            ?: state.inboxSummaries.firstOrNull { it.agentId == agentId }?.agentName?.takeIf { it.isNotBlank() }
+            ?: agentId
+    }
+
+    private fun surfaceConversationTitle(agentId: String, sessionId: String): String {
+        val state = _uiState.value
+        return state.inboxSummaries.firstOrNull { it.agentId == agentId && it.sessionId == sessionId }
+            ?.sessionTitle?.takeIf { it.isNotBlank() }
+            ?: state.availableSessions.firstOrNull { it.agentId == agentId && it.sessionId == sessionId }
+                ?.title?.takeIf { it.isNotBlank() }
+            ?: surfaceAgentName(agentId)
+    }
+
+    private fun onConversationVisibilityChanged(agentId: String?, sessionId: String?) {
+        val next = if (!agentId.isNullOrBlank() && !sessionId.isNullOrBlank()) agentId to sessionId else null
+        val previous = visibleConversation
+        if (previous == next) return
+        visibleConversation = next
+        val gatewayConfigId = installedGatewayConfigId
+        val now = System.currentTimeMillis()
+        // Replies that arrived while the conversation was on screen have been seen.
+        previous?.let { (previousAgent, previousSession) ->
+            markConversationRead(gatewayConfigId, previousAgent, previousSession, now)
+        }
+        next?.let { (nextAgent, nextSession) ->
+            markConversationRead(gatewayConfigId, nextAgent, nextSession, now)
+            surfaceKey(gatewayConfigId, nextAgent, nextSession)?.let { surfaceEvents?.onConversationOpened(it) }
+        }
+    }
+
+    private fun markConversationRead(gatewayConfigId: String, agentId: String, sessionId: String, readAt: Long) {
+        viewModelScope.launch {
+            if (chatDao !== NoOpChatDao) {
+                try {
+                    chatDao.markSessionRead(gatewayConfigId, agentId, sessionId, readAt)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("ChatViewModel", "Unable to mark the conversation read", error)
+                }
+            }
+            surfaceKey(gatewayConfigId, agentId, sessionId)?.let { surfaceEvents?.onConversationRead(it) }
+        }
+    }
+
+    /** A persisted agent reply: mark it read when on screen, otherwise notify (T4-F1). */
+    private suspend fun reportAgentReply(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        text: String,
+        timestamp: Long
+    ) {
+        if (text.isBlank()) return
+        if (isConversationVisible(gatewayConfigId, agentId, sessionId)) {
+            if (chatDao !== NoOpChatDao) chatDao.markSessionRead(gatewayConfigId, agentId, sessionId, timestamp)
+            return
+        }
+        val key = surfaceKey(gatewayConfigId, agentId, sessionId) ?: return
+        surfaceEvents?.onAgentReply(
+            key,
+            surfaceAgentName(agentId),
+            surfaceConversationTitle(agentId, sessionId),
+            text,
+            timestamp
+        )
+    }
+
+    private fun reportApprovalRequested(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        approvalTitle: String,
+        timestamp: Long
+    ) {
+        if (isConversationVisible(gatewayConfigId, agentId, sessionId)) return
+        val key = surfaceKey(gatewayConfigId, agentId, sessionId) ?: return
+        surfaceEvents?.onApprovalRequested(
+            key,
+            surfaceAgentName(agentId),
+            surfaceConversationTitle(agentId, sessionId),
+            approvalTitle,
+            timestamp
+        )
+    }
+
+    private fun reportUserMessageSent(gatewayConfigId: String, agentId: String, sessionId: String) {
+        val key = surfaceKey(gatewayConfigId, agentId, sessionId) ?: return
+        surfaceEvents?.onUserMessageSent(key, surfaceAgentName(agentId), surfaceConversationTitle(agentId, sessionId))
+    }
+
+    // endregion
+
     private suspend fun touchSession(
         gatewayConfigId: String,
         agentId: String,
@@ -4514,7 +4658,9 @@ class ChatViewModel(
             messageCount = remote.messageCount,
             isRemote = remote.isRemote,
             canDelete = remote.canDelete,
-            remoteSyncedAt = existing?.remoteSyncedAt
+            remoteSyncedAt = existing?.remoteSyncedAt,
+            // T4-F1: a newly synced session starts read; an existing one keeps its marker.
+            lastReadAt = existing?.lastReadAt ?: now
         )
         chatDao.upsertSession(entity)
         return entity
@@ -4635,7 +4781,8 @@ class ChatViewModel(
                 summary = agent.description,
                 status = "active",
                 createdAt = now,
-                lastActivityAt = now
+                lastActivityAt = now,
+                lastReadAt = now
             )
         )
         return true

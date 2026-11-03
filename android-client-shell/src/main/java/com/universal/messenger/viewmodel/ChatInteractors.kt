@@ -59,7 +59,8 @@ internal class ChatSessionInteractor(
     private val onSetSessionArchived: (ChatIntent.SetSessionArchived) -> Unit,
     private val onOpenSessionPicker: () -> Unit,
     private val onDismissSessionPicker: () -> Unit,
-    private val onRefreshInbox: () -> Unit
+    private val onRefreshInbox: () -> Unit,
+    private val onConversationVisibilityChanged: (ChatIntent.ConversationVisibilityChanged) -> Unit = {}
 ) {
     fun handle(intent: ChatIntent.Session) {
         when (intent) {
@@ -74,6 +75,7 @@ internal class ChatSessionInteractor(
             ChatIntent.OpenSessionPicker -> onOpenSessionPicker()
             ChatIntent.DismissSessionPicker -> onDismissSessionPicker()
             ChatIntent.RefreshInbox -> onRefreshInbox()
+            is ChatIntent.ConversationVisibilityChanged -> onConversationVisibilityChanged(intent)
         }
     }
 }

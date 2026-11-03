@@ -376,7 +376,7 @@ class UniversalMessengerDatabaseMigrationTest {
 
         helper.runMigrationsAndValidate(
             TEST_DB_2_TO_10,
-            10,
+            11,
             true,
             *UniversalMessengerDatabase.ALL_MIGRATIONS
         ).apply {
@@ -397,7 +397,39 @@ class UniversalMessengerDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration10To11InitialisesLastReadAt() {
+        helper.createDatabase(TEST_DB_10_TO_11, 10).apply {
+            execSQL(
+                """
+                INSERT INTO agent_sessions (
+                    gatewayConfigId, agentId, sessionId, title, summary, status,
+                    createdAt, lastActivityAt, pinned, archived, source, parentSessionId,
+                    messageCount, isRemote, canDelete, remoteSyncedAt
+                ) VALUES ('$LEGACY_GATEWAY_CONFIG_ID', 'hermes', 'local', 'Local', '', 'active',
+                    900, 950, 0, 0, 'awwal_local', NULL, 0, 0, 1, NULL)
+                """.trimIndent()
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(
+            TEST_DB_10_TO_11,
+            11,
+            true,
+            UniversalMessengerDatabase.MIGRATION_10_11
+        ).apply {
+            query("SELECT lastActivityAt, lastReadAt FROM agent_sessions").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(950L, cursor.getLong(0))
+                assertEquals(950L, cursor.getLong(1))
+            }
+            close()
+        }
+    }
+
     companion object {
+        private const val TEST_DB_10_TO_11 = "migration-test-10-11.db"
         private const val TEST_DB_2_TO_3 = "migration-test-2-3.db"
         private const val TEST_DB_3_TO_4 = "migration-test-3-4.db"
         private const val TEST_DB_4_TO_5 = "migration-test-4-5.db"

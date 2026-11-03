@@ -190,14 +190,16 @@ fun SettingsScreen(
                 }
 
                 item {
+                    val notificationsOnState = stringResource(R.string.settings_notifications_state_on)
+                    val notificationsOffState = stringResource(R.string.settings_notifications_state_off)
                     SettingsSection(title = stringResource(R.string.settings_chat_section)) {
                         SettingsRow(
                             icon = AwwalIcons.Notifications,
-                            title = stringResource(R.string.settings_delivery_notifications_title),
+                            title = stringResource(R.string.settings_notifications_title),
                             supporting = if (deliveryNotificationsEnabled) {
-                                stringResource(R.string.settings_delivery_notifications_enabled)
+                                stringResource(R.string.settings_notifications_enabled)
                             } else {
-                                stringResource(R.string.settings_delivery_notifications_disabled)
+                                stringResource(R.string.settings_notifications_disabled)
                             },
                             onClick = onRequestDeliveryNotifications,
                             trailing = {
@@ -219,9 +221,9 @@ fun SettingsScreen(
                                     },
                                     modifier = Modifier.semantics {
                                         stateDescription = if (deliveryNotificationsEnabled) {
-                                            "Delivery notifications enabled"
+                                            notificationsOnState
                                         } else {
-                                            "Delivery notifications permission required"
+                                            notificationsOffState
                                         }
                                     }
                                 )

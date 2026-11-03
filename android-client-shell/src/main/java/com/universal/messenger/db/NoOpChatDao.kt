@@ -24,6 +24,13 @@ object NoOpChatDao : ChatDao {
     override suspend fun getSession(gatewayConfigId: String, agentId: String, sessionId: String): AgentSessionEntity? = null
     override fun getInboxSummaries(gatewayConfigId: String): Flow<List<AgentInboxSummary>> = emptyInbox
 
+    override suspend fun markSessionRead(gatewayConfigId: String, agentId: String, sessionId: String, readAt: Long): Int = 0
+    override suspend fun getRecentTextMessages(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        limit: Int
+    ): List<ChatMessageEntity> = emptyList()
     override suspend fun insertAgent(agent: AgentEntity) {}
     override suspend fun insertMessage(message: ChatMessageEntity): Long = 0L
     override suspend fun insertRemoteMessages(messages: List<ChatMessageEntity>): List<Long> = emptyList()

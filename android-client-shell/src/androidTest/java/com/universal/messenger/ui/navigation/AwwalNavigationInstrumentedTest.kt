@@ -163,7 +163,7 @@ class AwwalNavigationInstrumentedTest {
 
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
         composeRule.onNodeWithText("Awwal gateway").assertIsDisplayed()
-        composeRule.onNodeWithText("Delivery notifications").assertIsDisplayed()
+        composeRule.onNodeWithText("Notifications").assertIsDisplayed()
         composeRule.onNodeWithText("Advanced").assertIsDisplayed()
         composeRule.onNodeWithText("Production readiness").assertIsNotDisplayed()
         composeRule.onNodeWithText("Gateway server").assertIsNotDisplayed()

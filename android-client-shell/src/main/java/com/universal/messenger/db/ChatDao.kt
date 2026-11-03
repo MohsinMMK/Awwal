@@ -68,7 +68,15 @@ interface ChatDao {
                 ORDER BY latest.timestamp DESC, latest.id DESC
                 LIMIT 1
             ), 0)) AS lastActivityAt,
-            0 AS unreadCount,
+            (
+                SELECT COUNT(*)
+                FROM chat_messages m
+                WHERE m.gatewayConfigId = s.gatewayConfigId
+                  AND m.agentId = s.agentId
+                  AND m.sessionId = s.sessionId
+                  AND m.senderType = 'AGENT'
+                  AND m.timestamp > s.lastReadAt
+            ) AS unreadCount,
             s.pinned AS pinned,
             s.archived AS archived,
             s.source AS source,
@@ -83,6 +91,33 @@ interface ChatDao {
         """
     )
     fun getInboxSummaries(gatewayConfigId: String): Flow<List<AgentInboxSummary>>
+
+    /** T4-F1: monotonic read marker; returns the number of updated sessions (0 or 1). */
+    @Query(
+        "UPDATE agent_sessions SET lastReadAt = MAX(lastReadAt, :readAt) " +
+            "WHERE gatewayConfigId = :gatewayConfigId AND agentId = :agentId AND sessionId = :sessionId"
+    )
+    suspend fun markSessionRead(gatewayConfigId: String, agentId: String, sessionId: String, readAt: Long): Int
+
+    /** T4-F1: newest user/agent text rows of one conversation (notification content). */
+    @Query(
+        """
+        SELECT * FROM chat_messages
+        WHERE gatewayConfigId = :gatewayConfigId
+          AND agentId = :agentId
+          AND sessionId = :sessionId
+          AND senderType IN ('USER', 'AGENT')
+          AND textContent IS NOT NULL
+        ORDER BY timestamp DESC, id DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getRecentTextMessages(
+        gatewayConfigId: String,
+        agentId: String,
+        sessionId: String,
+        limit: Int
+    ): List<ChatMessageEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAgent(agent: AgentEntity)

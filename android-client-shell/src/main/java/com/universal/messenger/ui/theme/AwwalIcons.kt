@@ -171,4 +171,8 @@ object AwwalIcons {
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_extension)
     val Speed: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_speed)
+    val Reply: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_reply)
+    val MarkChatRead: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_mark_chat_read)
 }

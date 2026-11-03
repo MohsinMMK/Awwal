@@ -13,10 +13,16 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.universal.messenger.MainActivity
+import com.universal.messenger.R
+import com.universal.messenger.conversations.ConversationKey
 
 object AwwalNotificationChannels {
     const val MESSAGE_DELIVERY = "awwal_message_delivery"
+    /** Legacy channel that was created but never posted to; deleted once by [AwwalNotificationCenter.ensureChannels]. */
     const val AGENT_ACTIVITY = "awwal_agent_activity"
+    /** T4-F1 conversation notifications (text messages use HIGH importance). */
+    const val AGENT_REPLIES = "awwal_agent_replies"
+    const val AGENT_APPROVALS = "awwal_agent_approvals"
     const val APP_UPDATES = "awwal_app_updates"
 }
 
@@ -32,12 +38,19 @@ class AwwalNotificationCenter(private val context: Context) {
         ).apply {
             description = "Failed sends and offline retry updates."
         }
-        val activity = NotificationChannel(
-            AwwalNotificationChannels.AGENT_ACTIVITY,
-            "Agent activity",
-            NotificationManager.IMPORTANCE_LOW
+        val replies = NotificationChannel(
+            AwwalNotificationChannels.AGENT_REPLIES,
+            context.getString(R.string.channel_agent_replies_name),
+            NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Background agent responses when chat is not open."
+            description = context.getString(R.string.channel_agent_replies_description)
+        }
+        val approvals = NotificationChannel(
+            AwwalNotificationChannels.AGENT_APPROVALS,
+            context.getString(R.string.channel_agent_approvals_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = context.getString(R.string.channel_agent_approvals_description)
         }
         val updates = NotificationChannel(
             AwwalNotificationChannels.APP_UPDATES,
@@ -46,7 +59,38 @@ class AwwalNotificationCenter(private val context: Context) {
         ).apply {
             description = "Android confirmation needed to finish an Awwal update."
         }
-        notificationManager.createNotificationChannels(listOf(delivery, activity, updates))
+        notificationManager.createNotificationChannels(listOf(delivery, replies, approvals, updates))
+        // T4-F1: the legacy channel never carried a notification; delete it once (a deleted
+        // channel shows as a deleted count in system settings, so only when it still exists).
+        if (notificationManager.getNotificationChannel(AwwalNotificationChannels.AGENT_ACTIVITY) != null) {
+            notificationManager.deleteNotificationChannel(AwwalNotificationChannels.AGENT_ACTIVITY)
+        }
+    }
+
+    /**
+     * T4-F1: posts or replaces (same tag/id) one conversation's notification. Returns false when
+     * notifications are not allowed; the permission is re-checked and a late revoke is caught.
+     */
+    fun postConversation(content: ConversationNotificationContent): Boolean {
+        if (!canPostNotifications()) return false
+        val notification = ConversationNotificationBuilder.build(context, content)
+        return try {
+            manager.notify(content.key.notificationTag, ConversationNotificationBuilder.NOTIFICATION_ID, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun cancelConversation(key: ConversationKey) {
+        manager.cancel(key.notificationTag, ConversationNotificationBuilder.NOTIFICATION_ID)
+    }
+
+    /** Cancels every conversation notification (gateway change). */
+    fun cancelAllConversations() {
+        val active = runCatching { manager.activeNotifications }.getOrDefault(emptyList())
+        active.filter { it.id == ConversationNotificationBuilder.NOTIFICATION_ID && it.tag != null }
+            .forEach { manager.cancel(it.tag, it.id) }
     }
 
     fun canPostNotifications(): Boolean {

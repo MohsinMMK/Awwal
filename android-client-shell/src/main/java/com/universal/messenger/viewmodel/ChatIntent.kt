@@ -57,6 +57,11 @@ sealed interface ChatIntent {
     data object DismissSessionPicker : Session
     /** T5-F2: pull to refresh / Refresh button on Home (agents, then Hermes stored sessions). */
     data object RefreshInbox : Session
+    /**
+     * T4-F1: the conversation on screen (null = none, e.g. app paused or not in Chat). Marks it
+     * read and suppresses its notifications.
+     */
+    data class ConversationVisibilityChanged(val agentId: String?, val sessionId: String?) : Session
 
     data class SwitchAgent(val agentId: String) : Agent
     data class RegisterAgent(val name: String, val endpoint: String, val description: String) : Agent
