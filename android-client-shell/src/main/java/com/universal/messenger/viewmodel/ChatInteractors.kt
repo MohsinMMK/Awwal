@@ -58,7 +58,8 @@ internal class ChatSessionInteractor(
     private val onSetSessionPinned: (ChatIntent.SetSessionPinned) -> Unit,
     private val onSetSessionArchived: (ChatIntent.SetSessionArchived) -> Unit,
     private val onOpenSessionPicker: () -> Unit,
-    private val onDismissSessionPicker: () -> Unit
+    private val onDismissSessionPicker: () -> Unit,
+    private val onRefreshInbox: () -> Unit
 ) {
     fun handle(intent: ChatIntent.Session) {
         when (intent) {
@@ -72,6 +73,7 @@ internal class ChatSessionInteractor(
             is ChatIntent.SetSessionArchived -> onSetSessionArchived(intent)
             ChatIntent.OpenSessionPicker -> onOpenSessionPicker()
             ChatIntent.DismissSessionPicker -> onDismissSessionPicker()
+            ChatIntent.RefreshInbox -> onRefreshInbox()
         }
     }
 }
@@ -82,7 +84,8 @@ internal class ChatAgentInteractor(
     private val onRefreshAgentHealth: (ChatIntent.RefreshAgentHealth) -> Unit,
     private val onRemoveAgent: (ChatIntent.RemoveAgent) -> Unit,
     private val onOpenAgents: () -> Unit,
-    private val onConnectHermesOneTap: () -> Unit
+    private val onConnectHermesOneTap: () -> Unit,
+    private val onRefreshAgents: () -> Unit
 ) {
     fun handle(intent: ChatIntent.Agent) {
         when (intent) {
@@ -92,6 +95,7 @@ internal class ChatAgentInteractor(
             is ChatIntent.RemoveAgent -> onRemoveAgent(intent)
             ChatIntent.OpenAgents -> onOpenAgents()
             ChatIntent.ConnectHermesOneTap -> onConnectHermesOneTap()
+            ChatIntent.RefreshAgents -> onRefreshAgents()
         }
     }
 }

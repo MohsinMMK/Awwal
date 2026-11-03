@@ -359,7 +359,11 @@ private fun HomeAdaptiveScaffold(
             includeStatusBarsPadding = true,
             updateBindings = updateBindings,
             modifier = Modifier.fillMaxSize(),
-            connectionBanner = { HomeConnectionBanner(uiState, onIntent) }
+            connectionBanner = { HomeConnectionBanner(uiState, onIntent) },
+            isRefreshing = uiState.inboxRefresh.refreshing,
+            refreshErrorSerial = uiState.inboxRefresh.errorSerial,
+            refreshError = uiState.inboxRefresh.error,
+            onRefresh = { onIntent(ChatIntent.RefreshInbox) }
         )
         return
     }
@@ -390,7 +394,11 @@ private fun HomeAdaptiveScaffold(
                     includeStatusBarsPadding = true,
                     updateBindings = updateBindings,
                     modifier = Modifier.fillMaxSize(),
-                    connectionBanner = { HomeConnectionBanner(uiState, onIntent) }
+                    connectionBanner = { HomeConnectionBanner(uiState, onIntent) },
+                    isRefreshing = uiState.inboxRefresh.refreshing,
+                    refreshErrorSerial = uiState.inboxRefresh.errorSerial,
+                    refreshError = uiState.inboxRefresh.error,
+                    onRefresh = { onIntent(ChatIntent.RefreshInbox) }
                 )
             }
         },

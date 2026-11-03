@@ -55,6 +55,8 @@ sealed interface ChatIntent {
     data class SetSessionArchived(val agentId: String, val sessionId: String, val archived: Boolean) : Session
     data object OpenSessionPicker : Session
     data object DismissSessionPicker : Session
+    /** T5-F2: pull to refresh / Refresh button on Home (agents, then Hermes stored sessions). */
+    data object RefreshInbox : Session
 
     data class SwitchAgent(val agentId: String) : Agent
     data class RegisterAgent(val name: String, val endpoint: String, val description: String) : Agent
@@ -62,6 +64,8 @@ sealed interface ChatIntent {
     data class RemoveAgent(val agentId: String) : Agent
     data object OpenAgents : Agent
     data object ConnectHermesOneTap : Agent
+    /** T5-F2: pull to refresh / Refresh button on Agents. */
+    data object RefreshAgents : Agent
 
     data class UpdateGatewayBaseUrl(val baseUrl: String) : Gateway
     data class UpdateGatewayApiKey(val apiKey: String) : Gateway

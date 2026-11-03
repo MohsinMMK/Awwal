@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -28,7 +31,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -37,6 +43,10 @@ import com.universal.messenger.R
 import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.theme.AwwalExpressiveLoadingIndicator
+import com.universal.messenger.ui.theme.AwwalFormError
+import com.universal.messenger.ui.theme.AwwalIcons
+import com.universal.messenger.ui.theme.AwwalPullToRefreshBox
+import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.AwwalStatusBadge
 import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.ui.theme.AwwalGroupCard
@@ -60,47 +70,92 @@ internal fun AgentsScreen(
     includeStatusBarsPadding: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val refresh = uiState.agentsRefresh
+    val onRefresh = { onIntent(ChatIntent.RefreshAgents) }
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
+        AwwalPullToRefreshBox(
+            isRefreshing = refresh.refreshing,
+            onRefresh = onRefresh,
+            // Status bar inset on the box so the pull indicator starts below the status bar.
             modifier = Modifier
                 .fillMaxSize()
-                .awwalTabScreen(includeStatusBarsPadding, bottomPadding),
-            contentPadding = AwwalTabListPadding,
-            verticalArrangement = Arrangement.spacedBy(AwwalTabLayout.sectionSpacing)
+                .then(if (includeStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
+                .testTag("agents-pull-refresh")
         ) {
-            item {
-                AwwalPageHeader(
-                    title = stringResource(R.string.agents_title),
-                    subtitle = stringResource(R.string.agents_subtitle)
-                )
-            }
-
-            if (uiState.availableAgents.isEmpty()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .awwalTabScreen(includeStatusBarsPadding = false, bottomPadding = bottomPadding),
+                contentPadding = AwwalTabListPadding,
+                verticalArrangement = Arrangement.spacedBy(AwwalTabLayout.sectionSpacing)
+            ) {
                 item {
-                    AgentsEmptyState(
-                        gatewayStatus = uiState.gatewayConnectionStatus,
-                        modifier = Modifier.heightIn(min = 360.dp)
+                    AwwalPageHeader(
+                        title = stringResource(R.string.agents_title),
+                        subtitle = stringResource(R.string.agents_subtitle),
+                        actions = {
+                            // T5-F2: visible single-pointer alternative to pull to refresh (WCAG 2.5.7).
+                            val refreshLabel = stringResource(R.string.agents_refresh)
+                            AwwalTooltip(label = refreshLabel) {
+                                IconButton(onClick = onRefresh, enabled = !refresh.refreshing) {
+                                    Icon(AwwalIcons.Refresh, contentDescription = refreshLabel)
+                                }
+                            }
+                        }
                     )
                 }
-            } else {
-                item { AwwalSectionLabel(text = "Connected agents") }
-                items(uiState.availableAgents, key = { it.agentId }) { agent ->
-                    AgentHealthCard(
-                        agent = agent,
-                        isActive = agent.agentId == uiState.activeAgentId,
-                        commandLabels = if (agent.agentId == uiState.activeAgentId) {
-                            uiState.activeAgentCommands.map { it.label }
-                        } else {
-                            emptyList()
-                        },
-                        isLoading = uiState.isLoading,
-                        onOpenChat = { onOpenChat(agent.agentId) },
-                        onRefresh = { onIntent(ChatIntent.RefreshAgentHealth(agent.agentId)) },
-                        onRemove = { onIntent(ChatIntent.RemoveAgent(agent.agentId)) }
-                    )
+
+                refresh.error?.let { message ->
+                    item(key = "agents-refresh-error") {
+                        AgentsRefreshError(message = message, onRetry = onRefresh)
+                    }
+                }
+
+                if (uiState.availableAgents.isEmpty()) {
+                    item {
+                        AgentsEmptyState(
+                            gatewayStatus = uiState.gatewayConnectionStatus,
+                            modifier = Modifier.heightIn(min = 360.dp)
+                        )
+                    }
+                } else {
+                    item { AwwalSectionLabel(text = "Connected agents") }
+                    items(uiState.availableAgents, key = { it.agentId }) { agent ->
+                        AgentHealthCard(
+                            agent = agent,
+                            isActive = agent.agentId == uiState.activeAgentId,
+                            commandLabels = if (agent.agentId == uiState.activeAgentId) {
+                                uiState.activeAgentCommands.map { it.label }
+                            } else {
+                                emptyList()
+                            },
+                            isLoading = refresh.refreshing,
+                            onOpenChat = { onOpenChat(agent.agentId) },
+                            onRefresh = { onIntent(ChatIntent.RefreshAgentHealth(agent.agentId)) },
+                            onRemove = { onIntent(ChatIntent.RemoveAgent(agent.agentId)) }
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/** T5-F2: inline refresh failure; cached agents stay visible below it. */
+@Composable
+private fun AgentsRefreshError(message: String, onRetry: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { error(message) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.sm)
+    ) {
+        AwwalFormError(
+            message = message,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.common_retry)) }
     }
 }
 

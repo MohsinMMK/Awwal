@@ -110,6 +110,8 @@ class ChatViewModel(
     private var draftPersistenceJob: kotlinx.coroutines.Job? = null
     private var commandCompletionJob: kotlinx.coroutines.Job? = null
     private var nativeSessionPreparationJob: kotlinx.coroutines.Job? = null
+    private var inboxRefreshJob: kotlinx.coroutines.Job? = null
+    private var agentsRefreshJob: kotlinx.coroutines.Job? = null
 
     private val streamInteractor by lazy {
         ChatStreamInteractor(
@@ -147,7 +149,8 @@ class ChatViewModel(
             onSetSessionPinned = { setSessionPinned(it.agentId, it.sessionId, it.pinned) },
             onSetSessionArchived = { setSessionArchived(it.agentId, it.sessionId, it.archived) },
             onOpenSessionPicker = { _uiState.update { it.copy(showSessionPicker = true) } },
-            onDismissSessionPicker = { _uiState.update { it.copy(showSessionPicker = false) } }
+            onDismissSessionPicker = { _uiState.update { it.copy(showSessionPicker = false) } },
+            onRefreshInbox = { refreshInbox() }
         )
     }
 
@@ -158,7 +161,8 @@ class ChatViewModel(
             onRefreshAgentHealth = { refreshAgentHealth(it.agentId) },
             onRemoveAgent = { removeAgent(it.agentId) },
             onOpenAgents = { _uiState.update { it.copy() } },
-            onConnectHermesOneTap = { connectHermesOneTap() }
+            onConnectHermesOneTap = { connectHermesOneTap() },
+            onRefreshAgents = { refreshAgents() }
         )
     }
 
@@ -623,59 +627,154 @@ class ChatViewModel(
         if (chatDao === NoOpChatDao) return
         val gatewayConfigId = installedGatewayConfigId
         launchConnectionScoped {
-            val sessions = runCatching { streamProcessor.listHermesSessions() }
-                .getOrElse { return@launchConnectionScoped }
-            if (revision != gatewayConfigRevision) return@launchConnectionScoped
-            sessions.forEach { session -> upsertHermesSession(gatewayConfigId, session) }
-            val active = _uiState.value
-            val activeRemote = sessions.firstOrNull {
-                it.agentId == active.activeAgentId && it.sessionId == active.activeSessionId
+            runCatching { syncHermesSessionsNow(revision, gatewayConfigId) }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    /** Lists Hermes stored sessions and upserts them; throws on failure (T5-F2 refresh reports it). */
+    private suspend fun syncHermesSessionsNow(revision: Long, gatewayConfigId: String) {
+        if (chatDao === NoOpChatDao) return
+        val sessions = streamProcessor.listHermesSessions()
+        if (revision != gatewayConfigRevision) return
+        sessions.forEach { session -> upsertHermesSession(gatewayConfigId, session) }
+        val active = _uiState.value
+        val activeRemote = sessions.firstOrNull {
+            it.agentId == active.activeAgentId && it.sessionId == active.activeSessionId
+        }
+        if (activeRemote != null) {
+            runCatching { syncHermesSessionHistory(gatewayConfigId, activeRemote) }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    /**
+     * Re-fetches `GET /api/agents` (health, capabilities, `validatedAt`), persists the agents and
+     * publishes them. Throws on failure. Every write is guarded by [revision].
+     */
+    private suspend fun refreshAgentsNow(revision: Long, gatewayConfigId: String): List<AgentEntity> {
+        val agents = streamProcessor.listConnectedAgents()
+        if (revision != gatewayConfigRevision) return emptyList()
+        val entities = agents.map { it.toAgentEntity(gatewayConfigId) }
+        runtimeAgentIds = entities.mapTo(mutableSetOf()) { it.agentId }
+        entities.forEach {
+            if (revision != gatewayConfigRevision) return emptyList()
+            chatDao.insertAgent(it)
+        }
+        if (revision != gatewayConfigRevision) return emptyList()
+        _uiState.update { state ->
+            if (revision != gatewayConfigRevision) return@update state
+            val nextAgents = entities.sortedBy { it.agentId }
+            state.copy(
+                availableAgents = nextAgents,
+                activeAgentRuntimeCapabilities = nextAgents.runtimeCapabilitiesFor(state.activeAgentId)
+            )
+        }
+        return entities
+    }
+
+    /** T5-F2: user-facing copy for a failed refresh. Never includes the URL or the response body. */
+    private suspend fun refreshFailureMessage(error: Throwable): String {
+        when (val failure = GatewayHttpFailure.from(error)) {
+            is GatewayHttpFailure.RateLimited ->
+                return connectionMessages.backgroundRateLimited(failure.retryAfterMillis)
+            is GatewayHttpFailure.Unavailable -> failure.retryAfterMillis?.let {
+                return connectionMessages.sendUnavailable(it)
             }
-            if (activeRemote != null) {
-                runCatching { syncHermesSessionHistory(gatewayConfigId, activeRemote) }
+            else -> Unit
+        }
+        val status = GatewayHttpFailure.responseOf(error)?.status?.value
+        return when {
+            status == 401 || status == 403 -> connectionMessages.refreshNeedsReconnect()
+            status != null && status in 400..499 -> connectionMessages.refreshRejected(status)
+            status != null && status >= 500 -> connectionMessages.refreshServerUnavailable(status)
+            else -> connectionMessages.refreshNoConnection()
+        }
+    }
+
+    /**
+     * Runs a single-flight refresh that reports through a [RefreshUiState] slot of [ChatUiState].
+     * [currentJob]/[setJob] hold the in-flight job; a second call while it runs is ignored.
+     */
+    private fun runRefresh(
+        currentJob: kotlinx.coroutines.Job?,
+        setJob: (kotlinx.coroutines.Job) -> Unit,
+        read: (ChatUiState) -> RefreshUiState,
+        write: (ChatUiState, RefreshUiState) -> ChatUiState,
+        work: suspend (revision: Long, gatewayConfigId: String) -> Unit
+    ) {
+        if (currentJob?.isActive == true || read(_uiState.value).refreshing) return
+        val revision = gatewayConfigRevision
+        val gatewayConfigId = installedGatewayConfigId
+        val job = launchConnectionScoped {
+            if (revision != gatewayConfigRevision) return@launchConnectionScoped
+            _uiState.update { write(it, read(it).copy(refreshing = true, error = null)) }
+            try {
+                work(revision, gatewayConfigId)
+                _uiState.update {
+                    if (revision != gatewayConfigRevision) return@update it
+                    write(it, read(it).copy(refreshing = false, lastSucceededAt = System.currentTimeMillis()))
+                }
+            } catch (error: CancellationException) {
+                _uiState.update { write(it, read(it).copy(refreshing = false)) }
+                throw error
+            } catch (error: Exception) {
+                val message = refreshFailureMessage(error)
+                _uiState.update {
+                    if (revision != gatewayConfigRevision) return@update it
+                    val current = read(it)
+                    write(
+                        it,
+                        current.copy(refreshing = false, error = message, errorSerial = current.errorSerial + 1)
+                    )
+                }
+            }
+        }
+        setJob(job)
+    }
+
+    /** T5-F2 Home: agents first, then Hermes stored sessions (the same work as startup). */
+    private fun refreshInbox() {
+        runRefresh(
+            currentJob = inboxRefreshJob,
+            setJob = { inboxRefreshJob = it },
+            read = { it.inboxRefresh },
+            write = { state, refresh -> state.copy(inboxRefresh = refresh) }
+        ) { revision, gatewayConfigId ->
+            val agents = refreshAgentsNow(revision, gatewayConfigId)
+            if (agents.any { it.agentId == HERMES_AGENT_ID }) {
+                syncHermesSessionsNow(revision, gatewayConfigId)
             }
         }
     }
 
-    private fun refreshAgentHealth(agentId: String) {
-        val dao = chatDao
-        val revision = gatewayConfigRevision
-        val gatewayConfigId = installedGatewayConfigId
-        launchConnectionScoped {
-            _uiState.update {
-                if (revision != gatewayConfigRevision) return@update it
-                it.copy(isLoading = true, error = null)
+    /** T5-F2 Agents: agents list plus the active agent's command catalog. */
+    private fun refreshAgents() {
+        runRefresh(
+            currentJob = agentsRefreshJob,
+            setJob = { agentsRefreshJob = it },
+            read = { it.agentsRefresh },
+            write = { state, refresh -> state.copy(agentsRefresh = refresh) }
+        ) { revision, gatewayConfigId ->
+            refreshAgentsNow(revision, gatewayConfigId)
+            if (revision == gatewayConfigRevision) {
+                refreshAgentCommands(_uiState.value.activeAgentId, revision)
             }
-            val result = runCatching { streamProcessor.listConnectedAgents() }
-            result.onSuccess { agents ->
-                if (revision != gatewayConfigRevision) return@onSuccess
-                val entities = agents.map { it.toAgentEntity(gatewayConfigId) }
-                runtimeAgentIds = entities.mapTo(mutableSetOf()) { it.agentId }
-                dao.let { database ->
-                    entities.forEach {
-                        if (revision != gatewayConfigRevision) return@onSuccess
-                        database.insertAgent(it)
-                    }
-                }
-                if (revision != gatewayConfigRevision) return@onSuccess
-                _uiState.update { state ->
-                    if (revision != gatewayConfigRevision) return@update state
-                    val nextAgents = entities.sortedBy { it.agentId }
-                    state.copy(
-                        availableAgents = nextAgents,
-                        activeAgentRuntimeCapabilities = nextAgents.runtimeCapabilitiesFor(state.activeAgentId),
-                        isLoading = false,
-                        error = null
-                    )
-                }
+        }
+    }
+
+    /** Per-agent health refresh (T5-F3 details sheet). Reports through [ChatUiState.agentsRefresh]. */
+    private fun refreshAgentHealth(agentId: String) {
+        runRefresh(
+            currentJob = agentsRefreshJob,
+            setJob = { agentsRefreshJob = it },
+            read = { it.agentsRefresh },
+            write = { state, refresh -> state.copy(agentsRefresh = refresh) }
+        ) { revision, gatewayConfigId ->
+            refreshAgentsNow(revision, gatewayConfigId)
+            if (revision == gatewayConfigRevision) {
                 refreshAgentCommands(agentId, revision)
                 if (agentId == HERMES_AGENT_ID) syncHermesSessions(revision)
-            }.onFailure { error ->
-                if (revision != gatewayConfigRevision) return@onFailure
-                val message = describeGatewayError("Unable to refresh agent health", error)
-                _uiState.update {
-                    it.copy(isLoading = false, error = message)
-                }
             }
         }
     }
@@ -944,6 +1043,8 @@ class ChatViewModel(
                         auditLogLoading = false,
                         composerDrafts = if (configurationChanged) emptyMap() else state.composerDrafts,
                         initialContentLoaded = false,
+                        inboxRefresh = RefreshUiState(),
+                        agentsRefresh = RefreshUiState(),
                         isLoading = if (ownsActivation) false else state.isLoading,
                         error = if (ownsActivation) null else state.error
                     )

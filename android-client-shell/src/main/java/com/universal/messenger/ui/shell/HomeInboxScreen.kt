@@ -36,12 +36,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -69,6 +76,7 @@ import com.universal.messenger.model.InboxFilter
 import com.universal.messenger.model.sessionSourceLabel
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.theme.AwwalStatusBadge
+import com.universal.messenger.ui.theme.AwwalPullToRefreshBox
 import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.ui.theme.AwwalSectionLabel
@@ -94,7 +102,12 @@ internal fun HomeInboxScreen(
     modifier: Modifier = Modifier,
     updateBindings: UpdateUiBindings = UpdateUiBindings(),
     /** T6-F3: connection banner slot, below the top bar and filters, outside any pull gesture. */
-    connectionBanner: @Composable () -> Unit = {}
+    connectionBanner: @Composable () -> Unit = {},
+    /** T5-F2: Home refresh state ([ChatUiState.inboxRefresh]). */
+    isRefreshing: Boolean = false,
+    refreshErrorSerial: Int = 0,
+    refreshError: String? = null,
+    onRefresh: () -> Unit = {}
 ) {
     var searchExpanded by rememberSaveable { mutableStateOf(inboxSearchQuery.isNotBlank()) }
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
@@ -117,101 +130,138 @@ internal fun HomeInboxScreen(
 
     BackHandler(enabled = searchExpanded, onBack = closeSearch)
 
+    // One host for every Home snackbar (refresh failures, archive Undo): only one shows at a time.
+    val snackbarHostState = remember { SnackbarHostState() }
+    val retryLabel = stringResource(R.string.common_retry)
+    val latestRefreshError = refreshError?.let { stringResource(R.string.home_refresh_failed, it) }
+    val currentOnRefresh by rememberUpdatedState(onRefresh)
+    LaunchedEffect(refreshErrorSerial) {
+        if (refreshErrorSerial > 0 && latestRefreshError != null) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = latestRefreshError,
+                actionLabel = retryLabel,
+                withDismissAction = true,
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) currentOnRefresh()
+        }
+    }
+
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            HomeTopBar(
-                searchExpanded = searchExpanded,
-                searchQuery = inboxSearchQuery,
-                includeStatusBarsPadding = includeStatusBarsPadding,
-                onSearchClick = { searchExpanded = true },
-                onSearchQueryChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
-                onSearchSubmitted = {
-                    keyboardController?.hide()
-                },
-                onCloseSearch = closeSearch,
-                searchFocusRequester = focusRequester
-            )
-
-            AwwalUpdateBanner(
-                bindings = updateBindings,
-                modifier = Modifier.padding(
-                    horizontal = AwwalTabLayout.horizontalPadding,
-                    vertical = LocalAwwalTokens.current.spacing.xs
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                HomeTopBar(
+                    searchExpanded = searchExpanded,
+                    searchQuery = inboxSearchQuery,
+                    includeStatusBarsPadding = includeStatusBarsPadding,
+                    onSearchClick = { searchExpanded = true },
+                    onSearchQueryChange = { onIntent(ChatIntent.SetInboxSearchQuery(it)) },
+                    onSearchSubmitted = {
+                        keyboardController?.hide()
+                    },
+                    onCloseSearch = closeSearch,
+                    searchFocusRequester = focusRequester,
+                    isRefreshing = isRefreshing,
+                    onRefresh = onRefresh
                 )
-            )
 
-            HomeInboxFilterBar(
-                selectedFilter = inboxFilter,
-                onFilterSelected = { filter ->
-                    onIntent(ChatIntent.SetInboxFilter(filter))
-                },
-                modifier = Modifier.padding(
-                    horizontal = AwwalTabLayout.horizontalPadding,
-                    vertical = LocalAwwalTokens.current.spacing.xs
+                AwwalUpdateBanner(
+                    bindings = updateBindings,
+                    modifier = Modifier.padding(
+                        horizontal = AwwalTabLayout.horizontalPadding,
+                        vertical = LocalAwwalTokens.current.spacing.xs
+                    )
                 )
-            )
 
-            Box(modifier = Modifier.padding(horizontal = AwwalTabLayout.horizontalPadding)) {
-                connectionBanner()
-            }
+                HomeInboxFilterBar(
+                    selectedFilter = inboxFilter,
+                    onFilterSelected = { filter ->
+                        onIntent(ChatIntent.SetInboxFilter(filter))
+                    },
+                    modifier = Modifier.padding(
+                        horizontal = AwwalTabLayout.horizontalPadding,
+                        vertical = LocalAwwalTokens.current.spacing.xs
+                    )
+                )
 
-            if (summaries.isEmpty()) {
-                HomeEmptyInboxCanvas(
-                    inboxSearchQuery = inboxSearchQuery,
-                    inboxFilter = inboxFilter,
-                    hasConnectedAgents = hasConnectedAgents,
+                Box(modifier = Modifier.padding(horizontal = AwwalTabLayout.horizontalPadding)) {
+                    connectionBanner()
+                }
+
+                AwwalPullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = onRefresh,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(
-                            start = AwwalTabLayout.horizontalPadding,
-                            end = AwwalTabLayout.horizontalPadding,
-                            bottom = bottomPadding
-                        )
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(
-                            start = AwwalTabLayout.horizontalPadding,
-                            end = AwwalTabLayout.horizontalPadding,
-                            bottom = bottomPadding
-                        ),
-                    contentPadding = AwwalTabListPadding,
-                    verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xxs)
+                        .fillMaxWidth()
+                        .testTag("home-pull-refresh")
                 ) {
-                    item { AwwalSectionLabel(text = "Chats") }
-                    itemsIndexed(
-                        items = summaries,
-                        key = { _, summary -> "${summary.agentId}:${summary.sessionId}" }
-                    ) { index, summary ->
-                        SummaryRow(
-                            summary = summary,
-                            index = index,
-                            count = summaries.size,
-                            onOpenChat = onOpenChat,
-                            onPin = { pinned ->
-                                onIntent(
-                                    ChatIntent.SetSessionPinned(
-                                        summary.agentId,
-                                        summary.sessionId,
-                                        pinned
-                                    )
+                    if (summaries.isEmpty()) {
+                        HomeEmptyInboxCanvas(
+                            inboxSearchQuery = inboxSearchQuery,
+                            inboxFilter = inboxFilter,
+                            hasConnectedAgents = hasConnectedAgents,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    start = AwwalTabLayout.horizontalPadding,
+                                    end = AwwalTabLayout.horizontalPadding,
+                                    bottom = bottomPadding
                                 )
-                            },
-                            onArchive = { archived ->
-                                onIntent(
-                                    ChatIntent.SetSessionArchived(
-                                        summary.agentId,
-                                        summary.sessionId,
-                                        archived
-                                    )
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    start = AwwalTabLayout.horizontalPadding,
+                                    end = AwwalTabLayout.horizontalPadding,
+                                    bottom = bottomPadding
+                                ),
+                            contentPadding = AwwalTabListPadding,
+                            verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xxs)
+                        ) {
+                            item { AwwalSectionLabel(text = "Chats") }
+                            itemsIndexed(
+                                items = summaries,
+                                key = { _, summary -> "${summary.agentId}:${summary.sessionId}" }
+                            ) { index, summary ->
+                                SummaryRow(
+                                    summary = summary,
+                                    index = index,
+                                    count = summaries.size,
+                                    onOpenChat = onOpenChat,
+                                    onPin = { pinned ->
+                                        onIntent(
+                                            ChatIntent.SetSessionPinned(
+                                                summary.agentId,
+                                                summary.sessionId,
+                                                pinned
+                                            )
+                                        )
+                                    },
+                                    onArchive = { archived ->
+                                        onIntent(
+                                            ChatIntent.SetSessionArchived(
+                                                summary.agentId,
+                                                summary.sessionId,
+                                                archived
+                                            )
+                                        )
+                                    }
                                 )
                             }
-                        )
+                        }
                     }
                 }
             }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomPadding)
+            )
         }
     }
 }
@@ -226,7 +276,9 @@ private fun HomeTopBar(
     onSearchQueryChange: (String) -> Unit,
     onSearchSubmitted: () -> Unit,
     onCloseSearch: () -> Unit,
-    searchFocusRequester: FocusRequester
+    searchFocusRequester: FocusRequester,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit
 ) {
     val noInsets = WindowInsets(0, 0, 0, 0)
 
@@ -276,6 +328,13 @@ private fun HomeTopBar(
         },
         actions = {
             if (!searchExpanded) {
+                // T5-F2: visible single-pointer alternative to pull to refresh (WCAG 2.5.7).
+                val refreshLabel = stringResource(R.string.home_refresh_chats)
+                AwwalTooltip(label = refreshLabel) {
+                    IconButton(onClick = onRefresh, enabled = !isRefreshing) {
+                        Icon(AwwalIcons.Refresh, contentDescription = refreshLabel)
+                    }
+                }
                 val searchLabel = stringResource(R.string.home_search_chats)
                 AwwalTooltip(label = searchLabel) {
                     IconButton(onClick = onSearchClick) {
@@ -359,15 +418,15 @@ private fun HomeEmptyInboxCanvas(
         val showArtwork = !isFiltered &&
             maxHeight >= 420.dp &&
             LocalDensity.current.fontScale < 1.5f
+        // Fills the pull area and always scrolls, so pull to refresh works on the empty canvas.
         Column(
             modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .heightIn(max = maxHeight)
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
                 .padding(horizontal = tokens.spacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm)
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm, Alignment.CenterVertically)
         ) {
             if (showArtwork) {
                 AwwalNetworkMotif()

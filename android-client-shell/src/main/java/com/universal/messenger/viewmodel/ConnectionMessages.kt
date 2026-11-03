@@ -24,6 +24,18 @@ interface ConnectionMessages {
     /** T1 `422 CLIENT_REQUEST_ID_CONFLICT`: the stored message no longer matches its key. */
     fun clientRequestConflict(): String
 
+    /** T5-F2: 401/403 on a user-triggered refresh. */
+    fun refreshNeedsReconnect(): String
+
+    /** T5-F2: other 4xx on a user-triggered refresh. */
+    fun refreshRejected(status: Int): String
+
+    /** T5-F2: 5xx without a server-specified wait. */
+    fun refreshServerUnavailable(status: Int): String
+
+    /** T5-F2: network failure (no HTTP response). */
+    fun refreshNoConnection(): String
+
     object English : ConnectionMessages {
         override fun sendCooldownGate(remainingMillis: Long) =
             "Please wait ${formatCountdown(remainingMillis, "s")} before sending."
@@ -37,6 +49,10 @@ interface ConnectionMessages {
             "Too many requests. Try again in ${formatApproximateWait(waitMillis, "s", "min")}."
         }
         override fun clientRequestConflict() = "This message changed. Send it again."
+        override fun refreshNeedsReconnect() = "This phone needs to reconnect"
+        override fun refreshRejected(status: Int) = "Gateway rejected the request (HTTP $status)"
+        override fun refreshServerUnavailable(status: Int) = "Gateway is unavailable (HTTP $status)"
+        override fun refreshNoConnection() = "No connection to the Gateway"
     }
 }
 
@@ -60,6 +76,11 @@ class AndroidConnectionMessages(context: Context) : ConnectionMessages {
         )
     }
     override fun clientRequestConflict(): String = resources.getString(R.string.stream_client_request_conflict)
+    override fun refreshNeedsReconnect(): String = resources.getString(R.string.refresh_needs_reconnect)
+    override fun refreshRejected(status: Int): String = resources.getString(R.string.refresh_rejected, status)
+    override fun refreshServerUnavailable(status: Int): String =
+        resources.getString(R.string.refresh_server_unavailable, status)
+    override fun refreshNoConnection(): String = resources.getString(R.string.refresh_no_connection)
 }
 
 /** `m:ss` at or above one minute, otherwise `N s` (rounded up so 0.4 s still reads "1 s"). */

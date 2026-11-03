@@ -236,4 +236,12 @@
     <string name="settings_dynamic_color_title">Dynamic color</string>
     <string name="settings_dynamic_color_supporting">Use colors from your wallpaper (Android 12+)</string>
     <string name="settings_dynamic_color_unsupported">Requires Android 12 or newer</string>
+    <string name="refresh_needs_reconnect">This phone needs to reconnect</string>
+    <string name="refresh_rejected">Gateway rejected the request (HTTP %1$d)</string>
+    <string name="refresh_server_unavailable">Gateway is unavailable (HTTP %1$d)</string>
+    <string name="refresh_no_connection">No connection to the Gateway</string>
+    <string name="home_refresh_chats">Refresh chats</string>
+    <string name="home_refresh_failed">Couldn\'t refresh chats. %1$s</string>
+    <string name="agents_refresh">Refresh agents</string>
+    <string name="common_retry">Retry</string>
 </resources>

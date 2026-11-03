@@ -88,4 +88,28 @@ class AppScreensScreenshotTest {
         showApp(dark = false, dynamicColor = true)
         rule.saveScreenshot("home-dynamic-color-light")
     }
+
+    @Test fun homeRefreshingDark() {
+        showApp(
+            dark = true,
+            initial = ScreenshotSupport.seededState().copy(
+                inboxRefresh = com.universal.messenger.viewmodel.RefreshUiState(refreshing = true)
+            )
+        )
+        rule.saveScreenshot("home-refreshing-dark")
+    }
+
+    @Test fun agentsRefreshErrorLight() {
+        showApp(
+            dark = false,
+            initial = ScreenshotSupport.seededState().copy(
+                agentsRefresh = com.universal.messenger.viewmodel.RefreshUiState(
+                    error = "No connection to the Gateway",
+                    errorSerial = 1
+                )
+            )
+        )
+        openTab("Agents")
+        rule.saveScreenshot("agents-refresh-error-light")
+    }
 }

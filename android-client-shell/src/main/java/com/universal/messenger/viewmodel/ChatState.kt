@@ -42,12 +42,24 @@ data class ChatStreamState(
     val activeRunId: String? = null
 )
 
+/**
+ * T5-F2: state of a user-triggered refresh (pull to refresh or the Refresh button).
+ * [errorSerial] increments per failure so the UI shows each failure exactly once.
+ */
+data class RefreshUiState(
+    val refreshing: Boolean = false,
+    val error: String? = null,
+    val errorSerial: Int = 0,
+    val lastSucceededAt: Long? = null
+)
+
 data class SessionState(
     val activeSessionId: String = "default",
     val inboxSummaries: List<AgentInboxSummary> = emptyList(),
     val availableSessions: List<AgentSessionEntity> = emptyList(),
     val inboxSearchQuery: String = "",
-    val inboxFilter: com.universal.messenger.model.InboxFilter = com.universal.messenger.model.InboxFilter.All
+    val inboxFilter: com.universal.messenger.model.InboxFilter = com.universal.messenger.model.InboxFilter.All,
+    val inboxRefresh: RefreshUiState = RefreshUiState()
 )
 
 data class AgentState(
@@ -57,7 +69,8 @@ data class AgentState(
     val activeAgentRuntimeCapabilities: AgentRuntimeCapabilities = AgentRuntimeCapabilities(),
     val setupHermesReady: Boolean = false,
     val setupDiscover: SetupDiscoverResponse? = null,
-    val setupDiscoverError: String? = null
+    val setupDiscoverError: String? = null,
+    val agentsRefresh: RefreshUiState = RefreshUiState()
 )
 
 data class VaultState(
@@ -143,7 +156,11 @@ data class ChatUiState(
     /** T6-F1: transient live-stream reconnect state; null when connected normally. */
     val liveStreamConnection: com.universal.messenger.model.LiveStreamConnectionUi? = null,
     /** T3-F2: active "edit last message" session; null when the composer is in normal mode. */
-    val editingMessage: MessageEditSession? = null
+    val editingMessage: MessageEditSession? = null,
+    /** T5-F2: Home pull to refresh (agents + Hermes stored sessions). */
+    val inboxRefresh: RefreshUiState = RefreshUiState(),
+    /** T5-F2: Agents pull to refresh and per-agent health refresh. */
+    val agentsRefresh: RefreshUiState = RefreshUiState()
 ) {
     /** T3-F2: which last-turn edit actions are available right now (derived, see [computeLastTurnEdit]). */
     val lastTurnEdit: LastTurnEditState?
@@ -171,7 +188,8 @@ data class ChatUiState(
             inboxSummaries = inboxSummaries,
             availableSessions = availableSessions,
             inboxSearchQuery = inboxSearchQuery,
-            inboxFilter = inboxFilter
+            inboxFilter = inboxFilter,
+            inboxRefresh = inboxRefresh
         )
 
     val agentState: AgentState
@@ -182,7 +200,8 @@ data class ChatUiState(
             activeAgentRuntimeCapabilities = activeAgentRuntimeCapabilities,
             setupHermesReady = setupHermesReady,
             setupDiscover = setupDiscover,
-            setupDiscoverError = setupDiscoverError
+            setupDiscoverError = setupDiscoverError,
+            agentsRefresh = agentsRefresh
         )
 
     val vaultState: VaultState
