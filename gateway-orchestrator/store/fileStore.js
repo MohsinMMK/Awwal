@@ -1,5 +1,11 @@
 import { accessSync, constants, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import {
+  restoreWebhookDelivery,
+  restoreWebhookEndpoint,
+  serializeWebhookDelivery,
+  serializeWebhookEndpoint
+} from './webhookRecords.js';
 
 const serializePairingToken = (token) => ({
   tokenId: token.tokenId,
@@ -92,6 +98,8 @@ export function createFileStore(filePath) {
       usedGrants,
       localSetupCodes,
       hermesSessionBindings,
+      webhookEndpoints,
+      webhookDeliveries,
       gatewayIdentity
     }, { sanitizeCapabilities }) {
       try {
@@ -208,6 +216,18 @@ export function createFileStore(filePath) {
             });
           });
         }
+        // Version 7 adds webhooks; a v6 file simply has no arrays and loads as empty.
+        if (Array.isArray(store.webhookEndpoints) && webhookEndpoints) {
+          webhookEndpoints.clear();
+          store.webhookEndpoints.map(restoreWebhookEndpoint).filter(Boolean)
+            .forEach((endpoint) => webhookEndpoints.set(endpoint.endpointId, endpoint));
+        }
+        if (Array.isArray(store.webhookDeliveries) && webhookDeliveries) {
+          webhookDeliveries.splice(0, webhookDeliveries.length, ...store.webhookDeliveries
+            .map(restoreWebhookDelivery)
+            .filter(Boolean)
+            .slice(-500));
+        }
         if (store.gatewayIdentity && gatewayIdentity) {
           gatewayIdentity.gatewayId ||= String(store.gatewayIdentity.gatewayId || '');
           gatewayIdentity.ownerAccountId ||= String(store.gatewayIdentity.ownerAccountId || '');
@@ -228,6 +248,8 @@ export function createFileStore(filePath) {
       usedGrants,
       localSetupCodes,
       hermesSessionBindings,
+      webhookEndpoints,
+      webhookDeliveries,
       gatewayIdentity
     }) {
       const now = Date.now();
@@ -237,7 +259,7 @@ export function createFileStore(filePath) {
           .map(([code, entry]) => serializeSetupCode(code, entry))
         : [];
       const store = {
-        version: 6,
+        version: 7,
         pairingTokens: Array.from(pairingTokens.values()).map(serializePairingToken),
         connectedAgents: agents ? Array.from(agents.values()).map(serializeConnectedAgent) : [],
         auditEvents: Array.isArray(auditEvents) ? auditEvents.slice(0, 250).map(serializeAuditEvent) : [],
@@ -256,6 +278,8 @@ export function createFileStore(filePath) {
         hermesSessionBindings: hermesSessionBindings
           ? Array.from(hermesSessionBindings.values()).map(serializeHermesSessionBinding)
           : [],
+        webhookEndpoints: webhookEndpoints ? Array.from(webhookEndpoints.values()).map(serializeWebhookEndpoint) : [],
+        webhookDeliveries: Array.isArray(webhookDeliveries) ? webhookDeliveries.slice(-500).map(serializeWebhookDelivery) : [],
         gatewayIdentity: gatewayIdentity || null
       };
       mkdirSync(dirname(filePath), { recursive: true });

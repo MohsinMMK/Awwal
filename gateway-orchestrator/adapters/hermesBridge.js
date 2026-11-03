@@ -2,6 +2,7 @@ import { createOpenAICompatibleBridge } from './createOpenAICompatibleBridge.js'
 import { db, savePersistentStore } from '../lib/sharedState.js';
 import { HermesRpcClient } from './hermesRpcClient.js';
 import { HermesNativeRuntime } from './hermesNativeRuntime.js';
+import { setBridgeStatus } from '../lib/bridgeStatus.js';
 
 const NATIVE_CAPABILITIES = ['chat', 'thoughts', 'tools', 'commands', 'sessions', 'approvals'];
 const NATIVE_RUNTIME_CAPABILITIES = {
@@ -39,6 +40,11 @@ export function createHermesBridge({
     token: normalizedRpcToken,
     requestTimeoutMs
   }) : null;
+  if (rpc) {
+    // Transitions only: the RPC client reconnects on its own after a close.
+    rpc.on('connected', () => setBridgeStatus('hermes', 'connected'));
+    rpc.on('disconnected', () => setBridgeStatus('hermes', rpc.closed ? 'disconnected' : 'reconnecting'));
+  }
   const nativeRuntime = rpc ? new HermesNativeRuntime({
     rpc,
     bindings: db.hermesSessionBindings,
@@ -117,6 +123,10 @@ export function createHermesBridge({
       });
     }
   });
-  router.closeNativeRpc = () => rpc?.close();
+  router.closeNativeRpc = () => {
+    const closing = rpc?.close();
+    if (rpc) setBridgeStatus('hermes', 'disconnected');
+    return closing;
+  };
   return router;
 }

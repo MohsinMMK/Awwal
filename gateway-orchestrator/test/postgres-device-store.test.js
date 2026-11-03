@@ -15,6 +15,8 @@ const state = () => ({
   usedGrants: new Map(),
   localSetupCodes: new Map(),
   hermesSessionBindings: new Map(),
+  webhookEndpoints: new Map(),
+  webhookDeliveries: [],
   gatewayIdentity: { gatewayId: '', ownerAccountId: '', enrolledAt: null }
 });
 
@@ -60,6 +62,39 @@ test('Postgres persists only device and recovery hashes', {
     updatedAt: Date.now()
   });
   Object.assign(source.gatewayIdentity, { gatewayId, ownerAccountId, enrolledAt: new Date().toISOString() });
+  const endpointId = `whe_${crypto.randomBytes(8).toString('hex')}`;
+  source.webhookEndpoints.set(endpointId, {
+    endpointId,
+    url: 'https://hooks.example.com/awwal',
+    description: 'Ops',
+    events: ['run.completed'],
+    enabled: true,
+    disabledReason: null,
+    secret: 'whsec_current',
+    previousSecret: 'whsec_previous',
+    previousSecretExpiresAt: Date.now() + 60_000,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    secretRotatedAt: Date.now(),
+    stats: { lastDeliveryAt: null, lastStatus: null, consecutiveFailures: 2 }
+  });
+  const pendingId = `whd_${crypto.randomBytes(8).toString('hex')}`;
+  const succeededId = `whd_${crypto.randomBytes(8).toString('hex')}`;
+  for (const [deliveryId, status] of [[pendingId, 'pending'], [succeededId, 'succeeded']]) {
+    source.webhookDeliveries.push({
+      deliveryId,
+      endpointId,
+      messageId: 'msg_test',
+      eventType: 'run.completed',
+      status,
+      attemptCount: 1,
+      attempts: [{ attemptedAt: Date.now(), statusCode: 500, durationMs: 4, error: null }],
+      nextAttemptAt: status === 'pending' ? Date.now() + 5000 : null,
+      createdAt: Date.now(),
+      body: '{"type":"run.completed"}',
+      payloadBytes: 24
+    });
+  }
 
   try {
     await store.persist(source);
@@ -76,6 +111,16 @@ test('Postgres persists only device and recovery hashes', {
     assert.equal(restored.hermesSessionBindings.get('phone-alias').parentSessionId, 'parent-session');
     assert.equal(restored.gatewayIdentity.gatewayId, gatewayId);
     assert.equal(restored.gatewayIdentity.ownerAccountId, ownerAccountId);
+    const endpoint = restored.webhookEndpoints.get(endpointId);
+    assert.equal(endpoint.secret, 'whsec_current');
+    assert.equal(endpoint.previousSecret, 'whsec_previous');
+    assert.deepEqual(endpoint.events, ['run.completed']);
+    assert.equal(endpoint.stats.consecutiveFailures, 2);
+    const pending = restored.webhookDeliveries.find((item) => item.deliveryId === pendingId);
+    const succeeded = restored.webhookDeliveries.find((item) => item.deliveryId === succeededId);
+    assert.equal(pending.body, '{"type":"run.completed"}');
+    assert.equal(typeof pending.nextAttemptAt, 'number');
+    assert.equal(succeeded.body, null, 'bodies are pruned once a delivery succeeded');
   } finally {
     await store.close();
   }

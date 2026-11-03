@@ -42,6 +42,9 @@ import { attachmentStore } from './lib/attachmentStore.js';
 import { sendJsonStatus } from './lib/httpErrors.js';
 import { streamRuns } from './lib/streamRuns.js';
 import { createPluginHost, setPluginHost } from './lib/pluginHost.js';
+import { createWebhookDispatcher } from './lib/webhooks/dispatcher.js';
+import { connectWebhookSources } from './lib/webhooks/sources.js';
+import { registerWebhookRoutes } from './routes/webhooks.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -157,6 +160,16 @@ registerMobileSetupRoutes(app, {
   fetchWithTimeout
 });
 
+// Owner automation: outbound Standard Webhooks (state lives in db, loaded at startup).
+const webhookDispatcher = createWebhookDispatcher({
+  db,
+  persist: () => persistAuthState(),
+  config: config.webhooks,
+  gatewayId: () => db.gatewayIdentity.gatewayId || config.gatewayId,
+  recordAudit: (type, details) => recordAuditEvent(type, details)
+});
+registerWebhookRoutes(app, { dispatcher: webhookDispatcher, config: config.webhooks });
+
 // Core API routes (paths + response shapes frozen for Android client contract)
 registerAgentRoutes(app);
 registerAttachmentRoutes(app);
@@ -223,6 +236,8 @@ const startGateway = async () => {
   }));
   await pluginHost.start();
   await loadPersistentStore();
+  const disconnectWebhookSources = config.webhooks.enabled ? connectWebhookSources(webhookDispatcher) : () => {};
+  if (config.webhooks.enabled) webhookDispatcher.start();
   seedDevAgents();
   seedBridgeAgents();
   const heartbeat = startGatewayHeartbeat({
@@ -281,6 +296,8 @@ const startGateway = async () => {
       });
       await Promise.allSettled(mountedBridges.map((bridge) => bridge.close?.()));
       await pluginHost.close();
+      disconnectWebhookSources();
+      await webhookDispatcher.stop();
       await persistAuthState();
       await pairingStore?.close?.();
       await serverClosed;

@@ -3,6 +3,7 @@ import { config } from '../config.js';
 import { normalizeRemoteAddress } from '../middleware/requireOperatorPageAccess.js';
 import { createPairingTokenStore } from '../store/index.js';
 import { sanitizeCapabilities, redactAuditDetails } from './helpers.js';
+import { emitGatewayEvent } from './gatewayEvents.js';
 
 // A database to store mock chat history, tokens, and status
 export const db = {
@@ -15,6 +16,8 @@ export const db = {
   usedGrants: new Map(),
   localSetupCodes: new Map(),
   hermesSessionBindings: new Map(),
+  webhookEndpoints: new Map(),
+  webhookDeliveries: [],
   gatewayIdentity: {
     gatewayId: config.gatewayId,
     ownerAccountId: config.ownerAccountId,
@@ -34,6 +37,8 @@ const persistentState = () => ({
   usedGrants: db.usedGrants,
   localSetupCodes: db.localSetupCodes,
   hermesSessionBindings: db.hermesSessionBindings,
+  webhookEndpoints: db.webhookEndpoints,
+  webhookDeliveries: db.webhookDeliveries,
   gatewayIdentity: db.gatewayIdentity
 });
 
@@ -63,6 +68,8 @@ export const loadPersistentStore = async () => {
     usedGrants: db.usedGrants,
     localSetupCodes: db.localSetupCodes,
     hermesSessionBindings: db.hermesSessionBindings,
+    webhookEndpoints: db.webhookEndpoints,
+    webhookDeliveries: db.webhookDeliveries,
     gatewayIdentity: db.gatewayIdentity
   }, { sanitizeCapabilities });
   console.log(`[store] Loaded pairing tokens and agents via ${pairingStore.kind}`);
@@ -79,5 +86,7 @@ export const recordAuditEvent = (type, details = {}, req = null) => {
   db.auditEvents.unshift(event);
   db.auditEvents = db.auditEvents.slice(0, 250);
   savePersistentStore();
+  // Webhooks (F2) map selected audit types to outbound events; details are already redacted.
+  emitGatewayEvent('audit', { type: event.type, details: event.details });
   return event;
 };

@@ -252,6 +252,9 @@ export function registerMobileSetupRoutes(app, deps) {
       });
       const stored = upsertAgent(agent);
       upsertDefaultSession(stored);
+      if (typeof recordAuditEvent === 'function') {
+        recordAuditEvent('agent.connected', { agentId: stored.agentId || 'hermes', source: 'setup' }, req);
+      }
       res.status(201).json({ success: true, agent: stored });
     } catch (error) {
       console.warn(`[setup] Hermes connection failed error=${error?.name || 'Error'}`);

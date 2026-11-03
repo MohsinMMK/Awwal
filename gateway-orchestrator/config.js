@@ -72,6 +72,9 @@ export const validateRuntimeConfig = (runtimeConfig = config, { pluginRegistry =
       throw new Error('Awwal Cloud issuer, JWKS, and heartbeat URLs must share one HTTPS origin.');
     }
   }
+  if (runtimeConfig.nodeEnv === 'production' && runtimeConfig.webhooks?.allowHttp) {
+    throw new Error('AWWAL_WEBHOOK_ALLOW_HTTP must not be enabled in production; webhook endpoints must use HTTPS.');
+  }
   if (runtimeConfig.enableLegacyPhoneAuth === false && !runtimeConfig.gatewayId) {
     throw new Error('Legacy phone authentication cannot be disabled before Gateway enrollment.');
   }
@@ -154,6 +157,15 @@ export const config = {
   // Built-in plugins enabled by name (static registry in plugins/index.js).
   plugins: {
     enabled: parsePluginList(process.env.AWWAL_GATEWAY_PLUGINS)
+  },
+  // Outbound Standard Webhooks (owner automation).
+  webhooks: {
+    enabled: process.env.AWWAL_WEBHOOKS_ENABLED !== 'false',
+    timeoutMs: intEnv(process.env.AWWAL_WEBHOOK_TIMEOUT_MS, 15_000, { min: 1000, max: 30_000 }),
+    maxEndpoints: intEnv(process.env.AWWAL_WEBHOOK_MAX_ENDPOINTS, 20, { min: 1, max: 200 }),
+    maxAttempts: intEnv(process.env.AWWAL_WEBHOOK_MAX_ATTEMPTS, 8, { min: 1, max: 20 }),
+    allowPrivateNetworks: process.env.AWWAL_WEBHOOK_ALLOW_PRIVATE_NETWORKS === 'true',
+    allowHttp: process.env.AWWAL_WEBHOOK_ALLOW_HTTP === 'true'
   },
   // SSE stream resumption (memory-only replay buffers).
   stream: {
