@@ -1,6 +1,6 @@
 # Awwal Project Manual
 
-**Repository:** [github.com/MohsinMMK/awwal](https://github.com/MohsinMMK/awwal) (private)
+**Repository:** [github.com/MohsinMMK/Awwal](https://github.com/MohsinMMK/Awwal) (private)
 
 Awwal is a mobile-first AI agent messaging system:
 
@@ -308,7 +308,7 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 - VPS access: SSH alias `khanect-vps` as the `codex` operator
 - SSH key: `~/.ssh/codex-hostinger-admin`
 - Reverse proxy: Caddy on ports 80/443; Nginx is masked on the production VPS
-- Runtime: canonical `awwal` Docker Compose project from the private `MohsinMMK/khanect-vps-infra` repository
+- Runtime: canonical `awwal` Docker Compose project from the private `MohsinMMK/Khanect-VPS-Infra` repository
 - Deploy script: `DEPLOY_HOST=codex@khanect-vps ./scripts/bootstrap-khanect-vps.sh <full-git-sha>`
 - Never commit `/etc/khanect/awwal.env` values or bake API keys into normal artifacts.
 - Pairing/deployment commands: [`deploy/khanect/ANDROID_CONNECT.md`](deploy/khanect/ANDROID_CONNECT.md).
