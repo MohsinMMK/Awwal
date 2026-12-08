@@ -3,7 +3,7 @@
 Native mobile-first Jetpack Compose app for **Awwal** (A-W-W-A-L). Hermes/OpenClaw are optional agents connected through the gateway, not the app name.
 
 - Package: `com.universal.messenger`
-- Version: `1.2.1` (`versionCode = 35`): the 23 features in [`../docs/features/README.md`](../docs/features/README.md) plus the Material 3 Expressive header and inset fixes ([`../docs/history/release-readiness-1.2.1.md`](../docs/history/release-readiness-1.2.1.md)); previous published APK [`v1.2.0`](https://github.com/MohsinMMK/awwal/releases/tag/v1.2.0) (2026-11-04); source of truth: `build.gradle.kts`; keep in lockstep with `agents.md` on every bump
+- Version: `1.2.1` (`versionCode = 35`): the 23 features in [`../docs/features/README.md`](../docs/features/README.md) plus the Material 3 Expressive header and inset fixes ([`../docs/history/release-readiness-1.2.1.md`](../docs/history/release-readiness-1.2.1.md)); published as [`v1.2.1`](https://github.com/MohsinMMK/awwal/releases/tag/v1.2.1) on 2026-12-08; source of truth: `build.gradle.kts`; keep in lockstep with `agents.md` on every bump
 - Min SDK: 26
 - Target/compile SDK: 37
 - Root Gradle project is application module; benchmark producer is `:benchmark`.
