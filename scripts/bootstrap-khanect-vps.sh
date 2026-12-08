@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Awwal production now runs in the canonical `awwal` Docker Compose project.
-# The host bootstrap and stack definitions live in MohsinMMK/khanect-vps-infra.
+# The host bootstrap and stack definitions live in MohsinMMK/Khanect-VPS-Infra.
 #
 # Usage after CI publishes the gateway image:
 #   DEPLOY_HOST=codex@khanect-vps ./scripts/bootstrap-khanect-vps.sh [git-sha]
