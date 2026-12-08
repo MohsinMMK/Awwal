@@ -306,7 +306,7 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 
 - Public gateway: `https://awwal.khanect.com`
 - Public account/pairing control plane: `https://cloud.awwal.khanect.com` (invite-only Google sign-in for the current beta)
-- Current Android source/build target: **Awwal 1.2.1** (`versionCode 35`): the 1.2.0 feature set in [`docs/features/README.md`](docs/features/README.md) plus the Material 3 Expressive header and inset fixes (release notes: [`docs/history/release-readiness-1.2.1.md`](docs/history/release-readiness-1.2.1.md)). Published APK is **1.2.0** ([`v1.2.0`](https://github.com/MohsinMMK/awwal/releases/tag/v1.2.0), 2026-11-04).
+- Current Android source/build target: **Awwal 1.2.1** (`versionCode 35`): the 1.2.0 feature set in [`docs/features/README.md`](docs/features/README.md) plus the Material 3 Expressive header and inset fixes (release notes: [`docs/history/release-readiness-1.2.1.md`](docs/history/release-readiness-1.2.1.md)). Published APK is **1.2.1** ([`v1.2.1`](https://github.com/MohsinMMK/awwal/releases/tag/v1.2.1), 2026-12-08).
 - Gateway and Cloud public access remain **retired (HTTP 410)** by operator direction on 2026-10-09. Do not restore or deploy them without a new explicit request.
 - VPS access: SSH alias `khanect-vps` as the `codex` operator
 - SSH key: `~/.ssh/codex-hostinger-admin`
