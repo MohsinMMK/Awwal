@@ -14,10 +14,10 @@ The implementation translates the references into an Awwal-native system instead
 ## Screen and flow coverage
 
 - Home: Awwal title, interactive search, overflow menu, conversation rows, filtering/search states, and a vertically centered empty state without an unnecessary CTA.
-- Agents: gateway-owned connected-agent truth, canonical expressive agent cards, commands/capabilities, refresh/remove actions, and a centered empty state.
-- Settings: Connection, Chat, and Advanced groups; focused sheets for configuration; contextual notification permission; diagnostics, audit activity, and Vault routing.
+- Agents: gateway-owned connected-agent truth in a `SegmentedListItem` list with an agent details sheet (aliases, default agent, commands/capabilities, remove), pull to refresh, and a centered empty state.
+- Settings: Connection, Chat, Appearance, Advanced, and About groups; focused sheets for configuration; contextual notification permission; diagnostics, audit activity, and Vault routing.
 - Vault: lock state, masked sensitive values, secure copy behavior, confirmation for destructive actions, and server-owned credential messaging.
-- Setup and scanner: four-step guided flow, one-time-code-only QR/paste handling, camera permission and lifecycle handling, verification, and completion.
+- Setup and scanner: account setup (Sign in -> Add VPS/Connect -> Install -> Verify -> Chat); the four-step QR/paste wizard is Advanced recovery only, with one-time-code-only QR/paste handling, camera permission and lifecycle handling, verification, and completion.
 - Chat: adaptive list-detail navigation, official app-bar/back behavior, selectable messages, streaming and activity states, approvals, retry/stop, command and attachment capability gating, menus, sheets, and composer states.
 - Shell: one `NavigationSuiteScaffold` around the `NavHost` (short navigation bar on compact windows, navigation rail on wider windows), animated hiding in Chat, and system/predictive Back ownership.
 
@@ -32,8 +32,8 @@ Screenshots from earlier operator QA runs were local-only and are not stored in 
 
 ## Data and behavior quality
 
-- Room schema v8 scopes agents, sessions, messages, thoughts, drafts, inbox summaries, and retry state to the exact gateway identity.
-- Migration 2 to 8, legacy adoption, A to B to A isolation, auto-generated IDs, and fail-closed collision behavior are covered on device.
+- Room schema v11 (exported JSON schemas 2–11 under `android-client-shell/schemas/`) scopes agents, sessions, messages, thoughts, drafts, inbox summaries, and retry state to the exact gateway identity.
+- Migrations 2 to 11, legacy adoption, A to B to A isolation, auto-generated IDs, and fail-closed collision behavior are covered on device.
 - Foreground delivery and WorkManager share exact leases with heartbeat ownership, cancellation-safe orphan recovery, KEEP reconciliation, atomic response persistence, and deletion-aware work cancellation.
 - Setup attempts are generation-owned; transient preferences use `collectLatest`, and superseded persistence restores the exact prior override state.
 - Gateway bearer authorization is restricted to the normalized exact origin, and sensitive setup/Vault/audit content is redacted or masked.
