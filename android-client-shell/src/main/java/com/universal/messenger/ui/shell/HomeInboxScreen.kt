@@ -499,7 +499,7 @@ private fun HomeEmptyInboxCanvas(
 /**
  * T5-F1: inbox row with swipe actions. Start→end toggles Pin (disabled in Archived, where pinning
  * has no visible effect); end→start archives or unarchives. Uses the non-deprecated `onDismiss`
- * path (1.5.0-beta02 deprecates `confirmValueChange`). The same actions are always exposed as
+ * path (material3 1.5.0 deprecates `confirmValueChange`). The same actions are always exposed as
  * accessibility custom actions (WCAG 2.5.7) and in the overflow menu.
  */
 @Composable

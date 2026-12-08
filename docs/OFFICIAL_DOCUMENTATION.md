@@ -50,7 +50,7 @@
 - [CameraX 1.6.2](https://developer.android.com/jetpack/androidx/releases/camera)
 - [CameraX guide](https://developer.android.com/media/camera/camerax)
 - [ML Kit barcode scanning 17.3.0](https://developers.google.com/ml-kit/vision/barcode-scanning/android)
-- [Material 3 1.5.0-beta02](https://developer.android.com/jetpack/androidx/releases/compose-material3) — `material3` and `material3-adaptive-navigation-suite` are pinned together in `gradle/libs.versions.toml`
+- [Material 3 1.5.0](https://developer.android.com/jetpack/androidx/releases/compose-material3) — `material3` and `material3-adaptive-navigation-suite` are pinned together in `gradle/libs.versions.toml`
 - [Material 3 in Compose](https://developer.android.com/develop/ui/compose/designsystems/material3)
 - Awwal's surface-by-surface application of these references: [`material3-expressive-ui-guide.md`](material3-expressive-ui-guide.md)
 - [Material 3 components in Compose](https://developer.android.com/develop/ui/compose/components)

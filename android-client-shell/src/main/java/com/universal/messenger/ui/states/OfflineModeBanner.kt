@@ -42,7 +42,7 @@ object ConnectionBannerTestTags {
 }
 
 /**
- * Persistent connection banner (Home and Chat). Material 3 Compose 1.5.0-beta02 has no `Banner`
+ * Persistent connection banner (Home and Chat). Material 3 Compose 1.5.0 has no `Banner`
  * composable, so it is composed from official `Surface` + content-slot `ListItem` + `TextButton`.
  * Persistent state uses an inline surface rather than a snackbar, which "appear temporarily".
  *

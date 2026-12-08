@@ -5,7 +5,7 @@ from the official documentation, how Awwal implements it today, and any gap that
 
 - Scope: `android-client-shell` only. The Gateway and Cloud web surfaces do not use Compose or React.
 - Pinned versions (`android-client-shell/gradle/libs.versions.toml`): Compose BOM `2026.09.00`,
-  `androidx.compose.material3:material3` and `material3-adaptive-navigation-suite` `1.5.0-beta02`,
+  `androidx.compose.material3:material3` and `material3-adaptive-navigation-suite` `1.5.0`,
   `androidx.compose.material3.adaptive` `1.3.0`, Navigation `2.10.2`, Kotlin `2.4.21`.
 - Precedence: [`AGENTS.md`](../AGENTS.md) and the current source win over this guide. The links below are the
   official references for the pinned 1.5 line; check the release notes before applying newer guidance.
@@ -17,7 +17,7 @@ from the official documentation, how Awwal implements it today, and any gap that
 | Fact | Source |
 | --- | --- |
 | Expressive APIs exist only in the material3 **1.5** line. 1.4 stable has none, so do not downgrade. | [Compose Material 3 releases](https://developer.android.com/jetpack/androidx/releases/compose-material3) |
-| material3 **1.5.0 stable** shipped on 2026-11-18. We pin `1.5.0-beta02`. Moving to stable is recommended but is a dependency change; follow the steps in [`OFFICIAL_DOCUMENTATION.md`](OFFICIAL_DOCUMENTATION.md). | same |
+| We pin material3 **1.5.0 stable** (released 2026-11-18), with the navigation suite in lockstep. Newer lines (1.6 alphas) are not adopted; any move is a dependency change and follows [`OFFICIAL_DOCUMENTATION.md`](OFFICIAL_DOCUMENTATION.md). | same |
 | Stable in 1.5: `MaterialExpressiveTheme`, `ListItem(onClick)` / `SegmentedListItem`, flexible app bars, FAB menu, floating toolbars, `ButtonGroup`, `ShortNavigationBar`, `WideNavigationRail`, `PullToRefreshBox`. | same |
 | Still experimental: `LoadingIndicator`, `PullToRefreshDefaults.LoadingIndicator` and `MaterialShapes` (`@ExperimentalMaterial3ExpressiveApi`); `AppBarWithSearch`, `ModalBottomSheet`, `rememberBottomSheetState` and tooltips (`@ExperimentalMaterial3Api`); `ListDetailPaneScaffold` (`@ExperimentalMaterial3AdaptiveApi`). | same |
 | Deprecated in 1.5 and **not to be added**: `ListItem(headlineContent = …)` (use the content-slot `ListItem`), `TopSearchBar` (use `AppBarWithSearch`), the older `SearchBar` overloads (use `SearchBar(state)`), `TabRow` / `ScrollableTabRow` (use `PrimaryTabRow` / `SecondaryTabRow` and the scrollable variants), `mediumTopAppBarColors` / `largeTopAppBarColors` / `centerAlignedTopAppBarColors` (use `topAppBarColors`), the no-argument scroll behaviours, `rememberModalBottomSheetState` (use `rememberBottomSheetState`), the content-lambda `AlertDialog` (use `BasicAlertDialog`), and `LocalMotionScheme` (removed). | same |
@@ -291,7 +291,6 @@ Fixed:
 
 Open (recommendations, not bugs):
 
-- Move to material3 **1.5.0 stable** (with the navigation suite in lockstep) and update `OFFICIAL_DOCUMENTATION.md` in the same change.
 - Move Home search to `AppBarWithSearch` / `SearchBar(state)`.
 - Optionally move the Home All/Pinned/Archived filter and the Appearance theme picker from
   `SingleChoiceSegmentedButtonRow` to a connected `ButtonGroup` of `ToggleButton`s, the Expressive successor.
