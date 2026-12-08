@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,8 +29,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,18 +46,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.theme.AwwalActionRow
+import com.universal.messenger.ui.theme.AwwalAppBarTitle
 import com.universal.messenger.ui.theme.AwwalIconContainer
 import com.universal.messenger.ui.theme.AwwalSectionTitle
 import com.universal.messenger.ui.theme.AwwalTonalGroup
 import com.universal.messenger.ui.theme.AwwalStatusPill
 import com.universal.messenger.ui.theme.AwwalTabLayout
-import com.universal.messenger.ui.theme.AwwalTabListPadding
+import com.universal.messenger.ui.theme.AwwalTooltip
+import com.universal.messenger.ui.theme.AwwalTopAppBar
 import com.universal.messenger.ui.theme.LocalAwwalTokens
+import com.universal.messenger.ui.theme.awwalTabListPadding
 import com.universal.messenger.viewmodel.ChatUiState
 import com.universal.messenger.viewmodel.VaultPairingTokenUi
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VaultScreen(
     uiState: ChatUiState,
@@ -97,39 +96,30 @@ internal fun VaultScreen(
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = "Vault",
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
+                AwwalTopAppBar(
+                    title = { AwwalAppBarTitle(text = "Vault") },
+                    includeStatusBarsPadding = includeStatusBarsPadding,
                     navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(
-                                imageVector = AwwalIcons.ArrowBack,
-                                contentDescription = "Back"
-                            )
-                        }
-                    },
-                    actions = {
-                        if (uiState.vaultUnlocked) {
-                            IconButton(onClick = onLockVault) {
+                        AwwalTooltip(label = "Back") {
+                            IconButton(onClick = onNavigateBack) {
                                 Icon(
-                                    imageVector = AwwalIcons.Lock,
-                                    contentDescription = "Lock vault"
+                                    imageVector = AwwalIcons.ArrowBack,
+                                    contentDescription = "Back"
                                 )
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
-                    windowInsets = if (includeStatusBarsPadding) {
-                        TopAppBarDefaults.windowInsets
-                    } else {
-                        WindowInsets(0, 0, 0, 0)
+                    actions = {
+                        if (uiState.vaultUnlocked) {
+                            AwwalTooltip(label = "Lock vault") {
+                                IconButton(onClick = onLockVault) {
+                                    Icon(
+                                        imageVector = AwwalIcons.Lock,
+                                        contentDescription = "Lock vault"
+                                    )
+                                }
+                            }
+                        }
                     }
                 )
 
@@ -138,10 +128,9 @@ internal fun VaultScreen(
                         .fillMaxSize()
                         .padding(
                             start = AwwalTabLayout.horizontalPadding,
-                            end = AwwalTabLayout.horizontalPadding,
-                            bottom = bottomPadding
+                            end = AwwalTabLayout.horizontalPadding
                         ),
-                    contentPadding = AwwalTabListPadding,
+                    contentPadding = awwalTabListPadding(bottomPadding),
                     verticalArrangement = Arrangement.spacedBy(AwwalTabLayout.sectionSpacing)
                 ) {
                     item {
@@ -154,9 +143,12 @@ internal fun VaultScreen(
 
                     if (!uiState.vaultUnlocked) {
                         item {
+                            // Wrap content height: a fixed fraction of the viewport
+                            // (fillParentMaxHeight) clipped the title and Unlock button
+                            // on short landscape windows.
                             VaultLockedState(
                                 onUnlockVault = onUnlockVault,
-                                modifier = Modifier.fillParentMaxHeight(0.68f)
+                                modifier = Modifier.padding(vertical = 32.dp)
                             )
                         }
                     } else {

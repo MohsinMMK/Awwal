@@ -1,5 +1,6 @@
 package com.universal.messenger.ui.navigation
 
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,8 +14,10 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.ComposeNavigator
@@ -128,7 +131,7 @@ class AwwalNavigationInstrumentedTest {
         composeRule.onNodeWithContentDescription("Clear search").assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("Close search").performClick()
 
-        composeRule.onNodeWithText("Awwal").assertIsDisplayed()
+        composeRule.onNode(hasText("Awwal") and isHeading()).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Search chats").assertIsDisplayed()
         assertTrue(handledIntents.contains(ChatIntent.SetInboxSearchQuery("")))
     }
@@ -161,7 +164,8 @@ class AwwalNavigationInstrumentedTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        // The nav item is also labelled "Settings"; the screen title is the heading.
+        composeRule.onNode(hasText("Settings") and isHeading()).assertIsDisplayed()
         composeRule.onNodeWithText("Awwal gateway").assertIsDisplayed()
         composeRule.onNodeWithText("Notifications").assertIsDisplayed()
         composeRule.onNodeWithText("Advanced").assertIsDisplayed()
@@ -169,6 +173,8 @@ class AwwalNavigationInstrumentedTest {
         composeRule.onNodeWithText("Gateway server").assertIsNotDisplayed()
         assertTrue(handledIntents.none { it == ChatIntent.RefreshAuditEvents })
 
+        // Advanced sits at the bottom of the list; scroll it clear of the FAB area like a user would.
+        composeRule.onNodeWithTag("settings-list").performScrollToNode(hasText("Gateway activity"))
         composeRule.onNodeWithText("Gateway activity").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             handledIntents.contains(ChatIntent.RefreshAuditEvents)

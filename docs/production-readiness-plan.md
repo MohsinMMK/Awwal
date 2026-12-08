@@ -19,7 +19,7 @@ Current status for the Android app and gateway.
 | Retry | WorkManager retry for failed messages |
 | Notifications | Local notification channels |
 | QR scanner | CameraX + ML Kit |
-| Settings | Gateway health, diagnostics export, audit events, Production Readiness Hub |
+| Settings | Gateway and connection check, connected phones, notifications, widget previews, voice, appearance (theme, dynamic color), Advanced (System status, diagnostics export, gateway activity/audit, Vault pairing), About and update check |
 | Gateway | Scoped-device setup APIs, audit API, admin console, agent registry and Hermes bridge; local recovery codes are hashed and single-use |
 | Release signing pipeline | Tag `v*` → signed `assembleRelease` APK → GitHub Release (`android-release.yml`). Configure Actions secrets once (see APK release flow) |
 

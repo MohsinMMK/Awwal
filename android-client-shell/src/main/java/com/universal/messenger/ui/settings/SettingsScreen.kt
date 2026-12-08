@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,12 +21,10 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Switch
 import com.universal.messenger.ui.theme.AwwalIconContainer
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +54,9 @@ import com.universal.messenger.ui.theme.AwwalActionRow
 import com.universal.messenger.ui.theme.AwwalGroupDivider
 import com.universal.messenger.ui.theme.AwwalListChevron
 import com.universal.messenger.ui.theme.AwwalLoadingState
+import com.universal.messenger.ui.theme.AwwalAppBarTitle
 import com.universal.messenger.ui.theme.AwwalSectionTitle
+import com.universal.messenger.ui.theme.AwwalTopAppBar
 import com.universal.messenger.ui.theme.AwwalTonalGroup
 import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.AwwalFormError
@@ -116,18 +115,9 @@ fun SettingsScreen(
 
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                windowInsets = if (includeStatusBarsPadding) {
-                    TopAppBarDefaults.windowInsets
-                } else {
-                    WindowInsets(0, 0, 0, 0)
-                }
+            AwwalTopAppBar(
+                title = { AwwalAppBarTitle(text = stringResource(R.string.settings_title)) },
+                includeStatusBarsPadding = includeStatusBarsPadding
             )
 
             LazyColumn(

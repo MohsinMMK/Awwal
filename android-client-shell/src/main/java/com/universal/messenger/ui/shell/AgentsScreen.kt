@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -19,12 +18,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,15 +51,15 @@ import com.universal.messenger.db.AgentEntity
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
 import com.universal.messenger.ui.theme.AwwalFormError
 import com.universal.messenger.ui.theme.AwwalIcons
-import com.universal.messenger.ui.theme.AwwalPageHeader
+import com.universal.messenger.ui.theme.AwwalAppBarTitle
 import com.universal.messenger.ui.theme.AwwalPullToRefreshBox
-import com.universal.messenger.ui.theme.AwwalSectionLabel
+import com.universal.messenger.ui.theme.AwwalSectionTitle
+import com.universal.messenger.ui.theme.AwwalTopAppBar
 import com.universal.messenger.ui.theme.AwwalStatusBadge
 import com.universal.messenger.ui.theme.AwwalTabLayout
-import com.universal.messenger.ui.theme.AwwalTabListPadding
 import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.LocalAwwalTokens
-import com.universal.messenger.ui.theme.awwalTabScreen
+import com.universal.messenger.ui.theme.awwalTabListPadding
 import com.universal.messenger.ui.theme.themedAgentVisualIdentityFor
 import com.universal.messenger.viewmodel.ChatIntent
 import com.universal.messenger.viewmodel.ChatUiState
@@ -87,7 +87,10 @@ internal fun AgentsScreen(
 
     var detailsAgentId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastSheetAgent by remember { mutableStateOf<AgentEntity?>(null) }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
+    )
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val removal = uiState.agentRemoval
@@ -136,67 +139,81 @@ internal fun AgentsScreen(
 
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AwwalPullToRefreshBox(
-                isRefreshing = refresh.refreshing,
-                onRefresh = onRefresh,
-                // Status bar inset on the box so the pull indicator starts below the status bar.
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (includeStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
-                    .testTag("agents-pull-refresh")
-            ) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .awwalTabScreen(includeStatusBarsPadding = false, bottomPadding = bottomPadding),
-                    contentPadding = AwwalTabListPadding,
-                    verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xxs)
-                ) {
-                    item(key = "header") {
-                        AwwalPageHeader(
-                            title = stringResource(R.string.agents_title),
-                            subtitle = stringResource(R.string.agents_subtitle),
-                            modifier = Modifier.padding(bottom = AwwalTabLayout.sectionSpacing),
-                            actions = {
-                                // T5-F2: visible single-pointer alternative to pull to refresh (WCAG 2.5.7).
-                                val refreshLabel = stringResource(R.string.agents_refresh)
-                                AwwalTooltip(label = refreshLabel) {
-                                    IconButton(onClick = onRefresh, enabled = !refresh.refreshing) {
-                                        Icon(AwwalIcons.Refresh, contentDescription = refreshLabel)
-                                    }
-                                }
+            Column(modifier = Modifier.fillMaxSize()) {
+                AwwalTopAppBar(
+                    title = { AwwalAppBarTitle(text = stringResource(R.string.agents_title)) },
+                    includeStatusBarsPadding = includeStatusBarsPadding,
+                    actions = {
+                        // T5-F2: visible single-pointer alternative to pull to refresh (WCAG 2.5.7).
+                        val refreshLabel = stringResource(R.string.agents_refresh)
+                        AwwalTooltip(label = refreshLabel) {
+                            IconButton(onClick = onRefresh, enabled = !refresh.refreshing) {
+                                Icon(AwwalIcons.Refresh, contentDescription = refreshLabel)
                             }
-                        )
-                    }
-
-                    refresh.error?.let { message ->
-                        item(key = "agents-refresh-error") {
-                            AgentsRefreshError(message = message, onRetry = onRefresh)
                         }
                     }
-
-                    if (agents.isEmpty()) {
-                        item(key = "empty") {
-                            AgentsEmptyState(
-                                gatewayStatus = uiState.gatewayConnectionStatus,
-                                modifier = Modifier.heightIn(min = 360.dp)
+                )
+                AwwalPullToRefreshBox(
+                    isRefreshing = refresh.refreshing,
+                    onRefresh = onRefresh,
+                    // Below the app bar, so the pull indicator starts under the header.
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .testTag("agents-pull-refresh")
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                start = AwwalTabLayout.horizontalPadding,
+                                end = AwwalTabLayout.horizontalPadding,
+                                top = AwwalTabLayout.topPadding
+                            ),
+                        contentPadding = awwalTabListPadding(bottomPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xxs)
+                    ) {
+                        item(key = "header") {
+                            Text(
+                                text = stringResource(R.string.agents_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(
+                                    start = LocalAwwalTokens.current.spacing.xs,
+                                    bottom = AwwalTabLayout.sectionSpacing
+                                )
                             )
                         }
-                    } else {
-                        item(key = "section") { AwwalSectionLabel(text = stringResource(R.string.agents_connected_section)) }
-                        itemsIndexed(agents, key = { _, agent -> agent.agentId }) { index, agent ->
-                            AgentListRow(
-                                agent = agent,
-                                displayName = agentDisplayName(agent.agentId, agent.name, aliases),
-                                isDefault = agent.agentId == uiState.defaultAgentId,
-                                index = index,
-                                count = agents.size,
-                                onClick = {
-                                    lastSheetAgent = agent
-                                    detailsAgentId = agent.agentId
-                                },
-                                modifier = Modifier.animateItem()
-                            )
+
+                        refresh.error?.let { message ->
+                            item(key = "agents-refresh-error") {
+                                AgentsRefreshError(message = message, onRetry = onRefresh)
+                            }
+                        }
+
+                        if (agents.isEmpty()) {
+                            item(key = "empty") {
+                                AgentsEmptyState(
+                                    gatewayStatus = uiState.gatewayConnectionStatus,
+                                    modifier = Modifier.heightIn(min = 360.dp)
+                                )
+                            }
+                        } else {
+                            item(key = "section") { AwwalSectionTitle(text = stringResource(R.string.agents_connected_section)) }
+                            itemsIndexed(agents, key = { _, agent -> agent.agentId }) { index, agent ->
+                                AgentListRow(
+                                    agent = agent,
+                                    displayName = agentDisplayName(agent.agentId, agent.name, aliases),
+                                    isDefault = agent.agentId == uiState.defaultAgentId,
+                                    index = index,
+                                    count = agents.size,
+                                    onClick = {
+                                        lastSheetAgent = agent
+                                        detailsAgentId = agent.agentId
+                                    },
+                                    modifier = Modifier.animateItem()
+                                )
+                            }
                         }
                     }
                 }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -46,8 +45,6 @@ import androidx.compose.material3.SwipeToDismissBoxDefaults
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,10 +88,12 @@ import com.universal.messenger.ui.theme.AwwalStatusBadge
 import com.universal.messenger.ui.theme.AwwalPullToRefreshBox
 import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.LocalAwwalTokens
-import com.universal.messenger.ui.theme.AwwalSectionLabel
+import com.universal.messenger.ui.theme.AwwalAppBarTitle
+import com.universal.messenger.ui.theme.AwwalSectionTitle
+import com.universal.messenger.ui.theme.AwwalTopAppBar
 import com.universal.messenger.ui.theme.AwwalStatusPill
 import com.universal.messenger.ui.theme.AwwalTabLayout
-import com.universal.messenger.ui.theme.AwwalTabListPadding
+import com.universal.messenger.ui.theme.awwalTabListPadding
 import com.universal.messenger.ui.theme.themedAgentVisualIdentityFor
 import com.universal.messenger.ui.update.AwwalUpdateBanner
 import com.universal.messenger.ui.update.UpdateUiBindings
@@ -250,27 +249,20 @@ internal fun HomeInboxScreen(
                             inboxSearchQuery = inboxSearchQuery,
                             inboxFilter = inboxFilter,
                             hasConnectedAgents = hasConnectedAgents,
+                            bottomPadding = bottomPadding,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(
-                                    start = AwwalTabLayout.horizontalPadding,
-                                    end = AwwalTabLayout.horizontalPadding,
-                                    bottom = bottomPadding
-                                )
+                                .padding(horizontal = AwwalTabLayout.horizontalPadding)
                         )
                     } else {
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(
-                                    start = AwwalTabLayout.horizontalPadding,
-                                    end = AwwalTabLayout.horizontalPadding,
-                                    bottom = bottomPadding
-                                ),
-                            contentPadding = AwwalTabListPadding,
+                                .padding(horizontal = AwwalTabLayout.horizontalPadding),
+                            contentPadding = awwalTabListPadding(bottomPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalAwwalTokens.current.spacing.xxs)
                         ) {
-                            item { AwwalSectionLabel(text = "Chats") }
+                            item { AwwalSectionTitle(text = "Chats") }
                             itemsIndexed(
                                 items = summaries,
                                 key = { _, summary -> "${summary.agentId}:${summary.sessionId}" }
@@ -313,7 +305,6 @@ internal fun HomeInboxScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeTopBar(
     searchExpanded: Boolean,
@@ -327,9 +318,8 @@ private fun HomeTopBar(
     isRefreshing: Boolean,
     onRefresh: () -> Unit
 ) {
-    val noInsets = WindowInsets(0, 0, 0, 0)
-
-    TopAppBar(
+    AwwalTopAppBar(
+        includeStatusBarsPadding = includeStatusBarsPadding,
         title = {
             if (searchExpanded) {
                 OutlinedTextField(
@@ -354,10 +344,7 @@ private fun HomeTopBar(
                     keyboardActions = KeyboardActions(onSearch = { onSearchSubmitted() })
                 )
             } else {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    fontWeight = FontWeight.Bold
-                )
+                AwwalAppBarTitle(text = stringResource(R.string.app_name))
             }
         },
         navigationIcon = {
@@ -392,12 +379,7 @@ private fun HomeTopBar(
                     }
                 }
             }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
-        windowInsets = if (includeStatusBarsPadding) TopAppBarDefaults.windowInsets else noInsets
+        }
     )
 }
 
@@ -443,6 +425,7 @@ private fun HomeEmptyInboxCanvas(
     inboxSearchQuery: String,
     inboxFilter: InboxFilter,
     hasConnectedAgents: Boolean,
+    bottomPadding: Dp,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalAwwalTokens.current
@@ -462,8 +445,10 @@ private fun HomeEmptyInboxCanvas(
             .fillMaxWidth()
             .padding(top = tokens.spacing.md)
     ) {
+        // The clearance below the content scrolls (see awwalTabListPadding); only the space above
+        // it is free for the artwork.
         val showArtwork = !isFiltered &&
-            maxHeight >= 420.dp &&
+            maxHeight - bottomPadding >= 420.dp &&
             LocalDensity.current.fontScale < 1.5f
         // Fills the pull area and always scrolls, so pull to refresh works on the empty canvas.
         Column(
@@ -471,7 +456,7 @@ private fun HomeEmptyInboxCanvas(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .heightIn(min = maxHeight)
-                .padding(horizontal = tokens.spacing.lg),
+                .padding(start = tokens.spacing.lg, end = tokens.spacing.lg, bottom = bottomPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sm, Alignment.CenterVertically)
         ) {

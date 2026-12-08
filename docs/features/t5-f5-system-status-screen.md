@@ -6,7 +6,7 @@ Track: T5 manage UI. Component: `android-client-shell/`. Consumes T1-F5's `GET /
 
 Settings > Advanced has a new first row, **System status** ("Gateway, store, bridges, webhooks and
 plugins", `monitor_heart` icon). It opens a full-screen destination: the navigation suite stays
-visible with Settings selected, a `LargeTopAppBar` has an Up arrow and a **Refresh** action, and the
+visible with Settings selected, the shared `AwwalTopAppBar` has an Up arrow and a **Refresh** action, and the
 content supports pull to refresh (T5-F2's Expressive indicator). The screen loads on open and again
 after a gateway switch.
 
@@ -70,7 +70,7 @@ response from the Gateway". Without a configured gateway: "Connect a Gateway fir
   `failureMessage` (returns string resource ids so all copy lives in `strings.xml`).
 - `ui/settings/SystemStatusScreen.kt`: `SystemStatusScreen(state, gatewayConfigured, onRefresh,
   onNavigateBack, onReconnect, onOpenSetup, bottomPadding, includeStatusBarsPadding, …)` built from
-  `LargeTopAppBar`, `AwwalPullToRefreshBox`, `AwwalSectionTitle` + `AwwalTonalGroup`, content-slot
+  `AwwalTopAppBar`, `AwwalPullToRefreshBox`, `AwwalSectionTitle` + `AwwalTonalGroup`, content-slot
   `ListItem`s and `AwwalStatusPill`; relative times use `DateUtils.getRelativeTimeSpanString`.
 - Navigation: `@Serializable SystemStatusDestination`, `AwwalAppSection.SystemStatus`
   (`topLevelSectionFor` → Settings, navigation suite shown, `navigateToTopLevel` ignores it,

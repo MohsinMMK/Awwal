@@ -52,6 +52,7 @@
 - [ML Kit barcode scanning 17.3.0](https://developers.google.com/ml-kit/vision/barcode-scanning/android)
 - [Material 3 1.5.0-beta02](https://developer.android.com/jetpack/androidx/releases/compose-material3) — `material3` and `material3-adaptive-navigation-suite` are pinned together in `gradle/libs.versions.toml`
 - [Material 3 in Compose](https://developer.android.com/develop/ui/compose/designsystems/material3)
+- Awwal's surface-by-surface application of these references: [`material3-expressive-ui-guide.md`](material3-expressive-ui-guide.md)
 - [Material 3 components in Compose](https://developer.android.com/develop/ui/compose/components)
 - [Material Design 3 component guidelines](https://m3.material.io/components)
 - [Material 3 Expressive API index and `MaterialExpressiveTheme`](https://developer.android.com/reference/kotlin/androidx/compose/material3/package-summary)
@@ -90,6 +91,13 @@
 - [Switches](https://developer.android.com/develop/ui/compose/components/switch)
 - [Date pickers](https://developer.android.com/develop/ui/compose/components/datepickers)
 - [Time pickers](https://developer.android.com/develop/ui/compose/components/time-pickers)
+- [Button groups](https://developer.android.com/develop/ui/compose/components/button-group) — connected `ToggleButton` groups, the Expressive successor to segmented buttons
+- [Loading indicator](https://developer.android.com/develop/ui/compose/components/loading-indicator)
+- [Pull to refresh](https://developer.android.com/develop/ui/compose/components/pull-to-refresh) — `AwwalPullToRefreshBox`
+- [Floating toolbar](https://developer.android.com/develop/ui/compose/components/floating-toolbar)
+- [FAB menu](https://developer.android.com/develop/ui/compose/components/fab-menu)
+- [Material insets (edge-to-edge)](https://developer.android.com/develop/ui/compose/system/material-insets) — inset ownership map in [`material3-expressive-ui-guide.md`](material3-expressive-ui-guide.md)
+- [Compose accessibility API defaults](https://developer.android.com/develop/ui/compose/accessibility/api-defaults) — 48dp targets, heading semantics
 - [Lists and grids](https://developer.android.com/develop/ui/compose/lists)
 - [`ListItem`](https://developer.android.com/reference/kotlin/androidx/compose/material3/ListItem.composable)
 - [Material 3 adaptive 1.3.0](https://developer.android.com/jetpack/androidx/releases/compose-material3-adaptive)

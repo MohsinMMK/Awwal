@@ -20,7 +20,7 @@ Keep this file short and current. Detailed procedures belong in linked component
 | Package / `applicationId` | `com.universal.messenger` (stable; do not rename without explicit migration) |
 | Gradle / APK base name | `AwwalAndroidClient` |
 | Android version source of truth | `android-client-shell/build.gradle.kts` (`versionCode`, `versionName`) |
-| Current verified version | **versionName = 1.2.0** · **versionCode = 34** (must match Gradle in the same commit) |
+| Current verified version | **versionName = 1.2.1** · **versionCode = 35** (must match Gradle in the same commit) |
 | Product flavors | **None**. Debug vs release is build type only. Gateway is selected at runtime. |
 
 **Not the app name:**
@@ -127,6 +127,7 @@ Authoritative component docs:
 - Attachment contract: [`docs/hermes-attachment-upload-contract.md`](docs/hermes-attachment-upload-contract.md)
 - Readiness: [`docs/production-readiness-plan.md`](docs/production-readiness-plan.md)
 - Graphify: [`docs/graphify.md`](docs/graphify.md)
+- Material 3 Expressive UI guide and audit: [`docs/material3-expressive-ui-guide.md`](docs/material3-expressive-ui-guide.md)
 
 ### Official documentation lookup
 
@@ -225,6 +226,8 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 - Consume `MaterialTheme.motionScheme`; do not scatter duration/easing literals for normal transitions.
 - Keep experimental Expressive API opt-ins local to the composable that needs them.
 - Metadata must not use clickable chips with empty handlers. Destructive actions require explicit confirmation or undo.
+- Top-level screens (Home, Agents, Settings, Vault, System status) use the shared `AwwalTopAppBar` + `AwwalAppBarTitle` (heading semantics); section headings use `AwwalSectionTitle`. Home/Agents/Settings are navigation-suite destinations, never a `TabRow`.
+- Insets: `AdaptiveContentWidth` applies and consumes the horizontal safe-drawing inset once; the FAB insets itself. Pass the shell bottom padding as list `contentPadding` (`awwalTabListPadding`), never layout padding, and do not size content with `fillParentMaxHeight` fractions.
 - Maintain 48dp interaction targets, semantic state descriptions, WCAG AA contrast, font-scale resilience, and light/dark parity.
 
 ## Gateway Invariants
@@ -303,7 +306,7 @@ export GATEWAY_API_KEY=your-local-or-vps-key
 
 - Public gateway: `https://awwal.khanect.com`
 - Public account/pairing control plane: `https://cloud.awwal.khanect.com` (invite-only Google sign-in for the current beta)
-- Current Android source/build target: **Awwal 1.2.0** (`versionCode 34`), with the 23 features in [`docs/features/README.md`](docs/features/README.md) (release notes: [`docs/history/release-readiness-1.2.0.md`](docs/history/release-readiness-1.2.0.md)). Published APK is **1.2.0** ([`v1.2.0`](https://github.com/MohsinMMK/awwal/releases/tag/v1.2.0), 2026-11-04).
+- Current Android source/build target: **Awwal 1.2.1** (`versionCode 35`): the 1.2.0 feature set in [`docs/features/README.md`](docs/features/README.md) plus the Material 3 Expressive header and inset fixes (release notes: [`docs/history/release-readiness-1.2.1.md`](docs/history/release-readiness-1.2.1.md)). Published APK is **1.2.0** ([`v1.2.0`](https://github.com/MohsinMMK/awwal/releases/tag/v1.2.0), 2026-11-04).
 - Gateway and Cloud public access remain **retired (HTTP 410)** by operator direction on 2026-10-09. Do not restore or deploy them without a new explicit request.
 - VPS access: SSH alias `khanect-vps` as the `codex` operator
 - SSH key: `~/.ssh/codex-hostinger-admin`
