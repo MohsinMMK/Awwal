@@ -193,7 +193,7 @@
 - [Helmet 8.3.0](https://helmetjs.github.io/)
 - [node-postgres 8.23.1](https://node-postgres.com/)
 - [node-postgres pooling](https://node-postgres.com/features/pooling)
-- [ws 8.22.1](https://github.com/websockets/ws/blob/8.22.1/README.md)
+- [ws 8.23.1](https://github.com/websockets/ws/blob/8.23.1/README.md)
 - [Google Auth Library for Node.js 11.3.2](https://cloud.google.com/nodejs/docs/reference/google-auth-library/latest)
 - [Google ID-token verification](https://developers.google.com/identity/sign-in/android/backend-auth)
 - [jose 6.2.15](https://github.com/panva/jose/blob/v6.2.15/docs/README.md)
