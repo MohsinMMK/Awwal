@@ -29,5 +29,6 @@ cd android-client-shell && ./gradlew testDebugUnitTest lintDebug assembleDebug
 - [`agents.md`](agents.md) — project manual: product identity, versioning, architecture, invariants, release flow.
 - [`docs/features/README.md`](docs/features/README.md) — index of the 1.2.0 features (resumable streaming, rate-limit handling, webhooks, plugins, voice, notifications, shortcuts, widget, Markdown, edit/regenerate, search, system status, and more), with one document per feature.
 - [`docs/OFFICIAL_DOCUMENTATION.md`](docs/OFFICIAL_DOCUMENTATION.md) — pinned dependency versions and their official references.
+- [`docs/material3-expressive-ui-guide.md`](docs/material3-expressive-ui-guide.md) — how the Android app applies Material 3 Expressive (navigation, headers, lists/Settings, FAB, sheets, insets, accessibility) and the latest UI audit.
 - [`PRODUCT.md`](PRODUCT.md) and [`design-qa.md`](design-qa.md) — product principles and UI QA checklist.
 - [`docs/`](docs/) — release flow, self-update, Hermes integration and attachment contract, gateway streaming/webhook/plugin guides, readiness, and dated release snapshots.

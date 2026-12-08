@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -68,13 +69,17 @@ fun AwwalSectionTitle(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = modifier.padding(
-            start = LocalAwwalTokens.current.spacing.xs,
-            bottom = LocalAwwalTokens.current.spacing.sm
-        )
+        // Subordinate to the titleLarge app bar title: M3 list subheaders are smaller and
+        // primary-tinted so the page title stays the strongest heading on screen.
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier
+            .padding(
+                start = LocalAwwalTokens.current.spacing.xs,
+                bottom = LocalAwwalTokens.current.spacing.sm
+            )
+            .semantics { heading() }
     )
 }
 

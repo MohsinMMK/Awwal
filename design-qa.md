@@ -40,10 +40,11 @@ Screenshots from earlier operator QA runs were local-only and are not stored in 
 
 ## Verification
 
-- Unit tests: 119 passed.
-- Instrumentation tests: 22 passed on the running emulator.
+- Tests, lint and debug assembly last re-run 2026-12-08, after the Material 3 Expressive header and inset pass ([`docs/material3-expressive-ui-guide.md`](docs/material3-expressive-ui-guide.md)); the cold-launch and visual-comparison bullets are from the earlier QA pass.
+- Unit tests: 705 passed.
+- Instrumentation tests: 38 passed on a Pixel 9 API 37 emulator.
 - Android lint: zero errors.
-- Debug and release APK assembly: passed.
+- Debug APK assembly: passed (release assembly not re-run in this pass).
 - Runtime: cold launch succeeded with no AndroidRuntime fatal errors.
 - Visual comparison: reviewed at original resolution; no actionable P0, P1, or P2 visual difference remains.
 

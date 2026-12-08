@@ -127,6 +127,7 @@ Authoritative component docs:
 - Attachment contract: [`docs/hermes-attachment-upload-contract.md`](docs/hermes-attachment-upload-contract.md)
 - Readiness: [`docs/production-readiness-plan.md`](docs/production-readiness-plan.md)
 - Graphify: [`docs/graphify.md`](docs/graphify.md)
+- Material 3 Expressive UI guide and audit: [`docs/material3-expressive-ui-guide.md`](docs/material3-expressive-ui-guide.md)
 
 ### Official documentation lookup
 
@@ -225,6 +226,8 @@ android-client-shell/src/androidTest/java/com/universal/messenger/ui/navigation/
 - Consume `MaterialTheme.motionScheme`; do not scatter duration/easing literals for normal transitions.
 - Keep experimental Expressive API opt-ins local to the composable that needs them.
 - Metadata must not use clickable chips with empty handlers. Destructive actions require explicit confirmation or undo.
+- Top-level screens (Home, Agents, Settings, Vault, System status) use the shared `AwwalTopAppBar` + `AwwalAppBarTitle` (heading semantics); section headings use `AwwalSectionTitle`. Home/Agents/Settings are navigation-suite destinations, never a `TabRow`.
+- Insets: `AdaptiveContentWidth` applies and consumes the horizontal safe-drawing inset once; the FAB insets itself. Pass the shell bottom padding as list `contentPadding` (`awwalTabListPadding`), never layout padding, and do not size content with `fillParentMaxHeight` fractions.
 - Maintain 48dp interaction targets, semantic state descriptions, WCAG AA contrast, font-scale resilience, and light/dark parity.
 
 ## Gateway Invariants

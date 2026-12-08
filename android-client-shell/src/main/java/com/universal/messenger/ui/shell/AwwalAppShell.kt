@@ -10,8 +10,13 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -43,7 +48,6 @@ import com.universal.messenger.ui.onboarding.OnboardingWizardDialog
 import com.universal.messenger.ui.settings.SettingsScreen
 import com.universal.messenger.ui.settings.SystemStatusScreen
 import com.universal.messenger.ui.theme.AwwalIcons
-import com.universal.messenger.ui.theme.AwwalPageHeader
 import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.ui.update.UpdateUiBindings
 import com.universal.messenger.viewmodel.AwwalSetupIntent
@@ -294,6 +298,11 @@ internal fun AwwalNavigationSuite(
             if (showNavigationSuite) {
                 AwwalTooltip(label = "Open setup") {
                     FloatingActionButton(
+                        // The scaffold aligns the FAB to the window edge but does not inset it:
+                        // in landscape the 3-button navigation bar (or a cutout) sits on that edge.
+                        modifier = Modifier.windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                        ),
                         onClick = {
                             hapticView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             onPrimaryAction()
@@ -435,30 +444,20 @@ private fun HomeAdaptiveScaffold(
         },
         detailPane = {
             AnimatedPane {
-                if (currentSection == AwwalAppSection.Chat) {
-                    ChatIntegrationRoute(
-                        uiState = uiState,
-                        onIntent = onIntent,
-                        onBackClick = onNavigateBack,
-                        onShareConversation = onShareConversation,
-                        consumePendingShare = consumePendingShare,
-                        newRunsBlocked = updateBindings.state.blocksNewRuns,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    HomeChatPlaceholder()
-                }
+                // Only reached for the Chat route: other sections return early above.
+                ChatIntegrationRoute(
+                    uiState = uiState,
+                    onIntent = onIntent,
+                    onBackClick = onNavigateBack,
+                    onShareConversation = onShareConversation,
+                    consumePendingShare = consumePendingShare,
+                    newRunsBlocked = updateBindings.state.blocksNewRuns,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     )
 }
-
-
-
-
-
-
-
 
 @Composable
 private fun HomeConnectionBanner(uiState: ChatUiState, onIntent: (ChatIntent) -> Unit) {
@@ -468,20 +467,4 @@ private fun HomeConnectionBanner(uiState: ChatUiState, onIntent: (ChatIntent) ->
         onReconnect = { onIntent(ChatIntent.ShowConnectionSettings) },
         modifier = Modifier.padding(vertical = LocalAwwalTokens.current.spacing.xs)
     )
-}
-
-@Composable
-private fun HomeChatPlaceholder() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(LocalAwwalTokens.current.spacing.lg),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        AwwalPageHeader(
-            title = "Select a chat",
-            subtitle = "Pick a conversation from the inbox to open it here on larger screens."
-        )
-    }
 }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,10 +16,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +27,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +63,7 @@ import com.universal.messenger.ui.shell.StatusSemantic
 import com.universal.messenger.ui.shell.agentStatusLabel
 import com.universal.messenger.ui.shell.agentStatusSemantic
 import com.universal.messenger.ui.theme.AdaptiveContentWidth
+import com.universal.messenger.ui.theme.AwwalAppBarTitle
 import com.universal.messenger.ui.theme.AwwalGroupDivider
 import com.universal.messenger.ui.theme.AwwalIconContainer
 import com.universal.messenger.ui.theme.AwwalIcons
@@ -76,6 +73,7 @@ import com.universal.messenger.ui.theme.AwwalSectionTitle
 import com.universal.messenger.ui.theme.AwwalStatusPill
 import com.universal.messenger.ui.theme.AwwalTabLayout
 import com.universal.messenger.ui.theme.AwwalTonalGroup
+import com.universal.messenger.ui.theme.AwwalTopAppBar
 import com.universal.messenger.ui.theme.AwwalTooltip
 import com.universal.messenger.ui.theme.LocalAwwalTokens
 import com.universal.messenger.viewmodel.SystemStatusUiState
@@ -85,7 +83,6 @@ import kotlinx.coroutines.delay
  * T5-F5: Settings > Advanced > System status, a read-only diagnostic view of T1's
  * `GET /api/system/status`. It does not replace `/healthz`/`/readyz` or "Check connection".
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SystemStatusScreen(
     state: SystemStatusUiState,
@@ -148,13 +145,9 @@ internal fun SystemStatusScreen(
     AdaptiveContentWidth(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
-                LargeTopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(R.string.system_status_title),
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
+                AwwalTopAppBar(
+                    title = { AwwalAppBarTitle(text = stringResource(R.string.system_status_title)) },
+                    includeStatusBarsPadding = includeStatusBarsPadding,
                     navigationIcon = {
                         val upLabel = stringResource(R.string.system_status_navigate_up)
                         AwwalTooltip(label = upLabel) {
@@ -173,11 +166,6 @@ internal fun SystemStatusScreen(
                                 Icon(AwwalIcons.Refresh, contentDescription = refreshLabel)
                             }
                         }
-                    },
-                    windowInsets = if (includeStatusBarsPadding) {
-                        TopAppBarDefaults.windowInsets
-                    } else {
-                        WindowInsets(0, 0, 0, 0)
                     }
                 )
                 AwwalPullToRefreshBox(

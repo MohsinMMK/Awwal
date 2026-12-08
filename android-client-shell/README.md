@@ -36,7 +36,7 @@ Production distribution is a **signed release** APK on GitHub Releases (tag `v*`
 - One `NavigationSuiteScaffold` wraps the `NavHost`: Material 3 Expressive short navigation bar on compact windows, navigation rail on wider windows.
 - Top-level destinations: Home, Agents, Settings, plus the setup FAB.
 - Chat is separate typed destination, animates the navigation suite away, and uses `ListDetailPaneScaffold` for one-pane or inbox + detail presentation; app `NavHost` retains system/gesture Back ownership.
-- Home, Agents, Settings, and Vault use shared adaptive readable-width behavior.
+- Home, Agents, Settings, Vault and System status share adaptive readable-width behavior (`AdaptiveContentWidth`, at most 720dp from 600dp wide) and one header, `AwwalTopAppBar`: a pinned small `TopAppBar` with a bold `AwwalAppBarTitle` that carries heading semantics. Section headings use `AwwalSectionTitle` (titleMedium, primary, heading).
 - Vault and System status open from Settings -> Advanced; neither is a top-level navigation destination. System status (`SystemStatus` route, navigation suite visible with Settings selected) renders `GET /api/system/status` (`gateway:read`), with pull to refresh and a Refresh action.
 - Home rows have swipe actions: start → end toggles Pin/Unpin, and end → start archives or unarchives. Undo is in a Snackbar, and every swipe has an equivalent accessibility custom action.
 - Home and Agents support pull to refresh (the Expressive `LoadingIndicator`) plus a Refresh button.
@@ -62,6 +62,9 @@ Production distribution is a **signed release** APK on GitHub Releases (tag `v*`
 - Core transitions consume `MaterialTheme.motionScheme`.
 - Action-looking controls must perform an action; metadata uses non-interactive status surfaces.
 - Agent removal requires confirmation. Empty-chat suggestions send through the normal validated message path.
+- Insets: `AdaptiveContentWidth` applies and consumes the horizontal safe-drawing inset once, so headers and content share one edge; the setup FAB applies its own horizontal inset. Pass the shell's bottom padding as list `contentPadding` (`awwalTabListPadding(bottomPadding)`), never layout padding. Do not size content with `fillParentMaxHeight`/`fillMaxHeight` fractions; they clip on short landscape windows.
+- Top-level destinations live in the navigation suite and are never a `TabRow`. For in-screen choices use `PrimaryTabRow`/`SecondaryTabRow` (peer views), connected `ButtonGroup`/`ToggleButton` or segmented buttons (single choice) and `FilterChip` (combinable filters).
+- Full surface-by-surface guide, inset map and latest audit: [`docs/material3-expressive-ui-guide.md`](../docs/material3-expressive-ui-guide.md).
 - Verify light/dark contrast, TalkBack state announcements, 200% font scale, and runtime window resizing.
 
 ## Capabilities
