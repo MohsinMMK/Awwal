@@ -145,7 +145,8 @@ export const createCloudApp = ({
     if (!['install.sh', 'awwal-cli'].includes(req.params.artifact)) return next();
     const path = fileURLToPath(new URL(`./public/${req.params.artifact}.sigstore.json`, import.meta.url));
     if (!existsSync(path)) return res.status(404).json({ error: 'Signature bundle is not published in this build.' });
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    // The URL is stable while the signed artifact changes with each release.
+    res.setHeader('Cache-Control', 'no-store');
     res.type('application/json').sendFile(path);
   });
   app.get('/', async (req, res) => {

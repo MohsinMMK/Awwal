@@ -312,6 +312,7 @@ class AgentRetryWorker(
         var terminalRunError: String? = null
         // The phase last written to Room, kept on reconnect writes so a pending approval survives.
         var persistedPhase = "RUNNING"
+        var lastTextPersistedAt = 0L
         val localRunId = existingRun?.localRunId ?: message.clientRequestId.ifBlank { java.util.UUID.randomUUID().toString() }
         if (existingRun == null) {
             dao.insertAgentRun(
@@ -388,17 +389,23 @@ class AgentRetryWorker(
                         val payload = json.decodeFromJsonElement<TextFramePayload>(frame.payload)
                         streamBuffer.append(payload.text)
                         acceptUpstreamRun(payload.runId, "Hermes is responding")
-                        persistedPhase = "RUNNING"
-                        dao.updateAgentRunProgress(
-                            localRunId = localRunId,
-                            runId = upstreamRunId,
-                            phase = "RUNNING",
-                            currentActivity = "Hermes is responding",
-                            activityStepsJson = json.encodeToString(runSteps),
-                            partialResponse = streamBuffer.toString(),
-                            terminalError = null,
-                            updatedAt = System.currentTimeMillis()
-                        )
+                        // Each write carries the whole reply, so limit it like the chat screen does.
+                        // Thought, terminal, failure and cancel paths always write the full buffer.
+                        val now = System.currentTimeMillis()
+                        if (persistedPhase != "RUNNING" || now - lastTextPersistedAt >= TEXT_PERSIST_INTERVAL_MILLIS) {
+                            persistedPhase = "RUNNING"
+                            lastTextPersistedAt = now
+                            dao.updateAgentRunProgress(
+                                localRunId = localRunId,
+                                runId = upstreamRunId,
+                                phase = "RUNNING",
+                                currentActivity = "Hermes is responding",
+                                activityStepsJson = json.encodeToString(runSteps),
+                                partialResponse = streamBuffer.toString(),
+                                terminalError = null,
+                                updatedAt = now
+                            )
+                        }
                     }
                     FrameType.THOUGHT_FRAME -> {
                         if (!isExpectedGatewayCurrent()) throw GatewayChangedException()
@@ -684,6 +691,7 @@ class AgentRetryWorker(
     }
 
     companion object {
+        private const val TEXT_PERSIST_INTERVAL_MILLIS = 250L
         private const val KEY_MESSAGE_ID = "message_id"
         private const val KEY_GATEWAY_BASE_URL = "gateway_base_url"
         private const val KEY_GATEWAY_CONFIG_ID = "gateway_config_id"

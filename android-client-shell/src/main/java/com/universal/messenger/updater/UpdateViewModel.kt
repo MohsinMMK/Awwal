@@ -339,6 +339,11 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    override fun onCleared() {
+        feedClient.close()
+        super.onCleared()
+    }
+
     private fun fail(message: String) {
         viewModelScope.launch { preferences.savePhase(UpdatePhase.FAILED, message) }
         _state.value = _state.value.copy(

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { requireOperatorAuth, requireOwnerAuth, requirePhoneScope } from '../middleware/requireGatewayAuth.js';
 import { requireTrustedOrigin } from '../middleware/requireTrustedOrigin.js';
 import { db, recordAuditEvent, savePersistentStore } from '../lib/sharedState.js';
-import { redactSecrets } from '../lib/awwalFrameNormalizer.js';
+import { redactSecretKeys } from '../lib/awwalFrameNormalizer.js';
 import { proxyStatus, sendJsonStatus, sendProxiedJson } from '../lib/httpErrors.js';
 import { PluginRejectedError, getPluginHost } from '../lib/pluginHost.js';
 import {
@@ -39,7 +39,7 @@ export function registerAgentRoutes(app) {
     });
     let payload = {};
     try { payload = await response.json(); } catch (_) { payload = {}; }
-    return { response, payload: redactSecrets(payload) };
+    return { response, payload: redactSecretKeys(payload) };
   };
 
   app.get('/api/agents', requireAgentsRead, (_req, res) => {

@@ -25,7 +25,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
@@ -69,7 +71,9 @@ class ChatViewModel(
     /** T5-F3: phone-local aliases and default agent (single instance per process). */
     private val agentPreferencesStore: com.universal.messenger.prefs.AgentPreferencesStore? = null,
     /** T4: conversation notifications, shortcuts and widget (same pattern as [deliveryNotifier]). */
-    private val surfaceEvents: com.universal.messenger.conversations.ConversationSurfaceEvents? = null
+    private val surfaceEvents: com.universal.messenger.conversations.ConversationSurfaceEvents? = null,
+    /** Where Room rows become UI models. The app passes `Dispatchers.Default` to keep that work off Main. */
+    private val presentationContext: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext
 ) : ViewModel() {
 
     override fun onCleared() {
@@ -95,6 +99,9 @@ class ChatViewModel(
     private var completingRunId: Long? = null
     private var streamingRunId: Long = 0L
     private var activeConversationRevision: Long = 0L
+    private var openChatRequest: Long = 0L
+    private var hermesSyncJob: kotlinx.coroutines.Job? = null
+    private var hermesSyncRevision: Long = -1L
     private var activeDeliveryMessageId: Int? = null
     private var activeDeliveryClaim: java.util.concurrent.atomic.AtomicLong? = null
     private var gatewayConfigRevision: Long = 0L
@@ -272,7 +279,7 @@ class ChatViewModel(
             onNetworkRegained = {
                 refreshGatewayConnectionStatus()
                 if (gatewayConfigurationReady && !gatewayTransitionInProgress) {
-                    resumePersistedAgentRun(installedGatewayConfigId)
+                    viewModelScope.launch { recoverRunsAfterReconnect(installedGatewayConfigId) }
                 }
             }
         ) { banner -> _uiState.update { it.copy(connectionBanner = banner) } }
@@ -493,17 +500,27 @@ class ChatViewModel(
         sessionCollectionJob?.cancel()
         sessionCollectionJob = viewModelScope.launch {
             val usesNativeSessions = agentId == HERMES_AGENT_ID && shouldUseNativeHermesSessions(agentId)
+            // Until the remote list has settled, a missing active session may simply not be stored yet.
+            val remoteSettled = MutableStateFlow(!usesNativeSessions)
             if (usesNativeSessions) {
-                runCatching { streamProcessor.listHermesSessions() }
-                    .getOrDefault(emptyList())
-                    .forEach { remote -> upsertHermesSession(gatewayConfigId, remote) }
+                // Stored sessions show at once; the remote list arrives as one Room update.
+                launch {
+                    val remote = runCatching { streamProcessor.listHermesSessions() }
+                        .onFailure { if (it is CancellationException) throw it }
+                        .getOrDefault(emptyList())
+                    if (gatewayConfigId == installedGatewayConfigId) upsertHermesSessions(gatewayConfigId, remote)
+                    remoteSettled.value = true
+                }
             }
             if (!usesNativeSessions && !ensureSessionExists(gatewayConfigId, agentId)) return@launch
-            dao.getSessionsForAgent(gatewayConfigId, agentId).collect { sessions ->
+            combine(
+                dao.getSessionsForAgent(gatewayConfigId, agentId),
+                remoteSettled
+            ) { sessions, settled -> sessions to settled }.collect { (sessions, settled) ->
                 if (gatewayConfigId != installedGatewayConfigId) return@collect
                 val currentState = _uiState.value
                 val nextSessionId = sessions.firstOrNull { it.sessionId == currentState.activeSessionId }?.sessionId
-                    ?: sessions.firstOrNull()?.sessionId
+                    ?: sessions.firstOrNull()?.sessionId?.takeIf { settled }
                     ?: currentState.activeSessionId
                 val shouldResubscribe = nextSessionId != currentState.activeSessionId
                 if (shouldResubscribe) beginConversationTransition()
@@ -524,36 +541,11 @@ class ChatViewModel(
         
         messageCollectionJob?.cancel()
         messageCollectionJob = viewModelScope.launch {
-            dao.getMessages(gatewayConfigId, agentId, sessionId).collect { entities ->
+            dao.getMessages(gatewayConfigId, agentId, sessionId)
+                .map { entities -> entities.map { it.toChatMessage() } }
+                .flowOn(presentationContext)
+                .collect { mappedMessages ->
                 if (gatewayConfigId != installedGatewayConfigId) return@collect
-                val mappedMessages = entities.map { entity ->
-                    when (entity.senderType) {
-                        "USER" -> ChatMessage.User(
-                            text = entity.textContent ?: "",
-                            messageId = entity.id,
-                            deliveryStatus = entity.deliveryStatus,
-                            retryCount = entity.retryCount,
-                            timestamp = entity.timestamp
-                        )
-                        "COMMAND" -> ChatMessage.Command(entity.textContent ?: "", entity.timestamp)
-                        "AGENT" -> ChatMessage.AgentText(entity.textContent ?: "", entity.timestamp, entity.id)
-                        "UI" -> {
-                            val schemaObj = try {
-                                entity.cardSchema?.let {
-                                    Json.decodeFromString<JsonObject>(it)
-                                } ?: JsonObject(emptyMap())
-                            } catch (e: Exception) {
-                                JsonObject(emptyMap())
-                            }
-                            ChatMessage.GenerativeUiCard(
-                                cardId = entity.cardId ?: "",
-                                schema = schemaObj,
-                                timestamp = entity.timestamp
-                            )
-                        }
-                        else -> ChatMessage.AgentText(entity.textContent ?: "", entity.timestamp)
-                    }
-                }
                 _uiState.update { state ->
                     if (state.activeAgentId != agentId || state.activeSessionId != sessionId) state
                     else state.copy(messages = mappedMessages)
@@ -575,6 +567,7 @@ class ChatViewModel(
                         next.activity.forActivityPresentationComparison() &&
                         previous.pendingApproval == next.pendingApproval
                 }
+                .flowOn(presentationContext)
                 .collect { presentation ->
                 if (gatewayConfigId != installedGatewayConfigId) return@collect
                 _uiState.update { state ->
@@ -607,10 +600,25 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * True while the given conversation is on screen with a live answer. Re-entering it (rotation, theme
+     * change, Back and tap again, its notification) must not count as leaving, which stops the run.
+     */
+    private fun isRunningConversation(agentId: String, sessionId: String): Boolean {
+        val state = _uiState.value
+        return state.activeAgentId == agentId && state.activeSessionId == sessionId &&
+            (state.streamingState.isActive() || streamingJob?.isActive == true)
+    }
+
     private fun switchAgent(agentId: String, sessionId: String? = null) {
-        beginConversationTransition()
+        openChatRequest++
         val nextSessionId = sessionId ?: _uiState.value.availableSessions.firstOrNull { it.agentId == agentId }?.sessionId
             ?: defaultSessionId(agentId)
+        if (isRunningConversation(agentId, nextSessionId)) {
+            _uiState.update { it.copy(showSessionPicker = false) }
+            return
+        }
+        beginConversationTransition()
         _uiState.update {
             it.copy(
                 activeAgentId = agentId,
@@ -643,10 +651,15 @@ class ChatViewModel(
             switchAgent(agentId, null)
             return
         }
-        if (chatDao === NoOpChatDao || agentId != HERMES_AGENT_ID) {
+        if (
+            chatDao === NoOpChatDao ||
+            agentId != HERMES_AGENT_ID ||
+            isRunningConversation(agentId, targetSessionId)
+        ) {
             switchAgent(agentId, targetSessionId)
             return
         }
+        val request = ++openChatRequest
         val revision = gatewayConfigRevision
         val gatewayConfigId = installedGatewayConfigId
         launchConnectionScoped {
@@ -666,7 +679,12 @@ class ChatViewModel(
                     }
                 }
             }
-            if (revision == gatewayConfigRevision && !gatewayTransitionInProgress) {
+            // The latest tap wins: a slow refresh must not pull the user back to an older choice.
+            if (
+                request == openChatRequest &&
+                revision == gatewayConfigRevision &&
+                !gatewayTransitionInProgress
+            ) {
                 switchAgent(agentId, targetSessionId)
             }
         }
@@ -694,8 +712,11 @@ class ChatViewModel(
 
     private fun syncHermesSessions(revision: Long = gatewayConfigRevision) {
         if (chatDao === NoOpChatDao) return
+        // Entry, foreground and discovery all ask for a sync; one already running answers them.
+        if (hermesSyncJob?.isActive == true && hermesSyncRevision == revision) return
         val gatewayConfigId = installedGatewayConfigId
-        launchConnectionScoped {
+        hermesSyncRevision = revision
+        hermesSyncJob = launchConnectionScoped {
             runCatching { syncHermesSessionsNow(revision, gatewayConfigId) }
                 .onFailure { if (it is CancellationException) throw it }
         }
@@ -706,7 +727,7 @@ class ChatViewModel(
         if (chatDao === NoOpChatDao) return
         val sessions = streamProcessor.listHermesSessions()
         if (revision != gatewayConfigRevision) return
-        sessions.forEach { session -> upsertHermesSession(gatewayConfigId, session) }
+        upsertHermesSessions(gatewayConfigId, sessions)
         val active = _uiState.value
         val activeRemote = sessions.firstOrNull {
             it.agentId == active.activeAgentId && it.sessionId == active.activeSessionId
@@ -1525,10 +1546,8 @@ class ChatViewModel(
                                 .runtimeCapabilitiesFor(it.activeAgentId)
                         )
                     }
-                    discoveredAgents.forEach { agent ->
-                        if (revision != gatewayConfigRevision) return@onSuccess
-                        chatDao.insertAgent(agent.toAgentEntity(gatewayConfigId))
-                    }
+                    if (revision != gatewayConfigRevision) return@onSuccess
+                    chatDao.insertAgents(discoveredAgents.map { it.toAgentEntity(gatewayConfigId) })
                 }
                 .onFailure { error ->
                     _uiState.update {
@@ -2382,6 +2401,15 @@ class ChatViewModel(
             var terminalRunPhase: String? = null
             var streamClientRequestId: String? = null
             var lastUiFlushAt = 0L
+            // TEXT frames are throttled, so show the held tail before a tool step or approval appears.
+            fun flushStreamingText() {
+                val text = streamBuffer.toString()
+                if (text.isEmpty() || streamingRunId != runId) return
+                _uiState.update { state ->
+                    if (state.streamingText == text) state
+                    else state.copy(streamingText = text, streamingState = StreamingState.Streaming(text))
+                }
+            }
             var lastPersistenceFlushAt = 0L
             if (attachments.isNotEmpty() && prompt.isBlank()) {
                 val attachmentNotice = "Attachments are not uploaded to the connected agent yet. Add message text or wait for gateway upload support."
@@ -2699,6 +2727,7 @@ class ChatViewModel(
                             }
                         }
                         FrameType.THOUGHT_FRAME -> {
+                            flushStreamingText()
                             val thoughtPayload = Json.decodeFromJsonElement<ThoughtFramePayload>(frame.payload)
                             thoughtPayload.remoteMessageId?.trim()?.takeIf { it.isNotEmpty() }?.let { remoteId ->
                                 deliveryMessageId?.let { localMessageId ->
@@ -2797,6 +2826,7 @@ class ChatViewModel(
                             }
                         }
                         FrameType.UI_FRAME -> {
+                            flushStreamingText()
                             val uiPayload = Json.decodeFromJsonElement<UiFramePayload>(frame.payload)
                             if (chatDao !== NoOpChatDao) {
                                 chatDao.insertMessage(
@@ -2827,6 +2857,7 @@ class ChatViewModel(
                             }
                         }
                         FrameType.ACTION_FRAME -> {
+                            flushStreamingText()
                             val actionPayload = Json.decodeFromJsonElement<ActionFramePayload>(frame.payload)
                             if (actionPayload.isApprovalRequest()) {
                                 val approvalTimestamp = System.currentTimeMillis()
@@ -3321,6 +3352,24 @@ class ChatViewModel(
             }
         }
         return null
+    }
+
+    /**
+     * Reconnecting resumes the run on screen in place. Runs of other conversations finish through the
+     * retry worker: resuming them here would replace the conversation the user is reading.
+     */
+    private suspend fun recoverRunsAfterReconnect(gatewayConfigId: String) {
+        val runs = chatDao.getRecoverableAgentRuns(gatewayConfigId)
+        if (gatewayConfigId != installedGatewayConfigId || gatewayTransitionInProgress) return
+        val state = _uiState.value
+        val (visible, others) = runs.partition {
+            it.agentId == state.activeAgentId && it.sessionId == state.activeSessionId
+        }
+        visible.lastOrNull()?.let { resumePersistedAgentRun(gatewayConfigId, targetLocalRunId = it.localRunId) }
+        // A run that waits for approval needs the user, not a poll.
+        others.filter { it.phase != "WAITING_APPROVAL" }.forEach { run ->
+            retryScheduler?.invoke(run.messageId, installedGatewayBaseUrl, gatewayConfigId)
+        }
     }
 
     private fun resumePersistedAgentRun(
@@ -4839,6 +4888,11 @@ class ChatViewModel(
         return entity
     }
 
+    private suspend fun upsertHermesSessions(gatewayConfigId: String, remote: List<HermesSessionDto>) {
+        if (remote.isEmpty()) return
+        chatDao.inTransaction { remote.forEach { upsertHermesSession(gatewayConfigId, it) } }
+    }
+
     /**
      * @param trustEmptyHistory prune linked rows even when Hermes reports a complete but empty history. Only set
      * right after Hermes itself confirmed removing turns (a successful `/undo`); otherwise an empty page is
@@ -4871,7 +4925,8 @@ class ChatViewModel(
                     fallbackTimestamp = (session.createdAt.remoteTimestampOrNull() ?: 0L) + offset + index
                 )
             }
-            entities.forEach { entity -> reconcileRemoteMessage(entity) }
+            // One transaction per page: one disk sync and one UI update instead of up to 200.
+            chatDao.inTransaction { entities.forEach { entity -> reconcileRemoteMessage(entity) } }
             page.messages.forEach { message -> message.id.trim().takeIf { it.isNotEmpty() }?.let(remoteIds::add) }
             observedMessages += page.messages.size
             if (!page.hasMore) {
@@ -5067,3 +5122,23 @@ private data class PersistedRunPresentation(
     val activity: RunActivityUiState?,
     val pendingApproval: PendingActionApproval?
 )
+
+private fun ChatMessageEntity.toChatMessage(): ChatMessage = when (senderType) {
+    "USER" -> ChatMessage.User(
+        text = textContent.orEmpty(),
+        messageId = id,
+        deliveryStatus = deliveryStatus,
+        retryCount = retryCount,
+        timestamp = timestamp
+    )
+    "COMMAND" -> ChatMessage.Command(textContent.orEmpty(), timestamp)
+    "AGENT" -> ChatMessage.AgentText(textContent.orEmpty(), timestamp, id)
+    "UI" -> ChatMessage.GenerativeUiCard(
+        cardId = cardId.orEmpty(),
+        schema = cardSchema
+            ?.let { schema -> runCatching { Json.decodeFromString<JsonObject>(schema) }.getOrNull() }
+            ?: JsonObject(emptyMap()),
+        timestamp = timestamp
+    )
+    else -> ChatMessage.AgentText(textContent.orEmpty(), timestamp)
+}

@@ -1,6 +1,7 @@
 package com.universal.messenger.network
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
@@ -49,13 +50,16 @@ data class GatewayCredentialBundle(
 
 class GatewayPairingClient(
     json: Json = Json { ignoreUnknownKeys = true },
-    engine: HttpClientEngine = OkHttp.create()
+    engine: HttpClientEngine? = null
 ) {
-    private val client = HttpClient(engine) {
+    private val configure: HttpClientConfig<*>.() -> Unit = {
         expectSuccess = true
         followRedirects = false
         install(ContentNegotiation) { json(json) }
     }
+
+    // `HttpClient(OkHttp)` owns its engine, so close() also releases its threads and sockets.
+    private val client = engine?.let { HttpClient(it, configure) } ?: HttpClient(OkHttp) { configure() }
 
     fun close() = client.close()
 

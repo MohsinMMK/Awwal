@@ -241,6 +241,7 @@ fun rememberComposerDictation(
                     handle.finalResultsFlow.tryEmit(DictationResult(state.text, wasAuto))
                 }
                 is DictationState.Error -> {
+                    if (state.partial.isNotEmpty()) applyRecognized(state.partial, final = false)
                     // Keep any committed partial text; stop tracking the span.
                     insertion = null
                     insertionTarget = null

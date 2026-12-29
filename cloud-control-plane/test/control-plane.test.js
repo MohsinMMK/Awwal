@@ -225,6 +225,12 @@ test('installation enrolls a signed gateway and issues an owner pairing grant', 
       state: 'gateway_ready',
       errorCode: 'awaiting_signed_heartbeat'
     });
+    const unsignedPaired = await fetch(`${harness.baseUrl}/v1/installations/${installation.installationId}/status`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${enrollment.statusToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: 'paired' })
+    });
+    assert.equal((await unsignedPaired.json()).state, 'gateway_ready', 'paired also needs a signed heartbeat');
 
     const heartbeatBody = JSON.stringify({ version: 'test-sha-2', readiness: 'hermes_ready', errorCode: '' });
     const timestamp = Date.now();
@@ -251,6 +257,15 @@ test('installation enrolls a signed gateway and issues an owner pairing grant', 
     });
     assert.equal(staged.status, 200);
     assert.equal((await staged.json()).state, 'hermes_ready');
+
+    // An unsigned post reports progress for the installation only; signed readiness stays.
+    const progress = await fetch(`${harness.baseUrl}/v1/installations/${installation.installationId}/status`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${enrollment.statusToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: 'tls_waiting' })
+    });
+    assert.equal((await progress.json()).state, 'tls_waiting');
+    assert.equal((await harness.store.getGateway(gatewayId)).readiness, 'hermes_ready');
 
     const deviceId = crypto.randomUUID();
     const paired = await fetch(`${harness.baseUrl}/v1/gateways/${gatewayId}/pairing-grants`, {
@@ -309,5 +324,16 @@ test('cloud outage does not participate in gateway chat traffic', async () => {
     assert.equal(routes.some((route) => String(route).includes('/messages')), false);
   } finally {
     harness.server.close();
+  }
+});
+
+test('the Google callback rejects a request without any state', async () => {
+  const harness = await startHarness();
+  try {
+    const response = await fetch(`${harness.baseUrl}/auth/google/callback?code=attacker-code`);
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), /state is invalid/);
+  } finally {
+    await new Promise((resolve) => harness.server.close(resolve));
   }
 });

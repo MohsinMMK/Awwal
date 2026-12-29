@@ -44,11 +44,18 @@ banned_symbols=(
   'GoogleApprovalCard'
 )
 for symbol in "${banned_symbols[@]}"; do
-  if rg -Fq "$symbol" \
+  # grep exits 0 on a match, 1 on none and 2 on an error; an error must not read as "not found".
+  status=0
+  grep -rFq -- "$symbol" \
     "$ANDROID_ROOT/src/main" \
     "$ANDROID_ROOT/src/release/generated/baselineProfiles" \
     "$MAPPING_ROOT/mapping.txt" \
-    "$MAPPING_ROOT/seeds.txt"; then
+    "$MAPPING_ROOT/seeds.txt" || status=$?
+  if (( status > 1 )); then
+    echo "Unable to scan the release for retired symbols (grep exit $status)" >&2
+    exit 1
+  fi
+  if (( status == 0 )); then
     echo "Release structure still references retired symbol: $symbol" >&2
     exit 1
   fi

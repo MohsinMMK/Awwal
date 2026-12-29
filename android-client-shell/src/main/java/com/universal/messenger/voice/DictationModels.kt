@@ -27,7 +27,12 @@ sealed interface DictationState {
     data class Listening(val partial: String, val level: Float) : DictationState
     data class Processing(val partial: String) : DictationState
     data class Final(val text: String) : DictationState
-    data class Error(val error: DictationError, val micMayBeOff: Boolean = false) : DictationState
+    /** [partial] repeats the last partial text: a collector may never see the state before this one. */
+    data class Error(
+        val error: DictationError,
+        val micMayBeOff: Boolean = false,
+        val partial: String = ""
+    ) : DictationState
 }
 
 /**

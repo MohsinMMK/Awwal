@@ -236,3 +236,31 @@ test('a disabled dispatcher enqueues nothing', () => {
     enabled: false, endpoints: 0, enabledEndpoints: 0, pendingDeliveries: 0, failedDeliveries24h: 0, lastDeliveryAt: null, autoDisabledEndpoints: 0
   });
 });
+
+test('a due delivery does not spin the timer while every slot is busy', async () => {
+  const endpoints = new Map();
+  let timersSet = 0;
+  const releases = [];
+  const dispatcher = createWebhookDispatcher({
+    db: { webhookEndpoints: endpoints, webhookDeliveries: [] },
+    persist: async () => {},
+    gatewayId: () => 'gw-test',
+    recordAudit: () => {},
+    config: { enabled: true, maxAttempts: 8, timeoutMs: 1000 },
+    deliver: () => new Promise((resolve) => { releases.push(() => resolve({ statusCode: 204, durationMs: 1, retryAfterSeconds: null })); }),
+    setTimer: (callback, delay) => { timersSet += 1; return setTimeout(callback, delay); }
+  });
+  for (let index = 0; index < 5; index += 1) {
+    dispatcher.createEndpoint({ url: `https://slow-${index}.example/hook`, events: ['run.failed'] });
+  }
+  dispatcher.start();
+  dispatcher.enqueue('run.failed', {});
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(releases.length, 4, 'all four slots are busy');
+  assert.ok(timersSet < 10, `timer set ${timersSet} times`);
+  releases.shift()();
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(releases.length, 4, 'the freed slot delivers the fifth message');
+  releases.forEach((release) => release());
+  await dispatcher.stop();
+});

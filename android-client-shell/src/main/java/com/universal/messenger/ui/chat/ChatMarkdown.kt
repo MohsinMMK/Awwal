@@ -11,7 +11,7 @@ package com.universal.messenger.ui.chat
  *   GFM `~~strikethrough~~`, inline links with optional titles (§6.3), autolinks (§6.5), bare `http(s)://`
  *   URLs (GFM extended autolinks without `www.`), backslash escapes (§2.4).
  *
- * Deliberate deviations (chat style, documented in docs/features/t3-f1-markdown-rendering.md):
+ * Deliberate deviations (chat style):
  * - Soft line breaks inside a paragraph stay line breaks ([MdInline.LineBreak]) instead of joining into one line.
  * - Raw HTML (§4.6/§6.6) is never interpreted: it stays literal text.
  * - Images render their alt text only (no fetch). Tables, footnotes, task lists, setext headings, HTML blocks

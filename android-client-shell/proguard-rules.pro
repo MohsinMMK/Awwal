@@ -24,12 +24,7 @@
 }
 -dontnote kotlinx.serialization.AnnotationsKt
 
-# Ktor client + SSE
--keep class io.ktor.** { *; }
--keep class io.ktor.util.** { *; }
--keep class io.ktor.client.** { *; }
--keep class io.ktor.http.** { *; }
--keep class io.ktor.serialization.** { *; }
+# Ktor client + SSE: Ktor ships its own consumer rules.
 -dontwarn io.ktor.**
 
 # AndroidX Security / Tink compile-time annotations

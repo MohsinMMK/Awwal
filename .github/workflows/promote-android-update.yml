@@ -132,7 +132,10 @@ jobs:
           if ! gh release view "$SOURCE_TAG" --repo "$PUBLIC_REPO" >/dev/null 2>&1; then
             gh release create "$SOURCE_TAG" --repo "$PUBLIC_REPO" --target main --draft \
               --title "Awwal $VERSION_NAME" --notes-file "$RUNNER_TEMP/RELEASE_NOTES.md"
-            gh release upload "$SOURCE_TAG" --repo "$PUBLIC_REPO" \
+          fi
+          # `gh release view` also finds drafts, so finish a draft that an earlier run left behind.
+          if [[ "$(gh release view "$SOURCE_TAG" --repo "$PUBLIC_REPO" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release upload "$SOURCE_TAG" --repo "$PUBLIC_REPO" --clobber \
               "$RUNNER_TEMP/$APK_NAME" "$RUNNER_TEMP/$APK_NAME.sha256"
             gh release edit "$SOURCE_TAG" --repo "$PUBLIC_REPO" --draft=false --latest
           fi

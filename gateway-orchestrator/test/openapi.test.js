@@ -86,20 +86,13 @@ test('every 429 and 503 response requires Retry-After', () => {
   }
 });
 
-test('contract sync: every README Android Phone Contract row exists in paths', async () => {
-  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
-  const section = readme.split('## Android Phone Contract')[1].split('\n## ')[0];
-  const rows = section.split('\n').filter((line) => /^\|\s*`[A-Z]+`/.test(line));
-  assert.ok(rows.length >= 20, 'README table parsed');
-  const missing = [];
-  for (const row of rows) {
-    const [, methodsCell, pathCell] = row.split('|').map((cell) => cell.trim());
-    const methods = [...methodsCell.matchAll(/`([A-Z]+)`/g)].map((match) => match[1].toLowerCase());
-    const path = pathCell.replace(/`/g, '').replace(/:([A-Za-z]+)/g, '{$1}');
-    for (const method of methods) {
-      if (!doc.paths[path]?.[method]) missing.push(`${method.toUpperCase()} ${path}`);
-    }
-  }
+test('contract sync: every Android phone contract route exists in paths', async () => {
+  const routes = JSON.parse(await readFile(new URL('./fixtures/phone-contract.json', import.meta.url), 'utf8'));
+  assert.ok(routes.length >= 20, 'phone contract fixture parsed');
+  const missing = routes.filter((route) => {
+    const [method, path] = route.split(' ');
+    return !doc.paths[path]?.[method.toLowerCase()];
+  });
   assert.deepEqual(missing, []);
   for (const path of ['/api/chat/streams/{streamId}', '/api/system/status', '/api/openapi.json', '/api/webhooks/endpoints', '/.well-known/awwal-gateway', '/healthz', '/readyz']) {
     assert.ok(doc.paths[path], path);

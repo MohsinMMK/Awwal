@@ -37,6 +37,7 @@ const startHermesRpcMock = () => new Promise((resolve) => {
     undoCalls: 0,
     undoError: null,
     undoResult: null,
+    running: false,
     held: []
   };
 
@@ -102,7 +103,7 @@ const startHermesRpcMock = () => new Promise((resolve) => {
       if (request.method === 'session.activate') {
         const stored = state.liveToStored.get(params.session_id);
         if (!stored) return error(ws, request.id, 4001, 'session not found');
-        response(ws, request.id, { session_id: params.session_id, session_key: stored, running: false });
+        response(ws, request.id, { session_id: params.session_id, session_key: stored, running: state.running });
         return;
       }
       if (request.method === 'session.resume') {
@@ -181,12 +182,22 @@ const startHermesRpcMock = () => new Promise((resolve) => {
       }
       if (request.method === 'prompt.submit') {
         state.promptSubmissions += 1;
+        if (params.text === 'reject me') return error(ws, request.id, 4009, 'session busy');
         const stored = state.liveToStored.get(params.session_id);
         const session = state.sessions.get(stored);
         session.messages.push({ role: 'user', text: params.text });
         response(ws, request.id, stableFixture.promptSubmitResult);
         if (params.text === 'disconnect once') {
           setImmediate(() => ws.close());
+          return;
+        }
+        if (params.text === 'spaced chunks') {
+          setImmediate(() => {
+            for (const text of ['Hello', ' ', 'world', '\n\n', 'Next']) {
+              event(ws, 'message.delta', params.session_id, { text });
+            }
+            event(ws, 'message.complete', params.session_id, { text: 'Hello world\n\nNext' });
+          });
           return;
         }
         if (params.text === 'hold open') {
@@ -401,6 +412,47 @@ test('disconnect after prompt submission reconnects without resubmitting', async
   await new Promise((resolve) => setTimeout(resolve, 600));
   assert.equal(rpcMock.state.promptSubmissions, before + 1);
   assert.ok(rpcMock.state.connections >= 2);
+});
+
+test('a rejected prompt does not capture the next prompt of the session', async () => {
+  const url = `${bridgeApp.baseUrl}/stream?sessionId=rejected-prompt-alias&prompt=`;
+  await (await fetch(`${url}reject%20me`, { headers: auth })).text();
+  const frames = await collectSseFrames(await fetch(`${url}hello`, { headers: auth, signal: AbortSignal.timeout(3_000) }));
+  assert.ok(frames.some((frame) => frame.type === 'TEXT_FRAME'), 'the second prompt receives its own reply');
+});
+
+test('whitespace-only deltas survive streaming', async () => {
+  const response = await fetch(`${bridgeApp.baseUrl}/stream?prompt=spaced%20chunks&sessionId=spaced-alias`, { headers: auth });
+  const text = (await collectSseFrames(response))
+    .filter((frame) => frame.type === 'TEXT_FRAME')
+    .map((frame) => frame.payload.text)
+    .join('');
+  assert.ok(text.startsWith('Hello world\n\nNext'), JSON.stringify(text));
+});
+
+test('a poll while Hermes is still running does not finish the run with an interim message', async () => {
+  const response = await fetch(`${bridgeApp.baseUrl}/stream?prompt=hold%20open&sessionId=interim-alias`, { headers: auth });
+  const decoder = new TextDecoder();
+  let received = '';
+  let runId = '';
+  const reader = response.body.getReader();
+  while (!runId) {
+    const { value, done } = await reader.read();
+    assert.equal(done, false, 'the stream stays open while the run is held');
+    received += decoder.decode(value, { stream: true });
+    runId = /Hermes run submitted/.test(received) ? /"runId":"([^"]+)"/.exec(received)?.[1] || '' : '';
+  }
+  const poll = async () => (await fetch(`${bridgeApp.baseUrl}/runs/${encodeURIComponent(runId)}`, { headers: auth })).json();
+  [...rpcMock.state.sessions.values()].at(-1).messages.push({ role: 'assistant', text: 'Let me check' });
+  rpcMock.state.running = true;
+  try {
+    assert.equal((await poll()).terminal, false);
+  } finally {
+    rpcMock.state.running = false;
+  }
+  rpcMock.state.held.pop().finish();
+  while (!(await reader.read()).done) { /* drain until the run settles the stream */ }
+  assert.equal((await poll()).output, 'Held reply');
 });
 
 // --- T3-F2: Hermes-native rewind (edit last message / regenerate) ---------------------

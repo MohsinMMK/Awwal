@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.provider.Settings
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -41,15 +43,18 @@ import androidx.credentials.exceptions.GetCredentialInterruptedException
 import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
+import androidx.biometric.AuthenticationRequest
+import androidx.biometric.AuthenticationRequest.Companion.biometricRequest
+import androidx.biometric.AuthenticationResult
+import androidx.biometric.AuthenticationResultCallback
 import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
 import androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.registerForAuthenticationResult
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.app.NotificationManagerCompat
-import androidx.fragment.app.FragmentActivity
 import com.universal.messenger.attachments.buildInputAttachment
 import com.universal.messenger.conversations.ConversationKey
 import com.universal.messenger.conversations.ConversationLaunchIntents
@@ -112,11 +117,24 @@ import com.universal.messenger.work.AgentRetryWorker
 import com.universal.messenger.model.isActive
 import kotlinx.serialization.json.Json
 
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
     private val chatViewModelFactory by lazy { ChatViewModelFactory(this) }
     private val launchState by lazy { ViewModelProvider(this)[ConversationLaunchState::class.java] }
     private lateinit var setupViewModel: AwwalSetupViewModel
     private var sharedContentJob: Job? = null
+
+    // Registered unconditionally so a result still arrives when the activity is recreated while the
+    // system prompt is open.
+    private val vaultUnlockLauncher = registerForAuthenticationResult(
+        object : AuthenticationResultCallback {
+            override fun onAuthResult(result: AuthenticationResult) {
+                if (result is AuthenticationResult.Success) {
+                    ViewModelProvider(this@MainActivity, chatViewModelFactory)[ChatViewModel::class.java]
+                        .handleIntent(ChatIntent.UnlockVault)
+                }
+            }
+        }
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -136,12 +154,12 @@ class MainActivity : FragmentActivity() {
             this,
             AwwalSetupViewModelFactory(this, viewModel)
         )[AwwalSetupViewModel::class.java]
-        handleConnectionIntent(intent, viewModel)
         handleCloudAuthIntent(intent, setupViewModel)
-        handleShareIntent(intent, viewModel)
-        // T4: a recreated activity keeps its launch request in the ViewModel; parsing the same
-        // intent again after a configuration change would re-deliver it.
+        // A recreated activity keeps these requests in the ViewModel; parsing the same intent again
+        // after a configuration change would re-deliver a used link or overwrite an edited share.
         if (savedInstanceState == null) {
+            handleConnectionIntent(intent, viewModel)
+            handleShareIntent(intent, viewModel)
             offerLaunch(intent)
         }
         // T4-F2: re-check and re-publish dynamic shortcuts on launch (best-practices guide).
@@ -267,13 +285,7 @@ class MainActivity : FragmentActivity() {
                     onGoogleSignIn = { launchGoogleSignIn(setupViewModel) },
                     onCopyInstallationCommand = ::copyInstallationCommand,
                     onIntent = guardedChatIntent,
-                    onUnlockVault = {
-                        promptVaultUnlock { unlocked ->
-                            if (unlocked) {
-                                viewModel.handleIntent(ChatIntent.UnlockVault)
-                            }
-                        }
-                    },
+                    onUnlockVault = ::promptVaultUnlock,
                     onScanSetupQr = {
                         qrScannerLauncher.launch(Intent(this@MainActivity, QrScannerActivity::class.java))
                     },
@@ -482,13 +494,15 @@ class MainActivity : FragmentActivity() {
             return
         }
         val nonce = secureNonce()
+        // Lets Credential Manager outlive a configuration change without holding this activity.
+        val credentialContext = MutableContextWrapper(this)
         lifecycleScope.launch {
             try {
                 val option = GetSignInWithGoogleOption.Builder(clientId)
                     .setNonce(nonce)
                     .build()
                 val result = CredentialManager.create(this@MainActivity).getCredential(
-                    context = this@MainActivity,
+                    context = credentialContext,
                     request = GetCredentialRequest.Builder()
                         .addCredentialOption(option)
                         .build()
@@ -548,6 +562,8 @@ class MainActivity : FragmentActivity() {
                         "Google sign-in could not be completed. Try again."
                     )
                 )
+            } finally {
+                credentialContext.baseContext = applicationContext
             }
         }
     }
@@ -582,34 +598,19 @@ class MainActivity : FragmentActivity() {
         startActivity(Intent.createChooser(sendIntent, "Export diagnostics"))
     }
 
-    private fun promptVaultUnlock(onResult: (Boolean) -> Unit) {
-        val allowedAuthenticators = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
-        val canAuthenticate = BiometricManager.from(this).canAuthenticate(allowedAuthenticators)
-        if (canAuthenticate != BIOMETRIC_SUCCESS) {
-            onResult(false)
-            return
-        }
-        val executor = ContextCompat.getMainExecutor(this)
-        val prompt = BiometricPrompt(
-            this,
-            executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onResult(true)
-                }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    onResult(false)
-                }
-
+    private fun promptVaultUnlock() {
+        val canAuthenticate = BiometricManager.from(this)
+            .canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+        if (canAuthenticate != BIOMETRIC_SUCCESS) return
+        vaultUnlockLauncher.launch(
+            biometricRequest(
+                title = "Unlock Vault",
+                AuthenticationRequest.Biometric.Fallback.DeviceCredential
+            ) {
+                setSubtitle("Use biometrics or device credential to mint pairing keys.")
+                setMinStrength(AuthenticationRequest.Biometric.Strength.Class3())
             }
         )
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock Vault")
-            .setSubtitle("Use biometrics or device credential to mint pairing keys.")
-            .setAllowedAuthenticators(allowedAuthenticators)
-            .build()
-        prompt.authenticate(promptInfo)
     }
 
     private companion object {
@@ -619,7 +620,7 @@ class MainActivity : FragmentActivity() {
 }
 
 private class AwwalSetupViewModelFactory(
-    private val activity: FragmentActivity,
+    private val activity: ComponentActivity,
     private val chatViewModel: ChatViewModel
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
@@ -641,7 +642,7 @@ private class AwwalSetupViewModelFactory(
 }
 
 private class ChatViewModelFactory(
-    activity: FragmentActivity
+    activity: ComponentActivity
 ) : ViewModelProvider.Factory {
     private val applicationContext = activity.applicationContext
 
@@ -742,7 +743,8 @@ private class ChatViewModelFactory(
                 editMessages = AndroidEditMessages(applicationContext),
                 connectivityObserver = (applicationContext as AwwalApplication).connectivityObserver,
                 agentPreferencesStore = AgentPreferencesStore(applicationContext),
-                surfaceEvents = (applicationContext as AwwalApplication).conversationSurfaces
+                surfaceEvents = (applicationContext as AwwalApplication).conversationSurfaces,
+                presentationContext = kotlinx.coroutines.Dispatchers.Default
             )
             createdViewModel = viewModel
             return viewModel as T

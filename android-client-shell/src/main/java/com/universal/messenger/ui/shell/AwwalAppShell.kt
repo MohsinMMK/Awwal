@@ -30,6 +30,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +87,7 @@ fun AwwalAppShell(
     onRequestDeliveryNotifications: () -> Unit = {},
     updateBindings: UpdateUiBindings = UpdateUiBindings(),
     consumePendingShare: Boolean = true,
+    composerReady: Boolean = true,
     contentBottomPadding: Dp = LocalAwwalTokens.current.spacing.lg,
     appearance: AppearanceSettings = AppearanceSettings(),
     dynamicColorSupported: Boolean = false,
@@ -138,6 +140,7 @@ fun AwwalAppShell(
                 onNavigateBack = onNavigateBack,
                 onShareConversation = onShareConversation,
                 consumePendingShare = consumePendingShare,
+                composerReady = composerReady,
                 updateBindings = updateBindings,
                 bottomPadding = bottomPadding,
                 systemSurfaces = systemSurfaces
@@ -369,15 +372,18 @@ private fun HomeAdaptiveScaffold(
     onNavigateBack: () -> Unit,
     onShareConversation: (String) -> Unit,
     consumePendingShare: Boolean,
+    composerReady: Boolean,
     updateBindings: UpdateUiBindings,
     bottomPadding: Dp = LocalAwwalTokens.current.spacing.lg,
     systemSurfaces: SystemSurfaceBindings = SystemSurfaceBindings()
 ) {
-    val filteredSummaries = filterInboxSummaries(
-        summaries = uiState.inboxSummaries,
-        filter = uiState.inboxFilter,
-        query = uiState.inboxSearchQuery
-    )
+    val filteredSummaries = remember(uiState.inboxSummaries, uiState.inboxFilter, uiState.inboxSearchQuery) {
+        filterInboxSummaries(
+            summaries = uiState.inboxSummaries,
+            filter = uiState.inboxFilter,
+            query = uiState.inboxSearchQuery
+        )
+    }
 
     if (currentSection != AwwalAppSection.Chat) {
         HomeInboxScreen(
@@ -451,6 +457,7 @@ private fun HomeAdaptiveScaffold(
                     onBackClick = onNavigateBack,
                     onShareConversation = onShareConversation,
                     consumePendingShare = consumePendingShare,
+                    composerReady = composerReady,
                     newRunsBlocked = updateBindings.state.blocksNewRuns,
                     modifier = Modifier.fillMaxSize()
                 )

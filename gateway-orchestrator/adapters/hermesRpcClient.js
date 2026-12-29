@@ -2,12 +2,14 @@ import { EventEmitter } from 'node:events';
 import WebSocket from 'ws';
 
 export class HermesRpcError extends Error {
-  constructor(message, { code = null, data = null, sent = false } = {}) {
+  constructor(message, { code = null, data = null, sent = false, rejected = false } = {}) {
     super(message);
     this.name = 'HermesRpcError';
     this.code = code;
     this.data = data;
     this.sent = sent;
+    // Hermes answered with an error: the request was received and definitively not accepted.
+    this.rejected = rejected;
   }
 }
 
@@ -149,7 +151,7 @@ export class HermesRpcClient extends EventEmitter {
     if (message.error) {
       pending.reject(new HermesRpcError(
         String(message.error.message || 'Hermes RPC request failed.'),
-        { code: message.error.code, data: message.error.data, sent: true }
+        { code: message.error.code, data: message.error.data, sent: true, rejected: true }
       ));
       return;
     }

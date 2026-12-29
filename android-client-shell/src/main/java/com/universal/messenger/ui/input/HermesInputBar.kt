@@ -28,7 +28,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -348,7 +348,7 @@ fun HermesInputBar(
                 enabled = composerEnabled,
                 // Dictation owns the buffer while active (partials stream in at the caret).
                 readOnly = voiceInput.isActive,
-                inputTransformation = InputTransformation.maxLength(ComposerMaxLength),
+                inputTransformation = InputTransformation.maxLengthReject(ComposerMaxLength),
                 lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 4),
                 placeholder = {
                     Text(
@@ -413,7 +413,7 @@ fun HermesInputBar(
                     }
                     val submitLabel = when {
                         isStreaming -> "Stop response"
-                        coolingDown && sendCooldown?.reason == GatewayCooldown.Reason.UNAVAILABLE ->
+                        coolingDown && sendCooldown.reason == GatewayCooldown.Reason.UNAVAILABLE ->
                             stringResource(R.string.send_button_unavailable_cd)
                         coolingDown -> stringResource(R.string.send_button_rate_limited_cd)
                         else -> "Send message"
@@ -437,7 +437,7 @@ fun HermesInputBar(
                                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         ) {
-                            if (coolingDown && sendCooldown != null) {
+                            if (coolingDown) {
                                 Box(contentAlignment = Alignment.Center) {
                                     // Determinate Expressive indicator drains over the server wait.
                                     CircularWavyProgressIndicator(

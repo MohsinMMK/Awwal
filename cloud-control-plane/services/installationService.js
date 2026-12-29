@@ -13,6 +13,9 @@ const INSTALLATION_STATES = new Set([
   'failed'
 ]);
 
+const READY_STATES = new Set(['hermes_ready', 'paired']);
+const HEARTBEAT_FRESH_MS = 6 * 60 * 1000;
+
 const shellQuote = (value) => `'${String(value).replace(/'/g, `'"'"'`)}'`;
 
 export const publicInstallation = (installation) => ({
@@ -130,20 +133,21 @@ export const createInstallationService = ({ store, publicUrl, installerSha256 })
     if (!INSTALLATION_STATES.has(state)) throw new Error('Installation state is invalid.');
     let verifiedState = state;
     let verifiedError = String(errorCode || '').trim().slice(0, 80);
-    if (state === 'hermes_ready') {
-      const gateway = installation.gatewayId ? await store.getGateway(installation.gatewayId) : null;
-      const lastSeen = Date.parse(gateway?.lastSeenAt || '');
-      const recentSignedHeartbeat = Number.isFinite(lastSeen) && Date.now() - lastSeen < 5 * 60 * 1000;
-      if (!gateway || gateway.readiness !== 'hermes_ready' || !recentSignedHeartbeat) {
-        verifiedState = 'gateway_ready';
-        verifiedError = 'awaiting_signed_heartbeat';
-      }
+    const gateway = installation.gatewayId ? await store.getGateway(installation.gatewayId) : null;
+    const lastSeen = Date.parse(gateway?.lastSeenAt || '');
+    // Only a signed heartbeat can set these readiness values, so they prove the Gateway is up.
+    const signedReady = READY_STATES.has(gateway?.readiness) &&
+      Number.isFinite(lastSeen) && Date.now() - lastSeen < HEARTBEAT_FRESH_MS;
+    if (READY_STATES.has(state) && !signedReady) {
+      verifiedState = 'gateway_ready';
+      verifiedError = 'awaiting_signed_heartbeat';
     }
     await store.updateInstallation(installation.installationId, {
       state: verifiedState,
       errorCode: verifiedError
     });
-    if (installation.gatewayId) {
+    // An unsigned installer post never overwrites readiness that a recent signed heartbeat set.
+    if (gateway && !signedReady) {
       await store.updateGateway(installation.gatewayId, {
         readiness: verifiedState,
         errorCode: verifiedError,

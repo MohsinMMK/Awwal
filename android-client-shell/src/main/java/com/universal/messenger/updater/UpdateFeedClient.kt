@@ -1,6 +1,7 @@
 package com.universal.messenger.updater
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.get
@@ -12,12 +13,15 @@ import java.io.ByteArrayOutputStream
 
 class UpdateFeedClient(
     private val feedUrl: String,
-    engine: HttpClientEngine = OkHttp.create()
-) {
-    private val client = HttpClient(engine) {
+    engine: HttpClientEngine? = null
+) : AutoCloseable {
+    private val configure: HttpClientConfig<*>.() -> Unit = {
         expectSuccess = false
         followRedirects = false
     }
+
+    // `HttpClient(OkHttp)` owns its engine, so close() also releases its threads and sockets.
+    private val client = engine?.let { HttpClient(it, configure) } ?: HttpClient(OkHttp) { configure() }
 
     init {
         require(UpdateFeedVerifier.isAllowedFeedUrl(feedUrl)) { "Awwal update feed must use the approved HTTPS origin." }
@@ -41,6 +45,8 @@ class UpdateFeedClient(
         }
         return output.toString(Charsets.UTF_8.name())
     }
+
+    override fun close() = client.close()
 
     companion object {
         private const val MAX_FEED_BYTES = 128 * 1024

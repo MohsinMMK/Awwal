@@ -179,7 +179,8 @@ export function createWebhookDispatcher({
     .sort((left, right) => left.nextAttemptAt - right.nextAttemptAt);
 
   const schedule = () => {
-    if (!running) return;
+    // With every slot busy, the next finished attempt reschedules; a due timer would only spin.
+    if (!running || inFlight.size >= MAX_IN_FLIGHT) return;
     const next = dueDeliveries()[0];
     if (!next) {
       if (timer) clearTimer(timer);

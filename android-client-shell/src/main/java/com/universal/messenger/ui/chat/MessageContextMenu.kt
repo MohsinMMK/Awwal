@@ -119,13 +119,13 @@ fun MessageContextMenuHost(
         }
         if (canEdit) {
             add(CustomAccessibilityAction(editActionLabel) {
-                onEdit?.invoke(message.messageId)
+                onEdit.invoke(message.messageId)
                 true
             })
         }
         if (canRegenerate) {
             add(CustomAccessibilityAction(regenerateLabel) {
-                onRegenerate?.invoke(message.messageId)
+                onRegenerate.invoke(message.messageId)
                 true
             })
         }
@@ -184,7 +184,7 @@ fun MessageContextMenuHost(
                     leadingIcon = { Icon(AwwalIcons.Edit, contentDescription = null) },
                     onClick = {
                         menuOpen = false
-                        onEdit?.invoke(message.messageId)
+                        onEdit.invoke(message.messageId)
                     }
                 )
             }
@@ -194,7 +194,7 @@ fun MessageContextMenuHost(
                     leadingIcon = { Icon(AwwalIcons.Refresh, contentDescription = null) },
                     onClick = {
                         menuOpen = false
-                        onRegenerate?.invoke(message.messageId)
+                        onRegenerate.invoke(message.messageId)
                     }
                 )
             }
