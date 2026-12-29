@@ -184,6 +184,7 @@ fun ChatIntegrationRoute(
     onClearAttachments: () -> Unit = {},
     onShareConversation: (String) -> Unit = {},
     consumePendingShare: Boolean = true,
+    composerReady: Boolean = true,
     newRunsBlocked: Boolean = false
 ) {
     var agentPickerOpen by remember { mutableStateOf(false) }
@@ -226,6 +227,7 @@ fun ChatIntegrationRoute(
         uiState.activeGenerativeUi,
         uiState.availableAgents,
         uiState.activeAgentId,
+        uiState.agentAliases,
         lastTurnEdit
     ) {
         uiState.toChatShellState()
@@ -253,7 +255,7 @@ fun ChatIntegrationRoute(
         onTextChange = updateActiveDraft,
         inboundReady = uiState.composerDraftsLoaded
     )
-    val composerEnabled = shellState.noAgentSelectedState == null
+    val composerEnabled = composerReady && shellState.noAgentSelectedState == null
     val localAttachmentsRef = rememberUpdatedState(localAttachments)
     val autoSendRef = remember { mutableStateOf<(String) -> Unit>({}) }
     val voicePreferences = remember(context) { VoicePreferences(context.applicationContext) }

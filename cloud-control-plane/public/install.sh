@@ -15,7 +15,7 @@ GATEWAY_IMAGE_DEFAULT=ghcr.io/mohsinmmk/awwal-gateway:83805dc1af3d333ea3699eb994
 HERMES_IMAGE=nousresearch/hermes-agent@sha256:16788311e2fa3035456bdc1bafb8ec2b1777db64ebf020af9bb7eb73c3712c9e
 CADDY_IMAGE=caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
 NETNS_IMAGE=alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
-CLI_SHA256=3554132bf757506b3dc0618aeb400648696f1773b6a7eaf558135967c1091687
+CLI_SHA256=73713d386a7baecde850eb74750e93fb1d7ddf07eb478ea8ffd592c4739c9ac0
 
 ENROLLMENT_TOKEN=
 DOMAIN=
@@ -465,10 +465,11 @@ $DOMAIN {
 EOF
 fi
 
+fi
+# Outside the CONFIGURED guard: a dropped connection during this step must be offered again on resume.
 if [[ "$MODE" == bundled && ! -f "$DATA/hermes/config.yaml" ]]; then
   echo "Hermes needs a model provider. Complete its secure portal setup in this same terminal."
   docker compose --project-directory "$STACK" --env-file "$ETC/stack.env" -f "$STACK/compose.yaml" run --rm hermes setup --portal < /dev/tty > /dev/tty
-fi
 fi
 docker compose --project-directory "$STACK" --env-file "$ETC/stack.env" -f "$STACK/compose.yaml" pull
 if [[ "$MODE" == bundled ]]; then
@@ -575,10 +576,12 @@ cleanup_probe
 probe_device_id=
 trap - EXIT
 
-for _ in $(seq 1 12); do
+# Signed heartbeats arrive 5 seconds after start and then every 5 minutes; cover one full interval.
+echo "Waiting for the Gateway's signed heartbeat (up to 6 minutes)..."
+for _ in $(seq 1 24); do
   status_update hermes_ready
   [[ ${LAST_STATUS_STATE:-} == hermes_ready ]] && break
-  sleep 5
+  sleep 15
 done
 if [[ ${LAST_STATUS_STATE:-} != hermes_ready ]]; then
   status_update failed signed_heartbeat_timeout

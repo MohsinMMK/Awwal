@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 /**
  * T5-F4: the system bars follow the resolved app theme, not the platform uiMode. The offline
  * Robolectric set only contains the API 36 android-all jar, so the API 26-28 scrim color itself
- * is verified manually (see docs/features/t5-f4-appearance-settings.md).
+ * is verified manually.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36])

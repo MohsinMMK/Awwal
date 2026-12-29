@@ -111,7 +111,7 @@ case "$command" in
     curl -fsS http://127.0.0.1:3000/healthz >/dev/null || failed=1
     curl -fsS http://127.0.0.1:3000/readyz >/dev/null || failed=1
     rpc_probe || { echo "Hermes RPC authenticated probe failed" >&2; failed=1; }
-    compose ps --format json | jq -e 'all(.Health == "" or .Health == "healthy")' >/dev/null || failed=1
+    compose ps --format json | jq -es 'flatten | all(.Health == "" or .Health == "healthy")' >/dev/null || failed=1
     if (( failed == 0 )); then echo "Awwal is healthy."; else echo "Awwal doctor found a problem." >&2; fi
     exit "$failed"
     ;;
@@ -198,12 +198,12 @@ case "$command" in
     }
     trap resume_services EXIT
     tar -C / -czf "$destination/awwal-state.tar.gz" srv/awwal/data etc/awwal
-    sha256sum "$destination/awwal-state.tar.gz" > "$destination/SHA256SUMS"
+    (cd "$destination" && sha256sum awwal-state.tar.gz > SHA256SUMS)
+    # The archive is complete: publish it before restarting, so a slow restart cannot discard it.
+    mv "$destination" "$final_destination"
     ((${#stopped_services[@]} == 0)) || compose start "${stopped_services[@]}"
     ((${#stopped_services[@]} == 0)) || wait_ready 180
     stopped_services=()
-    mv "$destination" "$final_destination"
-    destination="$final_destination"
     trap - EXIT
     mkdir -p "$ROOT/backups/weekly"
     if [[ $(date -u +%u) == 7 ]]; then

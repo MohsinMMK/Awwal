@@ -42,8 +42,8 @@ const failRun = (run, frames, errorCode = null) => {
 
 /**
  * Shared GET/POST handler. `input` = { prompt, agentId, sessionId, attachmentIds,
- * clientRequestId, method }. Resume and idempotent-retry rules follow the frozen
- * contract in docs/features/t1-f1-sse-stream-resumption.md.
+ * clientRequestId, method }. Resume and idempotent-retry rules are a frozen
+ * contract with the phone; test/stream-resumption.test.js covers it.
  */
 async function handleChatStream(req, res, input) {
   const { prompt, agentId, sessionId, attachmentIds, clientRequestId, method } = input;

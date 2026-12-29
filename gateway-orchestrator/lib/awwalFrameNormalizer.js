@@ -3,20 +3,27 @@ import { FRAME_TYPES, buildFrame, sendSSE } from '../adapters/awwalAgentContract
 const FRAME_TYPE_SET = new Set(FRAME_TYPES);
 const SECRET_KEY_PATTERN = /secret|token|key|authorization|password|credential/i;
 const MAX_STRING_LENGTH = 8000;
+const MAX_ARRAY_LENGTH = 100;
 
-export function redactSecrets(value) {
-  if (Array.isArray(value)) return value.slice(0, 100).map(redactSecrets);
-  if (!value || typeof value !== 'object') {
-    if (typeof value === 'string') return value.slice(0, MAX_STRING_LENGTH);
-    return value;
+function redact(value, maxItems, maxStringLength) {
+  if (Array.isArray(value)) {
+    return value.slice(0, maxItems).map((item) => redact(item, maxItems, maxStringLength));
   }
+  if (typeof value === 'string') return value.slice(0, maxStringLength);
+  if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => [
       key,
-      SECRET_KEY_PATTERN.test(key) ? '[redacted]' : redactSecrets(item)
+      SECRET_KEY_PATTERN.test(key) ? '[redacted]' : redact(item, maxItems, maxStringLength)
     ])
   );
 }
+
+/** Masks secret-like keys and caps size. For tool, activity and approval metadata only. */
+export const redactSecrets = (value) => redact(value, MAX_ARRAY_LENGTH, MAX_STRING_LENGTH);
+
+/** Masks secret-like keys and keeps the data whole. For history pages, catalogs and replies. */
+export const redactSecretKeys = (value) => redact(value, Infinity, Infinity);
 
 function parseSseRecord(record) {
   let eventName = 'message';
@@ -60,7 +67,7 @@ function normalizeFrameShape(parsed, eventName = 'message') {
   if (!frame.payload || typeof frame.payload !== 'object' || Array.isArray(frame.payload)) {
     throw new Error('Frame payload must be a JSON object.');
   }
-  const payload = redactSecrets(frame.payload);
+  const payload = frame.type === 'TEXT_FRAME' ? redactSecretKeys(frame.payload) : redactSecrets(frame.payload);
   switch (frame.type) {
     case 'TEXT_FRAME':
       if (typeof payload.text !== 'string') throw new Error('TEXT_FRAME payload.text must be a string.');

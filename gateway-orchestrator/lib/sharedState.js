@@ -50,9 +50,18 @@ export const persistAuthState = () => {
   return persistQueue;
 };
 
+let saveQueued = false;
+
+/** Background save. Calls made before a queued write starts share it: the write reads live state. */
 export const savePersistentStore = () => {
-  if (!pairingStore) return;
-  persistAuthState().catch((error) => {
+  if (!pairingStore || saveQueued) return;
+  saveQueued = true;
+  const persist = () => {
+    saveQueued = false;
+    return pairingStore.persist(persistentState());
+  };
+  persistQueue = persistQueue.then(persist, persist);
+  persistQueue.catch((error) => {
     console.error(`[store] Persist failed: ${error.message}`);
   });
 };

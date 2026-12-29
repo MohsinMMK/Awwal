@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.material3.AppBarWithSearch
 import androidx.compose.material3.ExpandedDockedSearchBarWithGap
 import androidx.compose.material3.ExpandedFullScreenContainedSearchBar
@@ -122,7 +122,7 @@ internal fun ChatSearchTopBar(
                     }
                 }
             },
-            inputTransformation = InputTransformation.maxLength(SEARCH_QUERY_MAX_LENGTH),
+            inputTransformation = InputTransformation.maxLengthReject(SEARCH_QUERY_MAX_LENGTH),
             colors = appBarColors.searchBarColors.inputFieldColors
         )
     }

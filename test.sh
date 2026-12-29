@@ -11,7 +11,7 @@ for argument in "$@"; do
 Run the Android unit, lint, release-structure and connected-device checks:
   cd android-client-shell
   ./gradlew testDebug lintDebug assembleDebug assembleRelease connectedDebugAndroidTest --no-daemon
-Then verify the navigation, sharing, accessibility and account setup cases in agents.md.
+Then verify navigation, sharing, accessibility and account setup by hand on a device.
 Missing device checks are a verification gap, not a pass.
 SMOKE
       exit 0 ;;

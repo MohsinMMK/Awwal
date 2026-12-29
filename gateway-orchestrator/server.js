@@ -288,7 +288,10 @@ const startGateway = async () => {
     console.log(`====================================================`);
   };
 
-  const server = tlsOptions ? https.createServer(tlsOptions, app) : http.createServer(app);
+  // The agent stream contract carries the prompt in the URL. Node's 16 KiB default rejects a
+  // 12,000-character prompt once it is percent-encoded (up to 9 bytes per character).
+  const serverOptions = { ...tlsOptions, maxHeaderSize: 128 * 1024 };
+  const server = tlsOptions ? https.createServer(serverOptions, app) : http.createServer(serverOptions, app);
   server.requestTimeout = config.inboundRequestTimeoutMs;
   server.listen(PORT, '0.0.0.0', onReady);
 

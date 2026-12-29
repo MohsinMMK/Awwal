@@ -44,7 +44,7 @@ fun awwalTabListPadding(bottomPadding: Dp): PaddingValues =
  * The one header used by every top-level destination (Home, Agents, Settings) and
  * the Settings sub-screens: the official pinned small [TopAppBar].
  *
- * Consistency rules (see docs/material3-expressive-ui-guide.md):
+ * Consistency rules:
  * - Same container color whether or not content is scrolled underneath, so the bar never
  *   "pops" between destinations.
  * - Status-bar inset is applied by the bar itself through [TopAppBarDefaults.windowInsets];

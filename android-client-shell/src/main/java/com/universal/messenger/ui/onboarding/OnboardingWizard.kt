@@ -22,7 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -34,6 +35,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -58,8 +60,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.universal.messenger.db.AgentEntity
@@ -105,9 +105,8 @@ fun OnboardingWizardDialog(
     var gatewayDraft by remember(uiState.gatewayBaseUrl) {
         mutableStateOf(uiState.gatewayBaseUrl)
     }
-    var apiKeyDraft by remember(uiState.gatewayApiKey) {
-        mutableStateOf(uiState.gatewayApiKey)
-    }
+    // Plain `remember` on purpose: a saveable state would write the key into the saved instance state.
+    val apiKeyState = remember(uiState.gatewayApiKey) { TextFieldState(uiState.gatewayApiKey) }
 
     val isGatewayOnline = uiState.gatewayConnectionStatus == GatewayConnectionStatus.Online
     val gatewayAccessVerified = isGatewayOnline && (
@@ -186,13 +185,12 @@ fun OnboardingWizardDialog(
                             onToggleManualGateway = { showManualGateway = !showManualGateway },
                             gatewayDraft = gatewayDraft,
                             onGatewayDraftChange = { gatewayDraft = it },
-                            apiKeyDraft = apiKeyDraft,
-                            onApiKeyDraftChange = { apiKeyDraft = it },
+                            apiKeyState = apiKeyState,
                             defaultGatewayBaseUrl = uiState.defaultGatewayBaseUrl,
                             isLoading = uiState.isLoading,
                             onScanSetupQr = onScanSetupQr,
                             onSaveGateway = {
-                                onIntent(ChatIntent.UpdateGatewayCredentials(gatewayDraft, apiKeyDraft))
+                                onIntent(ChatIntent.UpdateGatewayCredentials(gatewayDraft, apiKeyState.text.toString()))
                                 step = 2
                             }
                         )
@@ -359,8 +357,7 @@ private fun GatewayPairingStep(
     onToggleManualGateway: () -> Unit,
     gatewayDraft: String,
     onGatewayDraftChange: (String) -> Unit,
-    apiKeyDraft: String,
-    onApiKeyDraftChange: (String) -> Unit,
+    apiKeyState: TextFieldState,
     defaultGatewayBaseUrl: String,
     isLoading: Boolean,
     onScanSetupQr: () -> Unit,
@@ -440,8 +437,7 @@ private fun GatewayPairingStep(
         ManualGatewayFields(
             gatewayDraft = gatewayDraft,
             onGatewayDraftChange = onGatewayDraftChange,
-            apiKeyDraft = apiKeyDraft,
-            onApiKeyDraftChange = onApiKeyDraftChange,
+            apiKeyState = apiKeyState,
             defaultGatewayBaseUrl = defaultGatewayBaseUrl,
             isLoading = isLoading,
             onSaveGateway = onSaveGateway
@@ -453,8 +449,7 @@ private fun GatewayPairingStep(
 private fun ManualGatewayFields(
     gatewayDraft: String,
     onGatewayDraftChange: (String) -> Unit,
-    apiKeyDraft: String,
-    onApiKeyDraftChange: (String) -> Unit,
+    apiKeyState: TextFieldState,
     defaultGatewayBaseUrl: String,
     isLoading: Boolean,
     onSaveGateway: () -> Unit
@@ -490,18 +485,15 @@ private fun ManualGatewayFields(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            OutlinedTextField(
-                value = apiKeyDraft,
-                onValueChange = onApiKeyDraftChange,
+            OutlinedSecureTextField(
+                state = apiKeyState,
                 label = { Text("Gateway access key") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                singleLine = true,
+                textObfuscationMode = TextObfuscationMode.Hidden,
                 modifier = Modifier.fillMaxWidth()
             )
             Button(
                 onClick = onSaveGateway,
-                enabled = gatewayDraft.isNotBlank() && apiKeyDraft.isNotBlank() && !isLoading,
+                enabled = gatewayDraft.isNotBlank() && apiKeyState.text.isNotBlank() && !isLoading,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (isLoading) "Saving…" else "Save and check")

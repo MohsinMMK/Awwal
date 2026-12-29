@@ -395,6 +395,11 @@ internal fun AwwalNavHost(
                         destination.agentId == uiState.activeAgentId &&
                         destination.sessionId != null &&
                         destination.sessionId == uiState.activeSessionId,
+                    // A slow history refresh must not let a message go to the previous conversation.
+                    composerReady = destinationApplied || (
+                        uiState.activeAgentId == destination.agentId &&
+                            (destination.sessionId == null || uiState.activeSessionId == destination.sessionId)
+                        ),
                     contentBottomPadding = contentBottomPadding,
                     appearance = appearance,
                     dynamicColorSupported = dynamicColorSupported,

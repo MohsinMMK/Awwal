@@ -122,6 +122,18 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAgent(agent: AgentEntity)
 
+    /** One transaction, so observers see the discovered agents once instead of once per agent. */
+    @Transaction
+    suspend fun insertAgents(agents: List<AgentEntity>) {
+        agents.forEach { insertAgent(it) }
+    }
+
+    /** Runs [block] atomically: one commit and one observer update for all of its writes. */
+    @Transaction
+    suspend fun inTransaction(block: suspend () -> Unit) {
+        block()
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity): Long
 

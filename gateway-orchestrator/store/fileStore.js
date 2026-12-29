@@ -1,4 +1,5 @@
-import { accessSync, constants, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, readFileSync } from 'node:fs';
+import { chmod, mkdir, open, rename } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import {
   restoreWebhookDelivery,
@@ -234,9 +235,9 @@ export function createFileStore(filePath) {
           gatewayIdentity.enrolledAt ||= store.gatewayIdentity.enrolledAt || null;
         }
       } catch (error) {
-        if (error.code !== 'ENOENT') {
-          console.warn(`[store:file] Unable to load ${filePath}: ${error.message}`);
-        }
+        if (error.code === 'ENOENT') return;
+        // Starting empty would let the next save replace every device, agent and token.
+        throw new Error(`Refusing to start: the gateway store ${filePath} is unreadable (${error.message}).`, { cause: error });
       }
     },
     async persist({
@@ -282,17 +283,18 @@ export function createFileStore(filePath) {
         webhookDeliveries: Array.isArray(webhookDeliveries) ? webhookDeliveries.slice(-500).map(serializeWebhookDelivery) : [],
         gatewayIdentity: gatewayIdentity || null
       };
-      mkdirSync(dirname(filePath), { recursive: true });
+      // The snapshot above is complete before the first await; writes are serialized by the caller.
+      await mkdir(dirname(filePath), { recursive: true });
       const tempPath = `${filePath}.${process.pid}.tmp`;
-      writeFileSync(tempPath, `${JSON.stringify(store, null, 2)}\n`, {
-        encoding: 'utf8',
-        mode: 0o600
-      });
-      const descriptor = openSync(tempPath, 'r');
-      fsyncSync(descriptor);
-      closeSync(descriptor);
-      renameSync(tempPath, filePath);
-      chmodSync(filePath, 0o600);
+      const handle = await open(tempPath, 'w', 0o600);
+      try {
+        await handle.writeFile(`${JSON.stringify(store)}\n`, 'utf8');
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await rename(tempPath, filePath);
+      await chmod(filePath, 0o600);
     }
   };
 }

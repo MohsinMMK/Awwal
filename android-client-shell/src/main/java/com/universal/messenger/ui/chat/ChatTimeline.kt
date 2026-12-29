@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.CollectionInfo
@@ -65,14 +66,17 @@ fun ChatTimeline(
     timelineItem: @Composable (content: @Composable () -> Unit) -> Unit = { content -> content() }
 ) {
     val tokens = LocalAwwalTokens.current
-    val restoredPartialResponse = runActivity
-        ?.takeIf { it.phase in setOf(RunPhaseUi.RECONNECTING, RunPhaseUi.FAILED, RunPhaseUi.STOPPED) }
-        ?.partialResponse
-        ?.takeIf { partial -> !timelineItems.hasAssistantResponseAfterPrompt(runActivity.messageId, partial) }
-        .orEmpty()
+    // Both scan the whole conversation, and this composable recomposes on every streamed chunk.
+    val restoredPartialResponse = remember(timelineItems, runActivity) {
+        runActivity
+            ?.takeIf { it.phase in setOf(RunPhaseUi.RECONNECTING, RunPhaseUi.FAILED, RunPhaseUi.STOPPED) }
+            ?.partialResponse
+            ?.takeIf { partial -> !timelineItems.hasAssistantResponseAfterPrompt(runActivity.messageId, partial) }
+            .orEmpty()
+    }
     val responseText = streamingState.visibleText().ifBlank { restoredPartialResponse }
     val showsTransientResponse = shouldRenderTransientResponse(streamingState, restoredPartialResponse)
-    val historyItems = timelineItems.withRunActivity(runActivity)
+    val historyItems = remember(timelineItems, runActivity) { timelineItems.withRunActivity(runActivity) }
     val streamingItem = if (showsTransientResponse) {
         ChatTimelineItem.Bubble(
             ChatMessageUi(
@@ -134,7 +138,8 @@ fun ChatTimeline(
             if (noAgentSelectedState == null && historyItems.isNotEmpty()) {
                 items(
                     items = historyItems,
-                    key = { it.id }
+                    key = { it.id },
+                    contentType = { it::class }
                 ) { item ->
                     timelineItem {
                         when (item) {
@@ -180,7 +185,7 @@ fun ChatTimeline(
             }
 
             streamingItem?.let { streamingBubble ->
-                item(key = streamingBubble.id) {
+                item(key = streamingBubble.id, contentType = ChatTimelineItem.Bubble::class) {
                     ChatBubble(
                         message = streamingBubble.message,
                         onRetryMessage = onRetryMessage,

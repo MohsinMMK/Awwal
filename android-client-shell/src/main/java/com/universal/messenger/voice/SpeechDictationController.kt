@@ -148,7 +148,7 @@ class SpeechDictationController(
     private fun fail(error: DictationError) {
         val silent = error == DictationError.NoMatch && !sawLevelChange
         silentNoMatchCount = if (silent) silentNoMatchCount + 1 else 0
-        _state.value = DictationState.Error(error, micMayBeOff = silentNoMatchCount >= 2)
+        _state.value = DictationState.Error(error, silentNoMatchCount >= 2, partial = currentPartial())
     }
 
     private val listener = object : RecognitionListener {

@@ -1,0 +1,3 @@
+# Third-party agent manuals and graph output are not part of the product.
+.agents/
+graphify-out/

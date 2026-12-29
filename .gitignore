@@ -20,7 +20,7 @@ android-client-shell/*.keystore
 android-client-shell/*.iml
 android-client-shell/.idea/
 
-# Ephemeral agent context (use agents.md + docs/ instead)
+# Ephemeral agent context
 context/
 
 # Local agent/tool state

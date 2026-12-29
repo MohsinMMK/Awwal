@@ -1,6 +1,7 @@
 package com.universal.messenger.network
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestRetry
@@ -40,10 +41,11 @@ object GatewayHttpClientFactory {
         gatewayApiKey: String = "",
         gatewayBaseUrl: String = "",
         authProvider: GatewayAuthProvider? = null,
-        engine: HttpClientEngine = OkHttp.create(),
+        engine: HttpClientEngine? = null,
+        readTimeoutSeconds: Long? = null,
         retryDelay: (suspend (Long) -> Unit)? = null
     ): HttpClient {
-        val client = HttpClient(engine) {
+        val configure: HttpClientConfig<*>.() -> Unit = {
             expectSuccess = true
             install(HttpRequestRetry) {
                 noRetry()
@@ -69,6 +71,18 @@ object GatewayHttpClientFactory {
             install(SSE)
             install(ContentNegotiation) {
                 json(json)
+            }
+        }
+        // `HttpClient(OkHttp)` owns its engine, so closing the client also releases its threads and
+        // sockets. A client given an engine instance leaves that engine open.
+        val client = if (engine != null) {
+            HttpClient(engine, configure)
+        } else {
+            HttpClient(OkHttp) {
+                engine {
+                    config { readTimeoutSeconds?.let { readTimeout(it, TimeUnit.SECONDS) } }
+                }
+                configure()
             }
         }
         val staticOrigin = GatewayUrlPolicy.normalizeBaseUrl(gatewayBaseUrl)
@@ -102,10 +116,6 @@ object GatewayHttpClientFactory {
         gatewayApiKey = gatewayApiKey,
         gatewayBaseUrl = gatewayBaseUrl,
         authProvider = authProvider,
-        engine = OkHttp.create {
-            config {
-                readTimeout(STREAM_IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            }
-        }
+        readTimeoutSeconds = STREAM_IDLE_TIMEOUT_SECONDS
     )
 }

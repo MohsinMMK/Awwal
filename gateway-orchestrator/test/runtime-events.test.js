@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
-import { normalizeAwwalFrameData, proxyNormalizedAwwalSse, redactSecrets } from '../lib/awwalFrameNormalizer.js';
+import { normalizeAwwalFrameData, proxyNormalizedAwwalSse, redactSecretKeys, redactSecrets } from '../lib/awwalFrameNormalizer.js';
 import { buildManifest, startSseHeartbeat } from '../adapters/awwalAgentContract.js';
 import { sanitizeAgent, sanitizeRuntimeCapabilities } from '../lib/helpers.js';
 
@@ -127,6 +127,14 @@ test('redactSecrets recursively redacts secret-like keys', () => {
 
   assert.equal(redacted.nested.authorization, '[redacted]');
   assert.equal(redacted.nested.value, 'visible');
+});
+
+test('redactSecretKeys masks secrets without dropping history messages or long text', () => {
+  const messages = Array.from({ length: 200 }, (_, index) => ({ id: `m${index}`, text: 'x'.repeat(9_000), apiKey: 'k' }));
+  const page = redactSecretKeys({ messages, nextOffset: 200 });
+  assert.equal(page.messages.length, 200);
+  assert.equal(page.messages[199].text.length, 9_000);
+  assert.equal(page.messages[0].apiKey, '[redacted]');
 });
 
 test('SSE heartbeat flushes immediately and stops when the response finishes', async () => {

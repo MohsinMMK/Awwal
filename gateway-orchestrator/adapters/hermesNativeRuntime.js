@@ -46,7 +46,7 @@ const REWIND_ERRORS = {
 
 /**
  * A user-safe rewind failure. `status` is the HTTP status and `code` the stable
- * machine-readable reason the phone maps to its UX (see docs/features/t3-f2-*).
+ * machine-readable reason the phone maps to its UX.
  */
 export class HermesRewindError extends Error {
   constructor(code, { message, status, retryAfterSeconds } = {}) {
@@ -765,7 +765,8 @@ export class HermesNativeRuntime {
         remoteMessageId: run.userMessageId
       });
     } catch (error) {
-      if (!error?.sent) {
+      // A rejected prompt has no upstream run. Keeping it would capture the next prompt's events.
+      if (!error?.sent || error.rejected) {
         res.off?.('close', disconnect);
         this.runs.delete(runId);
         run.subscribers.delete(subscriber);
@@ -838,7 +839,8 @@ export class HermesNativeRuntime {
     const common = { runId: run.runId, eventId: eventId || undefined };
 
     if (type === 'message.delta') {
-      const text = textValue(payload.text, payload.delta);
+      // Whitespace-only deltas are content: dropping them joins words and paragraphs together.
+      const text = [payload.text, payload.delta].find((value) => typeof value === 'string' && value) || '';
       if (!text) return;
       run.partial += text;
       this.notify(run, (emit) => emit.text(text, {
@@ -963,7 +965,7 @@ export class HermesNativeRuntime {
   }
 
   async refreshRun(run) {
-    const { binding } = await this.activateStoredSession(run.storedSessionId);
+    const { binding, result } = await this.activateStoredSession(run.storedSessionId);
     run.liveSessionId = binding.liveSessionId;
     const history = await this.rpc.request('session.history', { session_id: binding.liveSessionId });
     const messages = normalizeHistoryMessages(
@@ -972,7 +974,8 @@ export class HermesNativeRuntime {
     );
     const afterSubmission = messages.slice(run.baselineCount);
     const assistant = [...afterSubmission].reverse().find((message) => message.role === 'assistant' && message.text);
-    if (assistant) {
+    // While Hermes reports the session as running, an assistant message is an interim one.
+    if (assistant && result?.running !== true) {
       run.output = assistant.text.slice(0, 200_000);
       run.assistantMessageId = assistant.id;
       run.partial = run.output;

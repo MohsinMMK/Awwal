@@ -15,7 +15,7 @@ import {
   buildAbsoluteAgentUrl,
   fetchWithTimeout
 } from './helpers.js';
-import { proxyNormalizedAwwalSse, redactSecrets } from './awwalFrameNormalizer.js';
+import { proxyNormalizedAwwalSse, redactSecretKeys } from './awwalFrameNormalizer.js';
 import { parseRetryAfter } from './httpErrors.js';
 
 export const upsertAgent = (agent) => {
@@ -255,7 +255,7 @@ export const fetchAgentRunStatus = async ({ agent, runId }) => {
   }
   return {
     status: response.status,
-    body: redactSecrets(payload),
+    body: redactSecretKeys(payload),
     retryAfterSeconds: parseRetryAfter(response.headers?.get?.('retry-after'))
   };
 };

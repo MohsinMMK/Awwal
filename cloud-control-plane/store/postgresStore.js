@@ -123,6 +123,16 @@ export const createPostgresStore = (databaseUrl) => {
       await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS cloud_gateways_owner_idx ON cloud_gateways (owner_account_id)');
       await pool.query("ALTER TABLE cloud_installations ADD COLUMN IF NOT EXISTS status_token_hash TEXT NOT NULL DEFAULT ''");
       await pool.query('ALTER TABLE cloud_installations ADD COLUMN IF NOT EXISTS status_token_expires_at BIGINT');
+      await pool.query(`
+        CREATE INDEX IF NOT EXISTS cloud_installations_status_token_idx ON cloud_installations (status_token_hash);
+        CREATE INDEX IF NOT EXISTS cloud_installations_owner_idx ON cloud_installations (owner_account_id);
+        CREATE INDEX IF NOT EXISTS cloud_refresh_sessions_account_idx ON cloud_refresh_sessions (account_id);
+        CREATE INDEX IF NOT EXISTS cloud_refresh_sessions_expiry_idx ON cloud_refresh_sessions (expires_at);
+        CREATE INDEX IF NOT EXISTS cloud_magic_links_expiry_idx ON cloud_magic_links (expires_at);
+        CREATE INDEX IF NOT EXISTS cloud_pairing_audit_account_idx ON cloud_pairing_audit (account_id);
+        CREATE INDEX IF NOT EXISTS cloud_pairing_audit_gateway_idx ON cloud_pairing_audit (gateway_id);
+        CREATE INDEX IF NOT EXISTS cloud_invites_email_lower_idx ON cloud_invites (LOWER(email))
+      `);
       await pool.query('ALTER TABLE cloud_gateways DROP CONSTRAINT IF EXISTS cloud_gateways_installation_id_fkey');
       await pool.query(`
         ALTER TABLE cloud_gateways
@@ -180,6 +190,8 @@ export const createPostgresStore = (databaseUrl) => {
       }
     },
     async createRefreshSession(session) {
+      // Expired sessions can never be rotated again; removing them keeps the table bounded.
+      await pool.query('DELETE FROM cloud_refresh_sessions WHERE expires_at<=$1', [Date.now()]);
       await pool.query(
         `INSERT INTO cloud_refresh_sessions (session_id,account_id,token_hash,expires_at,last_auth_at,revoked_at)
          VALUES ($1,$2,$3,$4,$5,NULL)`,
@@ -213,6 +225,7 @@ export const createPostgresStore = (databaseUrl) => {
       await pool.query('UPDATE cloud_refresh_sessions SET revoked_at=$2 WHERE session_id=$1 AND token_hash=$3', [sessionId, Date.now(), tokenHash]);
     },
     async createMagicLink(link) {
+      await pool.query('DELETE FROM cloud_magic_links WHERE expires_at<=$1', [Date.now()]);
       await pool.query(
         'INSERT INTO cloud_magic_links (token_hash,email,expires_at,created_at) VALUES ($1,$2,$3,$4)',
         [link.tokenHash, link.email, link.expiresAt, link.createdAt]

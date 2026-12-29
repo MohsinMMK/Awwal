@@ -176,7 +176,7 @@ export function registerAuthRoutes(app, {
   });
 
   app.get('/auth/google/callback', rateLimiter, async (req, res) => {
-    if (!req.query.code || req.query.state !== req.cookies?.awwal_oauth_state) {
+    if (!req.query.code || !req.query.state || req.query.state !== req.cookies?.awwal_oauth_state) {
       return res.status(400).type('text').send('Google sign-in state is invalid.');
     }
     try {
