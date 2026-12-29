@@ -49,8 +49,11 @@ internal fun MacrobenchmarkScope.returnFromChat() {
     device.waitForIdle()
 }
 
-/** Navigation suite items are clickable nodes whose merged text is the destination label. */
-private fun navigationItem(label: String): BySelector = By.text(label).clickable(true)
+/**
+ * Matches the label itself: Material 3 exposes it as a child node, and the selected item is not
+ * clickable. The journey only looks for tabs whose label is not also the current screen's title.
+ */
+private fun navigationItem(label: String): BySelector = By.text(label)
 
 private fun MacrobenchmarkScope.clickNavigationItem(label: String) {
     repeat(5) {
